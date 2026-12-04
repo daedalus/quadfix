@@ -65,6 +65,36 @@ def drain(queue):
     return total
 
 
+def rolling_total(series, width):
+    return [sum(series[i:i + width]) for i in range(len(series) - width + 1)]
+
+
+def linked_groups(genes):
+    """Group positions whose labels interleave (a..b..a..b), as in the overlap
+    graph of a signed permutation; each position maps to its group's first."""
+    n = len(genes)
+    root = list(range(n))
+    arcs = []
+    for j in range(n):
+        for i in range(j - 1, -1, -1):
+            if genes[i] == genes[j]:
+                arcs.append((i, j))
+                break
+    links = arcs + [(i, k) for i, j in arcs for k, l in arcs if i < k < j < l]
+    for x, y in links:
+        while root[x] != x:
+            x = root[x]
+        while root[y] != y:
+            y = root[y]
+        root[max(x, y)] = min(x, y)
+    groups = []
+    for x in range(n):
+        while root[x] != x:
+            x = root[x]
+        groups.append(x)
+    return groups
+
+
 def outer(data):
     def inner(row):
         return [c * 2 for c in row]

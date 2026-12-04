@@ -66,7 +66,8 @@ def test_run_identifies_known_problems():
     assert f["rolling_peak"]["dynamic"]["identified_as"] == "window"
     assert f["skyline_area"]["dynamic"]["identified_as"] == "histogram"
     assert f["has_repeat"]["dynamic"]["identified_as"] == "duplicate"
-    assert f["two_sum"]["dynamic"]["identified_as"] is None
+    assert f["two_sum"]["dynamic"]["identified_as"] == "two_sum"
+    assert f["outer"]["dynamic"]["identified_as"] is None
     assert "skipped" in f["fetch_all"]["dynamic"]
 
 
@@ -74,7 +75,16 @@ def test_rewrite_is_reverified(tmp_path):
     out = tmp_path / "sample_fast.py"
     report = acl.analyze_program(str(SAMPLE), SAMPLE.read_text(), opts(run=True, rewrite=str(out)))
     rewritten = {r["function"]: r for r in report["rewrites"]}
-    assert set(rewritten) == {"previous_lower", "rolling_peak", "skyline_area", "has_repeat"}
+    assert set(rewritten) >= {
+        "previous_lower",
+        "rolling_peak",
+        "skyline_area",
+        "has_repeat",
+        "two_sum",
+        "unique_in_order",
+        "rolling_total",
+        "linked_groups",
+    }
     assert all(r["verified"] and r["growth"]["label"] == "~n" for r in rewritten.values())
     text = out.read_text()
     assert "from collections import deque" in text

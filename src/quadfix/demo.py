@@ -316,10 +316,12 @@ def run_demo(argv: list[str]) -> int:
     - equivalence for all inputs (that needs a proof or an SMT/symbolic check;
       the frontier invariants are the standard textbook arguments);
     - the specs and the sketches are written by hand: CEGIS fills holes in two
-      skeletons and finds every correct filling; it does not invent skeletons
-      (duplicate detection has no solution in this grammar);
-    - dup_guarded holds only if hash agrees with ==, == is reflexive for
-      non-NaN values and == has no side effects.""")
+      skeletons and finds every correct filling; it does not invent skeletons;
+    - the guarded hash rewrites hold only if hash agrees with ==, == is
+      reflexive for non-NaN values and == has no side effects;
+    - specs compare return values, not mutations of the arguments;""")
+    unsolved = [name for name in SPECS if name not in synthesized]
+    print(f"    - no solution in this grammar: {', '.join(unsolved)}")
 
     section("Result")
     if FAILURES:

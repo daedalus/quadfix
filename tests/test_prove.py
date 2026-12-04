@@ -171,3 +171,37 @@ def test_prove_subcommand_exit_codes():
     assert bad.returncode == 1 and "raises ValueError" in bad.stdout
     usage = run(proto, "nearest_smaller", "sliding_max_brute")
     assert usage.returncode == 2
+
+
+def test_regression_isinstance_guard_takes_fast_path_under_proof():
+    # A bug only on the int path: a proof that ran the fallback would say "proved".
+    ns = define("""
+        def buggy(a, k):
+            if not all(isinstance(x, int) for x in a):
+                return [sum(a[i : i + k]) for i in range(len(a) - k + 1)]
+            return [sum(a[i : i + k]) + 1 for i in range(len(a) - k + 1)]
+    """)
+    control = acl.prove_equivalent(
+        lib("wsum_slices"), lib("wsum_slices"), acl.ProofDomain(with_k=True), 3
+    )
+    assert control.status == "proved"
+    p = acl.prove_equivalent(lib("wsum_slices"), ns["buggy"], acl.ProofDomain(with_k=True), 3)
+    assert p.status == "counterexample"
+
+
+def test_proves_new_replacements_or_reports_unsupported():
+    window = acl.SPECS["window_sum"].proof_domain
+    assert acl.prove_equivalent(lib("wsum_slices"), lib("wsum_running"), window, 4).status == (
+        "proved"
+    )
+    assert acl.prove_equivalent(lib("drain_pop0"), lib("drain_iter"), PLAIN, 4).status == "proved"
+    p = acl.prove_equivalent(lib("wsum_slices"), lib("wsum_offbyone_decoy"), window, 4)
+    assert p.status == "counterexample"
+    for slow, fast in [
+        ("two_sum_pairs", "two_sum_guarded"),
+        ("unique_scan", "unique_guarded"),
+        ("interleave_arcs", "interleave_stack"),
+    ]:
+        spec = next(s for n, s, _d, _src in acl.LIBRARY_SOURCES if n == slow)
+        p = acl.prove_equivalent(lib(slow), lib(fast), acl.SPECS[spec].proof_domain, 3)
+        assert p.status == "unsupported" and "hashing" in p.reason, (slow, p.summary())
