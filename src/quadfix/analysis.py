@@ -1,0 +1,591 @@
+"""Static analysis, identification, growth measurement and rewriting."""
+
+from __future__ import annotations
+
+import argparse
+import inspect
+import itertools
+import random
+import sys
+import time
+from collections.abc import Callable
+
+from .air import (
+    AIRExtractor,
+    extract_air,
+    function_locals,
+    is_variable,
+    param_names,
+    render,
+    ts_function,
+    ts_parse,
+    ts_text,
+    ts_walk,
+)
+from .cegis import SKETCHES, cegis
+from .common import copy_args, load
+from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
+from .library import LIBRARY_SOURCES
+from .proof import prove_equivalent, require_z3
+from .specs import SPECS, Counterexample, shapes
+from .targets import discover_functions, load_target, parse_errors, required_arity, trace_run
+
+# ============================================================================
+# 9. Standalone tool: analyze any Python program
+# ============================================================================
+#
+#   quadfix analyze FILE            static analysis of every function (tree-sitter;
+#                                  works on files with syntax errors too)
+#   quadfix analyze FILE --run      also import the module and, for module-level
+#                                  functions: identify known problems by behaviour,
+#                                  measure cost growth, propose verified rewrites
+#   quadfix analyze FILE --rewrite OUT   write a patched copy (implies --run)
+#
+# Importing runs the file's top-level code (under __name__ != "__main__"), so
+# --run is opt-in. Every call into the target is line-budgeted to stop runaways.
+
+
+def identify(fn: Callable, budget: int) -> tuple[str | None, int, str]:
+    """Which built-in specification does fn compute? Checked by running it on the
+    spec's full bounded-exhaustive + random case set (line-budgeted)."""
+    n_args = required_arity(fn)
+    notes = []
+    for spec in SPECS.values():
+        if spec.arity != n_args:
+            continue
+        ex, rd = spec.cases()
+        checked = 0
+        for args, expected in itertools.chain(ex, rd):
+            got, _ = trace_run(fn, args, budget)
+            if got != ("ok", expected):
+                notes.append(f"not {spec.name}: {Counterexample(args, expected, got)}")
+                break
+            checked += 1
+        else:
+            return spec.name, checked, ""
+    return None, 0, "; ".join(notes[:2])
+
+
+def guess_inputs(fn: Callable) -> Callable | None:
+    """Default input model for growth measurement: a list of ints, plus k = n/4
+    for a second argument. Used only if the function accepts it."""
+    n_args = required_arity(fn)
+    if n_args == 1:
+        model = lambda n, rng: [(s,) for s in shapes(n, rng)]
+    elif n_args == 2:
+        model = lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)]
+    else:
+        return None
+    ok = all(trace_run(fn, args, 100_000)[0][0] == "ok" for args in model(8, random.Random(0)))
+    return model if ok else None
+
+
+def measure_target(fn: Callable, model: Callable, sizes: list[int], budget: int) -> dict:
+    costs, used = [], []
+    for n in sizes:
+        worst, aborted = 0, False
+        for args in model(n, random.Random(n)):
+            got, count = trace_run(fn, args, budget)
+            worst = max(worst, count)
+            aborted |= got == ("raise", "BudgetExceeded")
+        if aborted:
+            break
+        costs.append(worst)
+        used.append(n)
+    if len(used) < 2:
+        return dict(sizes=used, costs=costs, slope=None, label="over line budget")
+    slope = fit_slope(used, costs)
+    return dict(sizes=used, costs=costs, slope=round(slope, 2), label=growth_label(slope))
+
+
+def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 0.5) -> dict:
+    """Wall-clock growth at larger sizes. Used when line counts may miss work
+    done inside C builtins (slices, max over a slice, list.pop(0), `in` on lists).
+    Stops once a single call takes longer than `limit` seconds."""
+
+    used, costs = [], []
+    for n in sizes:
+        worst = 0.0
+        for args in model(n, random.Random(n)):
+            args = copy_args(args)
+            start = time.perf_counter()
+            try:
+                fn(*args)
+            except Exception:  # noqa: BLE001
+                pass
+            worst = max(worst, time.perf_counter() - start)
+        used.append(n)
+        costs.append(worst)
+        if worst > limit:
+            break
+    if len(used) < 3 or min(costs) <= 0:
+        return dict(sizes=used, seconds=costs, slope=None, label="too fast to time")
+    slope = fit_slope(used, costs)
+    return dict(
+        sizes=used,
+        seconds=[round(c, 5) for c in costs],
+        slope=round(slope, 2),
+        label=growth_label(slope),
+    )
+
+
+_REPLACEMENTS: dict[str, tuple[str, str]] = {}
+
+
+def replacement_for(spec_name: str) -> tuple[str, str] | None:
+    """(source, origin) of a verified linear replacement: CEGIS first, otherwise
+    the best non-decoy library implementation."""
+    if spec_name not in _REPLACEMENTS:
+        result = cegis(SPECS[spec_name], SKETCHES)
+        if result.solutions:
+            _REPLACEMENTS[spec_name] = (result.solutions[0].src, "synthesized by CEGIS")
+        else:
+            library = []
+            for name, spec, decoy, src in LIBRARY_SOURCES:
+                if spec == spec_name and not decoy:
+                    g = measure_growth(load(src, f"rank:{name}"), SPECS[spec], [50, 100, 200])
+                    library.append((g.slope, bound_rank(extract_air(src).bound), name, src))
+            _slope, _rank, name, src = min(library)
+            _REPLACEMENTS[spec_name] = (src.strip("\n") + "\n", f"library {name}")
+    return _REPLACEMENTS[spec_name]
+
+
+def splice_function(src: str, fn_node, replacement_src: str) -> str:
+    """New text for fn_node: original header (signature, annotations, decorators
+    outside the node) and docstring, with the replacement's body, its parameters
+    renamed to the target's, re-indented to the target's body column."""
+    target_params = param_names(fn_node)
+    rep_tree = ts_parse(replacement_src)
+    rep_fn = ts_function(rep_tree)
+    rep_params = param_names(rep_fn)
+    used_globals = {ts_text(n) for n in ts_walk(rep_fn) if is_variable(n)} - set(
+        function_locals(rep_fn)
+    )
+    if set(target_params) & used_globals:
+        raise ValueError(
+            f"parameter names {set(target_params) & used_globals} would "
+            f"shadow names the replacement uses"
+        )
+    rename = dict(zip(rep_params, target_params))
+    rendered = render(replacement_src.encode(), rep_tree.root_node, rename, lambda _n: False)
+    rep_body = ts_function(ts_parse(rendered)).child_by_field_name("body")
+    body_text = rendered.encode()[rep_body.start_byte : rep_body.end_byte].decode()
+    rep_col = rep_body.start_point[1]
+
+    data = src.encode()
+    body = fn_node.child_by_field_name("body")
+    col = body.start_point[1]
+    stmts = body.named_children
+    keep_until = body.start_byte
+    if (
+        stmts
+        and stmts[0].type == "expression_statement"
+        and stmts[0].named_children
+        and stmts[0].named_children[0].type == "string"
+    ):
+        keep_until = stmts[1].start_byte if len(stmts) > 1 else None
+    head = (
+        data[fn_node.start_byte : keep_until].decode()
+        if keep_until is not None
+        else data[fn_node.start_byte : stmts[0].end_byte].decode() + "\n" + " " * col
+    )
+    lines = body_text.split("\n")
+    lines = [lines[0]] + [(" " * col + l[rep_col:]) if l.strip() else "" for l in lines[1:]]
+    return head + "\n".join(lines)
+
+
+def ensure_imports(src: str, needed: dict[str, str]) -> str:
+    """Insert import lines for names the replacements use, after any module
+    docstring and __future__ imports, unless the module already binds them."""
+    tree = ts_parse(src, strict=False)
+    bound = {
+        ts_text(n)
+        for n in ts_walk(tree.root_node)
+        if n.type in ("dotted_name", "identifier")
+        and n.parent is not None
+        and n.parent.type in ("import_statement", "import_from_statement", "aliased_import")
+    }
+    missing = [line for name, line in needed.items() if name not in bound]
+    if not missing:
+        return src
+    insert_at = 0
+    for child in tree.root_node.named_children:
+        is_doc = (
+            child.type == "expression_statement"
+            and child.named_children
+            and child.named_children[0].type == "string"
+        )
+        if is_doc or child.type in ("future_import_statement", "comment"):
+            insert_at = child.end_byte
+        else:
+            break
+    block = "\n".join(missing)
+    if insert_at == 0:
+        return block + "\n" + src
+    data = src.encode()
+    return data[:insert_at].decode() + "\n" + block + data[insert_at:].decode()
+
+
+def analyze_program(path: str, src: str, opts) -> dict:
+    tree = ts_parse(src, strict=False)
+    report = dict(
+        file=path, parse_errors=parse_errors(tree), functions=[], rewrites=[], import_error=None
+    )
+    targets = discover_functions(tree)
+    if opts.function:
+        wanted = set(opts.function)
+        targets = [
+            t for t in targets if t.qualname in wanted or t.qualname.split(".")[-1] in wanted
+        ]
+    namespace = None
+    if opts.run:
+        try:
+            namespace = load_target(path, src)
+        except BaseException as exc:  # noqa: BLE001 - report, don't crash
+            report["import_error"] = f"{type(exc).__name__}: {exc}"
+    user_model = eval(opts.input_gen, {"random": random}) if opts.input_gen else None  # noqa: S307
+    edits = []
+    originals: dict[str, Callable] = {}
+    prove_n = getattr(opts, "prove", None)
+    prove_timeout = getattr(opts, "prove_timeout", 60.0)
+    for t in targets:
+        air = AIRExtractor(t.node, t.qualname).run()
+        entry = dict(
+            name=t.qualname,
+            line=air.line,
+            params=air.params,
+            loops=len(air.loops),
+            amortized_loops=sum(l["amortized"] for l in air.loops),
+            nested_loop_bound=air.naive_bound,
+            estimated_bound=air.bound,
+            amortization=air.evidence,
+            hidden_costs=air.hidden,
+            hints=air.hints,
+            caveats=air.uncertainties,
+            dynamic=None,
+        )
+        report["functions"].append(entry)
+        if namespace is None or t.qualname == "<module>":
+            continue
+        dyn: dict = {}
+        entry["dynamic"] = dyn
+        fn = namespace.get(t.qualname) if t.module_level else None
+        if not inspect.isfunction(fn) or fn.__code__.co_filename != path:
+            dyn["skipped"] = (
+                "only module-level functions are executed"
+                if not t.module_level
+                else "not a plain function at runtime"
+            )
+            continue
+        if (
+            inspect.iscoroutinefunction(fn)
+            or inspect.isasyncgenfunction(fn)
+            or inspect.isgeneratorfunction(fn)
+        ):
+            dyn["skipped"] = "async functions and generators are not executed"
+            continue
+        spec_name, checked, note = identify(fn, opts.budget // 10)
+        dyn["identified_as"] = spec_name
+        dyn["identification"] = (
+            f"matches the `{spec_name}` oracle on {checked} inputs"
+            if spec_name
+            else note or "no built-in spec with this arity"
+        )
+        model = SPECS[spec_name].worst if spec_name else user_model or guess_inputs(fn)
+        if user_model is not None:
+            model = user_model
+        if model is None:
+            dyn["growth"] = "no input model; pass --input-gen 'lambda n, rng: [(args,), ...]'"
+        else:
+            dyn["growth"] = measure_target(fn, model, opts.sizes, opts.budget)
+            g = dyn["growth"]
+            if g["slope"] is not None and degree(air.bound) > degree(g["label"]):
+                dyn["note"] = (
+                    "static estimate exceeds the line counts: work inside "
+                    "C builtins is invisible to line counting, so timing "
+                    "at larger sizes too"
+                )
+                dyn["timing"] = time_growth(fn, model, opts.time_sizes)
+        if spec_name:
+            rep_src, origin = replacement_for(spec_name)
+            rep_fn = load(rep_src, f"replacement:{spec_name}")
+            rep_growth = measure_target(rep_fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
+            dyn["replacement"] = dict(
+                origin=origin, bound=extract_air(rep_src).bound, growth=rep_growth
+            )
+            target_slope = dyn["growth"].get("slope") if isinstance(dyn["growth"], dict) else None
+            faster = target_slope is None or (rep_growth["slope"] or 9) < target_slope - 0.3
+            if "timing" in dyn:
+                rep_time = time_growth(rep_fn, SPECS[spec_name].worst, opts.time_sizes)
+                dyn["replacement"]["timing"] = rep_time
+                if dyn["timing"]["slope"] is not None and rep_time["slope"] is not None:
+                    faster |= rep_time["slope"] < dyn["timing"]["slope"] - 0.3
+            if not faster:
+                dyn["rewrite_skipped"] = "replacement is not measurably faster"
+            if prove_n is not None and not opts.rewrite:
+                dyn["proof"] = prove_equivalent(
+                    fn, rep_fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout
+                ).as_dict()
+            if opts.rewrite and faster:
+                try:
+                    new_text = splice_function(src, t.node, rep_src)
+                    edits.append(
+                        (
+                            t.node.start_byte,
+                            t.node.end_byte,
+                            new_text,
+                            t.qualname,
+                            spec_name,
+                            origin,
+                            rep_src,
+                        )
+                    )
+                    originals[t.qualname] = fn
+                except ValueError as exc:
+                    dyn["rewrite_refused"] = str(exc)
+    if opts.rewrite:
+        report["rewrites"] = write_rewrite(path, src, edits, opts, originals)
+    return report
+
+
+def _rewritten_source(src: str, edits: list) -> str:
+    data = src.encode()
+    for start, end, text, *_ in sorted(edits, key=lambda e: e[0], reverse=True):
+        data = data[:start] + text.encode() + data[end:]
+    new_src = data.decode()
+    needed = {}
+    for *_, rep_src in edits:
+        if "deque(" in rep_src:
+            needed["deque"] = "from collections import deque"
+        if "heapq." in rep_src:
+            needed["heapq"] = "import heapq"
+    return ensure_imports(new_src, needed)
+
+
+def write_rewrite(
+    path: str, src: str, edits: list, opts, originals: dict | None = None
+) -> list[dict]:
+    """Write the patched copy, then re-import it and check every rewritten
+    function: against its spec (tests), for growth, and with --prove against the
+    ORIGINAL function (translation validation with Z3). Rewrites that fail are
+    withheld: the file is written again without them."""
+    if not edits:
+        return []
+    prove_n = getattr(opts, "prove", None)
+    prove_timeout = getattr(opts, "prove_timeout", 60.0)
+    new_src = _rewritten_source(src, edits)
+    ts_parse(new_src)  # must parse cleanly
+    compile(new_src, opts.rewrite, "exec")  # and compile
+    with open(opts.rewrite, "w", encoding="utf-8") as fh:
+        fh.write(new_src)
+    results = []
+    namespace = load_target(opts.rewrite, new_src)
+    for _s, _e, _t, qualname, spec_name, origin, _r in edits:
+        fn = namespace[qualname]
+        cex, checked = SPECS[spec_name].verify(fn)
+        growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
+        entry = dict(
+            function=qualname,
+            spec=spec_name,
+            origin=origin,
+            verified=cex is None,
+            checked=checked,
+            counterexample=str(cex) if cex else None,
+            growth=growth,
+            proof=None,
+            applied=True,
+        )
+        if prove_n is not None and originals and qualname in originals:
+            proof = prove_equivalent(
+                originals[qualname], fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout
+            )
+            entry["proof"] = proof.as_dict()
+            if proof.status == "counterexample":
+                entry["verified"] = False
+                entry["counterexample"] = "original and rewrite differ: " + proof.summary()
+        results.append(entry)
+    failed = {r["function"] for r in results if not r["verified"]}
+    if failed:
+        kept = [e for e in edits if e[3] not in failed]
+        final_src = _rewritten_source(src, kept) if kept else src
+        with open(opts.rewrite, "w", encoding="utf-8") as fh:
+            fh.write(final_src)
+        for r in results:
+            r["applied"] = r["function"] not in failed
+    return results
+
+
+def print_report(report: dict) -> None:
+    print(f"ACL analysis of {report['file']}")
+    if report["parse_errors"]:
+        print("  tree-sitter recovered from parse errors (analysis continues):")
+        for e in report["parse_errors"]:
+            print(f"    {e}")
+    if report["import_error"]:
+        print(f"  --run: could not import the program: {report['import_error']}")
+    if not report["functions"]:
+        print("  no functions or top-level loops found")
+    for f in report["functions"]:
+        params = ", ".join(f["params"]) or "-"
+        print(f"\n-- {f['name']}  (line {f['line']})  params: {params}")
+        print(
+            f"   loops: {f['loops']} ({f['amortized_loops']} amortized)   "
+            f"nested-loop bound: {f['nested_loop_bound']}   "
+            f"estimated bound: {f['estimated_bound']}"
+        )
+        for e in f["amortization"]:
+            print(f"   amortized: {e}")
+        for h in f["hidden_costs"]:
+            print(f"   hidden cost: line {h['line']}: `{h['code']}` - {h['why']}")
+        for h in f["hints"]:
+            print(f"   hint: {h}")
+        for c in f["caveats"]:
+            print(f"   caveat: {c}")
+        d = f["dynamic"]
+        if not d:
+            continue
+        if "skipped" in d:
+            print(f"   run: skipped ({d['skipped']})")
+            continue
+        print(f"   run: {d['identification']}")
+        g = d.get("growth")
+        if isinstance(g, dict):
+            slope = "-" if g["slope"] is None else g["slope"]
+            print(
+                f"   run: measured {g['label']} (slope {slope}; lines "
+                f"{' '.join(map(str, g['costs']))} at n = {g['sizes']})"
+            )
+        elif g:
+            print(f"   run: {g}")
+        if "note" in d:
+            print(f"   run: {d['note']}")
+        if "timing" in d:
+            tg = d["timing"]
+            print(
+                f"   run: timed {tg['label']} (slope {tg['slope']}; worst seconds "
+                f"{tg['seconds']} at n = {tg['sizes']})"
+            )
+        if "replacement" in d:
+            r = d["replacement"]
+            timed = (
+                f", timed {r['timing']['label']} (slope {r['timing']['slope']})"
+                if "timing" in r
+                else ""
+            )
+            print(
+                f"   replacement: {r['origin']}, static {r['bound']}, measured "
+                f"{r['growth']['label']} (slope {r['growth']['slope']}){timed}"
+            )
+        if "rewrite_skipped" in d:
+            print(f"   rewrite skipped: {d['rewrite_skipped']}")
+        if "rewrite_refused" in d:
+            print(f"   rewrite refused: {d['rewrite_refused']}")
+        if d.get("proof"):
+            print(f"   proof (original vs replacement): {d['proof']['summary']}")
+    for r in report["rewrites"]:
+        status = (
+            f"verified on {r['checked']} inputs"
+            if r["verified"]
+            else f"FAILED: {r['counterexample']}"
+        )
+        print(
+            f"\n   rewrote {r['function']} ({r['spec']}, {r['origin']}): {status}; "
+            f"now {r['growth']['label']} (slope {r['growth']['slope']})"
+        )
+        if r.get("proof"):
+            print(f"     proof (original vs rewritten): {r['proof']['summary']}")
+        if not r.get("applied", True):
+            print("     NOT APPLIED: the output file keeps the original function")
+
+
+def run_analyze(argv: list[str]) -> int:
+    import json
+
+    parser = argparse.ArgumentParser(
+        prog="quadfix analyze",
+        description="Analyze any Python program: loop structure and complexity "
+        "bounds from tree-sitter, hidden linear work, optimization "
+        "hints; with --run also behavioural identification, measured "
+        "growth and verified rewrites.",
+    )
+    parser.add_argument("file", help="Python file to analyze, or - for stdin")
+    parser.add_argument(
+        "-f",
+        "--function",
+        action="append",
+        help="only this function (name or Class.method); repeatable",
+    )
+    parser.add_argument(
+        "--run",
+        action="store_true",
+        help="import the program (runs its top-level code, not "
+        "__main__ blocks) and analyze module-level functions "
+        "dynamically",
+    )
+    parser.add_argument(
+        "--rewrite",
+        metavar="OUT",
+        help="write a copy with identified functions replaced by "
+        "verified faster versions (implies --run)",
+    )
+    parser.add_argument(
+        "--input-gen",
+        metavar="EXPR",
+        help="input model for growth: a Python expression for "
+        "`lambda n, rng: [args_tuple, ...]` (inputs of size n)",
+    )
+    parser.add_argument(
+        "--sizes", default="50,100,200,400", help="input sizes for growth measurement"
+    )
+    parser.add_argument(
+        "--time-sizes",
+        default="500,1000,2000,4000",
+        help="larger sizes for wall-clock timing (used only when "
+        "line counts may miss work done in C builtins)",
+    )
+    parser.add_argument(
+        "--budget", type=int, default=3_000_000, help="max executed lines per call before aborting"
+    )
+    parser.add_argument(
+        "--prove",
+        nargs="?",
+        type=int,
+        const=5,
+        default=None,
+        metavar="N",
+        help="prove each identified function equivalent to its "
+        "replacement (with --rewrite: the rewritten function to "
+        "the original) for every integer list of length <= N "
+        "(default 5), using Z3; implies --run",
+    )
+    parser.add_argument(
+        "--prove-timeout",
+        type=float,
+        default=60.0,
+        metavar="S",
+        help="seconds per proof (default 60); a timeout reports the largest length proved",
+    )
+    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    opts = parser.parse_args(argv)
+    opts.sizes = [int(s) for s in opts.sizes.split(",")]
+    opts.time_sizes = [int(s) for s in opts.time_sizes.split(",")]
+    opts.run = opts.run or bool(opts.rewrite) or opts.prove is not None
+    if opts.prove is not None:
+        require_z3()
+    if opts.file == "-":
+        path, src = "<stdin>", sys.stdin.read()
+    else:
+        path = opts.file
+        try:
+            with open(path, encoding="utf-8") as fh:
+                src = fh.read()
+        except OSError as exc:
+            print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
+            return 2
+    report = analyze_program(path, src, opts)
+    if opts.json:
+        print(json.dumps(report, indent=2, default=str))
+    else:
+        print_report(report)
+    failed = any(not r["verified"] for r in report["rewrites"])
+    return 1 if failed else 0

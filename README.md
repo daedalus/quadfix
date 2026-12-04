@@ -13,9 +13,10 @@ definitions (**SAIR**, semantic representation). It also describes how code runs
 (**AIR**, operational representation) and synthesizes replacements with
 **CEGIS** (counterexample-guided inductive synthesis).
 
-It is one file, and its only dependencies are tree-sitter and the tree-sitter
-Python grammar. [Z3](https://github.com/Z3Prover/z3) is optional: it adds
-bounded equivalence proofs (`--prove`, `quadfix prove`).
+The implementation is split into concern modules under `src/quadfix/`; its only
+dependencies are tree-sitter and the tree-sitter Python grammar.
+[Z3](https://github.com/Z3Prover/z3) is optional: it adds bounded equivalence
+proofs (`--prove`, `quadfix prove`).
 
 ```bash
 pip install -r requirements.txt     # tree-sitter, tree-sitter-python
@@ -267,12 +268,24 @@ python3 -m pytest -q --timeout=15 tests     # needs pytest-timeout for the flag
 ## Repository layout
 
 ```
-src/quadfix/acl.py  the tool and the laboratory (single module)
+src/quadfix/        the tool, split by concern
+  common.py         shared utilities
+  specs.py          SAIR: oracles and specifications
+  library.py        reference implementations
+  air.py            AIR: tree-sitter structure and mutation
+  growth.py         cost growth
+  cegis.py          sketch synthesis
+  signatures.py     behavioural signatures
+  targets.py        target loading and parsing
+  analysis.py       analysis, rewrite, report
+  proof.py          Z3 bounded equivalence proofs
+  demo.py           the laboratory experiment
+  cli.py            argparse entry point
+  acl.py            compatibility facade
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 samples/sentinel.py a bug that tests miss and --prove catches
-tests/test_acl.py   pytest suite
-tests/test_prove.py pytest suite for --prove (needs z3-solver)
+tests/              pytest suite (--prove tests need z3-solver)
 requirements-smt.txt  optional z3-solver dependency
 formal/tla/         TLA+ models (TLC)
 formal/lean/        Lean 4 proofs (lake build)

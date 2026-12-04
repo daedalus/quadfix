@@ -1,0 +1,331 @@
+"""The self-contained laboratory experiment."""
+
+from __future__ import annotations
+
+import argparse
+import random
+from collections import defaultdict
+
+from .air import extract_air, mutate, normalized_hash, raw_hash, render, ts_parse
+from .cegis import SKETCHES, cegis
+from .common import FAILURES, check, run_safe, section, table
+from .growth import Growth, bound_rank, measure_growth
+from .library import LIBRARY_SOURCES, Impl
+from .signatures import behaviour_signature
+from .specs import NAN, SPECS, oracle_duplicate
+
+# ============================================================================
+# Main experiment
+# ============================================================================
+
+
+def holes_str(holes: dict) -> str:
+    return ", ".join(f"{k}={v}" for k, v in holes.items())
+
+
+def run_demo(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quadfix demo", description="Run the built-in laboratory experiment."
+    )
+    parser.add_argument("--quick", action="store_true", help="smaller run")
+    parser.add_argument(
+        "--mutants", type=int, default=None, help="mutants per program (default 12, quick 5)"
+    )
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--show-source", action="store_true", help="print every synthesized solution in full"
+    )
+    args = parser.parse_args(argv)
+    sizes = [32, 64, 128] if args.quick else [50, 100, 200, 400]
+    n_mutants = args.mutants if args.mutants is not None else (5 if args.quick else 12)
+    rng = random.Random(args.seed)
+
+    # ------------------------------------------------------------------ 1
+    section("1. SAIR - specifications (oracles written from the definitions)")
+    rows = []
+    for spec in SPECS.values():
+        ex, rd = spec.cases()
+        rows.append([spec.name, spec.arity, len(ex), len(rd), spec.description])
+    table(["spec", "arity", "exhaustive", "random", "definition"], rows)
+
+    # ------------------------------------------------------------------ 2
+    section("2. Library verified against the oracles")
+    library = [Impl(name, spec, decoy, src) for name, spec, decoy, src in LIBRARY_SOURCES]
+    rows = []
+    for impl in library:
+        cex, checked = SPECS[impl.spec].verify(impl.fn)
+        verdict = f"PASS ({checked} inputs)" if cex is None else f"FAIL: {cex}"
+        rows.append([impl.name, impl.spec, "decoy" if impl.decoy else "", verdict])
+        if impl.decoy:
+            check(cex is not None, f"decoy {impl.name} should fail its spec")
+        else:
+            check(cex is None, f"{impl.name} should pass its spec")
+    table(["implementation", "spec", "", "result"], rows)
+
+    # The original rewrite's two separate failure modes, shown explicitly.
+    decoy = next(i for i in library if i.name == "dup_set_decoy").fn
+    guarded = next(i for i in library if i.name == "dup_guarded").fn
+    print("\n  len(set(a)) != len(a) vs the pairwise definition:")
+    for case in ([NAN, NAN], [[0], [1]], [1, True]):
+        print(
+            f"    {case!r:16} definition={oracle_duplicate(case)!r:5} "
+            f"set-rewrite={run_safe(decoy, (case,))[1]!r:11} "
+            f"guarded={run_safe(guarded, (case,))[1]!r}"
+        )
+
+    # ------------------------------------------------------------------ 3
+    section("3. AIR - static structure and bounds (tree-sitter)")
+    from importlib.metadata import version
+
+    print(
+        f"  parser: tree-sitter {version('tree-sitter')}, "
+        f"tree-sitter-python {version('tree-sitter-python')}"
+    )
+    for impl in library:
+        check(
+            render(impl.src.encode(), ts_parse(impl.src).root_node, {}, lambda _n: False)
+            == impl.src,
+            f"identity rewrite must reproduce {impl.name} byte for byte",
+        )
+    airs = {impl.name: extract_air(impl.src) for impl in library}
+    rows = []
+    for impl in library:
+        air = airs[impl.name]
+        rows.append(
+            [
+                impl.name,
+                air.naive_bound,
+                air.bound,
+                len([l for l in air.loops if l["amortized"]]),
+                normalized_hash(impl.src),
+            ]
+        )
+    table(
+        [
+            "implementation",
+            "nested-loop bound",
+            "amortized bound",
+            "amortized loops",
+            "normalized tree",
+        ],
+        rows,
+    )
+    print("\n  Amortization evidence:")
+    for impl in library:
+        for reason in airs[impl.name].evidence:
+            print(f"    {impl.name}: {reason}")
+    print("\n  Caveats the extractor attaches:")
+    for impl in library:
+        if airs[impl.name].uncertainties:
+            print(f"    {impl.name}: {'; '.join(airs[impl.name].uncertainties)}")
+    check(airs["nearest_scan"].bound == "O(n^2)", "nearest_scan should stay O(n^2)")
+    check(airs["nearest_stack"].bound == "O(n)", "nearest_stack should be O(n)")
+    check(airs["window_deque"].bound == "O(n)", "window_deque should be O(n)")
+    check(airs["window_heap"].bound == "O(n log n)", "window_heap should be O(n log n)")
+    check(airs["window_scan"].bound == "O(n*k)", "window_scan should be O(n*k)")
+    check(airs["hist_stack"].bound == "O(n)", "hist_stack should be O(n)")
+
+    # ------------------------------------------------------------------ 4
+    section(f"4. Cost growth - executed lines, worst of 5 input shapes, n = {sizes}")
+    growth: dict[str, Growth] = {}
+    rows = []
+    for impl in library:
+        g = measure_growth(impl.fn, SPECS[impl.spec], sizes)
+        growth[impl.name] = g
+        rows.append(
+            [
+                impl.name,
+                " ".join(str(c) for c in g.costs),
+                f"{g.slope:.2f}",
+                g.label,
+                airs[impl.name].bound,
+            ]
+        )
+    table(["implementation", "line counts", "slope", "measured", "static"], rows)
+    print(
+        "  (window inputs use k = n/4, so O(n*k) appears as ~n^2; heapq and other "
+        "C builtins count as one line)"
+    )
+    for name in ("nearest_scan", "window_scan", "hist_intervals", "dup_pairs"):
+        check(growth[name].label == "~n^2", f"{name} should measure ~n^2")
+    for name in ("nearest_stack", "window_deque", "hist_stack", "dup_guarded"):
+        check(growth[name].label == "~n", f"{name} should measure ~n")
+
+    # ------------------------------------------------------------------ 5
+    section("5. CEGIS - synthesis from the specification over two sketches")
+    space = sum(1 for s in SKETCHES for _ in s.space())
+    print(f"  Sketches: {', '.join(s.name for s in SKETCHES)}  ({space} candidates per spec)")
+    synthesized: dict[str, Impl] = {}
+    synth_growth: dict[str, Growth] = {}
+    for spec in SPECS.values():
+        result = cegis(spec, SKETCHES)
+        print(f"\n  -- {spec.name}")
+        for key in (
+            "candidates",
+            "pruned by type (arity)",
+            "pruned by known counterexamples",
+            "verifier calls",
+            "counterexamples learned",
+            "solutions",
+        ):
+            print(f"     {key:34} {result.stats[key]}")
+        print("     counterexamples, in the order they were learned:")
+        for sketch, holes, cex in result.trace[:8]:
+            print(f"       [{sketch}: {holes_str(holes)}]")
+            print(f"         {cex}")
+        if len(result.trace) > 8:
+            print(f"       ... {len(result.trace) - 8} more")
+        if not result.solutions:
+            print("     NO SOLUTION in these sketches (the grammar cannot express it).")
+            continue
+        print("     solutions (all verified):")
+        for sol in result.solutions:
+            print(f"       [{sol.sketch}: {holes_str(sol.holes)}]  ({sol.checked} inputs)")
+        best = result.solutions[0]
+        impl = Impl(
+            f"synth_{spec.name}",
+            spec.name,
+            False,
+            best.src,
+            origin=f"synth_{spec.name}",
+            fn=best.fn,
+        )
+        synthesized[spec.name] = impl
+        air = extract_air(best.src)
+        g = measure_growth(best.fn, spec, sizes)
+        synth_growth[spec.name] = g
+        print(
+            f"     chosen: {holes_str(best.holes)} -> static {air.bound}, measured "
+            f"{g.label} (slope {g.slope:.2f})"
+        )
+        if args.show_source or spec.name == "nearest":
+            print("     source:")
+            for line in best.src.rstrip().splitlines():
+                print("       | " + line)
+    check(
+        set(synthesized) == {"nearest", "window", "histogram"},
+        "CEGIS should solve nearest, window, histogram and nothing else",
+    )
+
+    # ------------------------------------------------------------------ 6
+    section(f"6. Semantic convergence under mutation ({n_mutants} mutants per program)")
+    pool: list[Impl] = list(library) + list(synthesized.values())
+    mutants: list[Impl] = []
+    for base in pool:
+        base_sig = behaviour_signature(base.fn)
+        for m in range(n_mutants):
+            src = mutate(base.src, rng)
+            mutant = Impl(f"{base.name}~{m}", base.spec, base.decoy, src, origin=base.name)
+            check(
+                behaviour_signature(mutant.fn) == base_sig,
+                f"mutation changed behaviour of {base.name}: {src}",
+            )
+            mutants.append(mutant)
+    everything = pool + mutants
+    sig = {p.name: behaviour_signature(p.fn) for p in everything}
+    levels = [
+        ("programs", len(everything)),
+        ("distinct raw trees", len({raw_hash(p.src) for p in everything})),
+        ("distinct normalized trees", len({normalized_hash(p.src) for p in everything})),
+        ("distinct behaviours on the probe set", len(set(sig.values()))),
+    ]
+    table(["level", "count"], [[k, v] for k, v in levels])
+    norm = {p.name: normalized_hash(p.src) for p in everything}
+    check(
+        all(norm[m.name] == norm[m.origin] for m in mutants),
+        "normalization should undo every mutation",
+    )
+    by_norm = defaultdict(list)
+    for p in pool:
+        by_norm[norm[p.name]].append(p.name)
+    for names in by_norm.values():
+        if len(names) > 1:
+            print(f"  Same program up to renaming/orientation: {' == '.join(names)}")
+
+    print("\n  Behaviour groups (formed without looking at the specs), then checked against them:")
+    groups: dict[str, list[Impl]] = defaultdict(list)
+    for p in everything:
+        groups[sig[p.name]].append(p)
+    all_growth = dict(growth)
+    all_growth.update({f"synth_{k}": v for k, v in synth_growth.items()})
+    rows = []
+    for s, members in sorted(groups.items(), key=lambda kv: kv[1][0].spec):
+        origins = sorted({m.origin for m in members})
+        verified, split = [], []
+        for origin in origins:
+            rep = next(m for m in members if m.origin == origin)
+            cex, _ = SPECS[rep.spec].verify(rep.fn)
+            (verified if cex is None else split).append((origin, cex))
+        classes = sorted({all_growth[o].label for o in origins if o in all_growth})
+        rows.append(
+            [
+                s,
+                members[0].spec,
+                len(members),
+                ", ".join(o for o, _ in verified) or "-",
+                ", ".join(o for o, _ in split) or "-",
+                " / ".join(classes),
+            ]
+        )
+        for origin, cex in split:
+            if verified:
+                print(
+                    f"    probe group {s} MERGED {origin} with "
+                    f"{', '.join(o for o, _ in verified)}; the spec splits it: {cex}"
+                )
+    table(["probe sig", "spec", "size", "verified members", "split off", "growth classes"], rows)
+
+    # ------------------------------------------------------------------ 7
+    section("7. Optimization report")
+    static = {name: air.bound for name, air in airs.items()}
+    static.update({s.name: extract_air(s.src).bound for s in synthesized.values()})
+    rows = []
+    for impl in library:
+        if impl.decoy or all_growth[impl.name].label == "~n":
+            continue
+        group = groups[sig[impl.name]]
+        candidates = sorted(
+            {m.origin for m in group if not m.decoy and m.origin != impl.name},
+            key=lambda o: (bound_rank(static[o]), all_growth[o].slope),
+        )
+        best_lib = next((o for o in candidates if not o.startswith("synth_")), "-")
+        synth = synthesized.get(impl.spec)
+        rows.append(
+            [
+                impl.name,
+                f"{all_growth[impl.name].label} ({all_growth[impl.name].slope:.2f})",
+                f"{best_lib} ({all_growth[best_lib].slope:.2f})" if best_lib != "-" else "-",
+                f"{synth.name} ({synth_growth[impl.spec].slope:.2f})"
+                if synth
+                else "none in grammar",
+            ]
+        )
+    table(
+        ["quadratic implementation", "measured", "library replacement", "synthesized replacement"],
+        rows,
+    )
+
+    # ------------------------------------------------------------------ 8
+    section("8. What has and has not been established")
+    print("""  Established for each accepted replacement:
+    - output equality with an independent oracle on every input of a bounded
+      exhaustive domain plus seeded random inputs (counts shown above);
+    - a static bound from a sufficient amortization rule, matched by the measured
+      line-count growth on five adversarial input shapes.
+  Not established:
+    - equivalence for all inputs (that needs a proof or an SMT/symbolic check;
+      the frontier invariants are the standard textbook arguments);
+    - the specs and the sketches are written by hand: CEGIS fills holes in two
+      skeletons and finds every correct filling; it does not invent skeletons
+      (duplicate detection has no solution in this grammar);
+    - dup_guarded holds only if hash agrees with ==, == is reflexive for
+      non-NaN values and == has no side effects.""")
+
+    section("Result")
+    if FAILURES:
+        print(f"  {len(FAILURES)} self-check(s) FAILED:")
+        for f in FAILURES:
+            print("   - " + f)
+        return 1
+    print("  All self-checks passed.")
+    return 0

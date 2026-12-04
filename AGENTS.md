@@ -21,7 +21,7 @@ someone else's program unguarded.
 0. Always make surgical changes.
 1. **Always follow existing conventions.** Before adding anything, find the closest existing example and match it: section placement, naming, function shape, flag names, error handling, comment style. Concretely:
    - New problems register in `SPECS`; implementations (fast, slow, decoy) in `LIBRARY_SOURCES`; sketches in `SKETCHES`.
-   - Code goes in the matching `# ====` section of `src/quadfix/acl.py`. It stays one file.
+   - Code goes in the concern module under `src/quadfix/` that matches it (see Layout). `acl.py` is a compatibility facade, not an implementation home.
    - If a convention appears wrong, fix it in one place for everything rather than working around it locally, and say so.
 2. Never bypass the pre-commit hooks (`--no-verify`). Fix the warnings, then recommit.
 3. Always fix impactguard breaking changes.
@@ -67,7 +67,7 @@ someone else's program unguarded.
 34. Check that features and fixes add no speed regression.
 35. Keep memory bounded.
 36. **Push ifs up, fors down.** Decide modes once and bind the result; hand functions the whole batch; hoist loop invariants.
-37. Run `lizard --CCN=15 src/quadfix/acl.py` on changed functions and fix new warnings.
+37. Run `lizard --CCN=15` on changed modules and fix new warnings.
 
 ### Code style
 
@@ -78,7 +78,7 @@ someone else's program unguarded.
 42. Empty lines between logical blocks.
 43. A short comment per block: *what* and *why*, with an example when possible.
 44. A big class with many members is preferable to a big procedure.
-45. Keep the pipeline layered: SAIR (specs) → AIR (static analysis) → CEGIS → verification → rewrite → proof. A layer calls only the one below it.
+45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
 
 ### Process and communication
 
@@ -128,18 +128,31 @@ someone else's program unguarded.
 ## Layout
 
 ```
-src/quadfix/acl.py  the tool and the laboratory (single module)
+src/quadfix/        the tool, split by concern
+  common.py         small shared utilities
+  specs.py          SAIR: oracles and specifications
+  library.py        reference implementations (source strings)
+  air.py            AIR: tree-sitter structure and mutation
+  growth.py         cost growth from executed lines
+  cegis.py          sketch synthesis
+  signatures.py     behavioural signatures
+  targets.py        target loading and parsing
+  analysis.py       analysis, rewrite, report
+  proof.py          Z3 bounded equivalence proofs
+  demo.py           the laboratory experiment
+  cli.py            argparse entry point
+  acl.py            compatibility facade (re-exports the public API)
 samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py
-tests/              test_acl.py, test_prove.py (needs z3)
+tests/              test_acl.py, test_prove.py, concern tests (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)
 formal/lean/        Lean 4 proofs (lake build)
 prototypes/         original prototypes, verbatim (Rule 5)
-ruff.toml           lint config; the acl module's per-file-ignores are a ratchet
+ruff.toml           lint config; per-module ratchet
 ```
 
 ## Code Style
 
-- Format: `ruff format`; lint: `ruff check`. `ruff.toml` ignores some rules for `src/quadfix/acl.py` as a ratchet: fix one, delete its line; never add one.
+- Format: `ruff format`; lint: `ruff check`. `ruff.toml` ratchets the rules inherited from the old monolith per module: fix one, delete its line; never add one.
 - Verify claims against code: read the source before acting on behaviour, type or API shape.
 - Prefer DP over recursion.
 - Hoist `len(data)` out of scan loops.

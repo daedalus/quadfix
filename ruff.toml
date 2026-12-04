@@ -21,18 +21,15 @@ ignore = [
     "E501",  # line too long (handled by the formatter)
 ]
 
-# Ratchet: rules the acl module broke when ruff was introduced. Fixing one means
-# deleting it here in the same commit. Never add to this list.
+# Ratchet: rules the original acl module broke when ruff was introduced. Fixing
+# one means deleting it here in the same commit. Never add to this list.
 [lint.per-file-ignores]
-"src/quadfix/acl.py" = [
-    "B008",    # ProofDomain() default
-    "B023",    # args() closure, called inside the same iteration
-    "B904",
-    "B905",    # zip() without strict=
-    "E731",    # lambda assignment
-    "E741",    # ambiguous names (l, I)
-    "SIM103",
-    "SIM105",
-    "SIM113",
-]
+"src/quadfix/air.py" = ["E741", "SIM103"]
+"src/quadfix/analysis.py" = ["B905", "E731", "E741", "SIM105", "SIM113"]
+"src/quadfix/cegis.py" = ["B905"]
+"src/quadfix/common.py" = ["B905"]
+"src/quadfix/demo.py" = ["E741"]
+"src/quadfix/growth.py" = ["B905"]
+"src/quadfix/proof.py" = ["B023", "B904", "B905", "E731"]
+"src/quadfix/specs.py" = ["B008"]
 "tests/*.py" = ["E731"]

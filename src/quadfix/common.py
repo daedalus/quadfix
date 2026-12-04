@@ -1,0 +1,78 @@
+"""Small shared utilities and process-wide state."""
+
+from __future__ import annotations
+
+import hashlib
+import heapq
+import inspect
+import itertools
+from collections import deque
+from collections.abc import Callable, Iterable
+
+FAILURES: list[str] = []
+
+
+def check(cond: bool, message: str) -> None:
+    """Record a self-check. The run continues; the exit status reports failures."""
+    if not cond:
+        FAILURES.append(message)
+        print(f"  !! SELF-CHECK FAILED: {message}")
+
+
+def section(title: str) -> None:
+    print("\n" + "=" * 78)
+    print(title)
+    print("=" * 78)
+
+
+def table(headers: list[str], rows: list[list]) -> None:
+    rows = [[str(c) for c in r] for r in rows]
+    widths = [
+        max(len(h), *(len(r[i]) for r in rows)) if rows else len(h) for i, h in enumerate(headers)
+    ]
+    print("  " + "  ".join(h.ljust(w) for h, w in zip(headers, widths)))
+    print("  " + "  ".join("-" * w for w in widths))
+    for r in rows:
+        print("  " + "  ".join(c.ljust(w) for c, w in zip(r, widths)))
+
+
+def short_hash(text: str, n: int = 12) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:n]
+
+
+def copy_args(args: tuple) -> tuple:
+    """Implementations may mutate their inputs; give each call fresh lists."""
+    return tuple(list(x) if isinstance(x, list) else x for x in args)
+
+
+def run_safe(fn: Callable, args: tuple):
+    """Observable behaviour = return value, or the type of the exception raised."""
+    try:
+        return ("ok", fn(*copy_args(args)))
+    except Exception as exc:  # noqa: BLE001 - exceptions are behaviour here
+        return ("raise", type(exc).__name__)
+
+
+def arity(fn: Callable) -> int:
+    return len(inspect.signature(fn).parameters)
+
+
+def load(src: str, tag: str) -> Callable:
+    """Compile a source string holding exactly one function and return it."""
+    filename = f"<acl:{tag}>"
+    namespace = {"deque": deque, "heapq": heapq}
+    exec(compile(src, filename, "exec"), namespace)  # noqa: S102 - our own sources
+    fns = [
+        v
+        for v in namespace.values()
+        if inspect.isfunction(v) and v.__code__.co_filename == filename
+    ]
+    if len(fns) != 1:
+        raise ValueError(f"{tag}: expected exactly one function, found {len(fns)}")
+    return fns[0]
+
+
+def lists(alphabet: tuple, lo: int, hi: int) -> Iterable[list]:
+    for n in range(lo, hi + 1):
+        for t in itertools.product(alphabet, repeat=n):
+            yield list(t)
