@@ -15,10 +15,11 @@ two ways:
   amortized bound of `nearest_stack` is proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: not yet machine-checked.** These files were written in a session
-> that could not install TLC or the Lean toolchain. The TLA+ invariants were
-> checked by an equivalent brute-force simulation over the same bounds. Before
-> relying on any of these results, run the commands below.
+> **Status: machine-checked.** TLC 2026.12.03 finds no error in the four
+> models (17k–156k distinct states each, a few seconds per model, temporal
+> properties included), and reports a violation for each decoy. `lake build`
+> with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
+> only the standard axioms `propext` and `Quot.sound`.
 
 ## TLA+ (`tla/`)
 
@@ -39,10 +40,11 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config NearestStack.cfg NearestSt
 java -cp tla2tools.jar tlc2.TLC -workers auto -config WindowDeque.cfg WindowDeque.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config HistogramStack.cfg HistogramStack.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cegis.cfg Cegis.tla
-# decoys: each should report an invariant violation
-java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # a = <<0, 0>>
-java -cp tla2tools.jar tlc2.TLC -config WindowDeque_decoy.cfg WindowDeque.tla      # a = <<1, 0>>, k = 1
-java -cp tla2tools.jar tlc2.TLC -config HistogramStack_decoy.cfg HistogramStack.tla # h = <<1>>
+# decoys: each reports an invariant violation (with -workers auto the
+# counterexample found first can vary)
+java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
+java -cp tla2tools.jar tlc2.TLC -config WindowDeque_decoy.cfg WindowDeque.tla      # e.g. a = <<1, 0>>, k = 1
+java -cp tla2tools.jar tlc2.TLC -config HistogramStack_decoy.cfg HistogramStack.tla # e.g. h = <<1, 0>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release
