@@ -1,4 +1,6 @@
-# acl-sair — Algorithmic Convergence Laboratory
+# quadfix — Algorithmic Convergence Laboratory
+
+Formerly acl-sair, acl stands for Algorithmic Convergence Laboratory.
 
 `acl.py` finds quadratic code in Python programs, explains why it is quadratic,
 and, for problems it recognizes, replaces it with a verified linear version.
