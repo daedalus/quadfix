@@ -1,5 +1,4 @@
 """Tests for --prove: bounded equivalence proofs with Z3 (pytest -q --timeout=15)."""
-from __future__ import annotations
 
 import argparse
 import subprocess
@@ -11,10 +10,12 @@ import pytest
 
 pytest.importorskip("z3")
 
-import quadfix.acl as acl
-
 ROOT = Path(__file__).resolve().parents[1]
-PROTO = ROOT / "prototypes" / "02_monotonic_frontiers.py"
+sys.path.insert(0, str(ROOT))
+
+import acl  # noqa: E402
+
+PLAIN = acl.ProofDomain()
 
 
 def lib(name):
@@ -29,35 +30,47 @@ def define(src):
 
 
 def opts(**kw):
-    base = dict(function=None, run=True, rewrite=None, input_gen=None,
-                sizes=[50, 100, 200], time_sizes=[500, 1000, 2000, 4000],
-                budget=3_000_000, prove=3, prove_timeout=10.0)
+    base = dict(
+        function=None,
+        run=True,
+        rewrite=None,
+        input_gen=None,
+        sizes=[50, 100, 200],
+        time_sizes=[500, 1000, 2000, 4000],
+        budget=3_000_000,
+        prove=3,
+        prove_timeout=10.0,
+    )
     base.update(kw)
     return argparse.Namespace(**base)
 
 
 def test_proves_library_replacements():
-    assert acl.prove_equivalent(lib("nearest_scan"), lib("nearest_stack"),
-                                acl.ProofDomain(), 5).status == "proved"
-    window = acl.prove_equivalent(lib("window_scan"), lib("window_deque"),
-                                  acl.ProofDomain(with_k=True), 4)
+    assert (
+        acl.prove_equivalent(lib("nearest_scan"), lib("nearest_stack"), PLAIN, 5).status == "proved"
+    )
+    window = acl.prove_equivalent(
+        lib("window_scan"), lib("window_deque"), acl.ProofDomain(with_k=True), 4
+    )
     assert window.status == "proved" and window.proved_up_to == 4
-    hist = acl.prove_equivalent(lib("hist_intervals"), lib("hist_stack"),
-                                acl.ProofDomain(nonneg=True), 3)
+    hist = acl.prove_equivalent(
+        lib("hist_intervals"), lib("hist_stack"), acl.ProofDomain(nonneg=True), 3
+    )
     assert hist.status == "proved"
 
 
 def test_smallest_counterexample_for_decoys():
-    p = acl.prove_equivalent(lib("nearest_scan"), lib("nearest_leq_decoy"),
-                             acl.ProofDomain(), 5)
+    p = acl.prove_equivalent(lib("nearest_scan"), lib("nearest_leq_decoy"), PLAIN, 5)
     assert p.status == "counterexample" and p.counterexample == [[0, 0]]
-    p = acl.prove_equivalent(lib("hist_intervals"), lib("hist_width_decoy"),
-                             acl.ProofDomain(nonneg=True), 4)
+    assert p.outputs == (("ok", [-1, -1]), ("ok", [-1, 0]))
+    p = acl.prove_equivalent(
+        lib("hist_intervals"), lib("hist_width_decoy"), acl.ProofDomain(nonneg=True), 4
+    )
     assert p.status == "counterexample" and len(p.counterexample[0]) == 1
 
 
 def test_finds_bug_that_testing_misses():
-    ns = define('''
+    ns = define("""
         def peak(a, k):
             out = []
             for i in range(len(a) - k + 1):
@@ -67,23 +80,22 @@ def test_finds_bug_that_testing_misses():
                         best = a[j]
                 out.append(best)
             return out
-    ''')
+    """)
     cex, _checked = acl.SPECS["window"].verify(ns["peak"])
-    assert cex is None
-    p = acl.prove_equivalent(lib("window_scan"), ns["peak"],
-                             acl.ProofDomain(with_k=True), 3)
+    assert cex is None  # tests cannot see it
+    p = acl.prove_equivalent(lib("window_scan"), ns["peak"], acl.ProofDomain(with_k=True), 3)
     assert p.status == "counterexample"
     values, k = p.counterexample
     assert min(values) < -1000 and k >= 1
 
 
 def test_hashing_is_reported_unsupported_not_proved():
-    p = acl.prove_equivalent(lib("dup_pairs"), lib("dup_guarded"), acl.ProofDomain(), 3)
+    p = acl.prove_equivalent(lib("dup_pairs"), lib("dup_guarded"), PLAIN, 3)
     assert p.status == "unsupported" and "hashing" in p.reason
 
 
 def test_exceptions_are_behaviour_and_infinity_is_supported():
-    ns = define('''
+    ns = define("""
         def low(a):
             m = float("inf")
             for x in a:
@@ -97,27 +109,28 @@ def test_exceptions_are_behaviour_and_infinity_is_supported():
             return len(a)
         def lenient(a):
             return len(a)
-    ''')
-    assert acl.prove_equivalent(ns["low"], ns["low2"], acl.ProofDomain(), 4).status == "proved"
-    p = acl.prove_equivalent(ns["strict"], ns["lenient"], acl.ProofDomain(), 3)
+    """)
+    assert acl.prove_equivalent(ns["low"], ns["low2"], PLAIN, 4).status == "proved"
+    p = acl.prove_equivalent(ns["strict"], ns["lenient"], PLAIN, 3)
     assert p.status == "counterexample"
     assert p.outputs[0] == ("raise", "ValueError")
-    p = acl.prove_equivalent(ns["strict"], ns["lenient"],
-                             acl.ProofDomain(nonneg=True), 3)
-    assert p.status == "proved"
+    assert (
+        acl.prove_equivalent(ns["strict"], ns["lenient"], acl.ProofDomain(nonneg=True), 3).status
+        == "proved"
+    )
 
 
 def test_timeout_reports_partial_progress():
-    p = acl.prove_equivalent(lib("hist_intervals"), lib("hist_stack"),
-                             acl.ProofDomain(nonneg=True), 9, timeout=1.0)
+    p = acl.prove_equivalent(
+        lib("hist_intervals"), lib("hist_stack"), acl.ProofDomain(nonneg=True), 9, timeout=1.0
+    )
     assert p.status in ("partial", "timeout")
     assert p.proved_up_to < 9
 
 
 def test_analyze_proves_original_against_replacement():
     sample = ROOT / "samples" / "sample.py"
-    report = acl.analyze_program(str(sample), sample.read_text(),
-                                 opts(function=["previous_lower"]))
+    report = acl.analyze_program(str(sample), sample.read_text(), opts(function=["previous_lower"]))
     proof = report["functions"][0]["dynamic"]["proof"]
     assert proof["status"] == "proved" and proof["proved_up_to"] == 3
 
@@ -125,20 +138,21 @@ def test_analyze_proves_original_against_replacement():
 def test_rewrite_withheld_when_proof_fails(tmp_path):
     sentinel = ROOT / "samples" / "sentinel.py"
     out = tmp_path / "out.py"
-    report = acl.analyze_program(str(sentinel), sentinel.read_text(),
-                                 opts(rewrite=str(out)))
+    report = acl.analyze_program(str(sentinel), sentinel.read_text(), opts(rewrite=str(out)))
     (r,) = report["rewrites"]
     assert r["proof"]["status"] == "counterexample"
     assert not r["verified"] and not r["applied"]
-    assert out.read_text() == sentinel.read_text()
+    assert out.read_text() == sentinel.read_text()  # original kept
 
 
 def test_rewrite_proved_end_to_end(tmp_path):
     sample = ROOT / "samples" / "sample.py"
     out = tmp_path / "fast.py"
-    report = acl.analyze_program(str(sample), sample.read_text(),
-                                 opts(rewrite=str(out), function=["previous_lower",
-                                                                   "rolling_peak"]))
+    report = acl.analyze_program(
+        str(sample),
+        sample.read_text(),
+        opts(rewrite=str(out), function=["previous_lower", "rolling_peak"]),
+    )
     statuses = {r["function"]: r["proof"]["status"] for r in report["rewrites"]}
     assert statuses == {"previous_lower": "proved", "rolling_peak": "proved"}
     assert all(r["applied"] for r in report["rewrites"])
@@ -146,8 +160,12 @@ def test_rewrite_proved_end_to_end(tmp_path):
 
 def test_prove_subcommand_exit_codes():
     proto = str(ROOT / "prototypes" / "02_monotonic_frontiers.py")
-    run = lambda *a: subprocess.run([sys.executable, str(ROOT / "src/quadfix/acl.py"), "prove", *a],
-                                    capture_output=True, text=True, timeout=60)
+    run = lambda *a: subprocess.run(
+        [sys.executable, str(ROOT / "acl.py"), "prove", *a],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     ok = run(proto, "nearest_smaller", "nearest_smaller_brute", "-n", "4")
     assert ok.returncode == 0 and "EQUIVALENT" in ok.stdout
     bad = run(proto, "largest_rectangle", "largest_rectangle_brute", "-n", "2")
