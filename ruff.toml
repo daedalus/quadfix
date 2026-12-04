@@ -21,10 +21,10 @@ ignore = [
     "E501",  # line too long (handled by the formatter)
 ]
 
-# Ratchet: rules acl.py broke when ruff was introduced. Fixing one means
+# Ratchet: rules the acl module broke when ruff was introduced. Fixing one means
 # deleting it here in the same commit. Never add to this list.
 [lint.per-file-ignores]
-"acl.py" = [
+"src/quadfix/acl.py" = [
     "B008",    # ProofDomain() default
     "B023",    # args() closure, called inside the same iteration
     "B904",

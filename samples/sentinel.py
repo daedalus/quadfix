@@ -1,7 +1,7 @@
 """A sliding-window maximum with a magic sentinel.
 
 Bounded-exhaustive and random tests (values in [-10, 10]) cannot tell it from
-the real thing; `acl.py analyze samples/sentinel.py --rewrite out.py --prove`
+the real thing; `python -m quadfix samples/sentinel.py --rewrite out.py --prove`
 finds the input where it is wrong and refuses the rewrite.
 """
 

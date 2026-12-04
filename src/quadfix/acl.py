@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-ACL - Algorithmic Convergence Laboratory (consolidated, single file)
+ACL - Algorithmic Convergence Laboratory (consolidated, single module)
 
-One self-contained script that runs the whole pipeline. All program structure is
+One self-contained module that runs the whole pipeline. All program structure is
 read with tree-sitter (the Python grammar); Python's compiler is used only to run
 programs. Requires:  pip install tree-sitter tree-sitter-python
 
@@ -31,22 +31,22 @@ testing is evidence, not a proof of equivalence; the specs and the two sketches 
 hand-written; synthesis fills holes, it does not invent skeletons.
 
 Standalone tool - analyze ANY Python program:
-    python3 acl.py analyze prog.py           # static: every function, method,
+    python -m quadfix analyze prog.py           # static: every function, method,
                                              # nested function and top-level loop
-    python3 acl.py prog.py                   # same (shorthand)
-    cat prog.py | python3 acl.py -           # from stdin
-    python3 acl.py prog.py --run             # + import it, identify known problems
+    python -m quadfix prog.py                   # same (shorthand)
+    cat prog.py | python -m quadfix -           # from stdin
+    python -m quadfix prog.py --run             # + import it, identify known problems
                                              #   by behaviour, measure growth
-    python3 acl.py prog.py --rewrite fast.py # + write a copy with identified
+    python -m quadfix prog.py --rewrite fast.py # + write a copy with identified
                                              #   functions replaced and re-verified
-    python3 acl.py prog.py --run -f two_sum --input-gen \
+    python -m quadfix prog.py --run -f two_sum --input-gen \
         'lambda n, rng: [(list(range(n)), -1)]'   # custom input model
-    python3 acl.py prog.py --json            # machine-readable report
-    python3 acl.py prog.py --rewrite fast.py --prove [N]
+    python -m quadfix prog.py --json            # machine-readable report
+    python -m quadfix prog.py --rewrite fast.py --prove [N]
                                              # + Z3 proof that each rewritten
                                              #   function equals the original for
                                              #   EVERY integer list of length <= N
-    python3 acl.py prove prog.py f g -n 6    # prove any two functions equivalent
+    python -m quadfix prove prog.py f g -n 6    # prove any two functions equivalent
 
   Static analysis (tree-sitter, works on files with syntax errors): loop nest
   and extents (comprehensions included), amortized stack/deque/heap loops,
@@ -64,10 +64,10 @@ Standalone tool - analyze ANY Python program:
   reported as not provable, never as proved.
 
 Laboratory experiment:
-    python3 acl.py demo                 # full run (~3 s); also `python3 acl.py`
-    python3 acl.py demo --quick         # smaller cost sizes and fewer mutants
-    python3 acl.py demo --show-source   # also print synthesized programs in full
-    python3 acl.py demo --mutants 25 --seed 7
+    python -m quadfix demo                 # full run (~3 s); also `python -m quadfix`
+    python -m quadfix demo --quick         # smaller cost sizes and fewer mutants
+    python -m quadfix demo --show-source   # also print synthesized programs in full
+    python -m quadfix demo --mutants 25 --seed 7
 
 Exit status: demo - 0 only if every self-check passes; analyze - 0 unless a
 rewrite fails re-verification (1) or the file cannot be read (2); prove - 0
@@ -1786,12 +1786,12 @@ def behaviour_signature(fn: Callable) -> str:
 # 9. Standalone tool: analyze any Python program
 # ============================================================================
 #
-#   acl.py analyze FILE            static analysis of every function (tree-sitter;
+#   quadfix analyze FILE            static analysis of every function (tree-sitter;
 #                                  works on files with syntax errors too)
-#   acl.py analyze FILE --run      also import the module and, for module-level
+#   quadfix analyze FILE --run      also import the module and, for module-level
 #                                  functions: identify known problems by behaviour,
 #                                  measure cost growth, propose verified rewrites
-#   acl.py analyze FILE --rewrite OUT   write a patched copy (implies --run)
+#   quadfix analyze FILE --rewrite OUT   write a patched copy (implies --run)
 #
 # Importing runs the file's top-level code (under __name__ != "__main__"), so
 # --run is opt-in. Every call into the target is line-budgeted to stop runaways.
@@ -2382,7 +2382,7 @@ def run_analyze(argv: list[str]) -> int:
     import json
 
     parser = argparse.ArgumentParser(
-        prog="acl.py analyze",
+        prog="quadfix analyze",
         description="Analyze any Python program: loop structure and complexity "
         "bounds from tree-sitter, hidden linear work, optimization "
         "hints; with --run also behavioural identification, measured "
@@ -2855,7 +2855,7 @@ def domain_for(spec_name: str | None, fn: Callable, nonneg: bool = False) -> Pro
 
 def run_prove(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="acl.py prove",
+        prog="quadfix prove",
         description="Prove two functions of a Python file equivalent on every "
         "integer list up to a length bound (Z3), or find the "
         "smallest counterexample. A second parameter is treated as "
@@ -2921,7 +2921,7 @@ def holes_str(holes: dict) -> str:
 
 def run_demo(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="acl.py demo", description="Run the built-in laboratory experiment."
+        prog="quadfix demo", description="Run the built-in laboratory experiment."
     )
     parser.add_argument("--quick", action="store_true", help="smaller run")
     parser.add_argument(
@@ -3228,12 +3228,12 @@ def run_demo(argv: list[str]) -> int:
 
 
 USAGE = """usage:
-  acl.py analyze FILE [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json] ...
-  acl.py FILE ...            (shorthand for analyze)
-  acl.py prove FILE F G [-n N] [--nonneg]   (Z3 bounded equivalence proof)
-  acl.py demo [--quick] [--mutants N] [--seed S] [--show-source]
-  acl.py                     (same as demo)
-Run `acl.py analyze -h` or `acl.py demo -h` for all options."""
+  quadfix analyze FILE [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json] ...
+  quadfix FILE ...            (shorthand for analyze)
+  quadfix prove FILE F G [-n N] [--nonneg]   (Z3 bounded equivalence proof)
+  quadfix demo [--quick] [--mutants N] [--seed S] [--show-source]
+  quadfix                     (same as demo)
+Run `quadfix analyze -h` or `quadfix demo -h` for all options."""
 
 
 def main(argv: list[str] | None = None) -> int:

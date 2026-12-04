@@ -1,1 +1,1 @@
-z3-solver>=4.12      # optional: enables --prove and `acl.py prove`
+z3-solver>=4.12      # optional: enables --prove and `python -m quadfix prove`

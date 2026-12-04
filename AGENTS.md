@@ -1,6 +1,6 @@
 # AGENTS.md — quadfix
 
-`acl.py` finds quadratic code in Python programs, explains why it is quadratic, and
+`quadfix` finds quadratic code in Python programs, explains why it is quadratic, and
 replaces recognized problems with a verified linear version (tests, CEGIS, optional Z3
 proofs). `formal/` holds TLA+ models and Lean 4 proofs of the replacements.
 
@@ -21,7 +21,7 @@ someone else's program unguarded.
 0. Always make surgical changes.
 1. **Always follow existing conventions.** Before adding anything, find the closest existing example and match it: section placement, naming, function shape, flag names, error handling, comment style. Concretely:
    - New problems register in `SPECS`; implementations (fast, slow, decoy) in `LIBRARY_SOURCES`; sketches in `SKETCHES`.
-   - Code goes in the matching `# ====` section of `acl.py`. It stays one file.
+   - Code goes in the matching `# ====` section of `src/quadfix/acl.py`. It stays one file.
    - If a convention appears wrong, fix it in one place for everything rather than working around it locally, and say so.
 2. Never bypass the pre-commit hooks (`--no-verify`). Fix the warnings, then recommit.
 3. Always fix impactguard breaking changes.
@@ -41,7 +41,7 @@ someone else's program unguarded.
 
 15. Never report "proved" for a result that is unsupported, inconclusive or timed out. Keep README §"What is and isn't proven" true.
 16. A rewrite that fails re-verification or its proof is withheld, never applied.
-17. Exit codes are API: `acl.py` 0/1/2, `acl.py prove` 0/1/2/3. Changing one is a breaking change.
+17. Exit codes are API: `quadfix` 0/1/2, `quadfix prove` 0/1/2/3. Changing one is a breaking change.
 18. Every call into user code under `--run` stays line-budgeted.
 19. **Always run the control against itself; it's what exposes a broken oracle.** When a test compares an implementation against a reference, also compare the reference against itself and assert that control passes first. Every decoy must still be caught; every TLA+ `_decoy.cfg` must still report a violation. An oracle that cannot fail on identical inputs is not an oracle.
 20. **Formal models follow the code.** A change to a linear replacement, a decoy or `cegis` updates its hand translation in `formal/tla` / `formal/lean`, then: TLC passes every model and fails every decoy cfg; `lake build` passes with no `sorry` and no axioms beyond `propext` and `Quot.sound`. Turn any counterexample into a `test_regression_<brief_description>` test. Pure helpers and doc-only changes are exempt; say "exempt: pure function" in the commit message.
@@ -63,11 +63,11 @@ someone else's program unguarded.
 ### Performance
 
 32. Always look for an O(n) version of any O(n²) algorithm. This tool exists for it.
-33. **Never slower.** Ship a behaviour-preserving speedup only if it is never slower at any realistic input size (interleaved min-of-N; a loss within noise is not slower — re-measure). Gains > 7.5% are meaningful; smaller never-slower gains still ship. Use `acl.py demo --quick` as the end-to-end check.
+33. **Never slower.** Ship a behaviour-preserving speedup only if it is never slower at any realistic input size (interleaved min-of-N; a loss within noise is not slower — re-measure). Gains > 7.5% are meaningful; smaller never-slower gains still ship. Use `quadfix demo --quick` as the end-to-end check.
 34. Check that features and fixes add no speed regression.
 35. Keep memory bounded.
 36. **Push ifs up, fors down.** Decide modes once and bind the result; hand functions the whole batch; hoist loop invariants.
-37. Run `lizard --CCN=15 acl.py` on changed functions and fix new warnings.
+37. Run `lizard --CCN=15 src/quadfix/acl.py` on changed functions and fix new warnings.
 
 ### Code style
 
@@ -107,7 +107,7 @@ someone else's program unguarded.
 1. Write the spec from the mathematical definition: oracle, bounded-exhaustive inputs, random inputs. Register it in `SPECS`.
 2. Add slow, fast and decoy implementations to `LIBRARY_SOURCES`. The decoy must fail with a minimal counterexample.
 3. If CEGIS should find it, add or extend a sketch in `SKETCHES`.
-4. Run `python3 acl.py demo` — it must end with "All self-checks passed."
+4. Run `python -m quadfix demo` — it must end with "All self-checks passed."
 5. Add a `formal/tla` model with a decoy cfg (Rule 20) and a README row.
 
 ## Commands
@@ -119,27 +119,27 @@ someone else's program unguarded.
 | `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install` | Dev tools and hooks |
 | `python3 -m pytest -q --timeout=15 tests` | Test suite (`test_prove.py` skips without Z3) |
 | `ruff format .` / `ruff check .` | Format / lint |
-| `python3 acl.py samples/sample.py [--run] [--rewrite OUT] [--prove]` | Analyze a program |
-| `python3 acl.py prove FILE F G [-n N]` | Bounded equivalence proof |
-| `python3 acl.py demo [--quick]` | Self-checking laboratory |
+| `python -m quadfix samples/sample.py [--run] [--rewrite OUT] [--prove]` | Analyze a program |
+| `python -m quadfix prove FILE F G [-n N]` | Bounded equivalence proof |
+| `python -m quadfix demo [--quick]` | Self-checking laboratory |
 | `cd formal/tla && java -cp tla2tools.jar tlc2.TLC -config X.cfg X.tla` | Model-check (see `formal/README.md`) |
 | `cd formal/lean && lake build` | Check Lean proofs |
 
 ## Layout
 
 ```
-acl.py              the tool and the laboratory (single file)
+src/quadfix/acl.py  the tool and the laboratory (single module)
 samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py
 tests/              test_acl.py, test_prove.py (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)
 formal/lean/        Lean 4 proofs (lake build)
 prototypes/         original prototypes, verbatim (Rule 5)
-ruff.toml           lint config; acl.py per-file-ignores are a ratchet
+ruff.toml           lint config; the acl module's per-file-ignores are a ratchet
 ```
 
 ## Code Style
 
-- Format: `ruff format`; lint: `ruff check`. `ruff.toml` ignores some rules for `acl.py` as a ratchet: fix one, delete its line; never add one.
+- Format: `ruff format`; lint: `ruff check`. `ruff.toml` ignores some rules for `src/quadfix/acl.py` as a ratchet: fix one, delete its line; never add one.
 - Verify claims against code: read the source before acting on behaviour, type or API shape.
 - Prefer DP over recursion.
 - Hoist `len(data)` out of scan loops.

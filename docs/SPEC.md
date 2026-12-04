@@ -12,11 +12,11 @@ against specifications written from the mathematical definitions (**SAIR**, sema
 It also describes how code runs (**AIR**, operational representation) and synthesizes replacements
 with **CEGIS** (counterexample-guided inductive synthesis).
 
-The tool can be run as `python -m quadfix` or directly as `acl.py`. It supports three main commands:
+The tool runs as `python -m quadfix` (or the `quadfix` console script). It supports three main commands:
 
-- `acl.py analyze FILE` — static loop-structure complexity analysis.
-- `acl.py prove FILE F G` — bounded equivalence proof between two functions using Z3.
-- `acl.py demo` — built-in laboratory experiment (~3 s self-checks).
+- `quadfix analyze FILE` — static loop-structure complexity analysis.
+- `quadfix prove FILE F G` — bounded equivalence proof between two functions using Z3.
+- `quadfix demo` — built-in laboratory experiment (~3 s self-checks).
 
 ## Scope
 

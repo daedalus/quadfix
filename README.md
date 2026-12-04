@@ -4,7 +4,7 @@
 
 Formerly acl-sair, acl stands for Algorithmic Convergence Laboratory.
 
-`acl.py` finds quadratic code in Python programs, explains why it is quadratic,
+`quadfix` finds quadratic code in Python programs, explains why it is quadratic,
 and, for problems it recognizes, replaces it with a verified linear version.
 
 It reads program structure with [tree-sitter](https://tree-sitter.github.io/)
@@ -15,25 +15,25 @@ definitions (**SAIR**, semantic representation). It also describes how code runs
 
 It is one file, and its only dependencies are tree-sitter and the tree-sitter
 Python grammar. [Z3](https://github.com/Z3Prover/z3) is optional: it adds
-bounded equivalence proofs (`--prove`, `acl.py prove`).
+bounded equivalence proofs (`--prove`, `quadfix prove`).
 
 ```bash
 pip install -r requirements.txt     # tree-sitter, tree-sitter-python
 pip install -r requirements-smt.txt # optional: z3-solver, for --prove
-python3 acl.py samples/sample.py    # analyze a program
-python3 acl.py demo                 # run the built-in laboratory (~3 s)
+python -m quadfix samples/sample.py    # analyze a program
+python -m quadfix demo                 # run the built-in laboratory (~3 s)
 ```
 
 ## Analyzing a program
 
 ```bash
-python3 acl.py analyze prog.py            # static analysis (also: acl.py prog.py)
-cat prog.py | python3 acl.py -            # from stdin
-python3 acl.py prog.py --run              # + identify, measure, propose
-python3 acl.py prog.py --rewrite fast.py  # + write a patched, re-verified copy
-python3 acl.py prog.py --rewrite fast.py --prove   # + Z3 proof per rewrite
-python3 acl.py prog.py -f two_sum         # one function (repeatable)
-python3 acl.py prog.py --json             # machine-readable report
+python -m quadfix analyze prog.py            # static analysis (also: quadfix prog.py)
+cat prog.py | python -m quadfix -            # from stdin
+python -m quadfix prog.py --run              # + identify, measure, propose
+python -m quadfix prog.py --rewrite fast.py  # + write a patched, re-verified copy
+python -m quadfix prog.py --rewrite fast.py --prove   # + Z3 proof per rewrite
+python -m quadfix prog.py -f two_sum         # one function (repeatable)
+python -m quadfix prog.py --json             # machine-readable report
 ```
 
 ### Static analysis (default)
@@ -91,7 +91,7 @@ default input model (a list of ints, plus `k = n/4` for a second argument), or
 your own:
 
 ```bash
-python3 acl.py prog.py --run -f two_sum --input-gen 'lambda n, rng: [(list(range(n)), -1)]'
+python -m quadfix prog.py --run -f two_sum --input-gen 'lambda n, rng: [(list(range(n)), -1)]'
 ```
 
 > `--run` executes the file's top-level code. Use it on code you trust.
@@ -146,14 +146,14 @@ proposed. The proof then shows that the original and the rewrite disagree:
      NOT APPLIED: the output file keeps the original function
 ```
 
-`acl.py prove FILE F G` proves any two module-level functions of a file
+`quadfix prove FILE F G` proves any two module-level functions of a file
 equivalent. They must take `(list)` or `(list, k)`; `k` is enumerated over
 `1..n+1`. Options are `-n N`, `--nonneg` (values ≥ 0), `--timeout S` and
 `--json`. Exit status: 0 proved, 1 counterexample, 2 usage error, 3
 inconclusive (unsupported or timed out).
 
 ```bash
-$ python3 acl.py prove prototypes/02_monotonic_frontiers.py largest_rectangle largest_rectangle_brute -n 2
+$ python -m quadfix prove prototypes/02_monotonic_frontiers.py largest_rectangle largest_rectangle_brute -n 2
 largest_rectangle vs largest_rectangle_brute: COUNTEREXAMPLE f([-1]): raises ValueError vs 0 [2 paths, 0.0s]
 ```
 
@@ -193,7 +193,7 @@ object, strings and unhashable lists. The usual rewrite `len(set(a)) != len(a)`
 fails on those inputs. The guarded version skips NaN-like values and falls back
 to the exact pairwise scan when an element is unhashable.
 
-## The laboratory (`acl.py demo`)
+## The laboratory (`quadfix demo`)
 
 The demo runs the full pipeline on the built-in library and checks its own
 results:
@@ -218,7 +218,7 @@ results:
 1. **Limits**: what has and has not been established.
 
 ```bash
-python3 acl.py demo --quick | --show-source | --mutants 25 --seed 7
+python -m quadfix demo --quick | --show-source | --mutants 25 --seed 7
 ```
 
 ## What is and isn't proven
@@ -267,7 +267,7 @@ python3 -m pytest -q --timeout=15 tests     # needs pytest-timeout for the flag
 ## Repository layout
 
 ```
-acl.py              the tool and the laboratory (single file)
+src/quadfix/acl.py  the tool and the laboratory (single module)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 samples/sentinel.py a bug that tests miss and --prove catches
@@ -283,7 +283,7 @@ prototypes/         the original prototypes, verbatim
 
 The first commit holds the prototypes from the design conversation that
 started this project, exactly as written. Running them showed defects that
-`acl.py` fixes:
+`quadfix` fixes:
 
 - **CEGIS v0.2 accepted the wrong candidate.** It checked a `"counterexample"`
   key the search never set, so it accepted the strict-pop candidate and then

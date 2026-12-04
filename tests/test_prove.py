@@ -10,10 +10,9 @@ import pytest
 
 pytest.importorskip("z3")
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+import quadfix.acl as acl
 
-import acl  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 PLAIN = acl.ProofDomain()
 
@@ -161,7 +160,7 @@ def test_rewrite_proved_end_to_end(tmp_path):
 def test_prove_subcommand_exit_codes():
     proto = str(ROOT / "prototypes" / "02_monotonic_frontiers.py")
     run = lambda *a: subprocess.run(
-        [sys.executable, str(ROOT / "acl.py"), "prove", *a],
+        [sys.executable, "-m", "quadfix", "prove", *a],
         capture_output=True,
         text=True,
         timeout=60,

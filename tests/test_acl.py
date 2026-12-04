@@ -1,4 +1,4 @@
-"""Smoke and regression tests for acl.py (run: pytest -q --timeout=15)."""
+"""Smoke and regression tests for quadfix (run: pytest -q --timeout=15)."""
 
 import argparse
 import random
@@ -6,11 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import quadfix.acl as acl
+
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
-import acl  # noqa: E402
-
 SAMPLE = ROOT / "samples" / "sample.py"
 BROKEN = ROOT / "samples" / "broken.py"
 
@@ -35,7 +33,7 @@ def by_name(report):
 
 def test_demo_self_checks_pass():
     out = subprocess.run(
-        [sys.executable, str(ROOT / "acl.py"), "demo", "--quick"],
+        [sys.executable, "-m", "quadfix", "demo", "--quick"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -102,7 +100,7 @@ def test_cegis_rejects_strict_pop_for_nearest():
     assert any(c.args == ([-1, -1],) for _, _, c in result.trace)
 
 
-# ---- dogfooding regressions: acl.py analyzing its own source --------------
+# ---- dogfooding regressions: quadfix analyzing its own source --------------
 
 
 def analyze_src(tmp_path, src, **kw):

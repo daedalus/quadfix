@@ -11,12 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "samples" / "sample.py"
 BROKEN = ROOT / "samples" / "broken.py"
 PROTO = ROOT / "prototypes" / "02_monotonic_frontiers.py"
-ACL = ROOT / "src" / "quadfix" / "acl.py"
 
 
 def _run(*args, timeout=120):
     return subprocess.run(
-        [sys.executable, str(ACL), *args],
+        [sys.executable, "-m", "quadfix", *args],
         capture_output=True,
         text=True,
         timeout=timeout,

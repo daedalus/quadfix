@@ -5,7 +5,7 @@ Find quadratic code in Python programs and propose verified linear replacements.
 
 from __future__ import annotations
 
-from .acl import *  # noqa: F401, F403 — all public names from acl.py
+from .acl import *  # noqa: F401, F403 — all public names from the acl module
 
 # Re-export core helpers for direct import
 from .acl import (

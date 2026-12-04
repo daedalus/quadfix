@@ -15,7 +15,8 @@ def test_prove_subcommand_near():
     result = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "src/quadfix/acl.py"),
+            "-m",
+            "quadfix",
             "prove",
             proto,
             "nearest_smaller",
@@ -37,7 +38,8 @@ def test_prove_subcommand_counters():
     result = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "src/quadfix/acl.py"),
+            "-m",
+            "quadfix",
             "prove",
             proto,
             "largest_rectangle",
@@ -58,7 +60,8 @@ def test_prove_subcommand_usage():
     result = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "src/quadfix/acl.py"),
+            "-m",
+            "quadfix",
             "prove",
             str(ROOT / "prototypes" / "02_monotonic_frontiers.py"),
             "nearest_smaller",
