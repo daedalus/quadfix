@@ -1,4 +1,4 @@
-# quadfix — Algorithmic Convergence Laboratory
+# quadfix — From O(n^2) to O(n).
 
 Formerly acl-sair, acl stands for Algorithmic Convergence Laboratory.
 
