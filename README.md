@@ -1,5 +1,7 @@
 # quadfix — From O(n^2) to O(n).
 
+![quadfix logo](logo.jpeg)
+
 Formerly acl-sair, acl stands for Algorithmic Convergence Laboratory.
 
 `acl.py` finds quadratic code in Python programs, explains why it is quadratic,
@@ -69,19 +71,18 @@ with syntax errors, because tree-sitter recovers and the report says where.
 
 ### `--run`: behaviour, growth, replacements
 
-`--run` imports the file as a module, not as `__main__`, so `if __name__ ==
-"__main__"` blocks do not run. Then, for each module-level function:
+`--run` imports the file as a module, not as `__main__`, so `if __name__ == "__main__"` blocks do not run. Then, for each module-level function:
 
 1. **Identification.** The function runs on the full test set of each built-in
    specification with the same number of arguments. A match means equal output
    on every input, whatever the function is called.
-2. **Growth.** It counts executed lines on five adversarial input shapes and fits
+1. **Growth.** It counts executed lines on five adversarial input shapes and fits
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
    under a line budget (`--budget`), so a runaway function is stopped.
    Line counting cannot see work done inside C builtins (`max` over a slice,
    `list.pop(0)`, `in` on a list). When the static estimate is higher than the
    line counts, the function is also timed at larger sizes (`--time-sizes`).
-3. **Replacement.** For an identified function: a CEGIS-synthesized program, or
+1. **Replacement.** For an identified function: a CEGIS-synthesized program, or
    the best library implementation (for duplicates), with its own bound and
    growth.
 
@@ -157,6 +158,7 @@ largest_rectangle vs largest_rectangle_brute: COUNTEREXAMPLE f([-1]): raises Val
 ```
 
 What the engine supports:
+
 - integer arithmetic (`+ - *`, unary minus, `abs`);
 - comparisons, including with `float("inf")`;
 - integers stored in lists, tuples, deques and heaps;
@@ -169,6 +171,7 @@ reported as **not provable here**, never as proved. This is why `has_repeat`
 
 Cost grows with the number of paths, which grows exponentially with N. As
 measured:
+
 - nearest smaller: 197 paths, under 1 s, at N = 6;
 - histogram: 5,862 paths, about 28 s, at N = 5.
 
@@ -196,23 +199,23 @@ The demo runs the full pipeline on the built-in library and checks its own
 results:
 
 1. **SAIR**: specifications and their case counts.
-2. **Library**: slow, fast and deliberately wrong (decoy) implementations, checked
+1. **Library**: slow, fast and deliberately wrong (decoy) implementations, checked
    against the specifications. Each decoy is caught with a minimal counterexample.
-3. **AIR**: static bounds. For example, `nearest_scan` stays `O(n^2)`,
+1. **AIR**: static bounds. For example, `nearest_scan` stays `O(n^2)`,
    `nearest_stack` is `O(n)`, `window_heap` is `O(n log n)`, and `window_scan`
    is `O(n*k)`.
-4. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
-5. **CEGIS**: two sketches with holes (112 candidates per spec). Each
+1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
+1. **CEGIS**: two sketches with holes (112 candidates per spec). Each
    counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and reports that duplicate
    detection has no solution in this grammar.
-6. **Convergence**: random renaming and comparison flips, edited directly in the
+1. **Convergence**: random renaming and comparison flips, edited directly in the
    source over tree-sitter byte ranges. 208 programs reduce to 15 normalized trees
    and 7 behaviours. The synthesized histogram program turns out to equal
    `hist_stack` up to renaming. A wrong program that only collides on the probe
    set is split off again by a counterexample from its specification.
-7. **Report**: a verified replacement for every quadratic implementation.
-8. **Limits**: what has and has not been established.
+1. **Report**: a verified replacement for every quadratic implementation.
+1. **Limits**: what has and has not been established.
 
 ```bash
 python3 acl.py demo --quick | --show-source | --mutants 25 --seed 7
@@ -221,16 +224,19 @@ python3 acl.py demo --quick | --show-source | --mutants 25 --seed 7
 ## What is and isn't proven
 
 Established for each accepted replacement:
+
 - equal output to an independent oracle on every input of a bounded-exhaustive
   domain, plus random inputs;
 - a static bound from a sufficient amortization rule, matched by measured growth.
 
 With `--prove`, additionally:
+
 - equivalence to your original function for **every** integer list up to the
   length bound (and every window size), proved by Z3, for code inside the
   supported subset.
 
 Not established:
+
 - **Equivalence for all lengths.** `--prove` is bounded. Unbounded proofs need
   loop invariants; see `formal/` for hand-written models of the built-in
   problems.

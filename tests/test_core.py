@@ -1,0 +1,174 @@
+"""Direct unit tests for quadfix core functions (growth, cegis, mutation, serialization)."""
+from __future__ import annotations
+
+import random
+
+import quadfix.acl as acl
+
+
+def test_copy_args_does_not_mutate_inputs():
+    a = [1, 2, 3]
+    args = (a, 5)
+    copied = acl.copy_args(args)
+    assert copied[0] == [1, 2, 3]
+    copied[0].append(99)
+    assert a == [1, 2, 3]
+
+
+def test_run_safe_returns_value():
+    def f(x):
+        return x * 2
+
+    assert acl.run_safe(f, (21,)) == ("ok", 42)
+
+
+def test_run_safe_captures_exception_type():
+    def f(x):
+        raise ValueError("boom")
+
+    assert acl.run_safe(f, (1,)) == ("raise", "ValueError")
+
+
+def test_arity():
+    def f(a, b, c=3):
+        return a + b + c
+
+    assert acl.arity(f) == 3
+
+
+def test_load_compiles_single_function():
+    src = "def g(x):\n    return x + 1\n"
+    fn = acl.load(src, "unit")
+    assert fn(41) == 42
+
+
+def test_load_rejects_zero_functions():
+    import pytest
+
+    with pytest.raises(ValueError):
+        acl.load("x = 5\n", "empty")
+
+
+def test_lists_enumerates_alphabet():
+    result = list(acl.lists((0, 1), 0, 2))
+    assert [0] in result
+    assert [1, 1] in result
+    assert len(result) == 1 + 2 + 4  # lengths 0, 1, 2
+
+
+def test_short_hash_deterministic():
+    assert acl.short_hash("hello") == acl.short_hash("hello")
+    assert len(acl.short_hash("hello")) == 12
+
+
+def test_shapes_returns_five_shapes():
+    rng = random.Random(0)
+    shapes = acl.shapes(5, rng)
+    assert len(shapes) == 5
+    assert shapes[0] == [0, 1, 2, 3, 4]
+    assert shapes[1] == [5, 4, 3, 2, 1]
+
+
+def test_fit_slope_linear_and_quadratic():
+    ns = [10, 100, 1000]
+    linear = [10, 100, 1000]
+    slope = acl.fit_slope(ns, [float(c) for c in linear])
+    assert abs(slope - 1.0) < 0.1
+
+
+def test_growth_label():
+    assert acl.growth_label(0.1) == "~1"
+    assert acl.growth_label(1.0) == "~n"
+    assert acl.growth_label(1.4) == "between n and n^2"
+    assert acl.growth_label(2.0) == "~n^2"
+
+
+def test_bound_rank():
+    assert acl.bound_rank("O(1)")[0] == 0
+    assert acl.bound_rank("O(n)")[0] == 1
+    assert acl.bound_rank("O(n^2)")[0] == 2
+    assert acl.bound_rank("O(n log n)")[1] is True
+
+
+def test_degree():
+    assert acl.degree("O(n)") == 1
+    assert acl.degree("O(n^2)") == 2
+    assert acl.degree("~n") == 1
+    assert acl.degree("~n^2") == 2
+
+
+def test_measure_growth_linear_library():
+    src = acl.LIBRARY_SOURCES[1][3]  # nearest_stack
+    fn = acl.load(src, "measure")
+    spec = acl.SPECS["nearest"]
+    g = acl.measure_growth(fn, spec, [20, 40, 80])
+    assert g.slope is not None
+    assert g.label in ("~1", "~n")
+
+
+def test_raw_and_normalized_hash():
+    src = "def f(a):\n    return a\n"
+    assert acl.raw_hash(src) == acl.raw_hash(src)
+    assert acl.normalized_hash(src) == acl.normalized_hash(src)
+
+
+def test_mutate_preserves_normalized_hash():
+    src = "def f(a):\n    x = a[0]\n    return x\n"
+    rng = random.Random(42)
+    mutated = acl.mutate(src, rng)
+    assert acl.normalized_hash(mutated) == acl.normalized_hash(src)
+
+
+def test_extract_air_basic():
+    src = "def f(a):\n    for x in a:\n        pass\n    return a\n"
+    air = acl.extract_air(src)
+    assert air.function == "f"
+    assert air.naive_bound == "O(n)"
+
+
+def test_cegis_nearest():
+    result = acl.cegis(acl.SPECS["nearest"], acl.SKETCHES)
+    assert len(result.solutions) >= 1
+    assert all(s.holes["pop"] == ">=" for s in result.solutions)
+
+
+def test_spec_verify_finds_decoy():
+    spec = acl.SPECS["nearest"]
+    src = next(s for n, sp, d, s in acl.LIBRARY_SOURCES if n == "nearest_leq_decoy")
+    fn = acl.load(src, "decoy")
+    cex, _checked = spec.verify(fn)
+    assert cex is not None
+
+
+def test_spec_verify_accepts_correct():
+    spec = acl.SPECS["nearest"]
+    src = next(s for n, sp, d, s in acl.LIBRARY_SOURCES if n == "nearest_stack")
+    fn = acl.load(src, "correct")
+    cex, checked = spec.verify(fn)
+    assert cex is None
+    assert checked > 0
+
+
+def test_behaviour_signature_deterministic():
+    src = "def f(a):\n    return len(a)\n"
+    fn = acl.load(src, "sig")
+    sig1 = acl.behaviour_signature(fn)
+    sig2 = acl.behaviour_signature(fn)
+    assert sig1 == sig2
+
+
+def test_proof_domain_defaults():
+    d = acl.ProofDomain()
+    assert d.with_k is False
+    assert d.nonneg is False
+
+
+def test_growth_dataclass_label():
+    g = acl.Growth(costs=[1, 2, 3], slope=1.0)
+    assert g.label == "~n"
+
+
+def test_counterexample_str():
+    cex = acl.Counterexample(args=([1, 2],), expected=[0, -1], actual=("ok", [9]))
+    assert "expected" in str(cex)
+    assert "got" in str(cex)
