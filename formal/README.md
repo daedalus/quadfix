@@ -9,10 +9,13 @@ two ways:
   size bound and checks the loop invariants, the amortized cost bound and
   termination, not only the final output. The decoys from the library are
   included, and each one should fail with a short counterexample.
-- **`lean/`, Lean 4 proofs.** These cover all inputs. They close part of what
+- **`lean/`, Lean 4 proofs.** These cover all *integer* inputs (`Int`, of any
+  length), not Python's floats, NaN or other objects. They close part of what
   the main README lists under "Not established": `nearest_stack` and
   `dup_guarded`, `nge_stack`, `pmax_running` and `majority_boyer` are proved
-  equal to their specifications for every input, the amortized bounds of
+  equal to their specifications for every integer input (`ngeStack` is stated
+  in index form, the position of the next greater element; the Python
+  function returns its value, `a[j]`), the amortized bounds of
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
@@ -37,7 +40,7 @@ two ways:
 | `WindowMinDeque` | `swmin_deque` / `swmin_noexpiry_decoy` | output = oracle for every k, indices increasing and values strictly increasing, front = window min, pops ≤ n, termination |
 | `NextGreater` | `nge_stack` / `nge_left_decoy` | output = oracle on every visited index, stack decreasing, top of stack = answer after the pops, pops + stack = pushes ≤ n, termination |
 | `PrefixMax` | `pmax_running` / `pmax_identity_decoy` | output = oracle, best = max of the prefix, termination |
-| `Merge` | `merge_two` / `merge_b_tail_decoy` | output sorted and a permutation of `a ++ b`, emitted prefix ≤ everything left, one element per step, termination |
+| `Merge` | `merge_two` / `merge_b_tail_decoy` | output sorted and a permutation of `a ++ b`, emitted prefix ≤ everything left, one element per main-loop step (the tails are appended in one `Tails` step), termination |
 | `Majority` | `majority_boyer` / `majority_first_decoy` | output = oracle, the vote invariant (pairs of distinct values + `count` copies of the candidate), a majority is the candidate after pass 1, termination |
 | `Cycle` | `cycle_visited`, `cycle_floyd` (`Cycle_floyd.cfg`) / `cycle_meeting_decoy` | output = oracle (first repeated node of the walk, values in −1..n), seen = walk prefix, Floyd: slow = node t and fast = node 2t, ≤ 3n steps, termination |
 | `CountingSort` | `csort_counting` / `csort_nooffset_decoy` | output sorted with the input's counts, counts = prefix counts, emitted = sorted values below `lo + c`, O(n + range), termination |
@@ -129,7 +132,10 @@ windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6
 `TreeDist` ≤ 6 nodes; `EdgeComponents` ≤ 4 seeds holding ≤ 2 of edges {1, 2};
 `Pareto` ≤ 4 points over {0, 1, 2}²; `SubtreeShapes` ≤ 7 nodes, labels {0, 1};
 `RevDist` every signed permutation with n ≤ 4. Float, NaN and non-int paths
-are covered by the Python tests, not by these models.
+are outside these models. The Python specs exercise them only where their
+random inputs include such values (for example `duplicate`, `unique`,
+`two_sum`, `majority_vote`, `levenshtein`, `centered`, `pareto_front`); for the
+comparison patterns such as `nge_stack` they are untested.
 
 ## Lean 4 (`lean/`)
 

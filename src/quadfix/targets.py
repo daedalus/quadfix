@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import itertools
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -99,22 +100,34 @@ def parse_errors(tree) -> list[str]:
     return errors[:20]
 
 
+_TARGET_IDS = itertools.count()
+
+
 def load_target(path: str, src: str):
     """Import the program as a module (not as __main__) and return its namespace."""
     import os
     import types
 
     TRACKED_FILES.add(path)
-    module = types.ModuleType("acl_target")
+    # One name per load: a caller's own `acl_target` or an earlier target
+    # keeps its sys.modules entry.
+    name = f"acl_target_{next(_TARGET_IDS)}"
+    while name in sys.modules:
+        name = f"acl_target_{next(_TARGET_IDS)}"
+    module = types.ModuleType(name)
     module.__file__ = path
     # dataclasses, typing.get_type_hints and pickle look the defining module
     # up in sys.modules; without this `@dataclass` under `from __future__
     # import annotations` fails to import.
-    sys.modules[module.__name__] = module
+    sys.modules[name] = module
     directory = os.path.dirname(os.path.abspath(path)) if not path.startswith("<") else "."
     if directory not in sys.path:
         sys.path.insert(0, directory)
-    exec(compile(src, path, "exec"), module.__dict__)  # noqa: S102 - opt-in --run
+    try:
+        exec(compile(src, path, "exec"), module.__dict__)  # noqa: S102 - opt-in --run
+    except BaseException:
+        del sys.modules[name]
+        raise
     return module.__dict__
 
 
