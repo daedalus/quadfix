@@ -16,8 +16,8 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 19 model cfgs (7k–156k
-> distinct states each, under 20 seconds per model, temporal properties
+> **Status: machine-checked.** TLC finds no error in the 27 model cfgs (2k–796k
+> distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`.
@@ -43,6 +43,14 @@ two ways:
 | `CountingSort` | `csort_counting` / `csort_nooffset_decoy` | output sorted with the input's counts, counts = prefix counts, emitted = sorted values below `lo + c`, O(n + range), termination |
 | `Myers` | `lev_myers_bitparallel`, `sim_myers_normalised` / `lev_myers_wrong_sign_decoy` (`Myers_decoy.cfg`), the divide-by-shorter bug of `sim_leftright_swap` (`Myers_sim_decoy.cfg`) | distance = DP, similarity = 1 − DP / max length (as fractions), Myers' invariant (score = last DP row, `pv`/`mv` bits = vertical deltas), one step per symbol, termination; bit operations on unbounded naturals as in Python |
 | `Coarse` | `lev_coarse_blockdiff` / `lev_coarse_nooffset_decoy` | output = differing blocks, counted position by position, one step per block, termination; block size 2 instead of 64 |
+| `PaintSpans` | `paint_skiplist` / `paint_firstbyte_decoy` | output = oracle after every span, pointers only move right and skip claimed bytes only (so a find never passes a free byte), path compression rewrites the chain as in the Python, termination |
+| `OverlapCount` | `overlap_bisect` / `overlap_touching_decoy` | output = oracle, a window that ended by my start also started before my end (the subtraction is sound), termination; bisect on a sorted list is modelled as the count it returns |
+| `Centered` | `center_hoisted` / `center_running_decoy` | output = oracle as exact fractions, the hoisted total never changes, termination; integers only (float `sum()` is checked in Python) |
+| `TreeDist` | `tdist_reroot` / `tdist_subtree_decoy` | output = oracle, after the bottom-up pass size and down describe each folded subtree, the top-down pass is final on every visited node, termination |
+| `EdgeComponents` | `ecomp_unionfind` / `ecomp_onepass_decoy` | output = oracle, parents point left (roots are minimal), every tree lies inside one component at every step, termination |
+| `Pareto` | `pareto_sweep` / `pareto_strict_decoy` | output = oracle for every order `sorted()` may return, each point is decided when scanned, best_y / best_x track the maxima, termination |
+| `SubtreeShapes` | `shapes_intern` / `shapes_unordered_decoy` | output = oracle, interned nodes have equal ids exactly when their (ordered, labelled) shapes are equal, ids ≤ nodes, termination |
+| `RevDist` | `revdist_stack` / `revdist_nohurdle_decoy` | output = breadth-first reversal distance on every signed permutation with n ≤ 4, stack components = the pairwise overlap components of `revdist_overlap`, each walk step marks a new black edge, pops + stack ≤ 2n + 2, termination; the closing hurdle passes are definitions, and no fortress occurs at these sizes |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -70,6 +78,14 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config Cycle_floyd.cfg Cycle.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config CountingSort.cfg CountingSort.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Myers.cfg Myers.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Coarse.cfg Coarse.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PaintSpans.cfg PaintSpans.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config OverlapCount.cfg OverlapCount.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Centered.cfg Centered.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config TreeDist.cfg TreeDist.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config EdgeComponents.cfg EdgeComponents.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Pareto.cfg Pareto.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SubtreeShapes.cfg SubtreeShapes.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config RevDist.cfg RevDist.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -90,6 +106,14 @@ java -cp tla2tools.jar tlc2.TLC -config CountingSort_decoy.cfg CountingSort.tla 
 java -cp tla2tools.jar tlc2.TLC -config Myers_decoy.cfg Myers.tla              # e.g. a = <<0>>, b = <<1, 1>>
 java -cp tla2tools.jar tlc2.TLC -config Myers_sim_decoy.cfg Myers.tla          # e.g. a = <<0>>, b = <<1, 0>>
 java -cp tla2tools.jar tlc2.TLC -config Coarse_decoy.cfg Coarse.tla            # e.g. a = <<0>>, b = <<0>>
+java -cp tla2tools.jar tlc2.TLC -config PaintSpans_decoy.cfg PaintSpans.tla    # sp = <<<<0, 1>>, <<0, 2>>>>
+java -cp tla2tools.jar tlc2.TLC -config OverlapCount_decoy.cfg OverlapCount.tla # w = <<<<0, 1>>, <<1, 1>>>>
+java -cp tla2tools.jar tlc2.TLC -config Centered_decoy.cfg Centered.tla        # e.g. a = <<0, 1>>
+java -cp tla2tools.jar tlc2.TLC -config TreeDist_decoy.cfg TreeDist.tla        # p = <<0, 1>>
+java -cp tla2tools.jar tlc2.TLC -config EdgeComponents_decoy.cfg EdgeComponents.tla # g = <<<<1>>, <<2>>, <<1, 2>>>>
+java -cp tla2tools.jar tlc2.TLC -config Pareto_decoy.cfg Pareto.tla            # two equal points
+java -cp tla2tools.jar tlc2.TLC -config SubtreeShapes_decoy.cfg SubtreeShapes.tla # 7 nodes, mirrored leaves
+java -cp tla2tools.jar tlc2.TLC -config RevDist_decoy.cfg RevDist.tla          # q = <<2, 1>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -99,8 +123,13 @@ java -cp tla2tools.jar tlc2.TLC -config Coarse_decoy.cfg Coarse.tla            #
 shifted by one, because TLC configs take no negative numbers. `Merge` takes
 sorted inputs only; `Cycle` uses values −1..MaxLen and length ≤ 5;
 `CountingSort` values −2..2 and length ≤ 5; `Myers` alphabet {0, 1, 2} and
-length ≤ 4; `Coarse` alphabet {0, 1}, length ≤ 5 and blocks of 2. Float, NaN and
-non-int paths are covered by the Python tests, not by these models.
+length ≤ 4; `Coarse` alphabet {0, 1}, length ≤ 5 and blocks of 2;
+`PaintSpans` ≤ 3 spans with offsets 0..2 and sizes 0..3; `OverlapCount` ≤ 4
+windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6;
+`TreeDist` ≤ 6 nodes; `EdgeComponents` ≤ 4 seeds holding ≤ 2 of edges {1, 2};
+`Pareto` ≤ 4 points over {0, 1, 2}²; `SubtreeShapes` ≤ 7 nodes, labels {0, 1};
+`RevDist` every signed permutation with n ≤ 4. Float, NaN and non-int paths
+are covered by the Python tests, not by these models.
 
 ## Lean 4 (`lean/`)
 
@@ -132,7 +161,9 @@ stack is needed.
 `window_deque`, `hist_stack`, `two_sum_guarded`, `unique_guarded`,
 `drain_iter`, `wsum_running`, `interleave_stack`, `swmin_deque`, `merge_two`,
 `cycle_visited`, `cycle_floyd`, `csort_counting`, `lev_myers_bitparallel`,
-`sim_myers_normalised` and `lev_coarse_blockdiff` are only model-checked in
+`sim_myers_normalised`, `lev_coarse_blockdiff`, `paint_skiplist`,
+`overlap_bisect`, `center_hoisted`, `tdist_reroot`, `ecomp_unionfind`,
+`pareto_sweep`, `shapes_intern` and `revdist_stack` are only model-checked in
 TLA+ (bounded). `hamming_distance` has no replacement to check. Their
 all-input proofs, and a link between these models and the Python source (the
 Lean and TLA+ code is a hand translation), are left open.
