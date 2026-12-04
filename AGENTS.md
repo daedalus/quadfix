@@ -20,7 +20,7 @@ someone else's program unguarded.
 
 0. Always make surgical changes.
 1. **Always follow existing conventions.** Before adding anything, find the closest existing example and match it: section placement, naming, function shape, flag names, error handling, comment style. Concretely:
-   - New problems register in `SPECS`; implementations (fast, slow, decoy) in `LIBRARY_SOURCES`; sketches in `SKETCHES`.
+   - New problems register in `SPECS`; implementations (fast, slow, decoy) as `[[impl]]` in `library.toml` (loaded into `LIBRARY_SOURCES`); sketches in `SKETCHES`.
    - Code goes in the concern module under `src/quadfix/` that matches it (see Layout). `acl.py` is a compatibility facade, not an implementation home.
    - If a convention appears wrong, fix it in one place for everything rather than working around it locally, and say so.
 2. Never bypass the pre-commit hooks (`--no-verify`). Fix the warnings, then recommit.
@@ -105,7 +105,7 @@ someone else's program unguarded.
 ## Workflow: add a problem
 
 1. Write the spec from the mathematical definition: oracle, bounded-exhaustive inputs, random inputs. Register it in `SPECS`.
-2. Add slow, fast and decoy implementations to `LIBRARY_SOURCES`. The decoy must fail with a minimal counterexample.
+2. Add slow, fast and decoy implementations to `library.toml`. The decoy must fail with a minimal counterexample.
 3. If CEGIS should find it, add or extend a sketch in `SKETCHES`.
 4. Run `python -m quadfix demo` — it must end with "All self-checks passed."
 5. Add a `formal/tla` model with a decoy cfg (Rule 20) and a README row.
@@ -131,7 +131,8 @@ someone else's program unguarded.
 src/quadfix/        the tool, split by concern
   common.py         small shared utilities
   specs.py          SAIR: oracles and specifications
-  library.py        reference implementations (source strings)
+  library.py        loads library.toml into LIBRARY_SOURCES
+  library.toml      reference implementations (source strings)
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth from executed lines
   cegis.py          sketch synthesis
