@@ -205,3 +205,17 @@ def test_proves_new_replacements_or_reports_unsupported():
         spec = next(s for n, s, _d, _src in acl.LIBRARY_SOURCES if n == slow)
         p = acl.prove_equivalent(lib(slow), lib(fast), acl.SPECS[spec].proof_domain, 3)
         assert p.status == "unsupported" and "hashing" in p.reason, (slow, p.summary())
+
+
+def test_regression_two_sum_proof_covers_any_target():
+    # the second argument is a target, not a window size: a difference at
+    # t = 100 (outside 1..n+1) must be found
+    domain = acl.SPECS["two_sum"].proof_domain
+    slow = lib("two_sum_pairs")
+
+    def odd(a, t):
+        return None if t == 100 else slow(a, t)
+
+    assert acl.prove_equivalent(slow, slow, domain, 3).status == "proved"  # control
+    p = acl.prove_equivalent(slow, odd, domain, 3)
+    assert p.status == "counterexample" and p.counterexample[1] == 100

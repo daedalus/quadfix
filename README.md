@@ -299,8 +299,8 @@ Established for each accepted replacement:
 With `--prove`, additionally:
 
 - equivalence to your original function for **every** integer list up to the
-  length bound (and every window size), proved by Z3, for code inside the
-  supported subset.
+  length bound (and every window size, or every integer target for
+  `two_sum`), proved by Z3, for code inside the supported subset.
 
 Not established:
 
@@ -315,9 +315,11 @@ Not established:
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
   unguarded and need hashable edges and labels). They assume hash agrees with `==`, `==` is
-  reflexive for non-NaN values, and `==` has no side effects.
+  reflexive for non-NaN values, transitive (an equivalence relation: `interleave`
+  groups labels by it) and free of side effects.
 - **Argument mutation.** Specs compare return values only. `drain_iter`
-  empties the queue like `pop(0)` does, but only when it returns normally.
+  consumes the queue like `pop(0)` does, also when an addition raises, but
+  not atomically: concurrent callers on one queue need their own lock.
 
 ## Formal models
 

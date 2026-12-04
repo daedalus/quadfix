@@ -267,9 +267,12 @@ spec = "two_sum"
 decoy = false
 src = '''
 def two_sum_guarded(nums, target):
-    if not (isinstance(target, int) and all(isinstance(x, int) for x in nums)):
-        for i in range(len(nums)):
-            for j in range(i + 1, len(nums)):
+    # exact int/bool only: a subclass may redefine + and -
+    exact = (int, bool)
+    if not (target.__class__ in exact and all(x.__class__ in exact for x in nums)):
+        n = len(nums)
+        for i in range(n):
+            for j in range(i + 1, n):
                 if nums[i] + nums[j] == target:
                     return i, j
         return None
@@ -316,6 +319,8 @@ spec = "unique"
 decoy = false
 src = '''
 def unique_guarded(xs):
+    if not isinstance(xs, (list, tuple)):
+        xs = list(xs)  # one-shot iterators: the fallback rereads xs
     seen = set()
     out = []
     try:
@@ -366,8 +371,13 @@ decoy = false
 src = '''
 def drain_iter(queue):
     total = 0
-    for x in queue:
-        total += x
+    i = -1
+    try:
+        for i, x in enumerate(queue):
+            total += x
+    except BaseException:
+        del queue[: i + 1]  # pop(0) had already removed the failing item
+        raise
     queue.clear()
     return total
 '''
@@ -426,7 +436,8 @@ decoy = false
 src = '''
 def wsum_running(a, k):
     n = len(a)
-    if k > n or not all(isinstance(x, int) for x in a):
+    # exact int/bool only: a subclass may redefine + and -
+    if k > n or not all(x.__class__ in (int, bool) for x in a):
         return [sum(a[i : i + k]) for i in range(n - k + 1)]
     total = sum(a[:k])
     result = [total]
@@ -685,7 +696,7 @@ decoy = false
 src = '''
 def majority_scan(a):
     for x in a:
-        if sum(1 for y in a if y == x) > len(a) // 2:
+        if sum(1 for y in a if y is x or y == x) > len(a) // 2:
             return x
     return None
 '''
@@ -702,11 +713,12 @@ def majority_boyer(a):
         if count == 0:
             candidate = x
             count = 1
-        elif x == candidate:
+        elif x is candidate or x == candidate:
             count += 1
         else:
             count -= 1
-    return candidate if sum(1 for x in a if x == candidate) > len(a) // 2 else None
+    hits = sum(1 for x in a if x is candidate or x == candidate)
+    return candidate if hits > len(a) // 2 else None
 '''
 
 # Returns the first element, which is often but not always the majority.
@@ -966,6 +978,27 @@ spec = "levenshtein"
 decoy = false
 src = '''
 def lev_myers_bitparallel(a, b):
+    # dict lookups match by identity and need hashable tokens; the spec
+    # compares with ==: NaN-like or unhashable tokens take the exact DP
+    try:
+        exact = all(c == c and hash(c) is not None for c in (*a, *b))
+    except TypeError:
+        exact = False
+    if not exact:
+        n, m = len(a), len(b)
+        if n == 0 or m == 0:
+            dist = max(n, m)
+        else:
+            prev = list(range(n + 1))
+            curr = [0] * (n + 1)
+            for j in range(1, m + 1):
+                curr[0] = j
+                for i in range(1, n + 1):
+                    cost = 0 if a[i - 1] == b[j - 1] else 1
+                    curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+                prev, curr = curr, prev
+            dist = prev[n]
+        return dist
     if a == b:
         return 0
     if len(a) == 0:
@@ -1038,7 +1071,8 @@ def lev_coarse_quadratic(a, b):
     for start in range(0, n, 64):
         same = True
         for i in range(start, start + 64):
-            if (a[i] if i < len(a) else None) != (b[i] if i < len(b) else None):
+            in_a, in_b = i < len(a), i < len(b)
+            if in_a != in_b or (in_a and a[i] != b[i]):
                 same = False
                 break
         if not same:
@@ -1121,6 +1155,27 @@ spec = "levenshtein_similarity"
 decoy = false
 src = '''
 def sim_myers_normalised(a, b):
+    # dict lookups match by identity and need hashable tokens; the spec
+    # compares with ==: NaN-like or unhashable tokens take the exact DP
+    try:
+        exact = all(c == c and hash(c) is not None for c in (*a, *b))
+    except TypeError:
+        exact = False
+    if not exact:
+        n, m = len(a), len(b)
+        if n == 0 or m == 0:
+            dist = max(n, m)
+        else:
+            prev = list(range(n + 1))
+            curr = [0] * (n + 1)
+            for j in range(1, m + 1):
+                curr[0] = j
+                for i in range(1, n + 1):
+                    cost = 0 if a[i - 1] == b[j - 1] else 1
+                    curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+                prev, curr = curr, prev
+            dist = prev[n]
+        return 1.0 - dist / max(n, m) if max(n, m) else 1.0
     if not a and not b:
         return 1.0
     if len(a) == 0:

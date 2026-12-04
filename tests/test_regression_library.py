@@ -1,0 +1,166 @@
+"""Regressions from the Sourcery review of PRs #6 and #8 (library implementations)."""
+
+from __future__ import annotations
+
+import pytest
+
+import quadfix.acl as acl
+
+NAN = float("nan")
+
+
+def lib(name):
+    src = next(s for n, _spec, _decoy, s in acl.LIBRARY_SOURCES if n == name)
+    return acl.load(src, f"test:{name}")
+
+
+def impls(spec):
+    return [n for n, s, d, _src in acl.LIBRARY_SOURCES if s == spec and not d]
+
+
+def oracle(spec, *args):
+    return acl.SPECS[spec].oracle(*acl.copy_args(args))
+
+
+class Off(int):
+    """An int whose + and - are off by one: hashing/subtraction tricks diverge."""
+
+    def __add__(self, other):
+        return Off(int(self) + int(other) + 1)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return Off(int(self) - int(other) + 1)
+
+    def __rsub__(self, other):
+        return Off(int(other) - int(self) + 1)
+
+    __hash__ = int.__hash__
+
+
+@pytest.mark.parametrize(
+    "spec, args",
+    [
+        ("two_sum", ([Off(1), Off(2), Off(5)], Off(4))),
+        ("window_sum", ([Off(1), Off(2), Off(3)], 2)),
+    ],
+)
+def test_regression_int_subclass_takes_the_exact_path(spec, args):
+    expected = oracle(spec, *args)
+    assert oracle(spec, *args) == expected  # control
+    for name in impls(spec):
+        assert lib(name)(*acl.copy_args(args)) == expected, name
+
+
+def test_regression_unique_keeps_generator_prefix():
+    def gen():
+        yield 1
+        yield [2]
+        yield 3
+
+    for name in impls("unique"):
+        assert lib(name)(gen()) == [1, [2], 3], name
+
+
+class Poison:
+    def __radd__(self, other):
+        raise RuntimeError("poison")
+
+
+@pytest.mark.parametrize("pos", [0, 2, 3])
+def test_regression_drain_error_consumes_like_pop0(pos):
+    def queue():
+        q = [1, 2, 3, 4]
+        q[pos] = Poison()
+        return q
+
+    reference = queue()
+    with pytest.raises(RuntimeError):
+        lib("drain_pop0")(reference)
+    for name in impls("drain"):
+        q = queue()
+        with pytest.raises(RuntimeError):
+            lib(name)(q)
+        assert len(q) == len(reference), name
+
+
+@pytest.mark.parametrize(
+    "spec, a, b",
+    [
+        ("levenshtein", [NAN], [NAN]),
+        ("levenshtein", [1, NAN], [2, NAN]),
+        ("levenshtein_similarity", [1, NAN], [2, NAN]),
+        ("levenshtein", [[1]], [[2]]),
+        ("levenshtein", [[1], 2], [[1], 3]),
+        ("levenshtein_similarity", [[1]], [[1], [2]]),
+    ],
+)
+def test_regression_myers_matches_oracle_on_nan_and_unhashable(spec, a, b):
+    expected = oracle(spec, a, b)
+    for name in impls(spec):
+        assert acl.run_safe(lib(name), (a, b)) == ("ok", expected), name
+
+
+@pytest.mark.parametrize("a, b", [([None], []), ([], [None]), ([None, None], [None])])
+def test_regression_coarse_missing_is_not_none(a, b):
+    expected = oracle("levenshtein_coarse", a, b)
+    assert expected == 1
+    for name in impls("levenshtein_coarse"):
+        assert lib(name)(a, b) == expected, name
+
+
+def test_regression_majority_counts_like_list_count():
+    for a in ([NAN] * 3, [NAN, NAN, 1], [NAN, float("nan"), NAN]):
+        expected = oracle("majority_vote", a)
+        for name in impls("majority_vote"):
+            got = lib(name)(list(a))
+            assert got is expected or got == expected, (name, a)
+
+
+# -- every oracle against values derived by hand, not by the oracle itself ----
+# (the Rule-19 self-check verifies the oracle against its own cases; a broken
+# oracle would pass it, so each spec also gets independent expectations)
+HAND = [
+    ("nearest", ([3, 1, 4, 1, 5],), [-1, -1, 1, -1, 3]),
+    ("window", ([1, 3, 2, 5], 2), [3, 3, 5]),
+    ("histogram", ([2, 1, 5, 6, 2, 3],), 10),
+    ("duplicate", ([1, 2, True],), True),
+    ("duplicate", ([NAN, NAN],), False),
+    ("sliding_window_min", ([4, 2, 3, 1], 2), [2, 2, 1]),
+    ("levenshtein", (b"kitten", b"sitting"), 3),
+    ("levenshtein_similarity", (b"ab", b"ac"), 0.5),
+    ("levenshtein_coarse", (bytes(65), bytes(64) + b"\x01"), 1),
+    ("hamming_distance", (b"karolin", b"kathrin"), 3),
+    ("subtree_shapes", ([-1, 0, 0], ["a", "b", "b"]), [0, 1, 1]),
+    ("unique", ([1, True, 2, 1.0],), [1, 2]),
+    ("next_greater_element", ([2, 1, 3],), [3, 3, -1]),
+]
+
+
+@pytest.mark.parametrize("spec, args, expected", HAND)
+def test_oracle_matches_hand_derived_values(spec, args, expected):
+    assert acl.SPECS[spec].oracle(*args) == expected
+
+
+def test_every_spec_has_a_hand_derived_case():
+    covered = {s for s, _a, _e in HAND}
+    by_hand = {
+        "two_sum",
+        "drain",
+        "window_sum",
+        "interleave",
+        "merge_two_sorted_lists",
+        "prefix_max",
+        "majority_vote",
+        "cycle_detection",
+        "counting_sort",
+        "reversal_distance",
+        "edge_components",
+        "tree_distance_sums",
+        "paint_spans",
+        "overlap_count",
+        "centered",
+        "pareto_front",
+    }  # hand-checked in test_problems.py / test_patterns.py / test_fuzzer_ports.py
+    assert set(acl.SPECS) <= covered | by_hand

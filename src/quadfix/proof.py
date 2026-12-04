@@ -352,7 +352,8 @@ def prove_equivalent(
 ) -> Proof:
     """Prove f and g behave identically (same result, or same exception type) on
     every list of integers of length <= max_n (and every k in 1..n+1 when the
-    domain has a window argument), or return the smallest counterexample."""
+    domain has a window argument, or every integer target when it has a target
+    argument), or return the smallest counterexample."""
     global _PATH
     require_z3()
     start = time.perf_counter()
@@ -363,7 +364,9 @@ def prove_equivalent(
             for n in range(max_n + 1):
                 xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
                 assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
-                for k in range(1, n + 2) if domain.with_k else (None,):
+                # window: k enumerated 1..n+1; target: one symbolic integer
+                target = SymInt(z3.Int("t")) if domain.with_target else None
+                for k in range(1, n + 2) if domain.with_k else (target,):
 
                     def args():
                         return (list(xs),) if k is None else (list(xs), k)
@@ -379,6 +382,8 @@ def prove_equivalent(
                         if _PATH.solver.check() == z3.sat:
                             model = _PATH.solver.model()
                             values = [model.eval(x.e, model_completion=True).as_long() for x in xs]
+                            if isinstance(k, SymInt):
+                                k = model.eval(k.e, model_completion=True).as_long()
                             cex = [values] + ([k] if k is not None else [])
                             _PATH = None
                             proof.status = "counterexample"

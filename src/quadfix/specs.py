@@ -34,6 +34,7 @@ class ProofDomain:
 
     with_k: bool = False  # second argument k, enumerated concretely 1..n+1
     nonneg: bool = False  # values constrained to be >= 0
+    with_target: bool = False  # second argument t, any integer (symbolic)
 
 
 class Spec:
@@ -504,7 +505,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s, -1) for s in shapes(n, rng)],  # values >= 0: no pair
-        ProofDomain(with_k=True),
+        ProofDomain(with_target=True),
     ),
     "unique": Spec(
         "unique",
