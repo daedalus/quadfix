@@ -170,6 +170,15 @@ Not established:
 - **The guarded duplicate rewrite in every case.** It assumes hash agrees with
   `==`, `==` is reflexive for non-NaN values, and `==` has no side effects.
 
+## Formal models
+
+`formal/` contains TLA+ models of the linear replacements and of the CEGIS loop,
+for the TLC model checker, and Lean 4 proofs that `nearest_stack` and
+`dup_guarded` match their specifications on all inputs. It also proves the
+amortized bound of `nearest_stack` and that CEGIS returns exactly the correct
+candidates. See [`formal/README.md`](formal/README.md); these files have not
+been machine-checked yet.
+
 ## Tests
 
 ```bash
@@ -183,6 +192,8 @@ acl.py              the tool and the laboratory (single file)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 tests/test_acl.py   pytest suite
+formal/tla/         TLA+ models (TLC)
+formal/lean/        Lean 4 proofs (lake build)
 prototypes/         the original prototypes, verbatim
 ```
 
