@@ -1,0 +1,38 @@
+# Ruff config. Matches daedalus/fuzzer's rule set.
+target-version = "py310"
+line-length = 100
+
+# prototypes/: verbatim history, never edited.
+# samples/: test fixtures; broken.py has a deliberate syntax error, and
+#   tests assert on their line numbers.
+extend-exclude = ["prototypes", "samples", "formal"]
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+]
+ignore = [
+    "E501",  # line too long (handled by the formatter)
+]
+
+# Ratchet: rules acl.py broke when ruff was introduced. Fixing one means
+# deleting it here in the same commit. Never add to this list.
+[lint.per-file-ignores]
+"acl.py" = [
+    "B008",    # ProofDomain() default
+    "B023",    # args() closure, called inside the same iteration
+    "B904",
+    "B905",    # zip() without strict=
+    "E731",    # lambda assignment
+    "E741",    # ambiguous names (l, I)
+    "SIM103",
+    "SIM105",
+    "SIM113",
+]
+"tests/*.py" = ["E731"]

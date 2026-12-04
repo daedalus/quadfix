@@ -87,8 +87,8 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Callable, Iterable
 
 try:
     import tree_sitter_python
@@ -120,8 +120,9 @@ def section(title: str) -> None:
 
 def table(headers: list[str], rows: list[list]) -> None:
     rows = [[str(c) for c in r] for r in rows]
-    widths = [max(len(h), *(len(r[i]) for r in rows)) if rows else len(h)
-              for i, h in enumerate(headers)]
+    widths = [
+        max(len(h), *(len(r[i]) for r in rows)) if rows else len(h) for i, h in enumerate(headers)
+    ]
     print("  " + "  ".join(h.ljust(w) for h, w in zip(headers, widths)))
     print("  " + "  ".join("-" * w for w in widths))
     for r in rows:
@@ -154,8 +155,11 @@ def load(src: str, tag: str) -> Callable:
     filename = f"<acl:{tag}>"
     namespace = {"deque": deque, "heapq": heapq}
     exec(compile(src, filename, "exec"), namespace)  # noqa: S102 - our own sources
-    fns = [v for v in namespace.values()
-           if inspect.isfunction(v) and v.__code__.co_filename == filename]
+    fns = [
+        v
+        for v in namespace.values()
+        if inspect.isfunction(v) and v.__code__.co_filename == filename
+    ]
     if len(fns) != 1:
         raise ValueError(f"{tag}: expected exactly one function, found {len(fns)}")
     return fns[0]
@@ -171,6 +175,7 @@ def lists(alphabet: tuple, lo: int, hi: int) -> Iterable[list]:
 # 1. SAIR - semantic specifications
 # ============================================================================
 
+
 @dataclass
 class Counterexample:
     args: tuple
@@ -180,29 +185,40 @@ class Counterexample:
     def __str__(self) -> str:
         shown = ", ".join(repr(a) for a in self.args)
         return f"f({shown}) expected {self.expected!r}, got {self.actual[1]!r}" + (
-            "" if self.actual[0] == "ok" else " (raised)")
+            "" if self.actual[0] == "ok" else " (raised)"
+        )
 
 
 @dataclass(frozen=True)
 class ProofDomain:
     """Input space for --prove: integer lists, optionally a window k."""
-    with_k: bool = False      # second argument k, enumerated concretely 1..n+1
-    nonneg: bool = False      # values constrained to be >= 0
+
+    with_k: bool = False  # second argument k, enumerated concretely 1..n+1
+    nonneg: bool = False  # values constrained to be >= 0
 
 
 class Spec:
     """A problem defined by an oracle plus the input sets used to check it."""
 
-    def __init__(self, name, arity_, description, oracle, exhaustive, random_cases,
-                 worst, proof_domain=ProofDomain()):
+    def __init__(
+        self,
+        name,
+        arity_,
+        description,
+        oracle,
+        exhaustive,
+        random_cases,
+        worst,
+        proof_domain=ProofDomain(),
+    ):
         self.name = name
         self.arity = arity_
         self.description = description
         self.oracle = oracle
-        self._exhaustive = exhaustive        # () -> iterable of arg tuples
-        self._random = random_cases          # rng -> iterable of arg tuples
-        self.worst = worst                   # (n, rng) -> iterable of arg tuples
-        self.proof_domain = proof_domain     # input space for --prove
+        self._exhaustive = exhaustive  # () -> iterable of arg tuples
+        self._random = random_cases  # rng -> iterable of arg tuples
+        self.worst = worst  # (n, rng) -> iterable of arg tuples
+        self.proof_domain = proof_domain  # input space for --prove
         self._cases = None
 
     def cases(self):
@@ -227,25 +243,26 @@ class Spec:
         return run_safe(fn, cex.args) == ("ok", cex.expected)
 
 
-NAN = float("nan")          # one shared object: identity matters for set()
+NAN = float("nan")  # one shared object: identity matters for set()
 UNHASHABLE = [0]
 
 
 def oracle_nearest(a):
     # r_i = max{ j < i : a_j < a_i }, or -1 if no such j
-    return [max((j for j in range(i) if a[j] < a[i]), default=-1)
-            for i in range(len(a))]
+    return [max((j for j in range(i) if a[j] < a[i]), default=-1) for i in range(len(a))]
 
 
 def oracle_window(a, k):
     # maximum of every length-k window a[i..i+k-1]; empty when k > len(a)
-    return [max(a[i:i + k]) for i in range(len(a) - k + 1)]
+    return [max(a[i : i + k]) for i in range(len(a) - k + 1)]
 
 
 def oracle_histogram(h):
     # max over intervals [i, j] of min(h[i..j]) * (j - i + 1); 0 for empty input
-    return max((min(h[i:j + 1]) * (j - i + 1)
-                for i in range(len(h)) for j in range(i, len(h))), default=0)
+    return max(
+        (min(h[i : j + 1]) * (j - i + 1) for i in range(len(h)) for j in range(i, len(h))),
+        default=0,
+    )
 
 
 def oracle_duplicate(a):
@@ -257,52 +274,72 @@ def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
     """Adversarial shapes: different algorithms hit their worst case on different
     ones, so cost is the maximum over all of them."""
     return [
-        list(range(low, low + n)),                   # increasing
-        list(range(low + n, low, -1)),               # decreasing
-        [low + 1] * n,                               # constant (ties everywhere)
-        [low + (i % 2) for i in range(n)],           # zig-zag
+        list(range(low, low + n)),  # increasing
+        list(range(low + n, low, -1)),  # decreasing
+        [low + 1] * n,  # constant (ties everywhere)
+        [low + (i % 2) for i in range(n)],  # zig-zag
         [rng.randint(low, low + 50) for _ in range(n)],
     ]
 
 
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
-        "nearest", 1, "index of nearest strictly smaller element to the left, or -1",
+        "nearest",
+        1,
+        "index of nearest strictly smaller element to the left, or -1",
         oracle_nearest,
         lambda: ((a,) for a in lists((-1, 0, 1), 0, 6)),
-        lambda rng: [([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],)
-                     for _ in range(300)],
+        lambda rng: [
+            ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],) for _ in range(300)
+        ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
     ),
     "window": Spec(
-        "window", 2, "maximum of every window of size k (k >= 1)",
+        "window",
+        2,
+        "maximum of every window of size k (k >= 1)",
         oracle_window,
         lambda: ((a, k) for a in lists((-1, 0, 1), 0, 6) for k in range(1, len(a) + 2)),
-        lambda rng: [(a, rng.randint(1, len(a) + 1))
-                     for a in ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))]
-                               for _ in range(300))],
+        lambda rng: [
+            (a, rng.randint(1, len(a) + 1))
+            for a in ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))] for _ in range(300))
+        ],
         lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
         ProofDomain(with_k=True),
     ),
     "histogram": Spec(
-        "histogram", 1, "largest rectangle under a histogram of heights >= 0",
+        "histogram",
+        1,
+        "largest rectangle under a histogram of heights >= 0",
         oracle_histogram,
         lambda: ((h,) for h in lists((0, 1, 2, 3), 0, 6)),
-        lambda rng: [([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],)
-                     for _ in range(200)],
+        lambda rng: [
+            ([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],) for _ in range(200)
+        ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
-
         ProofDomain(nonneg=True),
     ),
     "duplicate": Spec(
-        "duplicate", 1, "does any pair i < j satisfy a[i] == a[j]? (any objects)",
+        "duplicate",
+        1,
+        "does any pair i < j satisfy a[i] == a[j]? (any objects)",
         oracle_duplicate,
         # 1 == True, a shared NaN object, a string and an unhashable list
         lambda: ((a,) for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 4)),
-        lambda rng: [([rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
-                       for _ in range(rng.randint(0, 12))],) for _ in range(300)],
-        lambda n, rng: [(list(range(n)),), (list(range(n, 0, -1)),),
-                        (rng.sample(range(10 * n), n),)],
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            (list(range(n)),),
+            (list(range(n, 0, -1)),),
+            (rng.sample(range(10 * n), n),),
+        ],
     ),
 }
 
@@ -310,13 +347,14 @@ SPECS: dict[str, Spec] = {
 # 2. Implementation library (sources, so AIR and mutation can read them)
 # ============================================================================
 
+
 @dataclass
 class Impl:
     name: str
     spec: str
     decoy: bool
     src: str
-    origin: str = ""            # for mutants/synthesized: what they came from
+    origin: str = ""  # for mutants/synthesized: what they came from
     fn: Callable | None = None
 
     def __post_init__(self):
@@ -328,7 +366,11 @@ class Impl:
 
 LIBRARY_SOURCES = [
     # ---- nearest smaller -------------------------------------------------
-    ("nearest_scan", "nearest", False, """
+    (
+        "nearest_scan",
+        "nearest",
+        False,
+        """
 def nearest_scan(a):
     result = []
     for i in range(len(a)):
@@ -337,8 +379,13 @@ def nearest_scan(a):
             j -= 1
         result.append(j)
     return result
-"""),
-    ("nearest_stack", "nearest", False, """
+""",
+    ),
+    (
+        "nearest_stack",
+        "nearest",
+        False,
+        """
 def nearest_stack(a):
     stack = []
     result = []
@@ -348,8 +395,13 @@ def nearest_stack(a):
         result.append(stack[-1] if stack else -1)
         stack.append(i)
     return result
-"""),
-    ("nearest_leq_decoy", "nearest", True, """
+""",
+    ),
+    (
+        "nearest_leq_decoy",
+        "nearest",
+        True,
+        """
 def nearest_leq_decoy(a):
     stack = []
     result = []
@@ -359,9 +411,14 @@ def nearest_leq_decoy(a):
         result.append(stack[-1] if stack else -1)
         stack.append(i)
     return result
-"""),
+""",
+    ),
     # ---- sliding-window maximum ----------------------------------------
-    ("window_scan", "window", False, """
+    (
+        "window_scan",
+        "window",
+        False,
+        """
 def window_scan(a, k):
     result = []
     for i in range(len(a) - k + 1):
@@ -371,8 +428,13 @@ def window_scan(a, k):
                 best = a[j]
         result.append(best)
     return result
-"""),
-    ("window_heap", "window", False, """
+""",
+    ),
+    (
+        "window_heap",
+        "window",
+        False,
+        """
 def window_heap(a, k):
     heap = []
     result = []
@@ -383,8 +445,13 @@ def window_heap(a, k):
         if i >= k - 1:
             result.append(-heap[0][0])
     return result
-"""),
-    ("window_deque", "window", False, """
+""",
+    ),
+    (
+        "window_deque",
+        "window",
+        False,
+        """
 def window_deque(a, k):
     q = deque()
     result = []
@@ -397,8 +464,13 @@ def window_deque(a, k):
         if i >= k - 1:
             result.append(a[q[0]])
     return result
-"""),
-    ("window_noexpiry_decoy", "window", True, """
+""",
+    ),
+    (
+        "window_noexpiry_decoy",
+        "window",
+        True,
+        """
 def window_noexpiry_decoy(a, k):
     q = deque()
     result = []
@@ -409,9 +481,14 @@ def window_noexpiry_decoy(a, k):
         if i >= k - 1:
             result.append(a[q[0]])
     return result
-"""),
+""",
+    ),
     # ---- largest rectangle in a histogram ------------------------------
-    ("hist_intervals", "histogram", False, """
+    (
+        "hist_intervals",
+        "histogram",
+        False,
+        """
 def hist_intervals(h):
     best = 0
     for i in range(len(h)):
@@ -422,8 +499,13 @@ def hist_intervals(h):
             if low * (j - i + 1) > best:
                 best = low * (j - i + 1)
     return best
-"""),
-    ("hist_stack", "histogram", False, """
+""",
+    ),
+    (
+        "hist_stack",
+        "histogram",
+        False,
+        """
 def hist_stack(h):
     stack = []
     best = 0
@@ -436,8 +518,13 @@ def hist_stack(h):
             best = max(best, h[j] * (i - left - 1))
         stack.append(i)
     return best
-"""),
-    ("hist_width_decoy", "histogram", True, """
+""",
+    ),
+    (
+        "hist_width_decoy",
+        "histogram",
+        True,
+        """
 def hist_width_decoy(h):
     stack = []
     best = 0
@@ -450,27 +537,42 @@ def hist_width_decoy(h):
             best = max(best, h[j] * (i - left))
         stack.append(i)
     return best
-"""),
+""",
+    ),
     # ---- duplicate detection -------------------------------------------
-    ("dup_pairs", "duplicate", False, """
+    (
+        "dup_pairs",
+        "duplicate",
+        False,
+        """
 def dup_pairs(a):
     for i in range(len(a)):
         for j in range(i + 1, len(a)):
             if a[i] == a[j]:
                 return True
     return False
-"""),
+""",
+    ),
     # The rewrite proposed in the original conversation: wrong for a shared NaN
     # object (set() checks identity first) and raises on unhashable elements.
-    ("dup_set_decoy", "duplicate", True, """
+    (
+        "dup_set_decoy",
+        "duplicate",
+        True,
+        """
 def dup_set_decoy(a):
     return len(set(a)) != len(a)
-"""),
+""",
+    ),
     # Guarded rewrite: skip NaN-like values (x != x never equal anything under ==),
     # and fall back to the exact pairwise scan if any element is unhashable.
     # Preconditions: hash consistent with ==, == reflexive for non-NaN values,
     # and == free of side effects (the number/order of == calls changes).
-    ("dup_guarded", "duplicate", False, """
+    (
+        "dup_guarded",
+        "duplicate",
+        False,
+        """
 def dup_guarded(a):
     seen = set()
     try:
@@ -487,7 +589,8 @@ def dup_guarded(a):
                 if a[i] == a[j]:
                     return True
         return False
-"""),
+""",
+    ),
 ]
 
 # ============================================================================
@@ -504,14 +607,21 @@ POP_METHODS = {"pop", "popleft", "remove", "discard"}
 HEAP_PUSH = {"heappush"}
 HEAP_POP = {"heappop", "heapreplace", "heappushpop"}
 MIRROR = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}
-PATTERN_TYPES = {"pattern_list", "tuple_pattern", "list_pattern", "tuple", "list",
-                 "parenthesized_expression", "list_splat_pattern"}
+PATTERN_TYPES = {
+    "pattern_list",
+    "tuple_pattern",
+    "list_pattern",
+    "tuple",
+    "list",
+    "parenthesized_expression",
+    "list_splat_pattern",
+}
 
 
-def _make_parser() -> "Parser":
+def _make_parser() -> Parser:
     try:
-        return Parser(PY_LANGUAGE)            # py-tree-sitter >= 0.22
-    except TypeError:                         # older bindings
+        return Parser(PY_LANGUAGE)  # py-tree-sitter >= 0.22
+    except TypeError:  # older bindings
         parser = Parser()
         parser.set_language(PY_LANGUAGE)
         return parser
@@ -548,8 +658,13 @@ def ts_walk(node):
 
 
 def same_node(a, b) -> bool:
-    return (a is not None and b is not None and a.type == b.type
-            and a.start_byte == b.start_byte and a.end_byte == b.end_byte)
+    return (
+        a is not None
+        and b is not None
+        and a.type == b.type
+        and a.start_byte == b.start_byte
+        and a.end_byte == b.end_byte
+    )
 
 
 def is_field(node, field: str) -> bool:
@@ -592,8 +707,11 @@ def param_names(fn) -> list[str]:
             names.append(ts_text(p))
         else:
             name = p.child_by_field_name("name")
-            ident = name if name is not None else next(
-                (c for c in p.named_children if c.type == "identifier"), None)
+            ident = (
+                name
+                if name is not None
+                else next((c for c in p.named_children if c.type == "identifier"), None)
+            )
             if ident is not None:
                 names.append(ts_text(ident))
     return names
@@ -601,9 +719,20 @@ def param_names(fn) -> list[str]:
 
 ANNOTATION_PREFIXES = {"typing", "collections", "abc", "Optional"}
 LIST_ANNOTATIONS = ("list", "List", "tuple", "Tuple", "Sequence", "MutableSequence")
-HASH_ANNOTATIONS = ("dict", "set", "frozenset", "Mapping", "MutableMapping",
-                    "Set", "AbstractSet", "MutableSet", "Counter", "defaultdict",
-                    "OrderedDict", "ChainMap")
+HASH_ANNOTATIONS = (
+    "dict",
+    "set",
+    "frozenset",
+    "Mapping",
+    "MutableMapping",
+    "Set",
+    "AbstractSet",
+    "MutableSet",
+    "Counter",
+    "defaultdict",
+    "OrderedDict",
+    "ChainMap",
+)
 
 
 def annotated_kinds(fn) -> dict[str, str]:
@@ -622,8 +751,13 @@ def annotated_kinds(fn) -> dict[str, str]:
         ann_ids = re.findall(r"[A-Za-z_][A-Za-z_0-9]*", ts_text(ann)) if ann else []
         # skip qualifiers: typing.Mapping, collections.abc.Set, Optional[dict]
         head = next((w for w in ann_ids if w not in ANNOTATION_PREFIXES), "")
-        kind = ("hash" if head in HASH_ANNOTATIONS else
-                "list" if head in LIST_ANNOTATIONS else AIRExtractor._kind_of(default))
+        kind = (
+            "hash"
+            if head in HASH_ANNOTATIONS
+            else "list"
+            if head in LIST_ANNOTATIONS
+            else AIRExtractor._kind_of(default)
+        )
         if kind in ("hash", "list"):
             found[ts_text(name)] = kind
     return found
@@ -652,10 +786,10 @@ def slice_is_constant(node) -> bool:
 
     start, stop = parts[0], parts[1]
     k = literal(stop) if stop else None
-    if k is not None:                            # [:K], [J:K], [-J:-K]
+    if k is not None:  # [:K], [J:K], [-J:-K]
         j = literal(start) if start else 0
         return j is not None and (j < 0) == (k < 0)
-    if not stop and start:                       # [-K:]
+    if not stop and start:  # [-K:]
         k = literal(start)
         return k is not None and k < 0
     return False
@@ -663,9 +797,13 @@ def slice_is_constant(node) -> bool:
 
 def function_locals(fn) -> list[str]:
     names = param_names(fn)
-    binders = {"assignment": "left", "augmented_assignment": "left",
-               "for_statement": "left", "for_in_clause": "left",
-               "named_expression": "name"}
+    binders = {
+        "assignment": "left",
+        "augmented_assignment": "left",
+        "for_statement": "left",
+        "for_in_clause": "left",
+        "named_expression": "name",
+    }
     for n in ts_walk(fn):
         field_name = binders.get(n.type)
         if field_name:
@@ -686,13 +824,25 @@ def comparison_parts(node):
 # ---- AIR ---------------------------------------------------------------------
 
 DEF_TYPES = {"function_definition", "class_definition", "lambda", "decorated_definition"}
-COMPREHENSIONS = {"list_comprehension", "set_comprehension",
-                  "dictionary_comprehension", "generator_expression"}
+COMPREHENSIONS = {
+    "list_comprehension",
+    "set_comprehension",
+    "dictionary_comprehension",
+    "generator_expression",
+}
 SELF_NAMES = {"self", "cls"}
-LINEAR_BUILTINS = {"sum", "max", "min", "sorted", "any", "all", "list", "set",
-                   "tuple", "frozenset"}
-SEQUENCE_METHODS = {"append", "pop", "insert", "index", "count", "extend", "sort",
-                    "popleft", "appendleft"}
+LINEAR_BUILTINS = {"sum", "max", "min", "sorted", "any", "all", "list", "set", "tuple", "frozenset"}
+SEQUENCE_METHODS = {
+    "append",
+    "pop",
+    "insert",
+    "index",
+    "count",
+    "extend",
+    "sort",
+    "popleft",
+    "appendleft",
+}
 AGGREGATE_RE = re.compile(r"(sum|max|min|any|all)\(")
 HASH_CTORS = {"set", "dict", "frozenset", "Counter", "defaultdict", "OrderedDict"}
 
@@ -702,7 +852,7 @@ class LoopInfo:
     index: int
     kind: str
     depth: int
-    parent: "LoopInfo | None"
+    parent: LoopInfo | None
     header: str
     extent: str
     node: object
@@ -766,10 +916,9 @@ def positional_args(call) -> list:
     args = call.child_by_field_name("arguments")
     if args is None:
         return []
-    if args.type == "generator_expression":       # f(x for x in a)
+    if args.type == "generator_expression":  # f(x for x in a)
         return [args]
-    return [a for a in args.named_children
-            if a.type not in ("keyword_argument", "comment")]
+    return [a for a in args.named_children if a.type not in ("keyword_argument", "comment")]
 
 
 def own_walk(node):
@@ -828,8 +977,12 @@ class AIRExtractor:
             if n.type == "call":
                 func = n.child_by_field_name("function")
                 args = positional_args(n)
-                if (func.type == "identifier" and ts_text(func) in ("len", "enumerate")
-                        and args and args[0].type == "identifier"):
+                if (
+                    func.type == "identifier"
+                    and ts_text(func) in ("len", "enumerate")
+                    and args
+                    and args[0].type == "identifier"
+                ):
                     seq.add(ts_text(args[0]))
             elif n.type == "subscript":
                 value = n.child_by_field_name("value")
@@ -839,11 +992,12 @@ class AIRExtractor:
                 right = n.child_by_field_name("right")
                 if right is not None and right.type == "identifier":
                     seq.add(ts_text(right))
-            elif n.type == "attribute" and n.parent is not None and \
-                    n.parent.type == "call":
+            elif n.type == "attribute" and n.parent is not None and n.parent.type == "call":
                 obj = n.child_by_field_name("object")
-                if obj.type == "identifier" and ts_text(
-                        n.child_by_field_name("attribute")) in SEQUENCE_METHODS:
+                if (
+                    obj.type == "identifier"
+                    and ts_text(n.child_by_field_name("attribute")) in SEQUENCE_METHODS
+                ):
                     seq.add(ts_text(obj))
         return seq & set(self.size_params)
 
@@ -860,9 +1014,15 @@ class AIRExtractor:
             return "list"
         if t == "call":
             func = expr.child_by_field_name("function")
-            name = ts_text(func) if func.type == "identifier" else (
-                ts_text(func.child_by_field_name("attribute"))
-                if func.type == "attribute" else "")
+            name = (
+                ts_text(func)
+                if func.type == "identifier"
+                else (
+                    ts_text(func.child_by_field_name("attribute"))
+                    if func.type == "attribute"
+                    else ""
+                )
+            )
             if name in ("list", "sorted"):
                 return "list"
             if name in HASH_CTORS:
@@ -892,10 +1052,12 @@ class AIRExtractor:
 
     def _extent(self, header) -> str:
         # a name used only as `obj.attr` (a flag, a config) is not a size
-        objects = {ts_text(n) for n in own_walk(header) if n.type == "identifier"
-                   and is_field(n, "object")}
-        plain = {ts_text(n) for n in own_walk(header) if is_variable(n)
-                 and not is_field(n, "object")}
+        objects = {
+            ts_text(n) for n in own_walk(header) if n.type == "identifier" and is_field(n, "object")
+        }
+        plain = {
+            ts_text(n) for n in own_walk(header) if is_variable(n) and not is_field(n, "object")
+        }
         names = identifiers_in(header) - (objects - plain)
         if names & self.seq_params:
             return "n"
@@ -908,15 +1070,23 @@ class AIRExtractor:
         if t in DEF_TYPES:
             return
         if t == "for_statement":
-            self._loop(node, "for", node.child_by_field_name("right"),
-                       [node.child_by_field_name("body")],
-                       node.child_by_field_name("alternative"),
-                       ts_text(node.child_by_field_name("left")))
+            self._loop(
+                node,
+                "for",
+                node.child_by_field_name("right"),
+                [node.child_by_field_name("body")],
+                node.child_by_field_name("alternative"),
+                ts_text(node.child_by_field_name("left")),
+            )
             return
         if t == "while_statement":
-            self._loop(node, "while", node.child_by_field_name("condition"),
-                       [node.child_by_field_name("body")],
-                       node.child_by_field_name("alternative"))
+            self._loop(
+                node,
+                "while",
+                node.child_by_field_name("condition"),
+                [node.child_by_field_name("body")],
+                node.child_by_field_name("alternative"),
+            )
             return
         if t in COMPREHENSIONS:
             self._comprehension(node)
@@ -937,9 +1107,17 @@ class AIRExtractor:
             self.visit(child)
 
     def _new_loop(self, node, kind, header, var="") -> LoopInfo:
-        info = LoopInfo(len(self.loops), kind, len(self.stack),
-                        self.stack[-1] if self.stack else None,
-                        ts_text(header), self._extent(header), node, var, line_of(node))
+        info = LoopInfo(
+            len(self.loops),
+            kind,
+            len(self.stack),
+            self.stack[-1] if self.stack else None,
+            ts_text(header),
+            self._extent(header),
+            node,
+            var,
+            line_of(node),
+        )
         self.loops.append(info)
         return info
 
@@ -962,8 +1140,9 @@ class AIRExtractor:
             if clause.type != "for_in_clause":
                 continue
             header = clause.child_by_field_name("right")
-            info = self._new_loop(clause, "comprehension", header,
-                                  ts_text(clause.child_by_field_name("left")))
+            info = self._new_loop(
+                clause, "comprehension", header, ts_text(clause.child_by_field_name("left"))
+            )
             self.visit(header)
             self.stack.append(info)
             pushed += 1
@@ -979,7 +1158,7 @@ class AIRExtractor:
         stop = self.stack[-1].node
         while node is not None and not same_node(node, stop):
             if node.type in COMPREHENSIONS:
-                return False                # the comprehension is the loop
+                return False  # the comprehension is the loop
             parent = node.parent
             if parent is not None and parent.type == "block":
                 siblings = parent.named_children
@@ -990,14 +1169,20 @@ class AIRExtractor:
                     if later.type in ("break_statement", "continue_statement"):
                         return False
             if parent is not None and parent.type in ("for_statement", "while_statement"):
-                return False                # reached a loop body/header boundary
+                return False  # reached a loop body/header boundary
             node = parent
         return False
 
     def _hidden(self, node, why: str):
         if self.stack and not self._exits_after(node):
-            self.hidden.append(dict(line=line_of(node), code=ts_text(node)[:60],
-                                    why=why, loops=tuple(l.index for l in self.stack)))
+            self.hidden.append(
+                dict(
+                    line=line_of(node),
+                    code=ts_text(node)[:60],
+                    why=why,
+                    loops=tuple(l.index for l in self.stack),
+                )
+            )
 
     def _record_call(self, call):
         func = call.child_by_field_name("function")
@@ -1006,8 +1191,7 @@ class AIRExtractor:
             name = ts_text(func)
             if self.root.type == "function_definition" and name == self.short_name:
                 self.recursive = True
-            if (name in LINEAR_BUILTINS and len(args) == 1
-                    and args[0].type not in COMPREHENSIONS):
+            if name in LINEAR_BUILTINS and len(args) == 1 and args[0].type not in COMPREHENSIONS:
                 self._hidden(call, f"{name}() walks its whole argument")
         elif func.type == "attribute":
             attr = ts_text(func.child_by_field_name("attribute"))
@@ -1042,7 +1226,8 @@ class AIRExtractor:
             return
         right = node.children[-1]
         if right.type == "list_comprehension" or (
-                right.type == "identifier" and self.kinds.get(ts_text(right)) == "list"):
+            right.type == "identifier" and self.kinds.get(ts_text(right)) == "list"
+        ):
             self._hidden(node, "membership test on a list scans it")
 
     # -- analysis -----------------------------------------------------------
@@ -1075,41 +1260,50 @@ class AIRExtractor:
             reads = identifiers_in(w.node.child_by_field_name("condition"))
             ancestors = {l.index for l in w.parent.chain()}
             for c in sorted(reads & self._direct_pops(w)):
-                pushes = [loops for (name, op, loops) in self.ops
-                          if name == c and op == "push"]
-                if pushes and all(w.index not in loops and set(loops) <= ancestors
-                                  for loops in pushes):
+                pushes = [loops for (name, op, loops) in self.ops if name == c and op == "push"]
+                if pushes and all(
+                    w.index not in loops and set(loops) <= ancestors for loops in pushes
+                ):
                     w.amortized = True
-                    w.reason = (f"line {w.line}: while over `{c}` pops `{c}` every "
-                                f"iteration and `{c}` is pushed only outside it, so "
-                                f"total iterations <= total pushes")
+                    w.reason = (
+                        f"line {w.line}: while over `{c}` pops `{c}` every "
+                        f"iteration and `{c}` is pushed only outside it, so "
+                        f"total iterations <= total pushes"
+                    )
                     break
 
     def _hints(self) -> list[str]:
         hints = []
         for inner in self.loops:
             outer = inner.parent
-            if (inner.kind != "for" or outer is None or outer.kind != "for"
-                    or not outer.var):
+            if inner.kind != "for" or outer is None or outer.kind != "for" or not outer.var:
                 continue
             header = inner.node.child_by_field_name("right")
-            if not (header.type == "call" and ts_text(header.child_by_field_name(
-                    "function")) == "range"):
+            if not (
+                header.type == "call" and ts_text(header.child_by_field_name("function")) == "range"
+            ):
                 continue
             first = positional_args(header)[:1]
             outer_vars = {v.strip() for v in outer.var.split(",")}
-            if not first or not (identifiers_in(first[0]) & outer_vars) or \
-                    len(positional_args(header)) < 2:
+            if (
+                not first
+                or not (identifiers_in(first[0]) & outer_vars)
+                or len(positional_args(header)) < 2
+            ):
                 continue
             body = ts_text(inner.node.child_by_field_name("body"))
             if "==" in body and "+" in body:
                 what = "pair-sum test: a dict of complements finds it in one pass"
             elif "==" in body:
-                what = "pairwise equality: a set/dict finds it in one pass (mind " \
-                       "hashability and NaN, see dup_guarded)"
+                what = (
+                    "pairwise equality: a set/dict finds it in one pass (mind "
+                    "hashability and NaN, see dup_guarded)"
+                )
             else:
-                what = "pairwise scan: consider sorting + two pointers, hashing, " \
-                       "or a monotonic stack/deque"
+                what = (
+                    "pairwise scan: consider sorting + two pointers, hashing, "
+                    "or a monotonic stack/deque"
+                )
             hints.append(f"line {outer.line}: pairwise loops over i < j -> {what}")
         for w in self.loops:
             if w.kind != "while" or w.amortized:
@@ -1117,30 +1311,38 @@ class AIRExtractor:
             cond = w.node.child_by_field_name("condition")
             if not any(n.type == "subscript" for n in own_walk(cond)):
                 continue
-            decremented = {ts_text(n.child_by_field_name("left")) for n in
-                           own_walk(w.node.child_by_field_name("body"))
-                           if n.type == "augmented_assignment"
-                           and ts_text(n.child_by_field_name("operator")) == "-="}
+            decremented = {
+                ts_text(n.child_by_field_name("left"))
+                for n in own_walk(w.node.child_by_field_name("body"))
+                if n.type == "augmented_assignment"
+                and ts_text(n.child_by_field_name("operator")) == "-="
+            }
             if decremented & identifiers_in(cond):
-                hints.append(f"line {w.line}: backward scan for the nearest "
-                             f"smaller/greater element -> a monotonic stack makes "
-                             f"it O(n) overall")
+                hints.append(
+                    f"line {w.line}: backward scan for the nearest "
+                    f"smaller/greater element -> a monotonic stack makes "
+                    f"it O(n) overall"
+                )
         seen_fixes: set = set()
         aggregate_lines = {h["line"] for h in self.hidden if AGGREGATE_RE.match(h["code"])}
         for h in self.hidden:
             if "slice" in h["why"] and h["line"] in aggregate_lines:
-                continue                    # max(a[i:j]): one hint covers both
+                continue  # max(a[i:j]): one hint covers both
             if "membership" in h["why"]:
                 fix = "keep a set alongside (or instead of) the list"
             elif "shifts" in h["why"]:
                 fix = "use collections.deque (popleft/appendleft)"
             elif AGGREGATE_RE.match(h["code"]):
-                fix = "maintain the aggregate incrementally (running total, prefix " \
-                      "sums, or a monotonic deque for max/min)"
+                fix = (
+                    "maintain the aggregate incrementally (running total, prefix "
+                    "sums, or a monotonic deque for max/min)"
+                )
             elif "slice" in h["why"] or "walks" in h["why"]:
-                fix = "hoist the copy out of the loop if its input does not change, " \
-                      "or iterate over the original (indices, itertools.islice) " \
-                      "instead of copying"
+                fix = (
+                    "hoist the copy out of the loop if its input does not change, "
+                    "or iterate over the original (indices, itertools.islice) "
+                    "instead of copying"
+                )
             elif "scans" in h["why"]:
                 fix = "keep a dict of positions/counts"
             else:
@@ -1158,12 +1360,12 @@ class AIRExtractor:
             for child in self.body.named_children:
                 self.visit(child)
         self._amortize()
-        naive = max(([l.extent for l in loop.chain()] for loop in self.loops),
-                    key=len, default=[])
-        chains = [[l.extent for l in loop.chain() if not l.amortized]
-                  for loop in self.loops]
-        chains += [[self.loops[i].extent for i in h["loops"]
-                    if not self.loops[i].amortized] + ["n"] for h in self.hidden]
+        naive = max(([l.extent for l in loop.chain()] for loop in self.loops), key=len, default=[])
+        chains = [[l.extent for l in loop.chain() if not l.amortized] for loop in self.loops]
+        chains += [
+            [self.loops[i].extent for i in h["loops"] if not self.loops[i].amortized] + ["n"]
+            for h in self.hidden
+        ]
         real = max(chains, key=len, default=[])
         containers = defaultdict(Counter)
         for name, op, _ in self.ops:
@@ -1174,8 +1376,7 @@ class AIRExtractor:
         if self.heap:
             uncertain.append("heap operations cost O(log n) each")
         if any(l.extent != "n" for l in self.loops):
-            uncertain.append("some loop extents are bounded by a non-sequence "
-                             "parameter")
+            uncertain.append("some loop extents are bounded by a non-sequence parameter")
         if any(l.kind == "while" and not l.amortized for l in self.loops):
             uncertain.append("while-loop trip counts are assumed to be ~n")
         if self.recursive:
@@ -1184,8 +1385,17 @@ class AIRExtractor:
             function=self.name,
             line=line_of(self.root),
             params=self.params,
-            loops=[dict(kind=l.kind, line=l.line, depth=l.depth, header=l.header,
-                        extent=l.extent, amortized=l.amortized) for l in self.loops],
+            loops=[
+                dict(
+                    kind=l.kind,
+                    line=l.line,
+                    depth=l.depth,
+                    header=l.header,
+                    extent=l.extent,
+                    amortized=l.amortized,
+                )
+                for l in self.loops
+            ],
             states=sorted(self.states),
             containers={k: dict(v) for k, v in containers.items()},
             heap=self.heap,
@@ -1204,6 +1414,7 @@ def extract_air(src: str) -> AIR:
 
 # ---- canonical serialization (for convergence counting) ----------------------
 
+
 def serialize(node, rename: dict | None = None, orient: bool = False) -> str:
     """S-expression of the tree without whitespace or comments. With `rename`,
     variables (and the function name, under key None) are renamed; with
@@ -1213,8 +1424,11 @@ def serialize(node, rename: dict | None = None, orient: bool = False) -> str:
         return ""
     if node.type == "identifier":
         name = ts_text(node)
-        if node.parent is not None and node.parent.type == "function_definition" \
-                and is_field(node, "name"):
+        if (
+            node.parent is not None
+            and node.parent.type == "function_definition"
+            and is_field(node, "name")
+        ):
             return rename.get(None, name)
         return rename.get(name, name) if is_variable(node) else name
     if node.child_count == 0:
@@ -1239,8 +1453,7 @@ def oriented_order(node, local: set[str]) -> list[str]:
                 order.append(ts_text(n))
             return
         parts = comparison_parts(n)
-        children = [parts[2], parts[0]] if parts and parts[1] in (">", ">=") \
-            else n.children
+        children = [parts[2], parts[0]] if parts and parts[1] in (">", ">=") else n.children
         for c in children:
             visit(c)
 
@@ -1263,33 +1476,54 @@ def normalized_hash(src: str) -> str:
 
 # ---- source-preserving rewriting and mutation --------------------------------
 
+
 def render(src: bytes, node, rename: dict, flip: Callable[[object], bool]) -> str:
     """Re-emit the source of `node`, keeping every byte between children as is
     (whitespace, comments), renaming identifiers and flipping chosen comparisons."""
     if node.type == "identifier":
         name = ts_text(node)
-        if node.parent is not None and node.parent.type == "function_definition" \
-                and is_field(node, "name"):
+        if (
+            node.parent is not None
+            and node.parent.type == "function_definition"
+            and is_field(node, "name")
+        ):
             return rename.get(None, name)
         return rename.get(name, name) if is_variable(node) else name
     if node.child_count == 0:
-        return src[node.start_byte:node.end_byte].decode()
+        return src[node.start_byte : node.end_byte].decode()
     parts = comparison_parts(node)
     if parts and flip(node):
         left, op, right = parts
-        return (f"{render(src, right, rename, flip)} {MIRROR[op]} "
-                f"{render(src, left, rename, flip)}")
+        return f"{render(src, right, rename, flip)} {MIRROR[op]} {render(src, left, rename, flip)}"
     out, cursor = [], node.start_byte
     for child in node.children:
-        out.append(src[cursor:child.start_byte].decode())
+        out.append(src[cursor : child.start_byte].decode())
         out.append(render(src, child, rename, flip))
         cursor = child.end_byte
-    out.append(src[cursor:node.end_byte].decode())
+    out.append(src[cursor : node.end_byte].decode())
     return "".join(out)
 
 
-WORDS = ["alpha", "beta", "gamma", "delta", "omega", "tmp", "val", "idx", "acc",
-         "buf", "cur", "pos", "mark", "node", "item", "slot", "lo", "hi"]
+WORDS = [
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
+    "omega",
+    "tmp",
+    "val",
+    "idx",
+    "acc",
+    "buf",
+    "cur",
+    "pos",
+    "mark",
+    "node",
+    "item",
+    "slot",
+    "lo",
+    "hi",
+]
 
 
 def mutate(src: str, rng: random.Random) -> str:
@@ -1308,12 +1542,14 @@ def mutate(src: str, rng: random.Random) -> str:
                 break
     mapping[None] = f"fn_{rng.randrange(10**6)}"
     out = render(src.encode(), tree.root_node, mapping, lambda _n: rng.random() < 0.5)
-    ts_parse(out)                       # the rewrite must still parse cleanly
+    ts_parse(out)  # the rewrite must still parse cleanly
     return out
+
 
 # ============================================================================
 # 4. Cost growth by counting executed source lines
 # ============================================================================
+
 
 def line_cost(fn: Callable, args: tuple) -> int:
     """Executed lines inside ACL-compiled code. Builtins written in C (max over a
@@ -1379,14 +1615,14 @@ class Growth:
 
 
 def measure_growth(fn: Callable, spec: Spec, sizes: list[int]) -> Growth:
-    costs = [max(line_cost(fn, args) for args in spec.worst(n, random.Random(n)))
-             for n in sizes]
+    costs = [max(line_cost(fn, args) for args in spec.worst(n, random.Random(n))) for n in sizes]
     return Growth(costs, fit_slope(sizes, costs))
 
 
 # ============================================================================
 # 5. CEGIS - counterexample-guided inductive synthesis over sketches
 # ============================================================================
+
 
 @dataclass
 class Sketch:
@@ -1410,12 +1646,17 @@ def frontier_template(h: dict) -> str:
         "back_value": "a[q[-1]] if q else None",
         "front_value": "a[q[0]] if q else None",
     }[h["emit"]]
-    emit_stmt = ([f"        if i >= k - 1:", f"            out.append({emit})"]
-                 if window else [f"        out.append({emit})"])
-    lines = [f"def synth({'a, k' if window else 'a'}):",
-             "    q = deque()",
-             "    out = []",
-             "    for i, x in enumerate(a):"]
+    emit_stmt = (
+        ["        if i >= k - 1:", f"            out.append({emit})"]
+        if window
+        else [f"        out.append({emit})"]
+    )
+    lines = [
+        f"def synth({'a, k' if window else 'a'}):",
+        "    q = deque()",
+        "    out = []",
+        "    for i, x in enumerate(a):",
+    ]
     if window:
         lines += ["        while q and q[0] <= i - k:", "            q.popleft()"]
     lines += [f"        while q and a[q[-1]] {h['pop']} x:", "            q.pop()"]
@@ -1431,34 +1672,47 @@ def frontier_template(h: dict) -> str:
 def resolve_template(h: dict) -> str:
     """Resolve-on-pop sketch: when an element is popped, compute a value for the
     interval it dominated, then aggregate with max."""
-    return "\n".join([
-        "def synth(h):",
-        "    st = []",
-        "    best = 0",
-        "    n = len(h)",
-        "    for i in range(n + 1):",
-        f"        cur = h[i] if i < n else {h['sentinel']}",
-        f"        while st and h[st[-1]] {h['pop']} cur:",
-        "            j = st.pop()",
-        "            left = st[-1] if st else -1",
-        f"            best = max(best, h[j] * ({h['width']}))",
-        "        st.append(i)",
-        "    return best",
-    ]) + "\n"
+    return (
+        "\n".join(
+            [
+                "def synth(h):",
+                "    st = []",
+                "    best = 0",
+                "    n = len(h)",
+                "    for i in range(n + 1):",
+                f"        cur = h[i] if i < n else {h['sentinel']}",
+                f"        while st and h[st[-1]] {h['pop']} cur:",
+                "            j = st.pop()",
+                "            left = st[-1] if st else -1",
+                f"            best = max(best, h[j] * ({h['width']}))",
+                "        st.append(i)",
+                "    return best",
+            ]
+        )
+        + "\n"
+    )
 
 
 SKETCHES = [
-    Sketch("frontier", {
-        "window": [False, True],
-        "pop": ["<", "<=", ">", ">="],
-        "when": ["before", "after"],
-        "emit": ["back_index", "front_index", "back_value", "front_value"],
-    }, frontier_template),
-    Sketch("resolve", {
-        "sentinel": ["0", "-1", "float('inf')"],
-        "pop": ["<", "<=", ">", ">="],
-        "width": ["i - left - 1", "i - left", "i - j", "j - left"],
-    }, resolve_template),
+    Sketch(
+        "frontier",
+        {
+            "window": [False, True],
+            "pop": ["<", "<=", ">", ">="],
+            "when": ["before", "after"],
+            "emit": ["back_index", "front_index", "back_value", "front_value"],
+        },
+        frontier_template,
+    ),
+    Sketch(
+        "resolve",
+        {
+            "sentinel": ["0", "-1", "float('inf')"],
+            "pop": ["<", "<=", ">", ">="],
+            "width": ["i - left - 1", "i - left", "i - j", "j - left"],
+        },
+        resolve_template,
+    ),
 ]
 
 
@@ -1475,7 +1729,7 @@ class Solution:
 class CegisResult:
     spec: str
     stats: Counter
-    trace: list            # (sketch, holes, counterexample) for every new cex
+    trace: list  # (sketch, holes, counterexample) for every new cex
     solutions: list
 
 
@@ -1610,9 +1864,12 @@ def discover_functions(tree) -> list[TargetFunction]:
 
     visit(tree.root_node, "", False, True)
     root = tree.root_node
-    if any(n.type in {"for_statement", "while_statement"} | COMPREHENSIONS
-           for c in root.named_children if c.type not in DEF_TYPES
-           for n in own_walk(c)):
+    if any(
+        n.type in {"for_statement", "while_statement"} | COMPREHENSIONS
+        for c in root.named_children
+        if c.type not in DEF_TYPES
+        for n in own_walk(c)
+    ):
         found.insert(0, TargetFunction("<module>", root, False, True))
     return found
 
@@ -1630,6 +1887,7 @@ def load_target(path: str, src: str):
     """Import the program as a module (not as __main__) and return its namespace."""
     import os
     import types
+
     TRACKED_FILES.add(path)
     module = types.ModuleType("acl_target")
     module.__file__ = path
@@ -1651,8 +1909,11 @@ def required_arity(fn: Callable) -> int | None:
         return None
     if any(p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in params):
         return None
-    return sum(1 for p in params if p.default is p.empty
-               and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD))
+    return sum(
+        1
+        for p in params
+        if p.default is p.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+    )
 
 
 def identify(fn: Callable, budget: int) -> tuple[str | None, int, str]:
@@ -1690,8 +1951,7 @@ def guess_inputs(fn: Callable) -> Callable | None:
     return model if ok else None
 
 
-def measure_target(fn: Callable, model: Callable, sizes: list[int],
-                   budget: int) -> dict:
+def measure_target(fn: Callable, model: Callable, sizes: list[int], budget: int) -> dict:
     costs, used = [], []
     for n in sizes:
         worst, aborted = 0, False
@@ -1709,12 +1969,12 @@ def measure_target(fn: Callable, model: Callable, sizes: list[int],
     return dict(sizes=used, costs=costs, slope=round(slope, 2), label=growth_label(slope))
 
 
-def time_growth(fn: Callable, model: Callable, sizes: list[int],
-                limit: float = 0.5) -> dict:
+def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 0.5) -> dict:
     """Wall-clock growth at larger sizes. Used when line counts may miss work
     done inside C builtins (slices, max over a slice, list.pop(0), `in` on lists).
     Stops once a single call takes longer than `limit` seconds."""
     import time
+
     used, costs = [], []
     for n in sizes:
         worst = 0.0
@@ -1733,8 +1993,12 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int],
     if len(used) < 3 or min(costs) <= 0:
         return dict(sizes=used, seconds=costs, slope=None, label="too fast to time")
     slope = fit_slope(used, costs)
-    return dict(sizes=used, seconds=[round(c, 5) for c in costs],
-                slope=round(slope, 2), label=growth_label(slope))
+    return dict(
+        sizes=used,
+        seconds=[round(c, 5) for c in costs],
+        slope=round(slope, 2),
+        label=growth_label(slope),
+    )
 
 
 def degree(label_or_bound: str) -> int:
@@ -1773,14 +2037,17 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
     rep_fn = ts_function(rep_tree)
     rep_params = param_names(rep_fn)
     used_globals = {ts_text(n) for n in ts_walk(rep_fn) if is_variable(n)} - set(
-        function_locals(rep_fn))
+        function_locals(rep_fn)
+    )
     if set(target_params) & used_globals:
-        raise ValueError(f"parameter names {set(target_params) & used_globals} would "
-                         f"shadow names the replacement uses")
+        raise ValueError(
+            f"parameter names {set(target_params) & used_globals} would "
+            f"shadow names the replacement uses"
+        )
     rename = dict(zip(rep_params, target_params))
     rendered = render(replacement_src.encode(), rep_tree.root_node, rename, lambda _n: False)
     rep_body = ts_function(ts_parse(rendered)).child_by_field_name("body")
-    body_text = rendered.encode()[rep_body.start_byte:rep_body.end_byte].decode()
+    body_text = rendered.encode()[rep_body.start_byte : rep_body.end_byte].decode()
     rep_col = rep_body.start_point[1]
 
     data = src.encode()
@@ -1788,14 +2055,20 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
     col = body.start_point[1]
     stmts = body.named_children
     keep_until = body.start_byte
-    if stmts and stmts[0].type == "expression_statement" and \
-            stmts[0].named_children and stmts[0].named_children[0].type == "string":
+    if (
+        stmts
+        and stmts[0].type == "expression_statement"
+        and stmts[0].named_children
+        and stmts[0].named_children[0].type == "string"
+    ):
         keep_until = stmts[1].start_byte if len(stmts) > 1 else None
-    head = (data[fn_node.start_byte:keep_until].decode() if keep_until is not None
-            else data[fn_node.start_byte:stmts[0].end_byte].decode() + "\n" + " " * col)
+    head = (
+        data[fn_node.start_byte : keep_until].decode()
+        if keep_until is not None
+        else data[fn_node.start_byte : stmts[0].end_byte].decode() + "\n" + " " * col
+    )
     lines = body_text.split("\n")
-    lines = [lines[0]] + [(" " * col + l[rep_col:]) if l.strip() else ""
-                          for l in lines[1:]]
+    lines = [lines[0]] + [(" " * col + l[rep_col:]) if l.strip() else "" for l in lines[1:]]
     return head + "\n".join(lines)
 
 
@@ -1803,17 +2076,23 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
     """Insert import lines for names the replacements use, after any module
     docstring and __future__ imports, unless the module already binds them."""
     tree = ts_parse(src, strict=False)
-    bound = {ts_text(n) for n in ts_walk(tree.root_node)
-             if n.type in ("dotted_name", "identifier") and n.parent is not None
-             and n.parent.type in ("import_statement", "import_from_statement",
-                                   "aliased_import")}
+    bound = {
+        ts_text(n)
+        for n in ts_walk(tree.root_node)
+        if n.type in ("dotted_name", "identifier")
+        and n.parent is not None
+        and n.parent.type in ("import_statement", "import_from_statement", "aliased_import")
+    }
     missing = [line for name, line in needed.items() if name not in bound]
     if not missing:
         return src
     insert_at = 0
     for child in tree.root_node.named_children:
-        is_doc = (child.type == "expression_statement" and child.named_children
-                  and child.named_children[0].type == "string")
+        is_doc = (
+            child.type == "expression_statement"
+            and child.named_children
+            and child.named_children[0].type == "string"
+        )
         if is_doc or child.type in ("future_import_statement", "comment"):
             insert_at = child.end_byte
         else:
@@ -1827,13 +2106,15 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
 
 def analyze_program(path: str, src: str, opts) -> dict:
     tree = ts_parse(src, strict=False)
-    report = dict(file=path, parse_errors=parse_errors(tree), functions=[],
-                  rewrites=[], import_error=None)
+    report = dict(
+        file=path, parse_errors=parse_errors(tree), functions=[], rewrites=[], import_error=None
+    )
     targets = discover_functions(tree)
     if opts.function:
         wanted = set(opts.function)
-        targets = [t for t in targets
-                   if t.qualname in wanted or t.qualname.split(".")[-1] in wanted]
+        targets = [
+            t for t in targets if t.qualname in wanted or t.qualname.split(".")[-1] in wanted
+        ]
     namespace = None
     if opts.run:
         try:
@@ -1847,12 +2128,20 @@ def analyze_program(path: str, src: str, opts) -> dict:
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
     for t in targets:
         air = AIRExtractor(t.node, t.qualname).run()
-        entry = dict(name=t.qualname, line=air.line, params=air.params,
-                     loops=len(air.loops),
-                     amortized_loops=sum(l["amortized"] for l in air.loops),
-                     nested_loop_bound=air.naive_bound, estimated_bound=air.bound,
-                     amortization=air.evidence, hidden_costs=air.hidden,
-                     hints=air.hints, caveats=air.uncertainties, dynamic=None)
+        entry = dict(
+            name=t.qualname,
+            line=air.line,
+            params=air.params,
+            loops=len(air.loops),
+            amortized_loops=sum(l["amortized"] for l in air.loops),
+            nested_loop_bound=air.naive_bound,
+            estimated_bound=air.bound,
+            amortization=air.evidence,
+            hidden_costs=air.hidden,
+            hints=air.hints,
+            caveats=air.uncertainties,
+            dynamic=None,
+        )
         report["functions"].append(entry)
         if namespace is None or t.qualname == "<module>":
             continue
@@ -1860,18 +2149,27 @@ def analyze_program(path: str, src: str, opts) -> dict:
         entry["dynamic"] = dyn
         fn = namespace.get(t.qualname) if t.module_level else None
         if not inspect.isfunction(fn) or fn.__code__.co_filename != path:
-            dyn["skipped"] = ("only module-level functions are executed"
-                              if not t.module_level else "not a plain function at runtime")
+            dyn["skipped"] = (
+                "only module-level functions are executed"
+                if not t.module_level
+                else "not a plain function at runtime"
+            )
             continue
-        if inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn) \
-                or inspect.isgeneratorfunction(fn):
+        if (
+            inspect.iscoroutinefunction(fn)
+            or inspect.isasyncgenfunction(fn)
+            or inspect.isgeneratorfunction(fn)
+        ):
             dyn["skipped"] = "async functions and generators are not executed"
             continue
         spec_name, checked, note = identify(fn, opts.budget // 10)
         dyn["identified_as"] = spec_name
-        dyn["identification"] = (f"matches the `{spec_name}` oracle on {checked} inputs"
-                                 if spec_name else note or "no built-in spec with this arity")
-        model = (SPECS[spec_name].worst if spec_name else user_model or guess_inputs(fn))
+        dyn["identification"] = (
+            f"matches the `{spec_name}` oracle on {checked} inputs"
+            if spec_name
+            else note or "no built-in spec with this arity"
+        )
+        model = SPECS[spec_name].worst if spec_name else user_model or guess_inputs(fn)
         if user_model is not None:
             model = user_model
         if model is None:
@@ -1880,17 +2178,19 @@ def analyze_program(path: str, src: str, opts) -> dict:
             dyn["growth"] = measure_target(fn, model, opts.sizes, opts.budget)
             g = dyn["growth"]
             if g["slope"] is not None and degree(air.bound) > degree(g["label"]):
-                dyn["note"] = ("static estimate exceeds the line counts: work inside "
-                               "C builtins is invisible to line counting, so timing "
-                               "at larger sizes too")
+                dyn["note"] = (
+                    "static estimate exceeds the line counts: work inside "
+                    "C builtins is invisible to line counting, so timing "
+                    "at larger sizes too"
+                )
                 dyn["timing"] = time_growth(fn, model, opts.time_sizes)
         if spec_name:
             rep_src, origin = replacement_for(spec_name)
             rep_fn = load(rep_src, f"replacement:{spec_name}")
-            rep_growth = measure_target(rep_fn, SPECS[spec_name].worst, opts.sizes,
-                                        opts.budget)
-            dyn["replacement"] = dict(origin=origin, bound=extract_air(rep_src).bound,
-                                      growth=rep_growth)
+            rep_growth = measure_target(rep_fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
+            dyn["replacement"] = dict(
+                origin=origin, bound=extract_air(rep_src).bound, growth=rep_growth
+            )
             target_slope = dyn["growth"].get("slope") if isinstance(dyn["growth"], dict) else None
             faster = target_slope is None or (rep_growth["slope"] or 9) < target_slope - 0.3
             if "timing" in dyn:
@@ -1901,13 +2201,23 @@ def analyze_program(path: str, src: str, opts) -> dict:
             if not faster:
                 dyn["rewrite_skipped"] = "replacement is not measurably faster"
             if prove_n is not None and not opts.rewrite:
-                dyn["proof"] = prove_equivalent(fn, rep_fn, SPECS[spec_name].proof_domain,
-                                                prove_n, prove_timeout).as_dict()
+                dyn["proof"] = prove_equivalent(
+                    fn, rep_fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout
+                ).as_dict()
             if opts.rewrite and faster:
                 try:
                     new_text = splice_function(src, t.node, rep_src)
-                    edits.append((t.node.start_byte, t.node.end_byte, new_text,
-                                  t.qualname, spec_name, origin, rep_src))
+                    edits.append(
+                        (
+                            t.node.start_byte,
+                            t.node.end_byte,
+                            new_text,
+                            t.qualname,
+                            spec_name,
+                            origin,
+                            rep_src,
+                        )
+                    )
                     originals[t.qualname] = fn
                 except ValueError as exc:
                     dyn["rewrite_refused"] = str(exc)
@@ -1930,8 +2240,9 @@ def _rewritten_source(src: str, edits: list) -> str:
     return ensure_imports(new_src, needed)
 
 
-def write_rewrite(path: str, src: str, edits: list, opts,
-                  originals: dict | None = None) -> list[dict]:
+def write_rewrite(
+    path: str, src: str, edits: list, opts, originals: dict | None = None
+) -> list[dict]:
     """Write the patched copy, then re-import it and check every rewritten
     function: against its spec (tests), for growth, and with --prove against the
     ORIGINAL function (translation validation with Z3). Rewrites that fail are
@@ -1941,8 +2252,8 @@ def write_rewrite(path: str, src: str, edits: list, opts,
     prove_n = getattr(opts, "prove", None)
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
     new_src = _rewritten_source(src, edits)
-    ts_parse(new_src)                               # must parse cleanly
-    compile(new_src, opts.rewrite, "exec")          # and compile
+    ts_parse(new_src)  # must parse cleanly
+    compile(new_src, opts.rewrite, "exec")  # and compile
     with open(opts.rewrite, "w", encoding="utf-8") as fh:
         fh.write(new_src)
     results = []
@@ -1951,18 +2262,25 @@ def write_rewrite(path: str, src: str, edits: list, opts,
         fn = namespace[qualname]
         cex, checked = SPECS[spec_name].verify(fn)
         growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
-        entry = dict(function=qualname, spec=spec_name, origin=origin,
-                     verified=cex is None, checked=checked,
-                     counterexample=str(cex) if cex else None, growth=growth,
-                     proof=None, applied=True)
+        entry = dict(
+            function=qualname,
+            spec=spec_name,
+            origin=origin,
+            verified=cex is None,
+            checked=checked,
+            counterexample=str(cex) if cex else None,
+            growth=growth,
+            proof=None,
+            applied=True,
+        )
         if prove_n is not None and originals and qualname in originals:
-            proof = prove_equivalent(originals[qualname], fn,
-                                     SPECS[spec_name].proof_domain, prove_n, prove_timeout)
+            proof = prove_equivalent(
+                originals[qualname], fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout
+            )
             entry["proof"] = proof.as_dict()
             if proof.status == "counterexample":
                 entry["verified"] = False
-                entry["counterexample"] = ("original and rewrite differ: "
-                                           + proof.summary())
+                entry["counterexample"] = "original and rewrite differ: " + proof.summary()
         results.append(entry)
     failed = {r["function"] for r in results if not r["verified"]}
     if failed:
@@ -1988,9 +2306,11 @@ def print_report(report: dict) -> None:
     for f in report["functions"]:
         params = ", ".join(f["params"]) or "-"
         print(f"\n-- {f['name']}  (line {f['line']})  params: {params}")
-        print(f"   loops: {f['loops']} ({f['amortized_loops']} amortized)   "
-              f"nested-loop bound: {f['nested_loop_bound']}   "
-              f"estimated bound: {f['estimated_bound']}")
+        print(
+            f"   loops: {f['loops']} ({f['amortized_loops']} amortized)   "
+            f"nested-loop bound: {f['nested_loop_bound']}   "
+            f"estimated bound: {f['estimated_bound']}"
+        )
         for e in f["amortization"]:
             print(f"   amortized: {e}")
         for h in f["hidden_costs"]:
@@ -2009,22 +2329,31 @@ def print_report(report: dict) -> None:
         g = d.get("growth")
         if isinstance(g, dict):
             slope = "-" if g["slope"] is None else g["slope"]
-            print(f"   run: measured {g['label']} (slope {slope}; lines "
-                  f"{' '.join(map(str, g['costs']))} at n = {g['sizes']})")
+            print(
+                f"   run: measured {g['label']} (slope {slope}; lines "
+                f"{' '.join(map(str, g['costs']))} at n = {g['sizes']})"
+            )
         elif g:
             print(f"   run: {g}")
         if "note" in d:
             print(f"   run: {d['note']}")
         if "timing" in d:
             tg = d["timing"]
-            print(f"   run: timed {tg['label']} (slope {tg['slope']}; worst seconds "
-                  f"{tg['seconds']} at n = {tg['sizes']})")
+            print(
+                f"   run: timed {tg['label']} (slope {tg['slope']}; worst seconds "
+                f"{tg['seconds']} at n = {tg['sizes']})"
+            )
         if "replacement" in d:
             r = d["replacement"]
-            timed = (f", timed {r['timing']['label']} (slope {r['timing']['slope']})"
-                     if "timing" in r else "")
-            print(f"   replacement: {r['origin']}, static {r['bound']}, measured "
-                  f"{r['growth']['label']} (slope {r['growth']['slope']}){timed}")
+            timed = (
+                f", timed {r['timing']['label']} (slope {r['timing']['slope']})"
+                if "timing" in r
+                else ""
+            )
+            print(
+                f"   replacement: {r['origin']}, static {r['bound']}, measured "
+                f"{r['growth']['label']} (slope {r['growth']['slope']}){timed}"
+            )
         if "rewrite_skipped" in d:
             print(f"   rewrite skipped: {d['rewrite_skipped']}")
         if "rewrite_refused" in d:
@@ -2032,10 +2361,15 @@ def print_report(report: dict) -> None:
         if d.get("proof"):
             print(f"   proof (original vs replacement): {d['proof']['summary']}")
     for r in report["rewrites"]:
-        status = (f"verified on {r['checked']} inputs" if r["verified"]
-                  else f"FAILED: {r['counterexample']}")
-        print(f"\n   rewrote {r['function']} ({r['spec']}, {r['origin']}): {status}; "
-              f"now {r['growth']['label']} (slope {r['growth']['slope']})")
+        status = (
+            f"verified on {r['checked']} inputs"
+            if r["verified"]
+            else f"FAILED: {r['counterexample']}"
+        )
+        print(
+            f"\n   rewrote {r['function']} ({r['spec']}, {r['origin']}): {status}; "
+            f"now {r['growth']['label']} (slope {r['growth']['slope']})"
+        )
         if r.get("proof"):
             print(f"     proof (original vs rewritten): {r['proof']['summary']}")
         if not r.get("applied", True):
@@ -2044,41 +2378,71 @@ def print_report(report: dict) -> None:
 
 def run_analyze(argv: list[str]) -> int:
     import json
+
     parser = argparse.ArgumentParser(
         prog="acl.py analyze",
         description="Analyze any Python program: loop structure and complexity "
-                    "bounds from tree-sitter, hidden linear work, optimization "
-                    "hints; with --run also behavioural identification, measured "
-                    "growth and verified rewrites.")
+        "bounds from tree-sitter, hidden linear work, optimization "
+        "hints; with --run also behavioural identification, measured "
+        "growth and verified rewrites.",
+    )
     parser.add_argument("file", help="Python file to analyze, or - for stdin")
-    parser.add_argument("-f", "--function", action="append",
-                        help="only this function (name or Class.method); repeatable")
-    parser.add_argument("--run", action="store_true",
-                        help="import the program (runs its top-level code, not "
-                             "__main__ blocks) and analyze module-level functions "
-                             "dynamically")
-    parser.add_argument("--rewrite", metavar="OUT",
-                        help="write a copy with identified functions replaced by "
-                             "verified faster versions (implies --run)")
-    parser.add_argument("--input-gen", metavar="EXPR",
-                        help="input model for growth: a Python expression for "
-                             "`lambda n, rng: [args_tuple, ...]` (inputs of size n)")
-    parser.add_argument("--sizes", default="50,100,200,400",
-                        help="input sizes for growth measurement")
-    parser.add_argument("--time-sizes", default="500,1000,2000,4000",
-                        help="larger sizes for wall-clock timing (used only when "
-                             "line counts may miss work done in C builtins)")
-    parser.add_argument("--budget", type=int, default=3_000_000,
-                        help="max executed lines per call before aborting")
-    parser.add_argument("--prove", nargs="?", type=int, const=5, default=None,
-                        metavar="N",
-                        help="prove each identified function equivalent to its "
-                             "replacement (with --rewrite: the rewritten function to "
-                             "the original) for every integer list of length <= N "
-                             "(default 5), using Z3; implies --run")
-    parser.add_argument("--prove-timeout", type=float, default=60.0, metavar="S",
-                        help="seconds per proof (default 60); a timeout reports the "
-                             "largest length proved")
+    parser.add_argument(
+        "-f",
+        "--function",
+        action="append",
+        help="only this function (name or Class.method); repeatable",
+    )
+    parser.add_argument(
+        "--run",
+        action="store_true",
+        help="import the program (runs its top-level code, not "
+        "__main__ blocks) and analyze module-level functions "
+        "dynamically",
+    )
+    parser.add_argument(
+        "--rewrite",
+        metavar="OUT",
+        help="write a copy with identified functions replaced by "
+        "verified faster versions (implies --run)",
+    )
+    parser.add_argument(
+        "--input-gen",
+        metavar="EXPR",
+        help="input model for growth: a Python expression for "
+        "`lambda n, rng: [args_tuple, ...]` (inputs of size n)",
+    )
+    parser.add_argument(
+        "--sizes", default="50,100,200,400", help="input sizes for growth measurement"
+    )
+    parser.add_argument(
+        "--time-sizes",
+        default="500,1000,2000,4000",
+        help="larger sizes for wall-clock timing (used only when "
+        "line counts may miss work done in C builtins)",
+    )
+    parser.add_argument(
+        "--budget", type=int, default=3_000_000, help="max executed lines per call before aborting"
+    )
+    parser.add_argument(
+        "--prove",
+        nargs="?",
+        type=int,
+        const=5,
+        default=None,
+        metavar="N",
+        help="prove each identified function equivalent to its "
+        "replacement (with --rewrite: the rewritten function to "
+        "the original) for every integer list of length <= N "
+        "(default 5), using Z3; implies --run",
+    )
+    parser.add_argument(
+        "--prove-timeout",
+        type=float,
+        default=60.0,
+        metavar="S",
+        help="seconds per proof (default 60); a timeout reports the largest length proved",
+    )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     opts = parser.parse_args(argv)
     opts.sizes = [int(s) for s in opts.sizes.split(",")]
@@ -2203,6 +2567,7 @@ class SymBool:
 def _unsupported(what):
     def method(self, *_args):
         raise SymbolicUnsupported(what)
+
     return method
 
 
@@ -2278,24 +2643,47 @@ class SymInt:
     __round__ = _unsupported("round() of a symbolic value")
 
 
-for _name in ("floordiv", "rfloordiv", "mod", "rmod", "truediv", "rtruediv", "pow",
-              "rpow", "lshift", "rlshift", "rshift", "rrshift", "and", "rand", "or",
-              "ror", "xor", "rxor", "divmod", "rdivmod", "invert"):
+for _name in (
+    "floordiv",
+    "rfloordiv",
+    "mod",
+    "rmod",
+    "truediv",
+    "rtruediv",
+    "pow",
+    "rpow",
+    "lshift",
+    "rlshift",
+    "rshift",
+    "rrshift",
+    "and",
+    "rand",
+    "or",
+    "ror",
+    "xor",
+    "rxor",
+    "divmod",
+    "rdivmod",
+    "invert",
+):
     setattr(SymInt, f"__{_name}__", _unsupported(f"operator {_name} on a symbolic int"))
 del _name
 
 
 def _differ(x, y):
     """Z3 formula: x and y are observably different results."""
-    if isinstance(x, (SymInt, int)) and isinstance(y, (SymInt, int)) \
-            and not (isinstance(x, bool) ^ isinstance(y, bool)):
+    if (
+        isinstance(x, (SymInt, int))
+        and isinstance(y, (SymInt, int))
+        and not (isinstance(x, bool) ^ isinstance(y, bool))
+    ):
         return _lift(x) != _lift(y)
     if isinstance(x, (list, tuple, deque)) and isinstance(y, (list, tuple, deque)):
         if type(x) is not type(y) or len(x) != len(y):
             return z3.BoolVal(True)
         return z3.Or([_differ(a, b) for a, b in zip(x, y)]) if len(x) else z3.BoolVal(False)
     if isinstance(x, (SymInt,)) or isinstance(y, (SymInt,)):
-        return z3.BoolVal(True)          # symbolic int vs None/str/...
+        return z3.BoolVal(True)  # symbolic int vs None/str/...
     try:
         return z3.BoolVal(bool(x != y))
     except Exception:  # noqa: BLE001
@@ -2330,17 +2718,19 @@ class _Alarm:
 
     def __enter__(self):
         import signal
-        if hasattr(signal, "setitimer") and \
-                threading_main_thread():
+
+        if hasattr(signal, "setitimer") and threading_main_thread():
+
             def handler(_sig, _frame):
                 raise ProofTimeout()
+
             self.old = signal.signal(signal.SIGALRM, handler)
-            signal.setitimer(signal.ITIMER_REAL,
-                             max(0.01, self.deadline - time.perf_counter()))
+            signal.setitimer(signal.ITIMER_REAL, max(0.01, self.deadline - time.perf_counter()))
         return self
 
     def __exit__(self, *_exc):
         import signal
+
         if self.old is not None:
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, self.old)
@@ -2349,54 +2739,65 @@ class _Alarm:
 
 def threading_main_thread() -> bool:
     import threading
+
     return threading.current_thread() is threading.main_thread()
 
 
 @dataclass
 class Proof:
-    status: str                    # proved | partial | counterexample | unsupported | timeout
+    status: str  # proved | partial | counterexample | unsupported | timeout
     max_n: int
-    proved_up_to: int = -1         # largest length fully proved
+    proved_up_to: int = -1  # largest length fully proved
     paths: int = 0
     seconds: float = 0.0
     counterexample: list | None = None
-    outputs: tuple | None = None   # behaviour of each function on the counterexample
+    outputs: tuple | None = None  # behaviour of each function on the counterexample
     reason: str = ""
 
     def summary(self) -> str:
         cost = f"[{self.paths} paths, {self.seconds:.1f}s]"
-        upto = (f"every integer list of length <= {self.proved_up_to}"
-                if self.proved_up_to >= 0 else "no length")
+        upto = (
+            f"every integer list of length <= {self.proved_up_to}"
+            if self.proved_up_to >= 0
+            else "no length"
+        )
         if self.status == "proved":
             return f"EQUIVALENT for {upto} {cost}"
         if self.status == "partial":
-            return (f"EQUIVALENT for {upto}; stopped before {self.max_n} "
-                    f"({self.reason}) {cost}")
+            return f"EQUIVALENT for {upto}; stopped before {self.max_n} ({self.reason}) {cost}"
         if self.status == "counterexample":
             shown = ", ".join(repr(a) for a in self.counterexample)
             a, b = self.outputs
-            return (f"COUNTEREXAMPLE f({shown}): {_show_behaviour(a)} vs "
-                    f"{_show_behaviour(b)} {cost}")
+            return f"COUNTEREXAMPLE f({shown}): {_show_behaviour(a)} vs {_show_behaviour(b)} {cost}"
         if self.status == "unsupported":
-            return (f"not provable here: {self.reason}"
-                    + (f" (EQUIVALENT for {upto} before that)" if self.proved_up_to >= 1 else "")
-                    + f" {cost}")
+            return (
+                f"not provable here: {self.reason}"
+                + (f" (EQUIVALENT for {upto} before that)" if self.proved_up_to >= 1 else "")
+                + f" {cost}"
+            )
         return f"timed out before proving any length {cost}"
 
     def as_dict(self) -> dict:
-        return dict(status=self.status, max_n=self.max_n, proved_up_to=self.proved_up_to,
-                    paths=self.paths, seconds=round(self.seconds, 2),
-                    counterexample=self.counterexample,
-                    outputs=[_show_behaviour(o) for o in self.outputs] if self.outputs else None,
-                    reason=self.reason, summary=self.summary())
+        return dict(
+            status=self.status,
+            max_n=self.max_n,
+            proved_up_to=self.proved_up_to,
+            paths=self.paths,
+            seconds=round(self.seconds, 2),
+            counterexample=self.counterexample,
+            outputs=[_show_behaviour(o) for o in self.outputs] if self.outputs else None,
+            reason=self.reason,
+            summary=self.summary(),
+        )
 
 
 def _show_behaviour(b) -> str:
     return repr(b[1]) if b[0] == "ok" else f"raises {b[1]}"
 
 
-def prove_equivalent(f: Callable, g: Callable, domain: ProofDomain, max_n: int,
-                     timeout: float = 60.0) -> Proof:
+def prove_equivalent(
+    f: Callable, g: Callable, domain: ProofDomain, max_n: int, timeout: float = 60.0
+) -> Proof:
     """Prove f and g behave identically (same result, or same exception type) on
     every list of integers of length <= max_n (and every k in 1..n+1 when the
     domain has a window argument), or return the smallest counterexample."""
@@ -2410,9 +2811,11 @@ def prove_equivalent(f: Callable, g: Callable, domain: ProofDomain, max_n: int,
             for n in range(max_n + 1):
                 xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
                 assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
-                for k in (range(1, n + 2) if domain.with_k else (None,)):
+                for k in range(1, n + 2) if domain.with_k else (None,):
+
                     def args():
                         return (list(xs),) if k is None else (list(xs), k)
+
                     todo = [[]]
                     while todo:
                         _PATH = _PathContext(todo.pop(), assumptions, deadline)
@@ -2423,8 +2826,7 @@ def prove_equivalent(f: Callable, g: Callable, domain: ProofDomain, max_n: int,
                         _PATH.solver.add(_behaviours_differ(r1, r2))
                         if _PATH.solver.check() == z3.sat:
                             model = _PATH.solver.model()
-                            values = [model.eval(x.e, model_completion=True).as_long()
-                                      for x in xs]
+                            values = [model.eval(x.e, model_completion=True).as_long() for x in xs]
                             cex = [values] + ([k] if k is not None else [])
                             _PATH = None
                             proof.status = "counterexample"
@@ -2453,16 +2855,21 @@ def run_prove(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="acl.py prove",
         description="Prove two functions of a Python file equivalent on every "
-                    "integer list up to a length bound (Z3), or find the "
-                    "smallest counterexample. A second parameter is treated as "
-                    "a window size k and enumerated over 1..n+1.")
+        "integer list up to a length bound (Z3), or find the "
+        "smallest counterexample. A second parameter is treated as "
+        "a window size k and enumerated over 1..n+1.",
+    )
     parser.add_argument("file", help="Python file (its top-level code is executed)")
     parser.add_argument("first", help="module-level function name")
     parser.add_argument("second", help="module-level function name")
-    parser.add_argument("-n", "--max-len", type=int, default=5,
-                        help="prove for every list length up to this (default 5)")
-    parser.add_argument("--nonneg", action="store_true",
-                        help="restrict list values to >= 0")
+    parser.add_argument(
+        "-n",
+        "--max-len",
+        type=int,
+        default=5,
+        help="prove for every list length up to this (default 5)",
+    )
+    parser.add_argument("--nonneg", action="store_true", help="restrict list values to >= 0")
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds")
     parser.add_argument("--json", action="store_true")
     opts = parser.parse_args(argv)
@@ -2478,19 +2885,23 @@ def run_prove(argv: list[str]) -> int:
     for name in (opts.first, opts.second):
         fn = namespace.get(name)
         if not inspect.isfunction(fn):
-            print(f"acl: {name} is not a module-level function in {opts.file}",
-                  file=sys.stderr)
+            print(f"acl: {name} is not a module-level function in {opts.file}", file=sys.stderr)
             return 2
         fns.append(fn)
     arities = [required_arity(f) for f in fns]
     if arities[0] != arities[1] or arities[0] not in (1, 2):
-        print(f"acl: both functions must take (list) or (list, k) as required "
-              f"parameters; found {arities[0]} and {arities[1]}", file=sys.stderr)
+        print(
+            f"acl: both functions must take (list) or (list, k) as required "
+            f"parameters; found {arities[0]} and {arities[1]}",
+            file=sys.stderr,
+        )
         return 2
-    proof = prove_equivalent(fns[0], fns[1], domain_for(None, fns[0], opts.nonneg),
-                             opts.max_len, opts.timeout)
+    proof = prove_equivalent(
+        fns[0], fns[1], domain_for(None, fns[0], opts.nonneg), opts.max_len, opts.timeout
+    )
     if opts.json:
         import json
+
         print(json.dumps(proof.as_dict(), indent=2))
     else:
         print(f"{opts.first} vs {opts.second}: {proof.summary()}")
@@ -2501,19 +2912,23 @@ def run_prove(argv: list[str]) -> int:
 # Main experiment
 # ============================================================================
 
+
 def holes_str(holes: dict) -> str:
     return ", ".join(f"{k}={v}" for k, v in holes.items())
 
 
 def run_demo(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="acl.py demo", description="Run the built-in laboratory experiment.")
+        prog="acl.py demo", description="Run the built-in laboratory experiment."
+    )
     parser.add_argument("--quick", action="store_true", help="smaller run")
-    parser.add_argument("--mutants", type=int, default=None,
-                        help="mutants per program (default 12, quick 5)")
+    parser.add_argument(
+        "--mutants", type=int, default=None, help="mutants per program (default 12, quick 5)"
+    )
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--show-source", action="store_true",
-                        help="print every synthesized solution in full")
+    parser.add_argument(
+        "--show-source", action="store_true", help="print every synthesized solution in full"
+    )
     args = parser.parse_args(argv)
     sizes = [32, 64, 128] if args.quick else [50, 100, 200, 400]
     n_mutants = args.mutants if args.mutants is not None else (5 if args.quick else 12)
@@ -2546,28 +2961,49 @@ def run_demo(argv: list[str]) -> int:
     guarded = next(i for i in library if i.name == "dup_guarded").fn
     print("\n  len(set(a)) != len(a) vs the pairwise definition:")
     for case in ([NAN, NAN], [[0], [1]], [1, True]):
-        print(f"    {case!r:16} definition={oracle_duplicate(case)!r:5} "
-              f"set-rewrite={run_safe(decoy, (case,))[1]!r:11} "
-              f"guarded={run_safe(guarded, (case,))[1]!r}")
+        print(
+            f"    {case!r:16} definition={oracle_duplicate(case)!r:5} "
+            f"set-rewrite={run_safe(decoy, (case,))[1]!r:11} "
+            f"guarded={run_safe(guarded, (case,))[1]!r}"
+        )
 
     # ------------------------------------------------------------------ 3
     section("3. AIR - static structure and bounds (tree-sitter)")
     from importlib.metadata import version
-    print(f"  parser: tree-sitter {version('tree-sitter')}, "
-          f"tree-sitter-python {version('tree-sitter-python')}")
+
+    print(
+        f"  parser: tree-sitter {version('tree-sitter')}, "
+        f"tree-sitter-python {version('tree-sitter-python')}"
+    )
     for impl in library:
-        check(render(impl.src.encode(), ts_parse(impl.src).root_node, {},
-                     lambda _n: False) == impl.src,
-              f"identity rewrite must reproduce {impl.name} byte for byte")
+        check(
+            render(impl.src.encode(), ts_parse(impl.src).root_node, {}, lambda _n: False)
+            == impl.src,
+            f"identity rewrite must reproduce {impl.name} byte for byte",
+        )
     airs = {impl.name: extract_air(impl.src) for impl in library}
     rows = []
     for impl in library:
         air = airs[impl.name]
-        rows.append([impl.name, air.naive_bound, air.bound,
-                     len([l for l in air.loops if l["amortized"]]),
-                     normalized_hash(impl.src)])
-    table(["implementation", "nested-loop bound", "amortized bound",
-           "amortized loops", "normalized tree"], rows)
+        rows.append(
+            [
+                impl.name,
+                air.naive_bound,
+                air.bound,
+                len([l for l in air.loops if l["amortized"]]),
+                normalized_hash(impl.src),
+            ]
+        )
+    table(
+        [
+            "implementation",
+            "nested-loop bound",
+            "amortized bound",
+            "amortized loops",
+            "normalized tree",
+        ],
+        rows,
+    )
     print("\n  Amortization evidence:")
     for impl in library:
         for reason in airs[impl.name].evidence:
@@ -2590,11 +3026,20 @@ def run_demo(argv: list[str]) -> int:
     for impl in library:
         g = measure_growth(impl.fn, SPECS[impl.spec], sizes)
         growth[impl.name] = g
-        rows.append([impl.name, " ".join(str(c) for c in g.costs),
-                     f"{g.slope:.2f}", g.label, airs[impl.name].bound])
+        rows.append(
+            [
+                impl.name,
+                " ".join(str(c) for c in g.costs),
+                f"{g.slope:.2f}",
+                g.label,
+                airs[impl.name].bound,
+            ]
+        )
     table(["implementation", "line counts", "slope", "measured", "static"], rows)
-    print("  (window inputs use k = n/4, so O(n*k) appears as ~n^2; heapq and other "
-          "C builtins count as one line)")
+    print(
+        "  (window inputs use k = n/4, so O(n*k) appears as ~n^2; heapq and other "
+        "C builtins count as one line)"
+    )
     for name in ("nearest_scan", "window_scan", "hist_intervals", "dup_pairs"):
         check(growth[name].label == "~n^2", f"{name} should measure ~n^2")
     for name in ("nearest_stack", "window_deque", "hist_stack", "dup_guarded"):
@@ -2603,16 +3048,20 @@ def run_demo(argv: list[str]) -> int:
     # ------------------------------------------------------------------ 5
     section("5. CEGIS - synthesis from the specification over two sketches")
     space = sum(1 for s in SKETCHES for _ in s.space())
-    print(f"  Sketches: {', '.join(s.name for s in SKETCHES)}  ({space} candidates "
-          f"per spec)")
+    print(f"  Sketches: {', '.join(s.name for s in SKETCHES)}  ({space} candidates per spec)")
     synthesized: dict[str, Impl] = {}
     synth_growth: dict[str, Growth] = {}
     for spec in SPECS.values():
         result = cegis(spec, SKETCHES)
         print(f"\n  -- {spec.name}")
-        for key in ("candidates", "pruned by type (arity)",
-                    "pruned by known counterexamples", "verifier calls",
-                    "counterexamples learned", "solutions"):
+        for key in (
+            "candidates",
+            "pruned by type (arity)",
+            "pruned by known counterexamples",
+            "verifier calls",
+            "counterexamples learned",
+            "solutions",
+        ):
             print(f"     {key:34} {result.stats[key]}")
         print("     counterexamples, in the order they were learned:")
         for sketch, holes, cex in result.trace[:8]:
@@ -2625,23 +3074,32 @@ def run_demo(argv: list[str]) -> int:
             continue
         print("     solutions (all verified):")
         for sol in result.solutions:
-            print(f"       [{sol.sketch}: {holes_str(sol.holes)}]  "
-                  f"({sol.checked} inputs)")
+            print(f"       [{sol.sketch}: {holes_str(sol.holes)}]  ({sol.checked} inputs)")
         best = result.solutions[0]
-        impl = Impl(f"synth_{spec.name}", spec.name, False, best.src,
-                    origin=f"synth_{spec.name}", fn=best.fn)
+        impl = Impl(
+            f"synth_{spec.name}",
+            spec.name,
+            False,
+            best.src,
+            origin=f"synth_{spec.name}",
+            fn=best.fn,
+        )
         synthesized[spec.name] = impl
         air = extract_air(best.src)
         g = measure_growth(best.fn, spec, sizes)
         synth_growth[spec.name] = g
-        print(f"     chosen: {holes_str(best.holes)} -> static {air.bound}, measured "
-              f"{g.label} (slope {g.slope:.2f})")
+        print(
+            f"     chosen: {holes_str(best.holes)} -> static {air.bound}, measured "
+            f"{g.label} (slope {g.slope:.2f})"
+        )
         if args.show_source or spec.name == "nearest":
             print("     source:")
             for line in best.src.rstrip().splitlines():
                 print("       | " + line)
-    check(set(synthesized) == {"nearest", "window", "histogram"},
-          "CEGIS should solve nearest, window, histogram and nothing else")
+    check(
+        set(synthesized) == {"nearest", "window", "histogram"},
+        "CEGIS should solve nearest, window, histogram and nothing else",
+    )
 
     # ------------------------------------------------------------------ 6
     section(f"6. Semantic convergence under mutation ({n_mutants} mutants per program)")
@@ -2652,8 +3110,10 @@ def run_demo(argv: list[str]) -> int:
         for m in range(n_mutants):
             src = mutate(base.src, rng)
             mutant = Impl(f"{base.name}~{m}", base.spec, base.decoy, src, origin=base.name)
-            check(behaviour_signature(mutant.fn) == base_sig,
-                  f"mutation changed behaviour of {base.name}: {src}")
+            check(
+                behaviour_signature(mutant.fn) == base_sig,
+                f"mutation changed behaviour of {base.name}: {src}",
+            )
             mutants.append(mutant)
     everything = pool + mutants
     sig = {p.name: behaviour_signature(p.fn) for p in everything}
@@ -2665,8 +3125,10 @@ def run_demo(argv: list[str]) -> int:
     ]
     table(["level", "count"], [[k, v] for k, v in levels])
     norm = {p.name: normalized_hash(p.src) for p in everything}
-    check(all(norm[m.name] == norm[m.origin] for m in mutants),
-          "normalization should undo every mutation")
+    check(
+        all(norm[m.name] == norm[m.origin] for m in mutants),
+        "normalization should undo every mutation",
+    )
     by_norm = defaultdict(list)
     for p in pool:
         by_norm[norm[p.name]].append(p.name)
@@ -2674,8 +3136,7 @@ def run_demo(argv: list[str]) -> int:
         if len(names) > 1:
             print(f"  Same program up to renaming/orientation: {' == '.join(names)}")
 
-    print("\n  Behaviour groups (formed without looking at the specs), then checked "
-          "against them:")
+    print("\n  Behaviour groups (formed without looking at the specs), then checked against them:")
     groups: dict[str, list[Impl]] = defaultdict(list)
     for p in everything:
         groups[sig[p.name]].append(p)
@@ -2690,16 +3151,23 @@ def run_demo(argv: list[str]) -> int:
             cex, _ = SPECS[rep.spec].verify(rep.fn)
             (verified if cex is None else split).append((origin, cex))
         classes = sorted({all_growth[o].label for o in origins if o in all_growth})
-        rows.append([s, members[0].spec, len(members),
-                     ", ".join(o for o, _ in verified) or "-",
-                     ", ".join(o for o, _ in split) or "-",
-                     " / ".join(classes)])
+        rows.append(
+            [
+                s,
+                members[0].spec,
+                len(members),
+                ", ".join(o for o, _ in verified) or "-",
+                ", ".join(o for o, _ in split) or "-",
+                " / ".join(classes),
+            ]
+        )
         for origin, cex in split:
             if verified:
-                print(f"    probe group {s} MERGED {origin} with "
-                      f"{', '.join(o for o, _ in verified)}; the spec splits it: {cex}")
-    table(["probe sig", "spec", "size", "verified members", "split off",
-           "growth classes"], rows)
+                print(
+                    f"    probe group {s} MERGED {origin} with "
+                    f"{', '.join(o for o, _ in verified)}; the spec splits it: {cex}"
+                )
+    table(["probe sig", "spec", "size", "verified members", "split off", "growth classes"], rows)
 
     # ------------------------------------------------------------------ 7
     section("7. Optimization report")
@@ -2712,18 +3180,24 @@ def run_demo(argv: list[str]) -> int:
         group = groups[sig[impl.name]]
         candidates = sorted(
             {m.origin for m in group if not m.decoy and m.origin != impl.name},
-            key=lambda o: (bound_rank(static[o]), all_growth[o].slope))
+            key=lambda o: (bound_rank(static[o]), all_growth[o].slope),
+        )
         best_lib = next((o for o in candidates if not o.startswith("synth_")), "-")
         synth = synthesized.get(impl.spec)
-        rows.append([
-            impl.name,
-            f"{all_growth[impl.name].label} ({all_growth[impl.name].slope:.2f})",
-            f"{best_lib} ({all_growth[best_lib].slope:.2f})" if best_lib != "-" else "-",
-            f"{synth.name} ({synth_growth[impl.spec].slope:.2f})" if synth
-            else "none in grammar",
-        ])
-    table(["quadratic implementation", "measured", "library replacement",
-           "synthesized replacement"], rows)
+        rows.append(
+            [
+                impl.name,
+                f"{all_growth[impl.name].label} ({all_growth[impl.name].slope:.2f})",
+                f"{best_lib} ({all_growth[best_lib].slope:.2f})" if best_lib != "-" else "-",
+                f"{synth.name} ({synth_growth[impl.spec].slope:.2f})"
+                if synth
+                else "none in grammar",
+            ]
+        )
+    table(
+        ["quadratic implementation", "measured", "library replacement", "synthesized replacement"],
+        rows,
+    )
 
     # ------------------------------------------------------------------ 8
     section("8. What has and has not been established")

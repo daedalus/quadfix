@@ -1,0 +1,43 @@
+repos:
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.17.1
+  hooks:
+  - id: ruff-format
+  - id: ruff-check
+    args:
+      - --fix
+
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v5.0.0
+  hooks:
+  - id: trailing-whitespace
+    exclude: ^prototypes/
+  - id: end-of-file-fixer
+    exclude: ^prototypes/
+  - id: check-yaml
+  - id: check-toml
+  - id: check-json
+  - id: check-merge-conflict
+  - id: debug-statements
+    exclude: ^(prototypes|samples)/
+  - id: check-added-large-files
+    args: ["--maxkb=1024"]
+
+- repo: local
+  hooks:
+  - id: impactguard-check
+    name: ImpactGuard - Full Pipeline Check
+    entry: impactguard-check-staged
+    language: system
+    files: \.py$
+    exclude: ^(prototypes|samples)/
+    stages:
+      - pre-commit
+  - id: pytest
+    name: pytest
+    entry: python3 -m pytest -q --timeout=15 tests
+    language: system
+    pass_filenames: false
+    files: \.py$
+    stages:
+      - pre-commit

@@ -2,3 +2,12 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *_fast.py
+
+# local tooling output (AGENTS.md rule 6)
+tla2tools.jar
+formal/tla/states/
+formal/tla/*_TTrace_*
+formal/lean/.lake/
+.ruff_cache/
+.runtime_calls.json
+.runtime_calls.json.lock
