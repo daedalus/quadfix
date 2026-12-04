@@ -42,6 +42,11 @@ Standalone tool - analyze ANY Python program:
     python3 acl.py prog.py --run -f two_sum --input-gen \
         'lambda n, rng: [(list(range(n)), -1)]'   # custom input model
     python3 acl.py prog.py --json            # machine-readable report
+    python3 acl.py prog.py --rewrite fast.py --prove [N]
+                                             # + Z3 proof that each rewritten
+                                             #   function equals the original for
+                                             #   EVERY integer list of length <= N
+    python3 acl.py prove prog.py f g -n 6    # prove any two functions equivalent
 
   Static analysis (tree-sitter, works on files with syntax errors): loop nest
   and extents (comprehensions included), amortized stack/deque/heap loops,
@@ -52,6 +57,11 @@ Standalone tool - analyze ANY Python program:
   run - use it on code you trust) and executes module-level functions under a
   line budget. When the static bound exceeds the line counts (work done in C
   builtins), it also times the function at larger sizes.
+  --prove (optional, pip install z3-solver) runs the unmodified functions on
+  Z3-backed integers and explores every branch: a bounded proof over all
+  integer values, or the shortest counterexample. Rewrites that fail it are
+  withheld. Code needing concrete values (hashing, value indexing, //, %) is
+  reported as not provable, never as proved.
 
 Laboratory experiment:
     python3 acl.py demo                 # full run (~3 s); also `python3 acl.py`
@@ -60,7 +70,8 @@ Laboratory experiment:
     python3 acl.py demo --mutants 25 --seed 7
 
 Exit status: demo - 0 only if every self-check passes; analyze - 0 unless a
-rewrite fails re-verification (1) or the file cannot be read (2).
+rewrite fails re-verification (1) or the file cannot be read (2); prove - 0
+proved, 1 counterexample, 2 usage error, 3 inconclusive.
 """
 
 from __future__ import annotations
@@ -73,6 +84,7 @@ import itertools
 import math
 import random
 import sys
+import time
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
@@ -170,11 +182,18 @@ class Counterexample:
             "" if self.actual[0] == "ok" else " (raised)")
 
 
+@dataclass(frozen=True)
+class ProofDomain:
+    """Input space for --prove: integer lists, optionally a window k."""
+    with_k: bool = False      # second argument k, enumerated concretely 1..n+1
+    nonneg: bool = False      # values constrained to be >= 0
+
+
 class Spec:
     """A problem defined by an oracle plus the input sets used to check it."""
 
     def __init__(self, name, arity_, description, oracle, exhaustive, random_cases,
-                 worst):
+                 worst, proof_domain=ProofDomain()):
         self.name = name
         self.arity = arity_
         self.description = description
@@ -182,6 +201,7 @@ class Spec:
         self._exhaustive = exhaustive        # () -> iterable of arg tuples
         self._random = random_cases          # rng -> iterable of arg tuples
         self.worst = worst                   # (n, rng) -> iterable of arg tuples
+        self.proof_domain = proof_domain     # input space for --prove
         self._cases = None
 
     def cases(self):
@@ -261,6 +281,7 @@ SPECS: dict[str, Spec] = {
                      for a in ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))]
                                for _ in range(300))],
         lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
+        ProofDomain(with_k=True),
     ),
     "histogram": Spec(
         "histogram", 1, "largest rectangle under a histogram of heights >= 0",
@@ -269,6 +290,8 @@ SPECS: dict[str, Spec] = {
         lambda rng: [([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],)
                      for _ in range(200)],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+
+        ProofDomain(nonneg=True),
     ),
     "duplicate": Spec(
         "duplicate", 1, "does any pair i < j satisfy a[i] == a[j]? (any objects)",
@@ -1716,6 +1739,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
             report["import_error"] = f"{type(exc).__name__}: {exc}"
     user_model = eval(opts.input_gen, {"random": random}) if opts.input_gen else None  # noqa: S307
     edits = []
+    originals: dict[str, Callable] = {}
+    prove_n = getattr(opts, "prove", None)
+    prove_timeout = getattr(opts, "prove_timeout", 60.0)
     for t in targets:
         air = AIRExtractor(t.node, t.qualname).run()
         entry = dict(name=t.qualname, line=air.line, params=air.params,
@@ -1771,21 +1797,23 @@ def analyze_program(path: str, src: str, opts) -> dict:
                     faster |= rep_time["slope"] < dyn["timing"]["slope"] - 0.3
             if not faster:
                 dyn["rewrite_skipped"] = "replacement is not measurably faster"
+            if prove_n is not None and not opts.rewrite:
+                dyn["proof"] = prove_equivalent(fn, rep_fn, SPECS[spec_name].proof_domain,
+                                                prove_n, prove_timeout).as_dict()
             if opts.rewrite and faster:
                 try:
                     new_text = splice_function(src, t.node, rep_src)
                     edits.append((t.node.start_byte, t.node.end_byte, new_text,
                                   t.qualname, spec_name, origin, rep_src))
+                    originals[t.qualname] = fn
                 except ValueError as exc:
                     dyn["rewrite_refused"] = str(exc)
     if opts.rewrite:
-        report["rewrites"] = write_rewrite(path, src, edits, opts)
+        report["rewrites"] = write_rewrite(path, src, edits, opts, originals)
     return report
 
 
-def write_rewrite(path: str, src: str, edits: list, opts) -> list[dict]:
-    if not edits:
-        return []
+def _rewritten_source(src: str, edits: list) -> str:
     data = src.encode()
     for start, end, text, *_ in sorted(edits, key=lambda e: e[0], reverse=True):
         data = data[:start] + text.encode() + data[end:]
@@ -1796,7 +1824,20 @@ def write_rewrite(path: str, src: str, edits: list, opts) -> list[dict]:
             needed["deque"] = "from collections import deque"
         if "heapq." in rep_src:
             needed["heapq"] = "import heapq"
-    new_src = ensure_imports(new_src, needed)
+    return ensure_imports(new_src, needed)
+
+
+def write_rewrite(path: str, src: str, edits: list, opts,
+                  originals: dict | None = None) -> list[dict]:
+    """Write the patched copy, then re-import it and check every rewritten
+    function: against its spec (tests), for growth, and with --prove against the
+    ORIGINAL function (translation validation with Z3). Rewrites that fail are
+    withheld: the file is written again without them."""
+    if not edits:
+        return []
+    prove_n = getattr(opts, "prove", None)
+    prove_timeout = getattr(opts, "prove_timeout", 60.0)
+    new_src = _rewritten_source(src, edits)
     ts_parse(new_src)                               # must parse cleanly
     compile(new_src, opts.rewrite, "exec")          # and compile
     with open(opts.rewrite, "w", encoding="utf-8") as fh:
@@ -1807,9 +1848,27 @@ def write_rewrite(path: str, src: str, edits: list, opts) -> list[dict]:
         fn = namespace[qualname]
         cex, checked = SPECS[spec_name].verify(fn)
         growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
-        results.append(dict(function=qualname, spec=spec_name, origin=origin,
-                            verified=cex is None, checked=checked,
-                            counterexample=str(cex) if cex else None, growth=growth))
+        entry = dict(function=qualname, spec=spec_name, origin=origin,
+                     verified=cex is None, checked=checked,
+                     counterexample=str(cex) if cex else None, growth=growth,
+                     proof=None, applied=True)
+        if prove_n is not None and originals and qualname in originals:
+            proof = prove_equivalent(originals[qualname], fn,
+                                     SPECS[spec_name].proof_domain, prove_n, prove_timeout)
+            entry["proof"] = proof.as_dict()
+            if proof.status == "counterexample":
+                entry["verified"] = False
+                entry["counterexample"] = ("original and rewrite differ: "
+                                           + proof.summary())
+        results.append(entry)
+    failed = {r["function"] for r in results if not r["verified"]}
+    if failed:
+        kept = [e for e in edits if e[3] not in failed]
+        final_src = _rewritten_source(src, kept) if kept else src
+        with open(opts.rewrite, "w", encoding="utf-8") as fh:
+            fh.write(final_src)
+        for r in results:
+            r["applied"] = r["function"] not in failed
     return results
 
 
@@ -1867,11 +1926,17 @@ def print_report(report: dict) -> None:
             print(f"   rewrite skipped: {d['rewrite_skipped']}")
         if "rewrite_refused" in d:
             print(f"   rewrite refused: {d['rewrite_refused']}")
+        if d.get("proof"):
+            print(f"   proof (original vs replacement): {d['proof']['summary']}")
     for r in report["rewrites"]:
         status = (f"verified on {r['checked']} inputs" if r["verified"]
                   else f"FAILED: {r['counterexample']}")
         print(f"\n   rewrote {r['function']} ({r['spec']}, {r['origin']}): {status}; "
               f"now {r['growth']['label']} (slope {r['growth']['slope']})")
+        if r.get("proof"):
+            print(f"     proof (original vs rewritten): {r['proof']['summary']}")
+        if not r.get("applied", True):
+            print("     NOT APPLIED: the output file keeps the original function")
 
 
 def run_analyze(argv: list[str]) -> int:
@@ -1902,11 +1967,22 @@ def run_analyze(argv: list[str]) -> int:
                              "line counts may miss work done in C builtins)")
     parser.add_argument("--budget", type=int, default=3_000_000,
                         help="max executed lines per call before aborting")
+    parser.add_argument("--prove", nargs="?", type=int, const=5, default=None,
+                        metavar="N",
+                        help="prove each identified function equivalent to its "
+                             "replacement (with --rewrite: the rewritten function to "
+                             "the original) for every integer list of length <= N "
+                             "(default 5), using Z3; implies --run")
+    parser.add_argument("--prove-timeout", type=float, default=60.0, metavar="S",
+                        help="seconds per proof (default 60); a timeout reports the "
+                             "largest length proved")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     opts = parser.parse_args(argv)
     opts.sizes = [int(s) for s in opts.sizes.split(",")]
     opts.time_sizes = [int(s) for s in opts.time_sizes.split(",")]
-    opts.run = opts.run or bool(opts.rewrite)
+    opts.run = opts.run or bool(opts.rewrite) or opts.prove is not None
+    if opts.prove is not None:
+        require_z3()
     if opts.file == "-":
         path, src = "<stdin>", sys.stdin.read()
     else:
@@ -1924,6 +2000,398 @@ def run_analyze(argv: list[str]) -> int:
         print_report(report)
     failed = any(not r["verified"] for r in report["rewrites"])
     return 1 if failed else 0
+
+
+# ============================================================================
+# 10. Bounded equivalence proofs with Z3 (--prove; optional dependency)
+# ============================================================================
+#
+# Testing checks a few thousand inputs drawn from tiny alphabets. A proof here
+# covers EVERY integer list up to a length bound: the unmodified Python
+# functions run on proxy integers backed by Z3 terms, and every branch on a
+# symbolic comparison is explored by re-execution with a decision prefix (the
+# technique CrossHair uses). At each path's end Z3 is asked whether the two
+# behaviours can differ; "unsat" on every path is a proof for that length.
+#
+# Supported: int arithmetic (+, -, *, unary -, abs), comparisons, ints stored in
+# lists/tuples/deques/heaps, min/max/sorted (they only compare). Anything that
+# needs a concrete value (hashing into a set/dict, indexing with a value, //, %,
+# str(), float) stops the proof as "unsupported" instead of guessing.
+
+z3 = None  # imported on first use: z3-solver is only needed for --prove
+
+
+def require_z3():
+    global z3
+    if z3 is None:
+        try:
+            import z3 as _z3
+        except ImportError:
+            print("acl: --prove needs Z3: pip install z3-solver", file=sys.stderr)
+            raise SystemExit(2)
+        z3 = _z3
+    return z3
+
+
+class SymbolicUnsupported(BaseException):
+    """The program needs a concrete value. BaseException so that a target's
+    own `except Exception` cannot swallow it."""
+
+
+class ProofTimeout(BaseException):
+    pass
+
+
+class _PathContext:
+    """One execution: replays a decision prefix, then explores new branches."""
+
+    def __init__(self, prefix, assumptions, deadline):
+        self.prefix = prefix
+        self.decisions: list[bool] = []
+        self.pending: list[list[bool]] = []
+        self.deadline = deadline
+        self.solver = z3.Solver()
+        self.solver.add(*assumptions)
+
+    def branch(self, cond) -> bool:
+        if time.perf_counter() > self.deadline:
+            raise ProofTimeout()
+        k = len(self.decisions)
+        if k < len(self.prefix):
+            take = self.prefix[k]
+        else:
+            feasible = {}
+            for side in (True, False):
+                self.solver.push()
+                self.solver.add(cond if side else z3.Not(cond))
+                feasible[side] = self.solver.check() == z3.sat
+                self.solver.pop()
+            if feasible[True] and feasible[False]:
+                self.pending.append(self.decisions + [False])
+                take = True
+            else:
+                take = feasible[True]
+        self.decisions.append(take)
+        self.solver.add(cond if take else z3.Not(cond))
+        return take
+
+
+_PATH: _PathContext | None = None
+
+
+def _lift(v):
+    if isinstance(v, SymInt):
+        return v.e
+    if isinstance(v, bool):
+        return z3.IntVal(int(v))
+    if isinstance(v, int):
+        return z3.IntVal(v)
+    raise SymbolicUnsupported(f"mixing a symbolic int with {type(v).__name__}")
+
+
+class SymBool:
+    def __init__(self, e):
+        self.e = e
+
+    def __bool__(self):
+        return _PATH.branch(self.e)
+
+
+def _unsupported(what):
+    def method(self, *_args):
+        raise SymbolicUnsupported(what)
+    return method
+
+
+class SymInt:
+    """An int whose value is a Z3 term. Arithmetic stays symbolic; using it as a
+    condition forks the path."""
+
+    __slots__ = ("e",)
+
+    def __init__(self, e):
+        self.e = e
+
+    def _arith(self, other, op):
+        if not isinstance(other, (SymInt, int)):
+            if isinstance(other, float):
+                raise SymbolicUnsupported("int/float arithmetic")
+            return NotImplemented
+        return SymInt(op(self.e, _lift(other)))
+
+    def _cmp(self, other, op):
+        if isinstance(other, float):
+            if math.isinf(other):
+                # every integer is below +inf and above -inf: no branch needed
+                return op(0, 1 if other > 0 else -1)
+            if other.is_integer():
+                return SymBool(op(self.e, z3.IntVal(int(other))))
+            raise SymbolicUnsupported("comparing a symbolic int with a non-integral float")
+        if not isinstance(other, (SymInt, int)):
+            return NotImplemented
+        return SymBool(op(self.e, _lift(other)))
+
+    __add__ = lambda s, o: s._arith(o, lambda a, b: a + b)
+    __radd__ = lambda s, o: s._arith(o, lambda a, b: b + a)
+    __sub__ = lambda s, o: s._arith(o, lambda a, b: a - b)
+    __rsub__ = lambda s, o: s._arith(o, lambda a, b: b - a)
+    __mul__ = lambda s, o: s._arith(o, lambda a, b: a * b)
+    __rmul__ = lambda s, o: s._arith(o, lambda a, b: b * a)
+    __neg__ = lambda s: SymInt(-s.e)
+    __pos__ = lambda s: s
+    __abs__ = lambda s: SymInt(z3.If(s.e >= 0, s.e, -s.e))
+    __lt__ = lambda s, o: s._cmp(o, lambda a, b: a < b)
+    __le__ = lambda s, o: s._cmp(o, lambda a, b: a <= b)
+    __gt__ = lambda s, o: s._cmp(o, lambda a, b: a > b)
+    __ge__ = lambda s, o: s._cmp(o, lambda a, b: a >= b)
+
+    def __eq__(self, other):
+        if isinstance(other, float) and other.is_integer():
+            other = int(other)
+        if isinstance(other, (SymInt, int)):
+            return SymBool(self.e == _lift(other))
+        if isinstance(other, float):
+            if math.isinf(other) or math.isnan(other):
+                return False
+            raise SymbolicUnsupported("comparing a symbolic int with a non-integral float")
+        return False
+
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        return SymBool(z3.Not(result.e)) if isinstance(result, SymBool) else not result
+
+    def __bool__(self):
+        return _PATH.branch(self.e != 0)
+
+    def __repr__(self):
+        return f"SymInt({self.e})"
+
+    __hash__ = _unsupported("hashing a symbolic value (set/dict key)")
+    __index__ = _unsupported("using a symbolic value as an index or length")
+    __int__ = _unsupported("int() of a symbolic value")
+    __float__ = _unsupported("float() of a symbolic value")
+    __str__ = _unsupported("str() of a symbolic value")
+    __format__ = _unsupported("formatting a symbolic value")
+    __round__ = _unsupported("round() of a symbolic value")
+
+
+for _name in ("floordiv", "rfloordiv", "mod", "rmod", "truediv", "rtruediv", "pow",
+              "rpow", "lshift", "rlshift", "rshift", "rrshift", "and", "rand", "or",
+              "ror", "xor", "rxor", "divmod", "rdivmod", "invert"):
+    setattr(SymInt, f"__{_name}__", _unsupported(f"operator {_name} on a symbolic int"))
+del _name
+
+
+def _differ(x, y):
+    """Z3 formula: x and y are observably different results."""
+    if isinstance(x, (SymInt, int)) and isinstance(y, (SymInt, int)) \
+            and not (isinstance(x, bool) ^ isinstance(y, bool)):
+        return _lift(x) != _lift(y)
+    if isinstance(x, (list, tuple, deque)) and isinstance(y, (list, tuple, deque)):
+        if type(x) is not type(y) or len(x) != len(y):
+            return z3.BoolVal(True)
+        return z3.Or([_differ(a, b) for a, b in zip(x, y)]) if len(x) else z3.BoolVal(False)
+    if isinstance(x, (SymInt,)) or isinstance(y, (SymInt,)):
+        return z3.BoolVal(True)          # symbolic int vs None/str/...
+    try:
+        return z3.BoolVal(bool(x != y))
+    except Exception:  # noqa: BLE001
+        return z3.BoolVal(True)
+
+
+def _observe(fn, args):
+    try:
+        return ("ok", fn(*args))
+    except (SymbolicUnsupported, ProofTimeout):
+        raise
+    except RecursionError:
+        raise SymbolicUnsupported("recursion too deep under symbolic execution")
+    except Exception as exc:  # noqa: BLE001 - exceptions are behaviour
+        return ("raise", type(exc).__name__)
+
+
+def _behaviours_differ(r1, r2):
+    if r1[0] != r2[0]:
+        return z3.BoolVal(True)
+    if r1[0] == "raise":
+        return z3.BoolVal(r1[1] != r2[1])
+    return _differ(r1[1], r2[1])
+
+
+class _Alarm:
+    """Wall-clock guard for loops that never branch on a symbolic value."""
+
+    def __init__(self, deadline):
+        self.deadline = deadline
+        self.old = None
+
+    def __enter__(self):
+        import signal
+        if hasattr(signal, "setitimer") and \
+                threading_main_thread():
+            def handler(_sig, _frame):
+                raise ProofTimeout()
+            self.old = signal.signal(signal.SIGALRM, handler)
+            signal.setitimer(signal.ITIMER_REAL,
+                             max(0.01, self.deadline - time.perf_counter()))
+        return self
+
+    def __exit__(self, *_exc):
+        import signal
+        if self.old is not None:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, self.old)
+        return False
+
+
+def threading_main_thread() -> bool:
+    import threading
+    return threading.current_thread() is threading.main_thread()
+
+
+@dataclass
+class Proof:
+    status: str                    # proved | partial | counterexample | unsupported | timeout
+    max_n: int
+    proved_up_to: int = -1         # largest length fully proved
+    paths: int = 0
+    seconds: float = 0.0
+    counterexample: list | None = None
+    outputs: tuple | None = None   # behaviour of each function on the counterexample
+    reason: str = ""
+
+    def summary(self) -> str:
+        cost = f"[{self.paths} paths, {self.seconds:.1f}s]"
+        upto = (f"every integer list of length <= {self.proved_up_to}"
+                if self.proved_up_to >= 0 else "no length")
+        if self.status == "proved":
+            return f"EQUIVALENT for {upto} {cost}"
+        if self.status == "partial":
+            return (f"EQUIVALENT for {upto}; stopped before {self.max_n} "
+                    f"({self.reason}) {cost}")
+        if self.status == "counterexample":
+            shown = ", ".join(repr(a) for a in self.counterexample)
+            a, b = self.outputs
+            return (f"COUNTEREXAMPLE f({shown}): {_show_behaviour(a)} vs "
+                    f"{_show_behaviour(b)} {cost}")
+        if self.status == "unsupported":
+            return (f"not provable here: {self.reason}"
+                    + (f" (EQUIVALENT for {upto} before that)" if self.proved_up_to >= 1 else "")
+                    + f" {cost}")
+        return f"timed out before proving any length {cost}"
+
+    def as_dict(self) -> dict:
+        return dict(status=self.status, max_n=self.max_n, proved_up_to=self.proved_up_to,
+                    paths=self.paths, seconds=round(self.seconds, 2),
+                    counterexample=self.counterexample,
+                    outputs=[_show_behaviour(o) for o in self.outputs] if self.outputs else None,
+                    reason=self.reason, summary=self.summary())
+
+
+def _show_behaviour(b) -> str:
+    return repr(b[1]) if b[0] == "ok" else f"raises {b[1]}"
+
+
+def prove_equivalent(f: Callable, g: Callable, domain: ProofDomain, max_n: int,
+                     timeout: float = 60.0) -> Proof:
+    """Prove f and g behave identically (same result, or same exception type) on
+    every list of integers of length <= max_n (and every k in 1..n+1 when the
+    domain has a window argument), or return the smallest counterexample."""
+    global _PATH
+    require_z3()
+    start = time.perf_counter()
+    deadline = start + timeout
+    proof = Proof("proved", max_n)
+    try:
+        with _Alarm(deadline):
+            for n in range(max_n + 1):
+                xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
+                assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
+                for k in (range(1, n + 2) if domain.with_k else (None,)):
+                    def args():
+                        return (list(xs),) if k is None else (list(xs), k)
+                    todo = [[]]
+                    while todo:
+                        _PATH = _PathContext(todo.pop(), assumptions, deadline)
+                        r1 = _observe(f, args())
+                        r2 = _observe(g, args())
+                        todo.extend(_PATH.pending)
+                        proof.paths += 1
+                        _PATH.solver.add(_behaviours_differ(r1, r2))
+                        if _PATH.solver.check() == z3.sat:
+                            model = _PATH.solver.model()
+                            values = [model.eval(x.e, model_completion=True).as_long()
+                                      for x in xs]
+                            cex = [values] + ([k] if k is not None else [])
+                            _PATH = None
+                            proof.status = "counterexample"
+                            proof.counterexample = cex
+                            proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
+                            return proof
+                proof.proved_up_to = n
+    except SymbolicUnsupported as exc:
+        proof.status, proof.reason = "unsupported", str(exc)
+    except ProofTimeout:
+        proof.status = "partial" if proof.proved_up_to >= 0 else "timeout"
+        proof.reason = f"time limit {timeout:g}s"
+    finally:
+        _PATH = None
+        proof.seconds = time.perf_counter() - start
+    return proof
+
+
+def domain_for(spec_name: str | None, fn: Callable, nonneg: bool = False) -> ProofDomain:
+    if spec_name:
+        return SPECS[spec_name].proof_domain
+    return ProofDomain(with_k=required_arity(fn) == 2, nonneg=nonneg)
+
+
+def run_prove(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="acl.py prove",
+        description="Prove two functions of a Python file equivalent on every "
+                    "integer list up to a length bound (Z3), or find the "
+                    "smallest counterexample. A second parameter is treated as "
+                    "a window size k and enumerated over 1..n+1.")
+    parser.add_argument("file", help="Python file (its top-level code is executed)")
+    parser.add_argument("first", help="module-level function name")
+    parser.add_argument("second", help="module-level function name")
+    parser.add_argument("-n", "--max-len", type=int, default=5,
+                        help="prove for every list length up to this (default 5)")
+    parser.add_argument("--nonneg", action="store_true",
+                        help="restrict list values to >= 0")
+    parser.add_argument("--timeout", type=float, default=60.0, help="seconds")
+    parser.add_argument("--json", action="store_true")
+    opts = parser.parse_args(argv)
+    require_z3()
+    try:
+        with open(opts.file, encoding="utf-8") as fh:
+            src = fh.read()
+    except OSError as exc:
+        print(f"acl: cannot read {opts.file}: {exc}", file=sys.stderr)
+        return 2
+    namespace = load_target(opts.file, src)
+    fns = []
+    for name in (opts.first, opts.second):
+        fn = namespace.get(name)
+        if not inspect.isfunction(fn):
+            print(f"acl: {name} is not a module-level function in {opts.file}",
+                  file=sys.stderr)
+            return 2
+        fns.append(fn)
+    arities = [required_arity(f) for f in fns]
+    if arities[0] != arities[1] or arities[0] not in (1, 2):
+        print(f"acl: both functions must take (list) or (list, k) as required "
+              f"parameters; found {arities[0]} and {arities[1]}", file=sys.stderr)
+        return 2
+    proof = prove_equivalent(fns[0], fns[1], domain_for(None, fns[0], opts.nonneg),
+                             opts.max_len, opts.timeout)
+    if opts.json:
+        import json
+        print(json.dumps(proof.as_dict(), indent=2))
+    else:
+        print(f"{opts.first} vs {opts.second}: {proof.summary()}")
+    return {"proved": 0, "counterexample": 1}.get(proof.status, 3)
 
 
 # ============================================================================
@@ -2181,8 +2649,9 @@ def run_demo(argv: list[str]) -> int:
 
 
 USAGE = """usage:
-  acl.py analyze FILE [--run] [--rewrite OUT] [-f NAME] [--json] ...
+  acl.py analyze FILE [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json] ...
   acl.py FILE ...            (shorthand for analyze)
+  acl.py prove FILE F G [-n N] [--nonneg]   (Z3 bounded equivalence proof)
   acl.py demo [--quick] [--mutants N] [--seed S] [--show-source]
   acl.py                     (same as demo)
 Run `acl.py analyze -h` or `acl.py demo -h` for all options."""
@@ -2198,6 +2667,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_demo(argv[1:])
     if argv[0] == "analyze":
         return run_analyze(argv[1:])
+    if argv[0] == "prove":
+        return run_prove(argv[1:])
     if argv[0] == "-" or argv[0].endswith(".py") or not argv[0].startswith("-"):
         return run_analyze(argv)
     return run_demo(argv)
