@@ -36,11 +36,9 @@ test = [
     "z3-solver>=4.12",
 ]
 lint = [
-    "prospector[with_ruff,with_mypy]",
-    "opengrep",
+    "ruff",
     "vulture",
     "lizard",
-    "mdformat",
     "impactguard",
 ]
 all = ["quadfix[dev,test,lint]"]
