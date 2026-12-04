@@ -130,6 +130,8 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 
 
 
 _REPLACEMENTS: dict[str, tuple[str, str]] = {}
+RANK_SIZES = [50, 100, 200]  # line counts for ranking library candidates
+RANK_TIME_SIZES = [250, 500, 1000, 2000]  # wall clock: sees work inside C builtins
 
 
 def replacement_for(spec_name: str) -> tuple[str, str] | None:
@@ -140,11 +142,19 @@ def replacement_for(spec_name: str) -> tuple[str, str] | None:
         if result.solutions:
             _REPLACEMENTS[spec_name] = (result.solutions[0].src, "synthesized by CEGIS")
         else:
+            # Rank by growth. Where the static bound exceeds the line counts,
+            # work hides in C builtins (sum(a[i:j]) is one line, O(k)): time it.
             library = []
             for name, spec, decoy, src in LIBRARY_SOURCES:
-                if spec == spec_name and not decoy:
-                    g = measure_growth(load(src, f"rank:{name}"), SPECS[spec], [50, 100, 200])
-                    library.append((g.slope, bound_rank(extract_air(src).bound), name, src))
+                if spec != spec_name or decoy:
+                    continue
+                fn = load(src, f"rank:{name}")
+                bound = extract_air(src).bound
+                slope = measure_growth(fn, SPECS[spec], RANK_SIZES).slope
+                if degree(bound) > degree(growth_label(slope)):
+                    timed = time_growth(fn, SPECS[spec].worst, RANK_TIME_SIZES)["slope"]
+                    slope = max(slope, timed or 0)
+                library.append((slope, bound_rank(bound), name, src))
             _slope, _rank, name, src = min(library)
             _REPLACEMENTS[spec_name] = (src.strip("\n") + "\n", f"library {name}")
     return _REPLACEMENTS[spec_name]

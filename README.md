@@ -13,6 +13,14 @@ definitions (**SAIR**, semantic representation). It also describes how code runs
 (**AIR**, operational representation) and synthesizes replacements with
 **CEGIS** (counterexample-guided inductive synthesis).
 
+**quadfix is only as smart as its library.** It recognizes a problem by
+running your function against a specification, and it rewrites only to a
+replacement that the library holds or that CEGIS builds from the library's
+sketches. Code that matches no specification still gets bounds and hints, but
+nothing is rewritten. Each specification, linear implementation and decoy
+added to `specs.py` / `library.py` widens what it can fix. The list is under
+[Built-in problems](#built-in-problems).
+
 The implementation is split into concern modules under `src/quadfix/`; its only
 dependencies are tree-sitter and the tree-sitter Python grammar.
 [Z3](https://github.com/Z3Prover/z3) is optional: it adds bounded equivalence
@@ -84,8 +92,10 @@ with syntax errors, because tree-sitter recovers and the report says where.
    `list.pop(0)`, `in` on a list). When the static estimate is higher than the
    line counts, the function is also timed at larger sizes (`--time-sizes`).
 1. **Replacement.** For an identified function: a CEGIS-synthesized program, or
-   the best library implementation (for duplicates), with its own bound and
-   growth.
+   else the library implementation with the lowest growth, with its own bound
+   and growth. Candidates are ranked by line-count slope. When a candidate's
+   static bound is higher than its line counts, it is also timed, so a
+   `sum(a[i:j])` per window is never chosen as "linear".
 
 Functions that match no specification still get growth measurements. They use a
 default input model (a list of ints, plus `k = n/4` for a second argument), or
@@ -163,7 +173,9 @@ What the engine supports:
 - integer arithmetic (`+ - *`, unary minus, `abs`);
 - comparisons, including with `float("inf")`;
 - integers stored in lists, tuples, deques and heaps;
-- `min`, `max` and `sorted`.
+- `min`, `max` and `sorted`;
+- `isinstance(x, int)` is true for a symbolic integer, so an int-only guard
+  is proved on its int path, not on its fallback.
 
 When a program needs a concrete value instead (hashing into a set or dict,
 indexing with a value, `//`, `%`, `str()`, float arithmetic), the result is
@@ -187,12 +199,33 @@ report gives the largest length that was fully proved.
 | `window` | maximum of every window of size `k` | monotonic deque (CEGIS) |
 | `histogram` | largest rectangle under a histogram | stack, resolve on pop (CEGIS) |
 | `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set (library) |
+| `two_sum` | first pair `i < j` (by `i`, then `j`) with `a[i] + a[j] == t`, or `None` | last-index dict, ints only (library) |
+| `unique` | first occurrences in order, under list membership | guarded hash set (library) |
+| `drain` | sum of a queue consumed front to back with `pop(0)` | one pass, then `clear()` (library) |
+| `window_sum` | `sum()` of every window of size `k` | running sum, ints only (library) |
+| `interleave` | components of labels that interleave (`a..b..a..b`), as smallest position | one stack of active extents (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
-random inputs. The `duplicate` inputs include `1 == True`, a shared NaN
-object, strings and unhashable lists. The usual rewrite `len(set(a)) != len(a)`
-fails on those inputs. The guarded version skips NaN-like values and falls back
-to the exact pairwise scan when an element is unhashable.
+random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
+shared NaN object, strings and unhashable lists. The usual rewrite
+`len(set(a)) != len(a)` fails on those inputs. The guarded version skips
+NaN-like values and falls back to the exact pairwise scan when an element is
+unhashable.
+
+Every decoy is a plausible wrong rewrite, and each one fails its spec:
+
+- `two_sum`: the one-pass dict returns the pair with the smallest `j`
+  (`[-1, -1, 0], -1` gives `(1, 2)`, not `(0, 2)`).
+- `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
+  `x + y == t`, and a running float sum drifts from `sum()`. The replacements
+  take the fast path for ints only.
+- `unique`: `list(dict.fromkeys(xs))` raises on unhashable elements.
+- `drain`: `pop()` from the back reorders a float sum.
+- `interleave`: the linear algorithm is Bader, Moret and Yan, "A Linear-Time
+  Algorithm for Computing Inversion Distance Between Signed Permutations"
+  (2001): one stack of extents in place of the quadratic overlap graph.
+  Merging only the start of popped extents empties the stack early
+  (`[0, 1, 0, 1]` raises).
 
 ## The laboratory (`quadfix demo`)
 
@@ -208,11 +241,11 @@ results:
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: two sketches with holes (112 candidates per spec). Each
    counterexample is kept, and later candidates are tested against them before
-   the verifier runs. It finds every correct filling and reports that duplicate
-   detection has no solution in this grammar.
+   the verifier runs. It finds every correct filling and lists the specs that
+   have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
-   source over tree-sitter byte ranges. 208 programs reduce to 15 normalized trees
-   and 7 behaviours. The synthesized histogram program turns out to equal
+   source over tree-sitter byte ranges. 416 programs reduce to 31 normalized trees
+   and 15 behaviours. The synthesized histogram program turns out to equal
    `hist_stack` up to renaming. A wrong program that only collides on the probe
    set is split off again by a counterexample from its specification.
 1. **Report**: a verified replacement for every quadratic implementation.
@@ -246,12 +279,16 @@ Not established:
 - **Exact static bounds.** The static analysis is a heuristic: `while` trip
   counts are assumed to be about `n`, recursion is not modelled, and only
   module-level functions are executed.
-- **The guarded duplicate rewrite in every case.** It assumes hash agrees with
-  `==`, `==` is reflexive for non-NaN values, and `==` has no side effects.
+- **The guarded hash rewrites in every case** (`duplicate`, `unique`,
+  `two_sum`, `interleave`). They assume hash agrees with `==`, `==` is
+  reflexive for non-NaN values, and `==` has no side effects.
+- **Argument mutation.** Specs compare return values only. `drain_iter`
+  empties the queue like `pop(0)` does, but only when it returns normally.
 
 ## Formal models
 
-`formal/` contains TLA+ models of the linear replacements and of the CEGIS loop,
+`formal/` contains TLA+ models of the linear replacements (with their decoys)
+and of the CEGIS loop,
 for the TLC model checker, and Lean 4 proofs that `nearest_stack` and
 `dup_guarded` match their specifications on all inputs. It also proves the
 amortized bound of `nearest_stack` and that CEGIS returns exactly the correct

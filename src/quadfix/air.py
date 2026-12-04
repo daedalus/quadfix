@@ -720,7 +720,10 @@ class AIRExtractor:
                 continue
             body = ts_text(inner.node.child_by_field_name("body"))
             if "==" in body and "+" in body:
-                what = "pair-sum test: a dict of complements finds it in one pass"
+                what = (
+                    "pair-sum test: a dict of complements finds it in one pass "
+                    "(mind pair order and floats, see two_sum_guarded)"
+                )
             elif "==" in body:
                 what = (
                     "pairwise equality: a set/dict finds it in one pass (mind "

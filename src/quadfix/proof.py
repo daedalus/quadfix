@@ -126,6 +126,12 @@ class SymInt:
     def __init__(self, e):
         self.e = e
 
+    # isinstance(x, int) holds, so int-only guards take their int path under
+    # proof instead of silently proving the fallback. type(x) is still SymInt.
+    @property
+    def __class__(self):
+        return int
+
     def _arith(self, other, op):
         if not isinstance(other, (SymInt, int)):
             if isinstance(other, float):

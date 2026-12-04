@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import itertools
+import operator
 import random
 from dataclasses import dataclass
 
@@ -107,6 +109,50 @@ def oracle_duplicate(a):
     return any(a[i] == a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
 
 
+def oracle_two_sum(a, t):
+    # lexicographically first (i, j), i < j, with a[i] + a[j] == t; None if none
+    pairs = ((i, j) for i in range(len(a)) for j in range(i + 1, len(a)))
+    return next(((i, j) for i, j in pairs if a[i] + a[j] == t), None)
+
+
+def oracle_unique(a):
+    # a[i] for every i with no j < i where a[j] is a[i] or a[j] == a[i] (list `in`)
+    return [a[i] for i in range(len(a)) if not any(a[j] is a[i] or a[j] == a[i] for j in range(i))]
+
+
+def oracle_drain(a):
+    # ((0 + a[0]) + a[1]) + ...: front to back, so float rounding order is fixed
+    return functools.reduce(operator.add, a, 0)
+
+
+def oracle_window_sum(a, k):
+    # sum() of every length-k window a[i..i+k-1]; empty when k > len(a)
+    return [sum(a[i : i + k]) for i in range(len(a) - k + 1)]
+
+
+def oracle_interleave(a):
+    # Positions p, r are linked when a[p] == a[r]; p and q are linked when their
+    # labels interleave: p < q < r < s with a[p] == a[r] and a[q] == a[s]
+    # (e.g. [0, 1, 0, 1]). Each position maps to the smallest position of its
+    # component. Bader, Moret, Yan (2001): overlap-graph components.
+    n = len(a)
+    comp = list(range(n))
+
+    def join(x, y):
+        lo, hi = sorted((comp[x], comp[y]))
+        for z in range(n):
+            if comp[z] == hi:
+                comp[z] = lo
+
+    for p, r in itertools.combinations(range(n), 2):
+        if a[p] == a[r]:
+            join(p, r)
+    for p, q, r, s in itertools.combinations(range(n), 4):
+        if a[p] == a[r] and a[q] == a[s]:
+            join(p, q)
+    return comp
+
+
 def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
     """Adversarial shapes: different algorithms hit their worst case on different
     ones, so cost is the maximum over all of them."""
@@ -177,5 +223,91 @@ SPECS: dict[str, Spec] = {
             (list(range(n, 0, -1)),),
             (rng.sample(range(10 * n), n),),
         ],
+    ),
+    "two_sum": Spec(
+        "two_sum",
+        2,
+        "first pair i < j (by i, then j) with a[i] + a[j] == t, or None",
+        oracle_two_sum,
+        lambda: ((a, t) for a in lists((-1, 0, 1, 2), 0, 5) for t in range(-2, 5)),
+        # floats: t - x == y does not imply x + y == t, so exactness is tested
+        lambda rng: [
+            (
+                [
+                    rng.choice((-2, -1, 0, 1, 2, True, 0.1, 0.2, 0.3, 1e16))
+                    for _ in range(rng.randint(0, 8))
+                ],
+                rng.choice((-1, 0, 1, 2, 3, 0.3, 0.1 + 0.2, 1e16, 1e16 + 2)),
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s, -1) for s in shapes(n, rng)],  # values >= 0: no pair
+        ProofDomain(with_k=True),
+    ),
+    "unique": Spec(
+        "unique",
+        1,
+        "first occurrences in order, under list membership (`is` or ==)",
+        oracle_unique,
+        # 1 == True, a shared NaN object, a string and an unhashable list
+        lambda: ((a,) for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 4)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(list(range(n)),), (rng.sample(range(10 * n), n),)],
+    ),
+    "drain": Spec(
+        "drain",
+        1,
+        "sum of a queue consumed front to back (float order matters)",
+        oracle_drain,
+        lambda: ((a,) for a in lists((1, 0.1, 0.2, 0.3), 0, 4)),
+        lambda rng: [
+            ([rng.choice((-1, 0, 1, 0.1, 0.2, 0.3, 1e16)) for _ in range(rng.randint(0, 12))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "window_sum": Spec(
+        "window_sum",
+        2,
+        "sum() of every window of size k (k >= 1)",
+        oracle_window_sum,
+        lambda: ((a, k) for a in lists((-1, 1, 0.1, 1e16), 0, 5) for k in range(1, len(a) + 2)),
+        lambda rng: [
+            (a, rng.randint(1, len(a) + 1))
+            for a in (
+                [
+                    rng.choice((-10, -1, 0, 3, True, 0.1, 0.7, 1e16))
+                    for _ in range(rng.randint(0, 30))
+                ]
+                for _ in range(300)
+            )
+        ],
+        lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
+        ProofDomain(with_k=True),
+    ),
+    "interleave": Spec(
+        "interleave",
+        1,
+        "components of interleaving labels (a..b..a..b), as smallest position",
+        oracle_interleave,
+        lambda: ((a,) for a in lists((0, 1, 2), 0, 7)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, 3, 4, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 10))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
     ),
 }
