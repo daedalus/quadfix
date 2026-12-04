@@ -83,6 +83,7 @@ import inspect
 import itertools
 import math
 import random
+import re
 import sys
 import time
 from collections import Counter, defaultdict, deque
@@ -598,6 +599,68 @@ def param_names(fn) -> list[str]:
     return names
 
 
+ANNOTATION_PREFIXES = {"typing", "collections", "abc", "Optional"}
+LIST_ANNOTATIONS = ("list", "List", "tuple", "Tuple", "Sequence", "MutableSequence")
+HASH_ANNOTATIONS = ("dict", "set", "frozenset", "Mapping", "MutableMapping",
+                    "Set", "AbstractSet", "MutableSet", "Counter", "defaultdict",
+                    "OrderedDict", "ChainMap")
+
+
+def annotated_kinds(fn) -> dict[str, str]:
+    """Container kind of parameters from their annotation or default value:
+    `table: dict` is a hash even when subscripted, `items: list` is a list even
+    when it is never indexed."""
+    found = {}
+    for p in fn.child_by_field_name("parameters").named_children:
+        name = p.child_by_field_name("name")
+        if name is None:
+            name = next((c for c in p.named_children if c.type == "identifier"), None)
+        if name is None:
+            continue
+        ann = p.child_by_field_name("type")
+        default = p.child_by_field_name("value")
+        ann_ids = re.findall(r"[A-Za-z_][A-Za-z_0-9]*", ts_text(ann)) if ann else []
+        # skip qualifiers: typing.Mapping, collections.abc.Set, Optional[dict]
+        head = next((w for w in ann_ids if w not in ANNOTATION_PREFIXES), "")
+        kind = ("hash" if head in HASH_ANNOTATIONS else
+                "list" if head in LIST_ANNOTATIONS else AIRExtractor._kind_of(default))
+        if kind in ("hash", "list"):
+            found[ts_text(name)] = kind
+    return found
+
+
+def slice_is_constant(node) -> bool:
+    """`a[:8]`, `a[2:5]`, `a[-3:]`: at most a literal number of elements."""
+    parts = [[]]
+    for c in node.children:
+        if c.type == ":":
+            parts.append([])
+        else:
+            parts[-1].append(c)
+    if len(parts) < 2:
+        return False
+
+    def literal(xs):
+        if len(xs) != 1:
+            return None
+        n = xs[0]
+        if n.type == "integer":
+            return int(ts_text(n), 0)
+        if n.type == "unary_operator" and ts_text(n).lstrip("-+").isdigit():
+            return int(ts_text(n))
+        return None
+
+    start, stop = parts[0], parts[1]
+    k = literal(stop) if stop else None
+    if k is not None:                            # [:K], [J:K], [-J:-K]
+        j = literal(start) if start else 0
+        return j is not None and (j < 0) == (k < 0)
+    if not stop and start:                       # [-K:]
+        k = literal(start)
+        return k is not None and k < 0
+    return False
+
+
 def function_locals(fn) -> list[str]:
     names = param_names(fn)
     binders = {"assignment": "left", "augmented_assignment": "left",
@@ -630,6 +693,7 @@ LINEAR_BUILTINS = {"sum", "max", "min", "sorted", "any", "all", "list", "set",
                    "tuple", "frozenset"}
 SEQUENCE_METHODS = {"append", "pop", "insert", "index", "count", "extend", "sort",
                     "popleft", "appendleft"}
+AGGREGATE_RE = re.compile(r"(sum|max|min|any|all)\(")
 HASH_CTORS = {"set", "dict", "frozenset", "Counter", "defaultdict", "OrderedDict"}
 
 
@@ -810,6 +874,8 @@ class AIRExtractor:
     def _variable_kinds(self) -> dict[str, str]:
         """Flow-insensitive container kind per local: list, hash, deque or mixed."""
         kinds: dict[str, str] = {p: "list" for p in self.seq_params}
+        if self.root.type == "function_definition":
+            kinds.update(annotated_kinds(self.root))
         for n in self._walk():
             if n.type != "assignment":
                 continue
@@ -825,7 +891,12 @@ class AIRExtractor:
         return {k: v for k, v in kinds.items() if v}
 
     def _extent(self, header) -> str:
-        names = identifiers_in(header)
+        # a name used only as `obj.attr` (a flag, a config) is not a size
+        objects = {ts_text(n) for n in own_walk(header) if n.type == "identifier"
+                   and is_field(n, "object")}
+        plain = {ts_text(n) for n in own_walk(header) if is_variable(n)
+                 and not is_field(n, "object")}
+        names = identifiers_in(header) - (objects - plain)
         if names & self.seq_params:
             return "n"
         others = sorted(names & (set(self.size_params) - self.seq_params))
@@ -860,7 +931,7 @@ class AIRExtractor:
             self._membership(node)
         elif t == "subscript":
             sub = node.child_by_field_name("subscript")
-            if sub is not None and sub.type == "slice":
+            if sub is not None and sub.type == "slice" and not slice_is_constant(sub):
                 self._hidden(node, "slice copies its elements")
         for child in node.named_children:
             self.visit(child)
@@ -902,8 +973,29 @@ class AIRExtractor:
         for _ in range(pushed):
             self.stack.pop()
 
+    def _exits_after(self, node) -> bool:
+        """True when, once `node` runs, the function returns or raises before the
+        innermost loop iterates again: the work then happens at most once per call."""
+        stop = self.stack[-1].node
+        while node is not None and not same_node(node, stop):
+            if node.type in COMPREHENSIONS:
+                return False                # the comprehension is the loop
+            parent = node.parent
+            if parent is not None and parent.type == "block":
+                siblings = parent.named_children
+                idx = next(i for i, c in enumerate(siblings) if same_node(c, node))
+                for later in itertools.islice(siblings, idx, None):
+                    if later.type in ("return_statement", "raise_statement"):
+                        return True
+                    if later.type in ("break_statement", "continue_statement"):
+                        return False
+            if parent is not None and parent.type in ("for_statement", "while_statement"):
+                return False                # reached a loop body/header boundary
+            node = parent
+        return False
+
     def _hidden(self, node, why: str):
-        if self.stack:
+        if self.stack and not self._exits_after(node):
             self.hidden.append(dict(line=line_of(node), code=ts_text(node)[:60],
                                     why=why, loops=tuple(l.index for l in self.stack)))
 
@@ -1034,14 +1126,21 @@ class AIRExtractor:
                              f"smaller/greater element -> a monotonic stack makes "
                              f"it O(n) overall")
         seen_fixes: set = set()
+        aggregate_lines = {h["line"] for h in self.hidden if AGGREGATE_RE.match(h["code"])}
         for h in self.hidden:
+            if "slice" in h["why"] and h["line"] in aggregate_lines:
+                continue                    # max(a[i:j]): one hint covers both
             if "membership" in h["why"]:
                 fix = "keep a set alongside (or instead of) the list"
             elif "shifts" in h["why"]:
                 fix = "use collections.deque (popleft/appendleft)"
-            elif "slice" in h["why"] or "walks" in h["why"]:
+            elif AGGREGATE_RE.match(h["code"]):
                 fix = "maintain the aggregate incrementally (running total, prefix " \
                       "sums, or a monotonic deque for max/min)"
+            elif "slice" in h["why"] or "walks" in h["why"]:
+                fix = "hoist the copy out of the loop if its input does not change, " \
+                      "or iterate over the original (indices, itertools.islice) " \
+                      "instead of copying"
             elif "scans" in h["why"]:
                 fix = "keep a dict of positions/counts"
             else:
@@ -1534,6 +1633,10 @@ def load_target(path: str, src: str):
     TRACKED_FILES.add(path)
     module = types.ModuleType("acl_target")
     module.__file__ = path
+    # dataclasses, typing.get_type_hints and pickle look the defining module
+    # up in sys.modules; without this `@dataclass` under `from __future__
+    # import annotations` fails to import.
+    sys.modules[module.__name__] = module
     directory = os.path.dirname(os.path.abspath(path)) if not path.startswith("<") else "."
     if directory not in sys.path:
         sys.path.insert(0, directory)
