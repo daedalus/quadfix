@@ -1751,13 +1751,20 @@ def pareto_strict_decoy(points):
 '''
 
 # Sort by x, then y, descending; a point survives if no earlier point has
-# a larger y, or the same y at a larger x: O(n log n).
+# a larger y, or the same y at a larger x: O(n log n). NaN breaks the sort
+# order (it compares false both ways): such inputs take the pairwise scan.
 [[impl]]
 name = "pareto_sweep"
 spec = "pareto_front"
 decoy = false
 src = '''
 def pareto_sweep(points):
+    if any(x != x or y != y for x, y in points):
+        return [
+            i
+            for i, (x, y) in enumerate(points)
+            if not any(u >= x and v >= y and (u > x or v > y) for u, v in points)
+        ]
     order = sorted(range(len(points)), key=lambda i: (-points[i][0], -points[i][1]))
     result = []
     best_y = best_x = None

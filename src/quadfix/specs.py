@@ -898,7 +898,12 @@ SPECS: dict[str, Spec] = {
         oracle_pareto_front,
         lambda: ((p,) for p in lists(tuple((x, y) for x in range(3) for y in range(3)), 0, 4)),
         lambda rng: [
-            ([(rng.randint(0, 5), rng.choice((0, 1, 2.5, 3))) for _ in range(rng.randint(0, 12))],)
+            (
+                [
+                    (rng.randint(0, 5), rng.choice((0, 1, 2.5, 3, NAN)))
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
             for _ in range(300)
         ],
         lambda n, rng: [

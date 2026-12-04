@@ -198,7 +198,11 @@ def test_growth_classes(slow, fast):
 
 @pytest.mark.parametrize("slow, fast", SLOW_FAST)
 def test_replacement_is_the_fast_library_version(slow, fast):
-    assert acl.replacement_for(spec_of(slow))[1] == f"library {fast}"
+    src, origin = acl.replacement_for(spec_of(slow))
+    assert origin == f"library {fast}"
+    library_src = next(s for n, _spec, _d, s in acl.LIBRARY_SOURCES if n == fast)
+    assert src.strip() == library_src.strip()
+    assert acl.SPECS[spec_of(slow)].verify(acl.load(src, f"test:rep:{fast}"))[0] is None
 
 
 # -- wiring: --run identifies and rewrites fuzzer-shaped code -----------------
@@ -234,8 +238,28 @@ def test_run_identifies_and_rewrites(tmp_path):
     report = acl.analyze_program(str(path), TARGET, opts)
     found = {f["name"]: (f["dynamic"] or {}).get("identified_as") for f in report["functions"]}
     assert found == {"pareto": "pareto_front", "deviations": "centered"}
+    applied = {
+        r["function"]: (r["origin"], r["verified"], r["applied"]) for r in report["rewrites"]
+    }
+    assert applied == {
+        "pareto": ("library pareto_sweep", True, True),
+        "deviations": ("library center_hoisted", True, True),
+    }
+    out = (tmp_path / "out.py").read_text()
+    assert "sum(entropies)" in out and "for e in entropies:" not in out
+    assert "sorted(" in out
 
 
 def test_regression_shapes_serialize_labels_compare_by_equality():
     # repr() keys split 1, True and 1.0, which the definition (==) merges
     assert lib("shapes_serialize")([-1, 0, 0], [1, True, 1.0]) == [0, 1, 1]
+
+
+def test_regression_pareto_sweep_nan_points():
+    # NaN compares false both ways: such a point is never dominated, and
+    # sorted() orders around it arbitrarily
+    nan = float("nan")
+    points = [(nan, 1), (0, 0), (1, nan), (0, 2)]
+    assert acl.oracle_pareto_front(points) == [0, 2, 3]
+    for name in impls("pareto_front", False):
+        assert lib(name)(points) == [0, 2, 3], name

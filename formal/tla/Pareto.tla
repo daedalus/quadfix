@@ -15,7 +15,8 @@
 (* Ties in the key are equal points; Init picks any order with the key     *)
 (* non-increasing, so the result cannot depend on how ties fall. Strict =  *)
 (* TRUE is pareto_strict_decoy: it keeps a point only when y > best_y     *)
-(* (Pareto_decoy.cfg). Index v here is Python index v - 1.                 *)
+(* (Pareto_decoy.cfg). Index v here is Python index v - 1. Coordinates    *)
+(* are integers: the NaN guard (pairwise fallback) is tested in Python.    *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
 
