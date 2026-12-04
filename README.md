@@ -43,6 +43,7 @@ python -m quadfix prog.py --rewrite fast.py  # + write a patched, re-verified co
 python -m quadfix prog.py --rewrite fast.py --prove   # + Z3 proof per rewrite
 python -m quadfix prog.py -f two_sum         # one function (repeatable)
 python -m quadfix prog.py --json             # machine-readable report
+python -m quadfix prog.py --sarif out.sarif  # + SARIF 2.1.0 log for code scanning
 ```
 
 ### Static analysis (default)
@@ -123,6 +124,14 @@ growth measured again:
 
 Exit status: 0 on success, 1 if a rewrite fails re-verification, 2 if the
 file cannot be read.
+
+### `--sarif OUT`: code-scanning export
+
+Writes the static findings as a SARIF 2.1.0 log (stdout and exit code unchanged).
+One `quadfix.quadratic` warning per function whose bound is O(n^2) or worse, at its
+definition line (with the hints and any verified replacement), and one
+`quadfix.hidden-cost` note per hidden linear-work line. Upload with
+`github/codeql-action/upload-sarif`. Not schema-validated in tests.
 
 ### `--prove [N]`: bounded equivalence proofs (Z3)
 
@@ -352,6 +361,7 @@ src/quadfix/        the tool, split by concern
   cegis.py          sketch synthesis
   signatures.py     behavioural signatures
   targets.py        target loading and parsing
+  sarif.py          SARIF 2.1.0 export of the report
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment

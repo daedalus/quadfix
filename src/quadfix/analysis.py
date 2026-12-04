@@ -27,6 +27,7 @@ from .common import copy_args, load
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES
 from .proof import prove_equivalent, require_z3
+from .sarif import to_sarif
 from .specs import SPECS, Counterexample, shapes
 from .targets import discover_functions, load_target, parse_errors, required_arity, trace_run
 
@@ -576,6 +577,11 @@ def run_analyze(argv: list[str]) -> int:
         help="seconds per proof (default 60); a timeout reports the largest length proved",
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument(
+        "--sarif",
+        metavar="OUT",
+        help="also write the findings as a SARIF 2.1.0 log (code scanning)",
+    )
     opts = parser.parse_args(argv)
     opts.sizes = [int(s) for s in opts.sizes.split(",")]
     opts.time_sizes = [int(s) for s in opts.time_sizes.split(",")]
@@ -593,6 +599,14 @@ def run_analyze(argv: list[str]) -> int:
             print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
             return 2
     report = analyze_program(path, src, opts)
+    if opts.sarif:
+        try:
+            with open(opts.sarif, "w", encoding="utf-8") as fh:
+                json.dump(to_sarif(report), fh, indent=2)
+                fh.write("\n")
+        except OSError as exc:
+            print(f"acl: cannot write {opts.sarif}: {exc}", file=sys.stderr)
+            return 2
     if opts.json:
         print(json.dumps(report, indent=2, default=str))
     else:
