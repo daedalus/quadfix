@@ -87,8 +87,8 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Callable, Iterable
 
 try:
     import tree_sitter_python
@@ -508,7 +508,7 @@ PATTERN_TYPES = {"pattern_list", "tuple_pattern", "list_pattern", "tuple", "list
                  "parenthesized_expression", "list_splat_pattern"}
 
 
-def _make_parser() -> "Parser":
+def _make_parser() -> Parser:
     try:
         return Parser(PY_LANGUAGE)            # py-tree-sitter >= 0.22
     except TypeError:                         # older bindings
@@ -702,7 +702,7 @@ class LoopInfo:
     index: int
     kind: str
     depth: int
-    parent: "LoopInfo | None"
+    parent: LoopInfo | None
     header: str
     extent: str
     node: object
@@ -1410,7 +1410,7 @@ def frontier_template(h: dict) -> str:
         "back_value": "a[q[-1]] if q else None",
         "front_value": "a[q[0]] if q else None",
     }[h["emit"]]
-    emit_stmt = ([f"        if i >= k - 1:", f"            out.append({emit})"]
+    emit_stmt = (["        if i >= k - 1:", f"            out.append({emit})"]
                  if window else [f"        out.append({emit})"])
     lines = [f"def synth({'a, k' if window else 'a'}):",
              "    q = deque()",
