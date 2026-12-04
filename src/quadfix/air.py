@@ -223,6 +223,36 @@ def annotated_kinds(fn) -> dict[str, str]:
     return found
 
 
+def _int_literal(xs) -> int | None:
+    """Value of a literal integer bound, signs folded: `-0x3` -> -3, `--3` -> 3."""
+    if len(xs) != 1:
+        return None
+    n, sign = xs[0], 1
+    while n.type == "unary_operator":
+        op = n.child_by_field_name("operator")
+        if op is None or ts_text(op) not in "+-":
+            return None
+        sign = -sign if ts_text(op) == "-" else sign
+        n = n.child_by_field_name("argument")
+    if n is None or n.type != "integer":
+        return None
+    try:
+        return sign * int(ts_text(n).replace("_", ""), 0)
+    except ValueError:
+        return None
+
+
+def _slice_bounded(start: int | None, stop: int | None, step: int) -> bool:
+    """Whether literal slice bounds cap its length (None = omitted)."""
+    if step < 0:  # walking down: a nonnegative start, or a negative stop
+        return (start is not None and start >= 0) or (
+            stop is not None and stop < 0 and (start is None or start < 0)
+        )
+    return (start is not None and start < 0) or (
+        stop is not None and stop >= 0 and (start is None or start >= 0)
+    )
+
+
 def slice_is_constant(node) -> bool:
     """`a[:8]`, `a[2:5]`, `a[-3:]`, `a[8::-1]`: at most a literal number of elements.
 
@@ -242,22 +272,7 @@ def slice_is_constant(node) -> bool:
         return False
 
     def literal(xs) -> int | None:
-        """Value of a literal integer bound, signs folded: `-0x3` -> -3, `--3` -> 3."""
-        if len(xs) != 1:
-            return None
-        n, sign = xs[0], 1
-        while n.type == "unary_operator":
-            op = n.child_by_field_name("operator")
-            if op is None or ts_text(op) not in "+-":
-                return None
-            sign = -sign if ts_text(op) == "-" else sign
-            n = n.child_by_field_name("argument")
-        if n is None or n.type != "integer":
-            return None
-        try:
-            return sign * int(ts_text(n).replace("_", ""), 0)
-        except ValueError:
-            return None
+        return _int_literal(xs)
 
     start, stop = parts[0], parts[1]
     step = parts[2] if len(parts) > 2 else []
@@ -268,9 +283,7 @@ def slice_is_constant(node) -> bool:
     e = literal(stop) if stop else None
     if (start and j is None) or (stop and e is None):
         return False  # a non-literal bound: only literal slices are known small
-    if k < 0:
-        return (j is not None and j >= 0) or (e is not None and e < 0 and (j is None or j < 0))
-    return (j is not None and j < 0) or (e is not None and e >= 0 and (j is None or j >= 0))
+    return _slice_bounded(j, e, k)
 
 
 def _range_attribute(header) -> str | None:
@@ -679,29 +692,36 @@ class AIRExtractor:
                 return "repeat"  # the comprehension is the loop
             parent = node.parent
             if parent is not None and parent.type == "block":
-                siblings = parent.named_children
-                idx = next(i for i, c in enumerate(siblings) if same_node(c, node))
-                for pos, later in enumerate(itertools.islice(siblings, idx, None)):
-                    t = later.type
-                    if t == "return_statement" or (
-                        t == "raise_statement" and not self._caught(parent, stop)
-                    ):
-                        return weakest
-                    if t in ("raise_statement", "continue_statement"):
-                        return "repeat"
-                    if t == "break_statement":
-                        return "entry"
-                    if pos == 0:
-                        continue  # holds `node`: its other branches are not on this path
-                    transfers = _loop_transfers(later)
-                    if "continue" in transfers:
-                        return "repeat"
-                    if "break" in transfers:
-                        weakest = "entry"
+                verdict, weakest = self._after_in_block(node, parent, stop, weakest)
+                if verdict:
+                    return verdict
             if parent is not None and parent.type in ("for_statement", "while_statement"):
                 return "repeat"  # reached a loop body/header boundary
             node = parent
         return "repeat"
+
+    def _after_in_block(self, node, block, stop, weakest) -> tuple[str | None, str]:
+        """Scan `node` and its later siblings in *block*: (verdict or None, weakest)."""
+        siblings = block.named_children
+        idx = next(i for i, c in enumerate(siblings) if same_node(c, node))
+        for pos, later in enumerate(itertools.islice(siblings, idx, None)):
+            t = later.type
+            if t == "return_statement" or (
+                t == "raise_statement" and not self._caught(block, stop)
+            ):
+                return weakest, weakest
+            if t in ("raise_statement", "continue_statement"):
+                return "repeat", weakest
+            if t == "break_statement":
+                return "entry", weakest
+            if pos == 0:
+                continue  # holds `node`: its other branches are not on this path
+            transfers = _loop_transfers(later)
+            if "continue" in transfers:
+                return "repeat", weakest
+            if "break" in transfers:
+                weakest = "entry"
+        return None, weakest
 
     @staticmethod
     def _caught(block, stop) -> bool:

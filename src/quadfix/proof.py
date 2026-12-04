@@ -347,6 +347,14 @@ def _show_behaviour(b) -> str:
     return repr(b[1]) if b[0] == "ok" else f"raises {b[1]}"
 
 
+def _counterexample(model, xs: list, k) -> list:
+    """Concrete [values] (+ [k]) from a model; a symbolic target is evaluated."""
+    values = [model.eval(x.e, model_completion=True).as_long() for x in xs]
+    if isinstance(k, SymInt):
+        k = model.eval(k.e, model_completion=True).as_long()
+    return [values] + ([k] if k is not None else [])
+
+
 def prove_equivalent(
     f: Callable, g: Callable, domain: ProofDomain, max_n: int, timeout: float = 60.0
 ) -> Proof:
@@ -380,11 +388,7 @@ def prove_equivalent(
                         proof.paths += 1
                         _PATH.solver.add(_behaviours_differ(r1, r2))
                         if _PATH.solver.check() == z3.sat:
-                            model = _PATH.solver.model()
-                            values = [model.eval(x.e, model_completion=True).as_long() for x in xs]
-                            if isinstance(k, SymInt):
-                                k = model.eval(k.e, model_completion=True).as_long()
-                            cex = [values] + ([k] if k is not None else [])
+                            cex = _counterexample(_PATH.solver.model(), xs, k)
                             _PATH = None
                             proof.status = "counterexample"
                             proof.counterexample = cex
