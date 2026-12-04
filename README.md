@@ -215,6 +215,14 @@ report gives the largest length that was fully proved.
 | `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |
 | `levenshtein_coarse` | number of differing 64-element blocks | slice compare per block (library); already linear |
 | `hamming_distance` | positions where equal-length sequences differ | none: the definition is already linear |
+| `reversal_distance` | fewest signed reversals sorting a signed permutation of `1..n` | Hannenhalli–Pevzner, components by the `interleave` stack (library) |
+| `edge_components` | seeds linked by shared edges, as smallest seed index | union-find over first owners (library) |
+| `tree_distance_sums` | per node of a parent-array tree, sum of distances to all nodes | subtree sizes, then rerooting (library) |
+| `paint_spans` | owner of each byte: first span `(off, size)` covering it, or −1 | next-free skip list, path-compressed (library) |
+| `overlap_count` | per window `(start, width)`, how many others it intersects | two sorted arrays and bisect, `O(n log n)` (library) |
+| `subtree_shapes` | per node, smallest node with the same labelled ordered subtree | bottom-up interning (library) |
+| `centered` | each element minus the mean of all | mean hoisted out of the loop (library) |
+| `pareto_front` | indices of 2-D points no other point dominates | sort, then one scan, `O(n log n)` (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -237,6 +245,20 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
   (2001): one stack of extents in place of the quadratic overlap graph.
   Merging only the start of popped extents empties the stack early
   (`[0, 1, 0, 1]` raises).
+- `reversal_distance`: `n + 1 − cycles` without hurdles (`[2, 1]` gives 2,
+  not 3). No permutation with `n <= 6` has a fortress, so that term is
+  unchecked.
+- `edge_components`: first owner per edge, no union (`[[0], [1], [0, 1]]`).
+- `tree_distance_sums`: subtree sums without the rerooting pass (`[-1, 0]`).
+- `paint_spans`: refusing a span whose first byte is taken (`[(0, 1), (0, 2)]`).
+- `overlap_count`: counting windows that only touch (`[(0, 1), (1, 1)]`).
+- `subtree_shapes`: sorted children (unordered AHU) merge mirrored subtrees.
+- `centered`: mean of the prefix seen so far, a stale cache (`[1, -1]`).
+- `pareto_front`: strict improvement only drops equal points (`[(0, 0), (0, 0)]`).
+
+The last eight come from `daedalus/fuzzer`; only the exact,
+behaviour-preserving part of each change is a problem here (sampling, MinHash
+and caching across calls change results).
 
 ## The laboratory (`quadfix demo`)
 
@@ -255,8 +277,8 @@ results:
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
-   source over tree-sitter byte ranges. 897 programs reduce to 68 normalized trees
-   and 30 behaviours. The synthesized histogram program turns out to equal
+   source over tree-sitter byte ranges. 1209 programs reduce to 92 normalized trees
+   and 40 behaviours. The synthesized histogram program turns out to equal
    `hist_stack` up to renaming. A wrong program that only collides on the probe
    set is split off again by a counterexample from its specification.
 1. **Report**: a verified replacement for every quadratic implementation.
@@ -291,7 +313,8 @@ Not established:
   counts are assumed to be about `n`, recursion is not modelled, and only
   module-level functions are executed.
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`,
-  `two_sum`, `interleave`). They assume hash agrees with `==`, `==` is
+  `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
+  unguarded and need hashable edges and labels). They assume hash agrees with `==`, `==` is
   reflexive for non-NaN values, and `==` has no side effects.
 - **Argument mutation.** Specs compare return values only. `drain_iter`
   empties the queue like `pop(0)` does, but only when it returns normally.

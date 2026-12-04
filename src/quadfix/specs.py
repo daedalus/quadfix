@@ -264,6 +264,96 @@ def oracle_levenshtein_similarity(a: bytes, b: bytes) -> float:
     return 1.0 - dist / max_len if max_len > 0 else 1.0
 
 
+@functools.cache
+def reversal_table(n: int) -> dict[tuple, int]:
+    """Breadth-first distances from the identity over every signed reversal."""
+    start = tuple(range(1, n + 1))
+    dist = {start: 0}
+    queue = [start]
+    for p in queue:
+        r = tuple(-x for x in reversed(p))  # r[n-1-j : n-i] is p[i..j] reversed, negated
+        for i in range(n):
+            for j in range(i, n):
+                q = p[:i] + r[n - 1 - j : n - i] + p[j + 1 :]
+                if q not in dist:
+                    dist[q] = dist[p] + 1
+                    queue.append(q)
+    return dist
+
+
+def oracle_reversal_distance(p):
+    # fewest reversals (each flips the signs of its span) taking p to +1..+n
+    return reversal_table(len(p))[tuple(p)]
+
+
+def oracle_edge_components(edges):
+    # seeds i, j are linked when they share an edge (list `in`); each seed maps
+    # to the smallest seed of its component. [[1], [1, 2], [2]] -> [0, 0, 0]
+    n = len(edges)
+    comp = list(range(n))
+    for i, j in itertools.combinations(range(n), 2):
+        if any(e in edges[j] for e in edges[i]):
+            lo, hi = sorted((comp[i], comp[j]))
+            comp = [lo if c == hi else c for c in comp]
+    return comp
+
+
+def oracle_tree_distance_sums(parents):
+    # per node, the sum of path lengths to every node of the tree
+    def path(i):
+        out = [i]
+        while parents[out[-1]] >= 0:
+            out.append(parents[out[-1]])
+        return out
+
+    def dist(i, j):
+        pi, pj = path(i), path(j)
+        top = next(x for x in pi if x in pj)
+        return pi.index(top) + pj.index(top)
+
+    return [sum(dist(i, j) for j in range(len(parents))) for i in range(len(parents))]
+
+
+def oracle_paint_spans(spans):
+    # byte b goes to the first span (off, size) with off <= b < off + size; -1 if none
+    end = max((o + s for o, s in spans), default=0)
+    return [next((j for j, (o, s) in enumerate(spans) if o <= b < o + s), -1) for b in range(end)]
+
+
+def oracle_overlap_count(windows):
+    # per window [s, s + w), how many other windows share at least one point
+    return [
+        sum(1 for j, (t, v) in enumerate(windows) if j != i and max(s, t) < min(s + w, t + v))
+        for i, (s, w) in enumerate(windows)
+    ]
+
+
+def oracle_subtree_shapes(parents, labels):
+    # shape(i) = (labels[i], shapes of i's children in index order); per node,
+    # the smallest node with the same shape
+    n = len(parents)
+
+    def shape(i):
+        return (labels[i], tuple(shape(c) for c in range(i + 1, n) if parents[c] == i))
+
+    every = [shape(i) for i in range(n)]
+    return [every.index(s) for s in every]
+
+
+def oracle_centered(a):
+    # each element minus the mean of all of them
+    return [x - sum(a) / len(a) for x in a]
+
+
+def oracle_pareto_front(points):
+    # indices of points (x, y) that no other point dominates (>= in both, > in one)
+    return [
+        i
+        for i, (x, y) in enumerate(points)
+        if not any(u >= x and v >= y and (u > x or v > y) for u, v in points)
+    ]
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -280,6 +370,49 @@ def edit_inputs(rng: random.Random) -> list[tuple]:
     return list(zip(words[::2], words[1::2], strict=True)) + list(
         zip(big[::2], big[1::2], strict=True)
     )
+
+
+def signed_perms(lo: int, hi: int) -> list[list]:
+    """Every signed permutation of 1..n, n = lo..hi."""
+    return [
+        [x * sign for x, sign in zip(p, signs, strict=True)]
+        for n in range(lo, hi + 1)
+        for p in itertools.permutations(range(1, n + 1))
+        for signs in itertools.product((1, -1), repeat=n)
+    ]
+
+
+def parent_arrays(lo: int, hi: int) -> list[list]:
+    """Every rooted tree on n = lo..hi nodes as parents[i] < i, root parents[0] = -1."""
+    return [
+        [-1, *t][:n]
+        for n in range(lo, hi + 1)
+        for t in itertools.product(*(range(i) for i in range(1, max(n, 1))))
+    ]
+
+
+def gadget_tree(rng: random.Random) -> tuple[list, list]:
+    """Root over a few depth-2 gadgets, preorder-numbered, labels 0/1: the same
+    children in mirrored order recur (ordered vs unordered shapes)."""
+    parents, labels, todo = [], [], [(-1, 0)]
+    while todo:
+        parent, depth = todo.pop()
+        parents.append(parent)
+        labels.append(rng.randint(0, 1))
+        fanout = rng.randint(1, 4) if depth == 0 else rng.randint(0, 2) * (depth < 3)
+        todo.extend([(len(parents) - 1, depth + 1)] * fanout)
+    return parents, labels
+
+
+def tree_shapes(n: int, rng: random.Random) -> list[list]:
+    """Path, star, binary heap, broom and random trees on n nodes."""
+    return [
+        [i - 1 for i in range(n)],
+        [-1] + [0] * (n - 1),
+        [(i - 1) // 2 for i in range(n)],
+        [i - 1 if i <= n // 2 else n // 2 for i in range(n)],
+        [-1] + [rng.randrange(i) for i in range(1, n)],
+    ]
 
 
 def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
@@ -629,6 +762,156 @@ SPECS: dict[str, Spec] = {
                 bytes([rng.randint(0, 1) for _ in range(n)]),
             )
             for _ in range(5)
+        ],
+    ),
+    "reversal_distance": Spec(
+        "reversal_distance",
+        1,
+        "fewest signed reversals sorting a signed permutation of 1..n",
+        oracle_reversal_distance,
+        lambda: ((p,) for p in signed_perms(0, 5)),
+        lambda rng: [
+            ([x * rng.choice((1, -1)) for x in rng.sample(range(1, 7), 6)],) for _ in range(300)
+        ],
+        lambda n, rng: [
+            (list(range(1, n + 1)),),
+            (list(range(-n, 0)),),
+            # (+2 +1) +3 (+5 +4) +6 ...: one hurdle per triple
+            ([3 * (i // 3) + (2, 1, 3)[i % 3] if i < n - n % 3 else i + 1 for i in range(n)],),
+            ([x * rng.choice((1, -1)) for x in rng.sample(range(1, n + 1), n)],),
+            (rng.sample(range(1, n + 1), n),),
+        ],
+    ),
+    "edge_components": Spec(
+        "edge_components",
+        1,
+        "seeds sharing an edge, transitively, as smallest seed index",
+        oracle_edge_components,
+        lambda: (
+            (list(e),)
+            for e in lists(
+                tuple(c for r in range(4) for c in itertools.combinations(range(3), r)), 0, 4
+            )
+        ),
+        # 1 == True and a shared NaN object: dict keys and `in` must agree
+        lambda rng: [
+            (
+                [
+                    [rng.choice((0, 1, 2, 3, 4, 5, True, NAN)) for _ in range(rng.randint(0, 3))]
+                    for _ in range(rng.randint(0, 10))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ([[i, i + 1] for i in range(n)],),
+            ([[n - i, n - i + 1] for i in range(n)],),
+            ([[0, i] for i in range(n)],),
+            ([[i] for i in range(n)],),
+            ([[rng.randrange(n), rng.randrange(n)] for _ in range(n)],),
+        ],
+    ),
+    "tree_distance_sums": Spec(
+        "tree_distance_sums",
+        1,
+        "per node of a parent-array tree, sum of distances to all nodes",
+        oracle_tree_distance_sums,
+        lambda: ((p,) for p in parent_arrays(0, 7)),
+        lambda rng: [
+            ([-1] + [rng.randrange(i) for i in range(1, n)],)
+            for n in range(1, 20)
+            for _ in range(15)
+        ],
+        lambda n, rng: [(t,) for t in tree_shapes(n, rng)],
+    ),
+    "paint_spans": Spec(
+        "paint_spans",
+        1,
+        "owner of each byte: first span (off, size) covering it, or -1",
+        oracle_paint_spans,
+        lambda: ((s,) for s in lists(tuple((o, z) for o in range(3) for z in range(3)), 0, 3)),
+        lambda rng: [
+            ([(rng.randint(0, 10), rng.randint(0, 6)) for _ in range(rng.randint(0, 8))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ([(0, n)] * n,),
+            ([(i, n - i) for i in range(n)],),
+            ([(n - 1 - i, i + 1) for i in range(n)],),
+            ([(i, 1) for i in range(n)],),
+            ([(rng.randrange(n), rng.randint(0, n)) for _ in range(n)],),
+        ],
+    ),
+    "overlap_count": Spec(
+        "overlap_count",
+        1,
+        "per window (start, width >= 1), how many others it intersects",
+        oracle_overlap_count,
+        lambda: ((w,) for w in lists(tuple((s, v) for s in range(3) for v in (1, 2)), 0, 4)),
+        lambda rng: [
+            ([(rng.randint(-5, 10), rng.randint(1, 6)) for _ in range(rng.randint(0, 15))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ([(0, n)] * n,),
+            ([(i, n) for i in range(n)],),
+            ([(i, 1) for i in range(n)],),
+            ([(i, n - 2 * i) for i in range(n // 2)] * 2,),
+            ([(rng.randrange(n), rng.randint(1, n)) for _ in range(n)],),
+        ],
+    ),
+    "subtree_shapes": Spec(
+        "subtree_shapes",
+        2,
+        "per node, smallest node with the same labelled ordered subtree",
+        oracle_subtree_shapes,
+        lambda: ((p, lab) for p in parent_arrays(0, 5) for lab in lists((0, 1), len(p), len(p))),
+        lambda rng: (
+            [
+                (p, [rng.randint(0, 1) for _ in p])
+                for p in (
+                    [-1] + [rng.randrange(i) for i in range(1, rng.randint(1, 12))]
+                    for _ in range(150)
+                )
+            ]
+            + [gadget_tree(rng) for _ in range(150)]
+        ),
+        lambda n, rng: [(t, [0] * n) for t in tree_shapes(n, rng)],
+    ),
+    "centered": Spec(
+        "centered",
+        1,
+        "each element minus the mean of all elements",
+        oracle_centered,
+        lambda: ((a,) for a in lists((1, -1, 0.1, 0.7, True), 0, 4)),
+        # floats: sum() rounding (compensated on 3.12+) must match exactly
+        lambda rng: [
+            ([rng.choice((-3, 0, 2, 0.1, 0.2, 0.3, 1e16)) for _ in range(rng.randint(1, 12))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "pareto_front": Spec(
+        "pareto_front",
+        1,
+        "indices of points (x, y) no other point dominates",
+        oracle_pareto_front,
+        lambda: ((p,) for p in lists(tuple((x, y) for x in range(3) for y in range(3)), 0, 4)),
+        lambda rng: [
+            (
+                [
+                    (rng.randint(0, 5), rng.choice((0, 1, 2.5, 3, NAN)))
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ([(i, n - i) for i in range(n)],),
+            ([(i, i) for i in range(n)],),
+            ([(1, 1)] * n,),
+            ([(i % 2, (i + 1) % 2) for i in range(n)],),
+            ([(rng.randint(0, 50), rng.randint(0, 50)) for _ in range(n)],),
         ],
     ),
 }

@@ -1180,3 +1180,601 @@ def sim_leftright_swap(a, b):
     max_len = min(len(a), len(b))
     return 1.0 - dist / max_len if max_len > 0 else 1.0
 '''
+
+# ---- signed reversal distance (Hannenhalli-Pevzner; Bader, Moret, Yan 2001) ----
+# d = n + 1 - cycles + hurdles + fortress over the breakpoint graph of the
+# framed permutation 0, p, n + 1 (2n + 2 points). No signed permutation with
+# n <= 6 has a fortress, so the checks never exercise that term.
+# Overlap graph by testing every pair of gray edges: O(n^2).
+[[impl]]
+name = "revdist_overlap"
+spec = "reversal_distance"
+decoy = false
+src = '''
+def revdist_overlap(p):
+    n = len(p)
+    seq = [0]
+    for x in p:
+        seq += [2 * x - 1, 2 * x] if x > 0 else [-2 * x, -2 * x - 1]
+    seq.append(2 * n + 1)
+    m = 2 * n + 2
+    pos = [0] * m
+    for i, v in enumerate(seq):
+        pos[v] = i
+    lo = [min(pos[2 * k], pos[2 * k + 1]) for k in range(n + 1)]
+    hi = [max(pos[2 * k], pos[2 * k + 1]) for k in range(n + 1)]
+    seen = [False] * (n + 1)
+    cycles = 0
+    for k in range(n + 1):
+        if seen[k]:
+            continue
+        cycles += 1
+        q = 2 * k
+        while not seen[q // 2]:
+            seen[q // 2] = True
+            q = pos[seq[q ^ 1] ^ 1]
+    root = list(range(n + 1))
+    for x in range(n + 1):
+        for y in range(n + 1):
+            if lo[x] < lo[y] < hi[x] < hi[y]:
+                rx, ry = x, y
+                while root[rx] != rx:
+                    rx = root[rx]
+                while root[ry] != ry:
+                    ry = root[ry]
+                root[max(rx, ry)] = min(rx, ry)
+    comp = []
+    for k in range(n + 1):
+        r = k
+        while root[r] != r:
+            r = root[r]
+        comp.append(r)
+    oriented = [False] * (n + 1)
+    size = [0] * (n + 1)
+    for k in range(n + 1):
+        size[comp[k]] += 1
+        oriented[comp[k]] |= (hi[k] - lo[k]) % 2 == 0
+    circ = []
+    for i in range(m):
+        c = comp[seq[i] // 2]
+        if oriented[c] or size[c] == 1:
+            continue
+        if not circ or circ[-1] != c:
+            circ.append(c)
+    if len(circ) > 1 and circ[0] == circ[-1]:
+        circ.pop()
+    runs = {}
+    for c in circ:
+        runs[c] = runs.get(c, 0) + 1
+    r = len(circ)
+    hurdles = [i for i in range(r) if runs[circ[i]] == 1]
+    h = len(hurdles)
+    supers = sum(
+        1 for i in hurdles if r > 2 and circ[i - 1] == circ[(i + 1) % r] and runs[circ[i - 1]] == 2
+    )
+    fortress = 1 if h >= 3 and h % 2 == 1 and supers == h else 0
+    return n + 1 - cycles + h + fortress
+'''
+
+# Drops hurdles: n + 1 - cycles is only a lower bound ([2, 1]: 2, not 3).
+[[impl]]
+name = "revdist_nohurdle_decoy"
+spec = "reversal_distance"
+decoy = true
+src = '''
+def revdist_nohurdle_decoy(p):
+    n = len(p)
+    seq = [0]
+    for x in p:
+        seq += [2 * x - 1, 2 * x] if x > 0 else [-2 * x, -2 * x - 1]
+    seq.append(2 * n + 1)
+    pos = [0] * (2 * n + 2)
+    for i, v in enumerate(seq):
+        pos[v] = i
+    seen = [False] * (n + 1)
+    cycles = 0
+    for k in range(n + 1):
+        if seen[k]:
+            continue
+        cycles += 1
+        q = 2 * k
+        while not seen[q // 2]:
+            seen[q // 2] = True
+            q = pos[seq[q ^ 1] ^ 1]
+    return n + 1 - cycles
+'''
+
+# Overlap components by the interleave_stack scan over gray-edge labels
+# (Bader-Moret-Yan, Figure 2): O(n).
+[[impl]]
+name = "revdist_stack"
+spec = "reversal_distance"
+decoy = false
+src = '''
+def revdist_stack(p):
+    n = len(p)
+    seq = [0]
+    for x in p:
+        seq += [2 * x - 1, 2 * x] if x > 0 else [-2 * x, -2 * x - 1]
+    seq.append(2 * n + 1)
+    m = 2 * n + 2
+    pos = [0] * m
+    for i, v in enumerate(seq):
+        pos[v] = i
+    lo = [min(pos[2 * k], pos[2 * k + 1]) for k in range(n + 1)]
+    hi = [max(pos[2 * k], pos[2 * k + 1]) for k in range(n + 1)]
+    seen = [False] * (n + 1)
+    cycles = 0
+    for k in range(n + 1):
+        if seen[k]:
+            continue
+        cycles += 1
+        q = 2 * k
+        while not seen[q // 2]:
+            seen[q // 2] = True
+            q = pos[seq[q ^ 1] ^ 1]
+    parent = {}
+    stack = []
+    for i in range(m):
+        k = seq[i] // 2
+        b = lo[k]
+        if i == b:
+            stack.append([b, hi[k]])
+        end = hi[k]
+        while stack[-1][0] > b:
+            top = stack.pop()
+            end = max(end, top[1])
+            parent[top[0]] = b
+        stack[-1][1] = max(stack[-1][1], end)
+        if i == stack[-1][1]:
+            stack.pop()
+    root = list(range(m))
+    for i in range(m):
+        root[i] = root[parent[i]] if i in parent else i
+    comp = [seq[root[lo[k]]] // 2 for k in range(n + 1)]
+    oriented = [False] * (n + 1)
+    size = [0] * (n + 1)
+    for k in range(n + 1):
+        size[comp[k]] += 1
+        oriented[comp[k]] |= (hi[k] - lo[k]) % 2 == 0
+    circ = []
+    for i in range(m):
+        c = comp[seq[i] // 2]
+        if oriented[c] or size[c] == 1:
+            continue
+        if not circ or circ[-1] != c:
+            circ.append(c)
+    if len(circ) > 1 and circ[0] == circ[-1]:
+        circ.pop()
+    runs = {}
+    for c in circ:
+        runs[c] = runs.get(c, 0) + 1
+    r = len(circ)
+    hurdles = [i for i in range(r) if runs[circ[i]] == 1]
+    h = len(hurdles)
+    supers = sum(
+        1 for i in hurdles if r > 2 and circ[i - 1] == circ[(i + 1) % r] and runs[circ[i - 1]] == 2
+    )
+    fortress = 1 if h >= 3 and h % 2 == 1 and supers == h else 0
+    return n + 1 - cycles + h + fortress
+'''
+
+
+# ---- edge components (seeds linked by shared edges) --------------------
+# Min-label propagation until nothing changes: one round per hop, so a
+# chain of n seeds takes n rounds of O(n).
+[[impl]]
+name = "ecomp_propagate"
+spec = "edge_components"
+decoy = false
+src = '''
+def ecomp_propagate(edges):
+    label = list(range(len(edges)))
+    changed = True
+    while changed:
+        low = {}
+        for i, held in enumerate(edges):
+            for e in held:
+                if e not in low or label[i] < low[e]:
+                    low[e] = label[i]
+        new = [min([label[i]] + [low[e] for e in held]) for i, held in enumerate(edges)]
+        changed = new != label
+        label = new
+    return label
+'''
+
+# First owner of each edge, no union: misses links found later
+# ([[0], [1], [0, 1]] -> [0, 1, 0]).
+[[impl]]
+name = "ecomp_onepass_decoy"
+spec = "edge_components"
+decoy = true
+src = '''
+def ecomp_onepass_decoy(edges):
+    owner = {}
+    result = []
+    for i, held in enumerate(edges):
+        result.append(min([i] + [owner.setdefault(e, i) for e in held]))
+    return result
+'''
+
+# Union-find from each edge to its first owner, path halving, the smaller
+# root wins: near-linear.
+[[impl]]
+name = "ecomp_unionfind"
+spec = "edge_components"
+decoy = false
+src = '''
+def ecomp_unionfind(edges):
+    n = len(edges)
+    root = list(range(n))
+    owner = {}
+    for i, held in enumerate(edges):
+        for e in held:
+            j = owner.setdefault(e, i)
+            while root[j] != j:
+                root[j] = root[root[j]]
+                j = root[j]
+            x = i
+            while root[x] != x:
+                root[x] = root[root[x]]
+                x = root[x]
+            root[max(x, j)] = min(x, j)
+    result = []
+    for i in range(n):
+        result.append(i if root[i] == i else result[root[i]])
+    return result
+'''
+
+
+# ---- tree distance sums (parent array, parents[i] < i) -----------------
+# One BFS per node: O(n^2).
+[[impl]]
+name = "tdist_bfs"
+spec = "tree_distance_sums"
+decoy = false
+src = '''
+def tdist_bfs(parents):
+    n = len(parents)
+    adj = [[] for _ in range(n)]
+    for i in range(1, n):
+        adj[i].append(parents[i])
+        adj[parents[i]].append(i)
+    result = []
+    for s in range(n):
+        dist = [-1] * n
+        dist[s] = 0
+        queue = [s]
+        for u in queue:
+            for v in adj[u]:
+                if dist[v] < 0:
+                    dist[v] = dist[u] + 1
+                    queue.append(v)
+        result.append(sum(dist))
+    return result
+'''
+
+# Sums over the subtree only, no top-down pass ([-1, 0] -> [1, 0]).
+[[impl]]
+name = "tdist_subtree_decoy"
+spec = "tree_distance_sums"
+decoy = true
+src = '''
+def tdist_subtree_decoy(parents):
+    n = len(parents)
+    size = [1] * n
+    down = [0] * n
+    for i in range(n - 1, 0, -1):
+        size[parents[i]] += size[i]
+        down[parents[i]] += down[i] + size[i]
+    return down
+'''
+
+# Subtree sizes bottom-up, then moving the root to child c changes the sum
+# by n - 2 * size(c): O(n).
+[[impl]]
+name = "tdist_reroot"
+spec = "tree_distance_sums"
+decoy = false
+src = '''
+def tdist_reroot(parents):
+    n = len(parents)
+    size = [1] * n
+    down = [0] * n
+    for i in range(n - 1, 0, -1):
+        size[parents[i]] += size[i]
+        down[parents[i]] += down[i] + size[i]
+    result = down[:1] + [0] * (n - 1) if n else []
+    for i in range(1, n):
+        result[i] = result[parents[i]] + n - 2 * size[i]
+    return result
+'''
+
+
+# ---- paint spans (first claim wins) ------------------------------------
+# Rescans every byte of every span: O(spans * size).
+[[impl]]
+name = "paint_rescan"
+spec = "paint_spans"
+decoy = false
+src = '''
+def paint_rescan(spans):
+    end = max((o + s for o, s in spans), default=0)
+    owner = [-1] * end
+    for j, (o, s) in enumerate(spans):
+        for i in range(o, o + s):
+            if owner[i] == -1:
+                owner[i] = j
+    return owner
+'''
+
+# Refuses a span whose first byte is taken, though later bytes are free.
+[[impl]]
+name = "paint_firstbyte_decoy"
+spec = "paint_spans"
+decoy = true
+src = '''
+def paint_firstbyte_decoy(spans):
+    end = max((o + s for o, s in spans), default=0)
+    owner = [-1] * end
+    for j, (o, s) in enumerate(spans):
+        if s and owner[o] != -1:
+            continue
+        for i in range(o, o + s):
+            if owner[i] == -1:
+                owner[i] = j
+    return owner
+'''
+
+# nxt[i]: first byte >= i that may be free, path-compressed, so claimed
+# runs are skipped in one hop: near-linear.
+[[impl]]
+name = "paint_skiplist"
+spec = "paint_spans"
+decoy = false
+src = '''
+def paint_skiplist(spans):
+    end = max((o + s for o, s in spans), default=0)
+    owner = [-1] * end
+    nxt = list(range(end + 1))
+    for j, (o, s) in enumerate(spans):
+        i = o
+        while i < o + s:
+            r = i
+            while nxt[r] != r:
+                r = nxt[r]
+            while nxt[i] != r:
+                nxt[i], i = r, nxt[i]
+            if r >= o + s:
+                break
+            owner[r] = j
+            nxt[r] = r + 1
+            i = r + 1
+    return owner
+'''
+
+
+# ---- overlap count (windows [start, start + width)) --------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "overlap_pairs"
+spec = "overlap_count"
+decoy = false
+src = '''
+def overlap_pairs(windows):
+    result = []
+    for i, (s, w) in enumerate(windows):
+        count = 0
+        for j, (t, v) in enumerate(windows):
+            if j != i and t < s + w and s < t + v:
+                count += 1
+        result.append(count)
+    return result
+'''
+
+# Counts windows that only touch ([(0, 1), (1, 1)] -> [1, 1]).
+[[impl]]
+name = "overlap_touching_decoy"
+spec = "overlap_count"
+decoy = true
+src = '''
+def overlap_touching_decoy(windows):
+    from bisect import bisect_left, bisect_right
+
+    starts = sorted(s for s, _ in windows)
+    ends = sorted(s + w for s, w in windows)
+    return [bisect_right(starts, s + w) - bisect_left(ends, s) - 1 for s, w in windows]
+'''
+
+# Others starting before my end minus those ending at or before my start
+# (self is in the first count only): O(n log n).
+[[impl]]
+name = "overlap_bisect"
+spec = "overlap_count"
+decoy = false
+src = '''
+def overlap_bisect(windows):
+    from bisect import bisect_left, bisect_right
+
+    starts = sorted(s for s, _ in windows)
+    ends = sorted(s + w for s, w in windows)
+    return [bisect_left(starts, s + w) - bisect_right(ends, s) - 1 for s, w in windows]
+'''
+
+
+# ---- subtree shapes (labelled, ordered) --------------------------------
+# Serializes each node's subtree anew: O(n * depth), O(n^2) on a path.
+[[impl]]
+name = "shapes_serialize"
+spec = "subtree_shapes"
+decoy = false
+src = '''
+def shapes_serialize(parents, labels):
+    n = len(parents)
+    children = [[] for _ in range(n)]
+    for i in range(1, n):
+        children[parents[i]].append(i)
+    first = {}
+    result = []
+    for i in range(n):
+        out = []
+        stack = [i]
+        while stack:
+            u = stack.pop()
+            if u < 0:
+                out.append(())
+                continue
+            out.append((labels[u],))
+            stack.append(-1)
+            stack.extend(reversed(children[u]))
+        result.append(first.setdefault(tuple(out), i))
+    return result
+'''
+
+# Sorts children (unordered AHU): mirrored children read as one shape.
+[[impl]]
+name = "shapes_unordered_decoy"
+spec = "subtree_shapes"
+decoy = true
+src = '''
+def shapes_unordered_decoy(parents, labels):
+    n = len(parents)
+    children = [[] for _ in range(n)]
+    for i in range(1, n):
+        children[parents[i]].append(i)
+    ids = {}
+    shape = [0] * n
+    for i in range(n - 1, -1, -1):
+        key = (labels[i], tuple(sorted(shape[c] for c in children[i])))
+        shape[i] = ids.setdefault(key, len(ids))
+    first = {}
+    return [first.setdefault(shape[i], i) for i in range(n)]
+'''
+
+# Bottom-up: a node's shape id interns (label, child ids): O(n).
+[[impl]]
+name = "shapes_intern"
+spec = "subtree_shapes"
+decoy = false
+src = '''
+def shapes_intern(parents, labels):
+    n = len(parents)
+    children = [[] for _ in range(n)]
+    for i in range(1, n):
+        children[parents[i]].append(i)
+    ids = {}
+    shape = [0] * n
+    for i in range(n - 1, -1, -1):
+        key = (labels[i], tuple(shape[c] for c in children[i]))
+        shape[i] = ids.setdefault(key, len(ids))
+    first = {}
+    return [first.setdefault(shape[i], i) for i in range(n)]
+'''
+
+
+# ---- centered (loop-invariant mean) ------------------------------------
+# Recomputes sum(a) per element: O(n^2) inside the builtin.
+[[impl]]
+name = "center_rescan"
+spec = "centered"
+decoy = false
+src = '''
+def center_rescan(a):
+    result = []
+    for x in a:
+        result.append(x - sum(a) / len(a))
+    return result
+'''
+
+# Mean of the prefix seen so far, a stale cache ([1, -1] -> [0.0, -1.0]).
+[[impl]]
+name = "center_running_decoy"
+spec = "centered"
+decoy = true
+src = '''
+def center_running_decoy(a):
+    result = []
+    total = 0
+    for i, x in enumerate(a):
+        total += x
+        result.append(x - total / (i + 1))
+    return result
+'''
+
+# Mean hoisted out of the loop: O(n).
+[[impl]]
+name = "center_hoisted"
+spec = "centered"
+decoy = false
+src = '''
+def center_hoisted(a):
+    if not a:
+        return []
+    mean = sum(a) / len(a)
+    return [x - mean for x in a]
+'''
+
+
+# ---- 2-D Pareto front --------------------------------------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "pareto_pairs"
+spec = "pareto_front"
+decoy = false
+src = '''
+def pareto_pairs(points):
+    result = []
+    for i, (x, y) in enumerate(points):
+        if not any(u >= x and v >= y and (u > x or v > y) for u, v in points):
+            result.append(i)
+    return result
+'''
+
+# Keeps only strict improvements in y: drops equal points, which do not
+# dominate each other ([(0, 0), (0, 0)] -> [0]).
+[[impl]]
+name = "pareto_strict_decoy"
+spec = "pareto_front"
+decoy = true
+src = '''
+def pareto_strict_decoy(points):
+    order = sorted(range(len(points)), key=lambda i: (-points[i][0], -points[i][1]))
+    result = []
+    best_y = None
+    for i in order:
+        y = points[i][1]
+        if best_y is None or y > best_y:
+            best_y = y
+            result.append(i)
+    result.sort()
+    return result
+'''
+
+# Sort by x, then y, descending; a point survives if no earlier point has
+# a larger y, or the same y at a larger x: O(n log n). NaN breaks the sort
+# order (it compares false both ways): such inputs take the pairwise scan.
+[[impl]]
+name = "pareto_sweep"
+spec = "pareto_front"
+decoy = false
+src = '''
+def pareto_sweep(points):
+    if any(x != x or y != y for x, y in points):
+        return [
+            i
+            for i, (x, y) in enumerate(points)
+            if not any(u >= x and v >= y and (u > x or v > y) for u, v in points)
+        ]
+    order = sorted(range(len(points)), key=lambda i: (-points[i][0], -points[i][1]))
+    result = []
+    best_y = best_x = None
+    for i in order:
+        x, y = points[i]
+        if best_y is None or y > best_y:
+            best_y, best_x = y, x
+        elif y < best_y or best_x > x:
+            continue
+        result.append(i)
+    result.sort()
+    return result
+'''

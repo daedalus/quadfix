@@ -52,8 +52,10 @@ def run_demo(argv: list[str]) -> int:
     section("2. Library verified against the oracles")
     library = [Impl(name, spec, decoy, src) for name, spec, decoy, src in LIBRARY_SOURCES]
     rows = []
+    verdicts = {}  # name -> counterexample, reused by section 6
     for impl in library:
         cex, checked = SPECS[impl.spec].verify(impl.fn)
+        verdicts[impl.name] = cex
         verdict = f"PASS ({checked} inputs)" if cex is None else f"FAIL: {cex}"
         rows.append([impl.name, impl.spec, "decoy" if impl.decoy else "", verdict])
         if impl.decoy:
@@ -211,18 +213,19 @@ def run_demo(argv: list[str]) -> int:
     section(f"6. Semantic convergence under mutation ({n_mutants} mutants per program)")
     pool: list[Impl] = list(library) + list(synthesized.values())
     mutants: list[Impl] = []
+    sig: dict[str, str] = {}  # each program's signature, computed once
     for base in pool:
-        base_sig = behaviour_signature(base.fn)
+        base_sig = sig[base.name] = behaviour_signature(base.fn)
         for m in range(n_mutants):
             src = mutate(base.src, rng)
             mutant = Impl(f"{base.name}~{m}", base.spec, base.decoy, src, origin=base.name)
+            sig[mutant.name] = behaviour_signature(mutant.fn)
             check(
-                behaviour_signature(mutant.fn) == base_sig,
+                sig[mutant.name] == base_sig,
                 f"mutation changed behaviour of {base.name}: {src}",
             )
             mutants.append(mutant)
     everything = pool + mutants
-    sig = {p.name: behaviour_signature(p.fn) for p in everything}
     levels = [
         ("programs", len(everything)),
         ("distinct raw trees", len({raw_hash(p.src) for p in everything})),
@@ -254,7 +257,10 @@ def run_demo(argv: list[str]) -> int:
         verified, split = [], []
         for origin in origins:
             rep = next(m for m in members if m.origin == origin)
-            cex, _ = SPECS[rep.spec].verify(rep.fn)
+            if rep.name in verdicts:
+                cex = verdicts[rep.name]
+            else:
+                cex, _ = SPECS[rep.spec].verify(rep.fn)
             (verified if cex is None else split).append((origin, cex))
         classes = sorted({all_growth[o].label for o in origins if o in all_growth})
         rows.append(
