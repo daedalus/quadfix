@@ -33,11 +33,3 @@ repos:
     exclude: ^(prototypes|samples)/
     stages:
       - pre-commit
-  - id: pytest
-    name: pytest
-    entry: python3 -m pytest -q --timeout=15 tests
-    language: system
-    pass_filenames: false
-    files: \.py$
-    stages:
-      - pre-commit

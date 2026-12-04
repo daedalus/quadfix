@@ -566,4 +566,747 @@ def interleave_stack(a):
     return [root[first[x]] for x in keys]
 """,
     ),
+    # ---- sliding-window minimum ----------------------------------------
+    (
+        "swmin_scan",
+        "sliding_window_min",
+        False,
+        """
+def swmin_scan(a, k):
+    return [min(a[i : i + k]) for i in range(len(a) - k + 1)]
+""",
+    ),
+    (
+        "swmin_deque",
+        "sliding_window_min",
+        False,
+        """
+def swmin_deque(a, k):
+    q = deque()
+    result = []
+    for i, x in enumerate(a):
+        while q and q[0] <= i - k:
+            q.popleft()
+        while q and a[q[-1]] >= x:
+            q.pop()
+        q.append(i)
+        if i >= k - 1:
+            result.append(a[q[0]])
+    return result
+""",
+    ),
+    # Never expires front indices: reports stale minima once the window slides.
+    (
+        "swmin_noexpiry_decoy",
+        "sliding_window_min",
+        True,
+        """
+def swmin_noexpiry_decoy(a, k):
+    q = deque()
+    result = []
+    for i, x in enumerate(a):
+        while q and a[q[-1]] >= x:
+            q.pop()
+        q.append(i)
+        if i >= k - 1:
+            result.append(a[q[0]])
+    return result
+""",
+    ),
+    # ---- merge two sorted lists ----------------------------------------
+    (
+        "merge_scan",
+        "merge_two_sorted_lists",
+        False,
+        """
+def merge_scan(a, b):
+    out = []
+    for x in list(a) + list(b):
+        j = 0
+        while j < len(out) and out[j] <= x:
+            j += 1
+        out.insert(j, x)
+    return out
+""",
+    ),
+    (
+        "merge_two",
+        "merge_two_sorted_lists",
+        False,
+        """
+def merge_two(a, b):
+    out = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            out.append(a[i])
+            i += 1
+        else:
+            out.append(b[j])
+            j += 1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out
+""",
+    ),
+    # Drops the remaining elements of the first list.
+    (
+        "merge_b_tail_decoy",
+        "merge_two_sorted_lists",
+        True,
+        """
+def merge_b_tail_decoy(a, b):
+    out = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            out.append(a[i])
+            i += 1
+        else:
+            out.append(b[j])
+            j += 1
+    out.extend(b[j:])
+    return out
+""",
+    ),
+    # ---- prefix maximum ------------------------------------------------
+    (
+        "pmax_scan",
+        "prefix_max",
+        False,
+        """
+def pmax_scan(a):
+    return [max(a[: i + 1]) for i in range(len(a))]
+""",
+    ),
+    (
+        "pmax_running",
+        "prefix_max",
+        False,
+        """
+def pmax_running(a):
+    best = None
+    result = []
+    for x in a:
+        if best is None or x > best:
+            best = x
+        result.append(best)
+    return result
+""",
+    ),
+    # Returns each element unchanged instead of the running maximum.
+    (
+        "pmax_identity_decoy",
+        "prefix_max",
+        True,
+        """
+def pmax_identity_decoy(a):
+    return list(a)
+""",
+    ),
+    # ---- majority vote (Boyer-Moore) -----------------------------------
+    (
+        "majority_scan",
+        "majority_vote",
+        False,
+        """
+def majority_scan(a):
+    for x in a:
+        if sum(1 for y in a if y == x) > len(a) // 2:
+            return x
+    return None
+""",
+    ),
+    (
+        "majority_boyer",
+        "majority_vote",
+        False,
+        """
+def majority_boyer(a):
+    candidate = None
+    count = 0
+    for x in a:
+        if count == 0:
+            candidate = x
+            count = 1
+        elif x == candidate:
+            count += 1
+        else:
+            count -= 1
+    return candidate if sum(1 for x in a if x == candidate) > len(a) // 2 else None
+""",
+    ),
+    # Returns the first element, which is often but not always the majority.
+    (
+        "majority_first_decoy",
+        "majority_vote",
+        True,
+        """
+def majority_first_decoy(a):
+    return a[0] if a else None
+""",
+    ),
+    # ---- cycle detection (Floyd tortoise/hare) -------------------------
+    (
+        "cycle_visited",
+        "cycle_detection",
+        False,
+        """
+def cycle_visited(a):
+    n = len(a)
+    if n == 0:
+        return -1
+    seen = set()
+    x = 0
+    while 0 <= x < n:
+        if x in seen:
+            return x
+        seen.add(x)
+        x = a[x]
+    return -1
+""",
+    ),
+    (
+        "cycle_floyd",
+        "cycle_detection",
+        False,
+        """
+def cycle_floyd(a):
+    n = len(a)
+    if n == 0:
+        return -1
+    slow = fast = 0
+    while True:
+        slow = a[slow]
+        fast = a[a[fast]]
+        if slow == fast:
+            break
+    slow2 = 0
+    while slow2 != slow:
+        slow2 = a[slow2]
+        slow = a[slow]
+    return slow
+""",
+    ),
+    # Returns the meeting point of the two pointers, not the cycle start.
+    (
+        "cycle_meeting_decoy",
+        "cycle_detection",
+        True,
+        """
+def cycle_meeting_decoy(a):
+    n = len(a)
+    if n == 0:
+        return -1
+    slow = fast = 0
+    while True:
+        slow = a[slow]
+        fast = a[a[fast]]
+        if slow == fast:
+            return slow
+""",
+    ),
+    # ---- counting sort -------------------------------------------------
+    (
+        "csort_quadratic",
+        "counting_sort",
+        False,
+        """
+def csort_quadratic(a):
+    out = []
+    for x in a:
+        j = 0
+        while j < len(out) and out[j] <= x:
+            j += 1
+        out.insert(j, x)
+    return out
+""",
+    ),
+    (
+        "csort_counting",
+        "counting_sort",
+        False,
+        """
+def csort_counting(a):
+    if not a:
+        return []
+    lo = min(a)
+    hi = max(a)
+    counts = [0] * (hi - lo + 1)
+    for x in a:
+        counts[x - lo] += 1
+    out = []
+    for c, k in enumerate(counts):
+        out.extend([lo + c] * k)
+    return out
+""",
+    ),
+    # Forgets the offset, so negative values are indexed out of range.
+    (
+        "csort_nooffset_decoy",
+        "counting_sort",
+        True,
+        """
+def csort_nooffset_decoy(a):
+    if not a:
+        return []
+    hi = max(a)
+    counts = [0] * (hi + 1)
+    for x in a:
+        counts[x] += 1
+    out = []
+    for c, k in enumerate(counts):
+        out.extend([c] * k)
+    return out
+""",
+    ),
+    # ---- next greater element ------------------------------------------
+    (
+        "nge_scan",
+        "next_greater_element",
+        False,
+        """
+def nge_scan(a):
+    out = [-1] * len(a)
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[j] > a[i]:
+                out[i] = a[j]
+                break
+    return out
+""",
+    ),
+    (
+        "nge_stack",
+        "next_greater_element",
+        False,
+        """
+def nge_stack(a):
+    out = [-1] * len(a)
+    stack = []
+    for i in range(len(a) - 1, -1, -1):
+        while stack and a[stack[-1]] <= a[i]:
+            stack.pop()
+        if stack:
+            out[i] = a[stack[-1]]
+        stack.append(i)
+    return out
+""",
+    ),
+    # Finds the nearest greater to the LEFT, not the right.
+    (
+        "nge_left_decoy",
+        "next_greater_element",
+        True,
+        """
+def nge_left_decoy(a):
+    out = [-1] * len(a)
+    stack = []
+    for i in range(len(a)):
+        while stack and a[stack[-1]] <= a[i]:
+            stack.pop()
+        if stack:
+            out[i] = a[stack[-1]]
+        stack.append(i)
+    return out
+""",
+    ),
+    # ---- levenshtein_dp -------------------------------------------------
+    (
+        "lev_dp_quadratic",
+        "levenshtein_dp",
+        False,
+        """
+def lev_dp_quadratic(a, b):
+    n, m = len(a), len(b)
+    if n == 0:
+        return m
+    if m == 0:
+        return n
+    d = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(n + 1):
+        d[0][i] = i
+    for j in range(1, m + 1):
+        d[j][0] = j
+        for i in range(1, n + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            d[j][i] = min(d[j - 1][i] + 1, d[j][i - 1] + 1, d[j - 1][i - 1] + cost)
+    return d[m][n]
+""",
+    ),
+    (
+        "lev_dp_two_row",
+        "levenshtein_dp",
+        False,
+        """
+def lev_dp_two_row(a, b):
+    n, m = len(a), len(b)
+    if n == 0:
+        return m
+    if m == 0:
+        return n
+    prev = list(range(n + 1))
+    curr = [0] * (n + 1)
+    for j in range(1, m + 1):
+        curr[0] = j
+        for i in range(1, n + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+        prev, curr = curr, prev
+    return prev[n]
+""",
+    ),
+    (
+        "lev_dp_offbyone_decoy",
+        "levenshtein_dp",
+        True,
+        """
+def lev_dp_offbyone_decoy(a, b):
+    n, m = len(a), len(b)
+    if n == 0:
+        return m
+    if m == 0:
+        return n
+    prev = list(range(n + 1))
+    curr = [0] * (n + 1)
+    for j in range(1, m + 1):
+        curr[0] = j
+        for i in range(1, n + 1):
+            cost = 2 if a[i - 1] != b[j - 1] else 0
+            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+        prev, curr = curr, prev
+    return prev[n]
+""",
+    ),
+    # ---- levenshtein_myers ----------------------------------------------
+    (
+        "lev_myers_fallback",
+        "levenshtein_myers",
+        False,
+        """
+def lev_myers_fallback(a, b):
+    n, m = len(a), len(b)
+    if n == 0:
+        return m
+    if m == 0:
+        return n
+    prev = list(range(n + 1))
+    curr = [0] * (n + 1)
+    for j in range(1, m + 1):
+        curr[0] = j
+        for i in range(1, n + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+        prev, curr = curr, prev
+    return prev[n]
+""",
+    ),
+    (
+        "lev_myers_bitparallel",
+        "levenshtein_myers",
+        False,
+        """
+def lev_myers_bitparallel(a, b):
+    if a == b:
+        return 0
+    if len(a) == 0:
+        return len(b)
+    if len(b) == 0:
+        return len(a)
+    if len(a) > len(b):
+        a, b = b, a
+    n, m = len(a), len(b)
+    peq = [0] * 256
+    for i, c in enumerate(a):
+        peq[c] |= 1 << i
+    mask = (1 << n) - 1
+    high = 1 << (n - 1)
+    pv, mv, score = mask, 0, n
+    for c in b:
+        eq = peq[c]
+        xv = eq | mv
+        xh = (((eq & pv) + pv) ^ pv) | eq
+        ph = mv | (~(xh | pv) & mask)
+        mh = pv & xh
+        if ph & high:
+            score += 1
+        elif mh & high:
+            score -= 1
+        ph = ((ph << 1) | 1) & mask
+        mh = (mh << 1) & mask
+        pv = mh | (~(xv | ph) & mask)
+        mv = ph & xv
+    return score
+""",
+    ),
+    (
+        "lev_myers_wrong_sign_decoy",
+        "levenshtein_myers",
+        True,
+        """
+def lev_myers_wrong_sign_decoy(a, b):
+    # Intentionally wrong: never updates score, just returns the initial n.
+    if a == b:
+        return 0
+    if len(a) == 0:
+        return len(b)
+    if len(b) == 0:
+        return len(a)
+    if len(a) > len(b):
+        a, b = b, a
+    return len(a)
+""",
+    ),
+    # ---- levenshtein_numpy ---------------------------------------------
+    (
+        "lev_np_quadratic",
+        "levenshtein_numpy",
+        False,
+        """
+def lev_np_quadratic(a, b):
+    n, m = len(a), len(b)
+    if n == 0:
+        return m
+    if m == 0:
+        return n
+    prev = list(range(n + 1))
+    curr = [0] * (n + 1)
+    for j in range(1, m + 1):
+        curr[0] = j
+        for i in range(1, n + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+        prev, curr = curr, prev
+    return prev[n]
+""",
+    ),
+    (
+        "lev_np_vectorised",
+        "levenshtein_numpy",
+        False,
+        """
+def lev_np_vectorised(a, b):
+    if isinstance(a, list):
+        a = bytes(a)
+    if isinstance(b, list):
+        b = bytes(b)
+    if a == b:
+        return 0
+    n, m = len(a), len(b)
+    if n == 0:
+        return m
+    if m == 0:
+        return n
+    if n > m:
+        a, b = b, a
+        n, m = m, n
+    import numpy as _np
+    a_arr = _np.frombuffer(a, dtype=_np.uint8)
+    b_arr = _np.frombuffer(b, dtype=_np.uint8)
+    idx = _np.arange(m + 1, dtype=_np.int32)
+    prev = idx.copy()
+    curr = _np.empty(m + 1, dtype=_np.int32)
+    diag = _np.empty(m, dtype=_np.int32)
+    h = _np.empty(m + 1, dtype=_np.int32)
+    for i in range(1, n + 1):
+        curr[0] = i
+        mism = a_arr[i - 1] != b_arr
+        _np.add(prev[:-1], mism, out=diag, casting="unsafe")
+        _np.add(prev[1:], 1, out=curr[1:])
+        _np.minimum(curr[1:], diag, out=curr[1:])
+        _np.subtract(curr, idx, out=h)
+        _np.minimum.accumulate(h, out=h)
+        _np.add(idx, h, out=curr)
+        prev, curr = curr, prev
+    return int(prev[m])
+""",
+    ),
+    (
+        "lev_np_noimport_decoy",
+        "levenshtein_numpy",
+        True,
+        """
+def lev_np_noimport_decoy(a, b):
+    # Always returns 0, wrong whenever a != b
+    return 0
+""",
+    ),
+    # ---- levenshtein_coarse --------------------------------------------
+    (
+        "lev_coarse_quadratic",
+        "levenshtein_coarse",
+        False,
+        """
+def lev_coarse_quadratic(a, b):
+    n = max(len(a), len(b))
+    block = 64
+    diff = 0
+    for i in range((n + block - 1) // block):
+        start = i * block
+        end = min(start + block, len(a))
+        block_a = a[start:end]
+        block_b = b[start:end] if start < len(b) else b""
+        if block_a != block_b:
+            diff += 1
+    return diff
+""",
+    ),
+    (
+        "lev_coarse_blockdiff",
+        "levenshtein_coarse",
+        False,
+        """
+def lev_coarse_blockdiff(a, b):
+    n = max(len(a), len(b))
+    block = 64
+    diff = 0
+    for i in range((n + block - 1) // block):
+        start = i * block
+        end = min(start + block, len(a))
+        block_a = a[start:end]
+        block_b = b[start:end] if start < len(b) else b""
+        if block_a != block_b:
+            diff += 1
+    return diff
+""",
+    ),
+    (
+        "lev_coarse_nooffset_decoy",
+        "levenshtein_coarse",
+        True,
+        """
+def lev_coarse_nooffset_decoy(a, b):
+    # Always returns len(a), wrong whenever a != b (most cases).
+    return len(a)
+""",
+    ),
+    # ---- hamming_distance ----------------------------------------------
+    (
+        "ham_quadratic",
+        "hamming_distance",
+        False,
+        """
+def ham_quadratic(a, b):
+    return sum(x != y for x, y in zip(a, b, strict=True))
+""",
+    ),
+    (
+        "ham_fast",
+        "hamming_distance",
+        False,
+        """
+def ham_fast(a, b):
+    import numpy as _np
+    a = bytes(a)
+    b = bytes(b)
+    return int(
+        _np.count_nonzero(_np.frombuffer(a, dtype=_np.uint8) != _np.frombuffer(b, dtype=_np.uint8))
+    )
+""",
+    ),
+    (
+        "ham_wrong_length_decoy",
+        "hamming_distance",
+        True,
+        """
+def ham_wrong_length_decoy(a, b):
+    max_len = max(len(a), len(b))
+    a_pad = a + b"\\xff" * (max_len - len(a))
+    b_pad = b + b"\\xff" * (max_len - len(b))
+    return sum(x != y for x, y in zip(a_pad, b_pad))
+""",
+    ),
+    # ---- levenshtein_similarity ----------------------------------------
+    (
+        "sim_dp_normalised",
+        "levenshtein_similarity",
+        False,
+        """
+def sim_dp_normalised(a, b):
+    if not a and not b:
+        return 1.0
+    n, m = len(a), len(b)
+    if n == 0:
+        return 1.0 - m / m if m else 1.0
+    if m == 0:
+        return 1.0 - n / n if n else 1.0
+    prev = list(range(n + 1))
+    curr = [0] * (n + 1)
+    for j in range(1, m + 1):
+        curr[0] = j
+        for i in range(1, n + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+        prev, curr = curr, prev
+    dist = prev[n]
+    max_len = max(len(a), len(b))
+    return 1.0 - dist / max_len if max_len > 0 else 1.0
+""",
+    ),
+    (
+        "sim_myers_normalised",
+        "levenshtein_similarity",
+        False,
+        """
+def sim_myers_normalised(a, b):
+    if not a and not b:
+        return 1.0
+    if len(a) == 0:
+        return 0.0
+    if len(b) == 0:
+        return 0.0
+    if len(a) > len(b):
+        a, b = b, a
+    n, m = len(a), len(b)
+    peq = [0] * 256
+    for i, c in enumerate(a):
+        peq[c] |= 1 << i
+    mask = (1 << n) - 1
+    high = 1 << (n - 1)
+    pv, mv, score = mask, 0, n
+    for c in b:
+        eq = peq[c]
+        xv = eq | mv
+        xh = (((eq & pv) + pv) ^ pv) | eq
+        ph = mv | (~(xh | pv) & mask)
+        mh = pv & xh
+        if ph & high:
+            score += 1
+        elif mh & high:
+            score -= 1
+        ph = ((ph << 1) | 1) & mask
+        mh = (mh << 1) & mask
+        pv = mh | (~(xv | ph) & mask)
+        mv = ph & xv
+    max_len = max(len(a), len(b))
+    return 1.0 - score / max_len if max_len > 0 else 1.0
+""",
+    ),
+    (
+        "sim_leftright_swap",
+        "levenshtein_similarity",
+        True,
+        """
+def sim_leftright_swap(a, b):
+    if not a and not b:
+        return 1.0
+    from collections import deque
+    n, m = len(a), len(b)
+    if n == 0:
+        return 0.0
+    if m == 0:
+        return 0.0
+    prev = list(range(n + 1))
+    curr = [0] * (n + 1)
+    for j in range(1, m + 1):
+        curr[0] = j
+        for i in range(1, n + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+        prev, curr = curr, prev
+    dist = prev[n]
+    max_len = min(len(a), len(b))
+    return 1.0 - dist / max_len if max_len > 0 else 1.0
+""",
+    ),
 ]
