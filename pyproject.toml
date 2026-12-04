@@ -31,6 +31,7 @@ test = [
     "pytest-cov",
     "pytest-mock",
     "pytest-asyncio",
+    "pytest-timeout",
     "hypothesis",
     "z3-solver>=4.12",
 ]
@@ -100,9 +101,9 @@ filterwarnings = ["ignore::DeprecationWarning"]
 [tool.coverage.run]
 source = ["src"]
 branch = true
+omit = ["*/__init__.py"]
 
 [tool.coverage.report]
-exclude = ["tests/*", "*/__init__.py"]
 exclude_lines = [
     "pragma: no cover",
     "def __repr__",

@@ -1,4 +1,5 @@
 """Pytest configuration and shared fixtures for quadfix tests."""
+
 from __future__ import annotations
 
 import random

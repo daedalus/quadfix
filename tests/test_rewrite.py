@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import random
-
-import pytest
 
 import quadfix.acl as acl
 
@@ -35,8 +32,17 @@ def test_ensure_imports_skips_existing():
 
 def test_rewritten_source_adds_imports():
     src = "def f(a):\n    return a\n"
-    edits = [(0, len(src), "def f(a):\n    from collections import deque\n    return a\n",
-              "f", "test", "lib", "def test(a):\n    from collections import deque\n    return a\n")]
+    edits = [
+        (
+            0,
+            len(src),
+            "def f(a):\n    from collections import deque\n    return a\n",
+            "f",
+            "test",
+            "lib",
+            "def test(a):\n    from collections import deque\n    return a\n",
+        )
+    ]
     new_src = acl._rewritten_source(src, edits)
     assert "from collections import deque" in new_src
 
@@ -52,11 +58,21 @@ def test_write_rewrite(tmp_path):
     out = tmp_path / "out.py"
     sample.write_text(src)
 
-    report = acl.analyze_program(str(sample), src, argparse.Namespace(
-        function=None, run=True, rewrite=str(out), input_gen=None,
-        sizes=[50, 100, 200], time_sizes=[500, 1000, 2000, 4000],
-        budget=3_000_000, prove=None, prove_timeout=60.0
-    ))
+    report = acl.analyze_program(
+        str(sample),
+        src,
+        argparse.Namespace(
+            function=None,
+            run=True,
+            rewrite=str(out),
+            input_gen=None,
+            sizes=[50, 100, 200],
+            time_sizes=[500, 1000, 2000, 4000],
+            budget=3_000_000,
+            prove=None,
+            prove_timeout=60.0,
+        ),
+    )
     assert "rewrites" in report
 
 

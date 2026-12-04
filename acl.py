@@ -1565,13 +1565,14 @@ def line_cost(fn: Callable, args: tuple) -> int:
         return tracer
 
     args = copy_args(args)
+    prev = sys.gettrace()
     sys.settrace(tracer)
     try:
         fn(*args)
     except Exception:  # noqa: BLE001 - decoys may raise; cost so far still counts
         pass
     finally:
-        sys.settrace(None)
+        sys.settrace(prev)
     return count
 
 
@@ -1819,6 +1820,7 @@ def trace_run(fn: Callable, args: tuple, budget: int | None = None):
         return tracer
 
     args = copy_args(args)
+    prev = sys.gettrace()
     sys.settrace(tracer)
     try:
         result = ("ok", fn(*args))
@@ -1827,7 +1829,7 @@ def trace_run(fn: Callable, args: tuple, budget: int | None = None):
     except Exception as exc:  # noqa: BLE001
         result = ("raise", type(exc).__name__)
     finally:
-        sys.settrace(None)
+        sys.settrace(prev)
     return result, count
 
 

@@ -1,4 +1,5 @@
 """Direct unit tests for quadfix core functions (growth, cegis, mutation, serialization)."""
+
 from __future__ import annotations
 
 import random

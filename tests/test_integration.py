@@ -17,7 +17,9 @@ ACL = ROOT / "src" / "quadfix" / "acl.py"
 def _run(*args, timeout=120):
     return subprocess.run(
         [sys.executable, str(ACL), *args],
-        capture_output=True, text=True, timeout=timeout,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
     )
 
 
@@ -53,8 +55,17 @@ def test_analyze_run():
 
 
 def test_analyze_prove():
-    out = _run(str(SAMPLE), "--run", "--prove", "-f", "previous_lower",
-               "--sizes", "20,40", "--prove-timeout", "10")
+    out = _run(
+        str(SAMPLE),
+        "--run",
+        "--prove",
+        "-f",
+        "previous_lower",
+        "--sizes",
+        "20,40",
+        "--prove-timeout",
+        "10",
+    )
     assert out.returncode in (0, 1)
 
 

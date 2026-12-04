@@ -208,6 +208,25 @@ def f(a, cfg):
     assert f["estimated_bound"] == "O(n)"
 
 
+def test_regression_trace_restores_previous_tracer():
+    """line_cost/trace_run must not disable an outer tracer (e.g. coverage)."""
+    src = "def f(a):\n    return len(a)\n"
+    fn = acl.load(src, "trace_restore")
+
+    def previous(frame, event, arg):
+        return previous
+
+    prev = sys.gettrace()
+    sys.settrace(previous)
+    try:
+        acl.line_cost(fn, ([1, 2, 3],))
+        assert sys.gettrace() is previous
+        acl.trace_run(fn, ([1, 2, 3],))
+        assert sys.gettrace() is previous
+    finally:
+        sys.settrace(prev)
+
+
 def test_run_imports_dataclasses_with_future_annotations(tmp_path):
     src = """from __future__ import annotations
 from dataclasses import dataclass

@@ -1,4 +1,5 @@
 """Tests exercising the prove and rewrite paths with Z3 to increase coverage."""
+
 from __future__ import annotations
 
 import subprocess
@@ -12,9 +13,19 @@ def test_prove_subcommand_near():
     """prove nearest_smaller vs nearest_smaller_brute exercises Z3 symbolic path."""
     proto = str(ROOT / "prototypes" / "02_monotonic_frontiers.py")
     result = subprocess.run(
-        [sys.executable, str(ROOT / "src/quadfix/acl.py"), "prove",
-         proto, "nearest_smaller", "nearest_smaller_brute", "-n", "4"],
-        capture_output=True, text=True, timeout=60,
+        [
+            sys.executable,
+            str(ROOT / "src/quadfix/acl.py"),
+            "prove",
+            proto,
+            "nearest_smaller",
+            "nearest_smaller_brute",
+            "-n",
+            "4",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     assert result.returncode == 0
     assert "EQUIVALENT" in result.stdout
@@ -24,9 +35,19 @@ def test_prove_subcommand_counters():
     """prove largest_rectangle exercises Z3 counterexample path."""
     proto = str(ROOT / "prototypes" / "02_monotonic_frontiers.py")
     result = subprocess.run(
-        [sys.executable, str(ROOT / "src/quadfix/acl.py"), "prove",
-         proto, "largest_rectangle", "largest_rectangle_brute", "-n", "2"],
-        capture_output=True, text=True, timeout=60,
+        [
+            sys.executable,
+            str(ROOT / "src/quadfix/acl.py"),
+            "prove",
+            proto,
+            "largest_rectangle",
+            "largest_rectangle_brute",
+            "-n",
+            "2",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     assert result.returncode == 1
     assert "raises ValueError" in result.stdout
@@ -35,10 +56,17 @@ def test_prove_subcommand_counters():
 def test_prove_subcommand_usage():
     """prove with wrong args exercises usage error path."""
     result = subprocess.run(
-        [sys.executable, str(ROOT / "src/quadfix/acl.py"), "prove",
-         str(ROOT / "prototypes" / "02_monotonic_frontiers.py"),
-         "nearest_smaller", "sliding_max_brute"],
-        capture_output=True, text=True, timeout=60,
+        [
+            sys.executable,
+            str(ROOT / "src/quadfix/acl.py"),
+            "prove",
+            str(ROOT / "prototypes" / "02_monotonic_frontiers.py"),
+            "nearest_smaller",
+            "sliding_max_brute",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     assert result.returncode == 2
 

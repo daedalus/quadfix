@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stdout, redirect_stderr
-from pathlib import Path
 import argparse
 import io
 import json
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 import pytest
 
@@ -17,11 +17,17 @@ SAMPLE = ROOT / "samples" / "sample.py"
 BROKEN = ROOT / "samples" / "broken.py"
 PROTO = ROOT / "prototypes" / "02_monotonic_frontiers.py"
 
-Opts = lambda **kw: argparse.Namespace(**dict(
-    function=None, run=False, rewrite=None, input_gen=None,
-    sizes=[50, 100, 200], time_sizes=[500, 1000, 2000, 4000],
-    budget=3_000_000,
-    **kw
+Opts = lambda **kw: argparse.Namespace(
+    **dict(
+        function=None,
+        run=False,
+        rewrite=None,
+        input_gen=None,
+        sizes=[50, 100, 200],
+        time_sizes=[500, 1000, 2000, 4000],
+        budget=3_000_000,
+        **kw,
+    )
 )
 
 
@@ -85,16 +91,27 @@ def test_analyze_run_in_process():
 
 
 def test_analyze_run_json():
-    rc, out = _run(acl.run_analyze, [str(SAMPLE), "--run", "--json", "--sizes", "30,60", "--time-sizes", "300,600"])
+    rc, out = _run(
+        acl.run_analyze,
+        [str(SAMPLE), "--run", "--json", "--sizes", "30,60", "--time-sizes", "300,600"],
+    )
     assert rc == 0
 
 
 def test_analyze_run_custom_input_gen():
-    rc, out = _run(acl.run_analyze, [
-        str(SAMPLE), "--run", "-f", "two_sum",
-        "--input-gen", "lambda n, rng: [(list(range(n)), -1)]",
-        "--sizes", "20,40",
-    ])
+    rc, out = _run(
+        acl.run_analyze,
+        [
+            str(SAMPLE),
+            "--run",
+            "-f",
+            "two_sum",
+            "--input-gen",
+            "lambda n, rng: [(list(range(n)), -1)]",
+            "--sizes",
+            "20,40",
+        ],
+    )
     assert rc == 0
 
 
@@ -105,36 +122,69 @@ def test_analyze_broken_run():
 
 def test_analyze_prove_in_process():
     pytest.importorskip("z3")
-    rc, out = _run(acl.run_analyze, [
-        str(SAMPLE), "--run", "--prove", "-f", "previous_lower",
-        "--sizes", "20,40", "--prove-timeout", "10",
-    ])
+    rc, out = _run(
+        acl.run_analyze,
+        [
+            str(SAMPLE),
+            "--run",
+            "--prove",
+            "-f",
+            "previous_lower",
+            "--sizes",
+            "20,40",
+            "--prove-timeout",
+            "10",
+        ],
+    )
     assert rc == 0 or rc == 1
 
 
 def test_prove_in_process_proved():
     pytest.importorskip("z3")
-    rc, out = _run(acl.run_prove, [
-        str(PROTO), "nearest_smaller", "nearest_smaller_brute", "-n", "4",
-    ])
+    rc, out = _run(
+        acl.run_prove,
+        [
+            str(PROTO),
+            "nearest_smaller",
+            "nearest_smaller_brute",
+            "-n",
+            "4",
+        ],
+    )
     assert rc == 0 and "EQUIVALENT" in out
 
 
 def test_prove_in_process_counterexample():
     pytest.importorskip("z3")
-    rc, out = _run(acl.run_prove, [
-        str(PROTO), "largest_rectangle", "largest_rectangle_brute", "-n", "2",
-    ])
+    rc, out = _run(
+        acl.run_prove,
+        [
+            str(PROTO),
+            "largest_rectangle",
+            "largest_rectangle_brute",
+            "-n",
+            "2",
+        ],
+    )
     assert rc == 1 and "COUNTEREXAMPLE" in out
 
 
 def test_prove_in_process_json():
     pytest.importorskip("z3")
-    rc, out = _run(acl.run_prove, [
-        str(PROTO), "nearest_smaller", "nearest_smaller_brute", "-n", "4", "--json",
-    ])
+    rc, out = _run(
+        acl.run_prove,
+        [
+            str(PROTO),
+            "nearest_smaller",
+            "nearest_smaller_brute",
+            "-n",
+            "4",
+            "--json",
+        ],
+    )
     assert rc == 0
     import json
+
     data = json.loads(out)
     assert data["status"] == "proved"
 
@@ -147,9 +197,7 @@ def test_prove_usage_error_one_func():
 
 def test_prove_missing_function():
     pytest.importorskip("z3")
-    rc, out = _run(acl.run_prove, [
-        str(PROTO), "nope", "also_nope", "-n", "2"
-    ])
+    rc, out = _run(acl.run_prove, [str(PROTO), "nope", "also_nope", "-n", "2"])
     assert rc == 2
 
 
@@ -177,7 +225,15 @@ def test_main_analyze_shorthand():
 
 def test_main_prove():
     pytest.importorskip("z3")
-    rc, out = _run(acl.main, [
-        "prove", str(PROTO), "nearest_smaller", "nearest_smaller_brute", "-n", "4",
-    ])
+    rc, out = _run(
+        acl.main,
+        [
+            "prove",
+            str(PROTO),
+            "nearest_smaller",
+            "nearest_smaller_brute",
+            "-n",
+            "4",
+        ],
+    )
     assert rc == 0
