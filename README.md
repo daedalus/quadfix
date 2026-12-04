@@ -18,7 +18,7 @@ running your function against a specification, and it rewrites only to a
 replacement that the library holds or that CEGIS builds from the library's
 sketches. Code that matches no specification still gets bounds and hints, but
 nothing is rewritten. Each specification, linear implementation and decoy
-added to `specs.py` / `library.py` widens what it can fix. The list is under
+added to `specs.py` / `library.toml` widens what it can fix. The list is under
 [Built-in problems](#built-in-problems).
 
 The implementation is split into concern modules under `src/quadfix/`; its only
@@ -204,6 +204,17 @@ report gives the largest length that was fully proved.
 | `drain` | sum of a queue consumed front to back with `pop(0)` | one pass, then `clear()` (library) |
 | `window_sum` | `sum()` of every window of size `k` | running sum, ints only (library) |
 | `interleave` | components of labels that interleave (`a..b..a..b`), as smallest position | one stack of active extents (library) |
+| `sliding_window_min` | minimum of every window of size `k` | monotonic deque (CEGIS) |
+| `merge_two_sorted_lists` | all elements of two sorted lists, sorted | two pointers (library) |
+| `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
+| `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
+| `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
+| `counting_sort` | sorted copy of a list of ints | counting sort (library) |
+| `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (library) |
+| `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |
+| `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |
+| `levenshtein_coarse` | number of differing 64-element blocks | slice compare per block (library); already linear |
+| `hamming_distance` | positions where equal-length sequences differ | none: the definition is already linear |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -244,8 +255,8 @@ results:
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
-   source over tree-sitter byte ranges. 416 programs reduce to 31 normalized trees
-   and 15 behaviours. The synthesized histogram program turns out to equal
+   source over tree-sitter byte ranges. 897 programs reduce to 68 normalized trees
+   and 30 behaviours. The synthesized histogram program turns out to equal
    `hist_stack` up to renaming. A wrong program that only collides on the probe
    set is split off again by a counterexample from its specification.
 1. **Report**: a verified replacement for every quadratic implementation.
@@ -308,7 +319,8 @@ python3 -m pytest -q --timeout=15 tests     # needs pytest-timeout for the flag
 src/quadfix/        the tool, split by concern
   common.py         shared utilities
   specs.py          SAIR: oracles and specifications
-  library.py        reference implementations
+  library.py        loads library.toml
+  library.toml      reference implementations (slow, fast, decoy)
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth
   cegis.py          sketch synthesis

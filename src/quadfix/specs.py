@@ -82,6 +82,7 @@ class Spec:
         return run_safe(fn, cex.args) == ("ok", cex.expected)
 
 
+COARSE_BLOCK = 64  # block size of the coarse diff
 NAN = float("nan")  # one shared object: identity matters for set()
 UNHASHABLE = [0]
 
@@ -159,47 +160,18 @@ def oracle_sliding_window_min(a, k):
 
 
 def oracle_merge_two_sorted_lists(a, b):
-    # merge two sorted lists into one sorted list
-    result = []
-    i = j = 0
-    while i < len(a) and j < len(b):
-        if a[i] <= b[j]:
-            result.append(a[i])
-            i += 1
-        else:
-            result.append(b[j])
-            j += 1
-    result.extend(a[i:])
-    result.extend(b[j:])
-    return result
+    # every element of a and b, in sorted order
+    return sorted(a + b)
 
 
 def oracle_prefix_max(a):
-    # prefix maximums of a
-    if not a:
-        return []
-    running = a[0]
-    result = [running]
-    for x in a[1:]:
-        running = running if running > x else x
-        result.append(running)
-    return result
+    # max(a[0..i]) for every i
+    return [max(a[: i + 1]) for i in range(len(a))]
 
 
 def oracle_majority_vote(a):
-    # return the majority element (> n/2 occurrences), or None
-    Boyer = 0
-    Count = 0
-    for x in a:
-        if Count == 0:
-            Boyer = x
-            Count = 1
-        elif x == Boyer:
-            Count += 1
-        else:
-            Count -= 1
-    # second pass to confirm > n/2
-    return Boyer if sum(1 for x in a if x == Boyer) > len(a) // 2 else None
+    # the element occurring more than n/2 times, or None
+    return next((x for x in a if a.count(x) > len(a) // 2), None)
 
 
 def oracle_cycle_detection(a):
@@ -219,36 +191,18 @@ def oracle_cycle_detection(a):
 
 
 def oracle_counting_sort(a):
-    # return a sorted copy (works when values are within a known bounded range)
-    if not a:
-        return []
-    lo = min(a)
-    hi = max(a)
-    count = [0] * (hi - lo + 1)
-    for x in a:
-        count[x - lo] += 1
-    result = []
-    for c in range(len(count)):
-        result.extend([lo + c] * count[c])
-    return result
+    # a sorted copy
+    return sorted(a)
 
 
 def oracle_next_greater_element(a):
-    # for each index i, smallest j > i with a[j] > a[i]; -1 if none
+    # for each i, the value a[j] of the smallest j > i with a[j] > a[i]; -1 if none
     n = len(a)
-    result = [-1] * n
-    stack = []
-    for i in range(n - 1, -1, -1):
-        while stack and a[stack[-1]] <= a[i]:
-            stack.pop()
-        if stack:
-            result[i] = a[stack[-1]]
-        stack.append(i)
-    return result
+    return [next((a[j] for j in range(i + 1, n) if a[j] > a[i]), -1) for i in range(n)]
 
 
-def oracle_levenshtein_dp(a: bytes, b: bytes) -> int:
-    """Classic DP O(n·m) – exact Levenshtein distance."""
+def oracle_levenshtein(a, b) -> int:
+    """Edit distance (insert, delete, substitute; cost 1), by the classic DP."""
     n, m = len(a), len(b)
     if n == 0:
         return m
@@ -269,111 +223,63 @@ def oracle_levenshtein_dp(a: bytes, b: bytes) -> int:
     return prev[n]
 
 
+# Kept for API compatibility: one problem, one oracle (oracle_levenshtein).
+def oracle_levenshtein_dp(a: bytes, b: bytes) -> int:
+    return oracle_levenshtein(a, b)
+
+
 def oracle_levenshtein_myers(a: bytes, b: bytes) -> int:
-    """Myers bit‑parallel exact Levenshtein distance (no D‑budget bail‑out)."""
-    if a == b:
-        return 0
-    if len(a) == 0:
-        return len(b)
-    if len(b) == 0:
-        return len(a)
-    if len(a) > len(b):
-        a, b = b, a
-    n = len(a)
-    peq = [0] * 256
-    for i, c in enumerate(a):
-        peq[c] |= 1 << i
-    mask = (1 << n) - 1
-    high = 1 << (n - 1)
-    pv, mv, score = mask, 0, n
-    for c in b:
-        eq = peq[c]
-        xv = eq | mv
-        xh = (((eq & pv) + pv) ^ pv) | eq
-        ph = mv | (~(xh | pv) & mask)
-        mh = pv & xh
-        if ph & high:
-            score += 1
-        elif mh & high:
-            score -= 1
-        ph = ((ph << 1) | 1) & mask
-        mh = (mh << 1) & mask
-        pv = mh | (~(xv | ph) & mask)
-        mv = ph & xv
-    return score
+    return oracle_levenshtein(a, b)
 
 
 def oracle_levenshtein_numpy(a: bytes, b: bytes) -> int:
-    """numpy‑vectorised DP (the 51× speedup version)."""
-    if isinstance(a, list):
-        a = bytes(a)
-    if isinstance(b, list):
-        b = bytes(b)
-    if a == b:
-        return 0
-    n, m = len(a), len(b)
-    if n == 0:
-        return m
-    if m == 0:
-        return n
-    if n > m:
-        a, b = b, a
-        n, m = m, n
-    import numpy as _np
-
-    a_arr = _np.frombuffer(a, dtype=_np.uint8)
-    b_arr = _np.frombuffer(b, dtype=_np.uint8)
-    idx = _np.arange(m + 1, dtype=_np.int32)
-    prev = idx.copy()
-    curr = _np.empty(m + 1, dtype=_np.int32)
-    diag = _np.empty(m, dtype=_np.int32)
-    h = _np.empty(m + 1, dtype=_np.int32)
-    for i in range(1, n + 1):
-        curr[0] = i
-        mism = a_arr[i - 1] != b_arr
-        _np.add(prev[:-1], mism, out=diag, casting="unsafe")
-        _np.add(prev[1:], 1, out=curr[1:])
-        _np.minimum(curr[1:], diag, out=curr[1:])
-        _np.subtract(curr, idx, out=h)
-        _np.minimum.accumulate(h, out=h)
-        _np.add(idx, h, out=curr)
-        prev, curr = curr, prev
-    return int(prev[m])
+    return oracle_levenshtein(a, b)
 
 
 def oracle_hamming_distance(a: bytes, b: bytes) -> int:
-    """Hamming distance for equal‑length byte sequences (XOR + popcount)."""
+    """Number of positions where equal-length sequences differ."""
     if len(a) != len(b):
         raise ValueError("length mismatch")
     return sum(x != y for x, y in zip(a, b, strict=True))
 
 
-def oracle_levenshtein_coarse(a: bytes, b: bytes) -> int:
-    """Coarse block diff count: number of 64-byte blocks that differ.
+def oracle_levenshtein_coarse(a, b) -> int:
+    """Number of 64-element blocks that differ, over the longer input.
 
-    Used as the oracle for the `levenshtein_coarse` spec when the DP table
-    would OOM; returns an integer count (not a full script).
+    A coarse diff for inputs too long for the DP table: block i compares
+    a[64 i : 64 (i + 1)] with b[64 i : 64 (i + 1)]; a missing block is empty.
     """
     n = max(len(a), len(b))
-    block = 64
-    diff = 0
-    for i in range((n + block - 1) // block):
-        start = i * block
-        end = min(start + block, len(a))
-        block_a = a[start:end]
-        block_b = b[start:end] if start < len(b) else b""
-        if block_a != block_b:
-            diff += 1
-    return diff
+    return sum(
+        1 for s in range(0, n, COARSE_BLOCK) if a[s : s + COARSE_BLOCK] != b[s : s + COARSE_BLOCK]
+    )
 
 
 def oracle_levenshtein_similarity(a: bytes, b: bytes) -> float:
     """Normalised similarity 1 − dist/max_len."""
     if not a and not b:
         return 1.0
-    dist = oracle_levenshtein_dp(a, b)
+    dist = oracle_levenshtein(a, b)
     max_len = max(len(a), len(b))
     return 1.0 - dist / max_len if max_len > 0 else 1.0
+
+
+def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
+    """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
+    return [
+        list(t)
+        for n in range(lo, hi + 1)
+        for t in itertools.combinations_with_replacement(alphabet, n)
+    ]
+
+
+def edit_inputs(rng: random.Random) -> list[tuple]:
+    """Edit-distance inputs beyond bytes: strings, negative and large ints."""
+    words = ["".join(rng.choice("abc") for _ in range(rng.randint(0, 8))) for _ in range(60)]
+    big = [[rng.choice((-1, 0, 300)) for _ in range(rng.randint(0, 6))] for _ in range(60)]
+    return list(zip(words[::2], words[1::2], strict=True)) + list(
+        zip(big[::2], big[1::2], strict=True)
+    )
 
 
 def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
@@ -551,12 +457,7 @@ SPECS: dict[str, Spec] = {
         2,
         "merge two sorted lists into one sorted list",
         oracle_merge_two_sorted_lists,
-        lambda: (
-            (a, b)
-            for a in lists((-1, 0, 1), 0, 6)
-            for b in lists((-1, 0, 1), 0, 6)
-            if a == sorted(a) and b == sorted(b)
-        ),
+        lambda: itertools.product(sorted_lists((-1, 0, 1), 0, 6), repeat=2),
         lambda rng: [
             (
                 sorted([rng.randint(-10, 10) for _ in range(rng.randint(0, 10))]),
@@ -605,8 +506,9 @@ SPECS: dict[str, Spec] = {
             for n in range(0, 7)
             for a in ([] if n == 0 else itertools.product(range(n), repeat=n))
         ),
+        # values in -2..n+1: a walk can leave the range (oracle: -1)
         lambda rng: [
-            ([rng.randrange(n) for _ in range(n)],) for n in range(1, 12) for _ in range(10)
+            ([rng.randrange(-2, n + 2) for _ in range(n)],) for n in range(1, 12) for _ in range(30)
         ],
         lambda n, rng: [([rng.randrange(n) for _ in range(n)],) for _ in range(5)],
     ),
@@ -633,61 +535,22 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
     ),
-    "levenshtein_dp": Spec(
-        "levenshtein_dp",
+    "levenshtein": Spec(
+        "levenshtein",
         2,
-        "classic O(n·m) DP Levenshtein distance",
-        oracle_levenshtein_dp,
+        "edit distance: insertions, deletions, substitutions",
+        oracle_levenshtein,
         lambda: ((a, b) for a in lists(bytes([0, 1]), 0, 4) for b in lists(bytes([0, 1]), 0, 4)),
-        lambda rng: [
-            (
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-            )
-            for _ in range(300)
-        ],
-        lambda n, rng: [
-            (
-                bytes([rng.randint(0, 1) for _ in range(n)]),
-                bytes([rng.randint(0, 1) for _ in range(n)]),
-            )
-            for _ in range(5)
-        ],
-    ),
-    "levenshtein_myers": Spec(
-        "levenshtein_myers",
-        2,
-        "Myers bit-parallel O(ND) Levenshtein distance (no bail-out)",
-        oracle_levenshtein_myers,
-        lambda: ((a, b) for a in lists(bytes([0, 1]), 0, 4) for b in lists(bytes([0, 1]), 0, 4)),
-        lambda rng: [
-            (
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-            )
-            for _ in range(300)
-        ],
-        lambda n, rng: [
-            (
-                bytes([rng.randint(0, 1) for _ in range(n)]),
-                bytes([rng.randint(0, 1) for _ in range(n)]),
-            )
-            for _ in range(5)
-        ],
-    ),
-    "levenshtein_numpy": Spec(
-        "levenshtein_numpy",
-        2,
-        "numpy-vectorised DP Levenshtein distance (51× speedup)",
-        oracle_levenshtein_numpy,
-        lambda: ((a, b) for a in lists(bytes([0, 1]), 0, 4) for b in lists(bytes([0, 1]), 0, 4)),
-        lambda rng: [
-            (
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-            )
-            for _ in range(300)
-        ],
+        lambda rng: (
+            [
+                (
+                    bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
+                    bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
+                )
+                for _ in range(300)
+            ]
+            + edit_inputs(rng)
+        ),
         lambda n, rng: [
             (
                 bytes([rng.randint(0, 1) for _ in range(n)]),
@@ -699,18 +562,13 @@ SPECS: dict[str, Spec] = {
     "levenshtein_coarse": Spec(
         "levenshtein_coarse",
         2,
-        "block-level coarse diff script (64-byte blocks)",
+        "number of differing 64-element blocks",
         oracle_levenshtein_coarse,
-        lambda: (
-            (a, b)
-            for a in lists(bytes([0, 1]), 0, 4)
-            for b in lists(bytes([0, 1]), 0, 4)
-            if max(len(a), len(b)) > 4
-        ),
+        lambda: ((a, b) for a in lists(bytes([0, 1]), 0, 4) for b in lists(bytes([0, 1]), 0, 4)),
         lambda rng: [
             (
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(5, 20))]),
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(5, 20))]),
+                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 200))]),
+                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 200))]),
             )
             for _ in range(300)
         ],
@@ -755,13 +613,16 @@ SPECS: dict[str, Spec] = {
         "normalised Levenshtein similarity (1 − dist/max_len)",
         oracle_levenshtein_similarity,
         lambda: ((a, b) for a in lists(bytes([0, 1]), 0, 4) for b in lists(bytes([0, 1]), 0, 4)),
-        lambda rng: [
-            (
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-                bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
-            )
-            for _ in range(300)
-        ],
+        lambda rng: (
+            [
+                (
+                    bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
+                    bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 10))]),
+                )
+                for _ in range(300)
+            ]
+            + edit_inputs(rng)
+        ),
         lambda n, rng: [
             (
                 bytes([rng.randint(0, 1) for _ in range(n)]),

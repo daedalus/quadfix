@@ -748,6 +748,15 @@ def cycle_floyd(a):
     n = len(a)
     if n == 0:
         return -1
+    if not all(0 <= x < n for x in a):
+        seen = set()
+        x = 0
+        while 0 <= x < n:
+            if x in seen:
+                return x
+            seen.add(x)
+            x = a[x]
+        return -1
     slow = fast = 0
     while True:
         slow = a[slow]
@@ -884,10 +893,10 @@ def nge_left_decoy(a):
     return out
 '''
 
-# ---- levenshtein_dp -------------------------------------------------
+# ---- levenshtein (edit distance) ------------------------------------
 [[impl]]
 name = "lev_dp_quadratic"
-spec = "levenshtein_dp"
+spec = "levenshtein"
 decoy = false
 src = '''
 def lev_dp_quadratic(a, b):
@@ -909,7 +918,7 @@ def lev_dp_quadratic(a, b):
 
 [[impl]]
 name = "lev_dp_two_row"
-spec = "levenshtein_dp"
+spec = "levenshtein"
 decoy = false
 src = '''
 def lev_dp_two_row(a, b):
@@ -931,7 +940,7 @@ def lev_dp_two_row(a, b):
 
 [[impl]]
 name = "lev_dp_offbyone_decoy"
-spec = "levenshtein_dp"
+spec = "levenshtein"
 decoy = true
 src = '''
 def lev_dp_offbyone_decoy(a, b):
@@ -951,32 +960,9 @@ def lev_dp_offbyone_decoy(a, b):
     return prev[n]
 '''
 
-# ---- levenshtein_myers ----------------------------------------------
-[[impl]]
-name = "lev_myers_fallback"
-spec = "levenshtein_myers"
-decoy = false
-src = '''
-def lev_myers_fallback(a, b):
-    n, m = len(a), len(b)
-    if n == 0:
-        return m
-    if m == 0:
-        return n
-    prev = list(range(n + 1))
-    curr = [0] * (n + 1)
-    for j in range(1, m + 1):
-        curr[0] = j
-        for i in range(1, n + 1):
-            cost = 0 if a[i - 1] == b[j - 1] else 1
-            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
-        prev, curr = curr, prev
-    return prev[n]
-'''
-
 [[impl]]
 name = "lev_myers_bitparallel"
-spec = "levenshtein_myers"
+spec = "levenshtein"
 decoy = false
 src = '''
 def lev_myers_bitparallel(a, b):
@@ -989,14 +975,14 @@ def lev_myers_bitparallel(a, b):
     if len(a) > len(b):
         a, b = b, a
     n, m = len(a), len(b)
-    peq = [0] * 256
+    peq = {}
     for i, c in enumerate(a):
-        peq[c] |= 1 << i
+        peq[c] = peq.get(c, 0) | 1 << i
     mask = (1 << n) - 1
     high = 1 << (n - 1)
     pv, mv, score = mask, 0, n
     for c in b:
-        eq = peq[c]
+        eq = peq.get(c, 0)
         xv = eq | mv
         xh = (((eq & pv) + pv) ^ pv) | eq
         ph = mv | (~(xh | pv) & mask)
@@ -1014,7 +1000,7 @@ def lev_myers_bitparallel(a, b):
 
 [[impl]]
 name = "lev_myers_wrong_sign_decoy"
-spec = "levenshtein_myers"
+spec = "levenshtein"
 decoy = true
 src = '''
 def lev_myers_wrong_sign_decoy(a, b):
@@ -1030,76 +1016,12 @@ def lev_myers_wrong_sign_decoy(a, b):
     return len(a)
 '''
 
-# ---- levenshtein_numpy ---------------------------------------------
 [[impl]]
-name = "lev_np_quadratic"
-spec = "levenshtein_numpy"
-decoy = false
-src = '''
-def lev_np_quadratic(a, b):
-    n, m = len(a), len(b)
-    if n == 0:
-        return m
-    if m == 0:
-        return n
-    prev = list(range(n + 1))
-    curr = [0] * (n + 1)
-    for j in range(1, m + 1):
-        curr[0] = j
-        for i in range(1, n + 1):
-            cost = 0 if a[i - 1] == b[j - 1] else 1
-            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
-        prev, curr = curr, prev
-    return prev[n]
-'''
-
-[[impl]]
-name = "lev_np_vectorised"
-spec = "levenshtein_numpy"
-decoy = false
-src = '''
-def lev_np_vectorised(a, b):
-    if isinstance(a, list):
-        a = bytes(a)
-    if isinstance(b, list):
-        b = bytes(b)
-    if a == b:
-        return 0
-    n, m = len(a), len(b)
-    if n == 0:
-        return m
-    if m == 0:
-        return n
-    if n > m:
-        a, b = b, a
-        n, m = m, n
-    import numpy as _np
-    a_arr = _np.frombuffer(a, dtype=_np.uint8)
-    b_arr = _np.frombuffer(b, dtype=_np.uint8)
-    idx = _np.arange(m + 1, dtype=_np.int32)
-    prev = idx.copy()
-    curr = _np.empty(m + 1, dtype=_np.int32)
-    diag = _np.empty(m, dtype=_np.int32)
-    h = _np.empty(m + 1, dtype=_np.int32)
-    for i in range(1, n + 1):
-        curr[0] = i
-        mism = a_arr[i - 1] != b_arr
-        _np.add(prev[:-1], mism, out=diag, casting="unsafe")
-        _np.add(prev[1:], 1, out=curr[1:])
-        _np.minimum(curr[1:], diag, out=curr[1:])
-        _np.subtract(curr, idx, out=h)
-        _np.minimum.accumulate(h, out=h)
-        _np.add(idx, h, out=curr)
-        prev, curr = curr, prev
-    return int(prev[m])
-'''
-
-[[impl]]
-name = "lev_np_noimport_decoy"
-spec = "levenshtein_numpy"
+name = "lev_zero_decoy"
+spec = "levenshtein"
 decoy = true
 src = '''
-def lev_np_noimport_decoy(a, b):
+def lev_zero_decoy(a, b):
     # Always returns 0, wrong whenever a != b
     return 0
 '''
@@ -1112,14 +1034,14 @@ decoy = false
 src = '''
 def lev_coarse_quadratic(a, b):
     n = max(len(a), len(b))
-    block = 64
     diff = 0
-    for i in range((n + block - 1) // block):
-        start = i * block
-        end = min(start + block, len(a))
-        block_a = a[start:end]
-        block_b = b[start:end] if start < len(b) else b""
-        if block_a != block_b:
+    for start in range(0, n, 64):
+        same = True
+        for i in range(start, start + 64):
+            if (a[i] if i < len(a) else None) != (b[i] if i < len(b) else None):
+                same = False
+                break
+        if not same:
             diff += 1
     return diff
 '''
@@ -1131,16 +1053,7 @@ decoy = false
 src = '''
 def lev_coarse_blockdiff(a, b):
     n = max(len(a), len(b))
-    block = 64
-    diff = 0
-    for i in range((n + block - 1) // block):
-        start = i * block
-        end = min(start + block, len(a))
-        block_a = a[start:end]
-        block_b = b[start:end] if start < len(b) else b""
-        if block_a != block_b:
-            diff += 1
-    return diff
+    return sum(1 for s in range(0, n, 64) if a[s : s + 64] != b[s : s + 64])
 '''
 
 [[impl]]
@@ -1161,20 +1074,6 @@ decoy = false
 src = '''
 def ham_quadratic(a, b):
     return sum(x != y for x, y in zip(a, b, strict=True))
-'''
-
-[[impl]]
-name = "ham_fast"
-spec = "hamming_distance"
-decoy = false
-src = '''
-def ham_fast(a, b):
-    import numpy as _np
-    a = bytes(a)
-    b = bytes(b)
-    return int(
-        _np.count_nonzero(_np.frombuffer(a, dtype=_np.uint8) != _np.frombuffer(b, dtype=_np.uint8))
-    )
 '''
 
 [[impl]]
@@ -1231,14 +1130,14 @@ def sim_myers_normalised(a, b):
     if len(a) > len(b):
         a, b = b, a
     n, m = len(a), len(b)
-    peq = [0] * 256
+    peq = {}
     for i, c in enumerate(a):
-        peq[c] |= 1 << i
+        peq[c] = peq.get(c, 0) | 1 << i
     mask = (1 << n) - 1
     high = 1 << (n - 1)
     pv, mv, score = mask, 0, n
     for c in b:
-        eq = peq[c]
+        eq = peq.get(c, 0)
         xv = eq | mv
         xh = (((eq & pv) + pv) ^ pv) | eq
         ph = mv | (~(xh | pv) & mask)
