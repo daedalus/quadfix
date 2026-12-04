@@ -300,8 +300,9 @@ Not established:
 
 `formal/` contains TLA+ models of the linear replacements (with their decoys)
 and of the CEGIS loop,
-for the TLC model checker, and Lean 4 proofs that `nearest_stack` and
-`dup_guarded` match their specifications on all inputs. It also proves the
+for the TLC model checker, and Lean 4 proofs that `nearest_stack`,
+`dup_guarded`, `nge_stack`, `pmax_running` and `majority_boyer` match their
+specifications on all inputs. It also proves the
 amortized bound of `nearest_stack` and that CEGIS returns exactly the correct
 candidates. See [`formal/README.md`](formal/README.md). TLC passes every model
 and `lake build` checks every proof.
