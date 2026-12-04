@@ -8,7 +8,7 @@ import operator
 import random
 from dataclasses import dataclass
 
-from .common import copy_args, lists, run_safe
+from .common import copy_args, lists, run_safe, same_behaviour
 
 # ============================================================================
 # 1. SAIR - semantic specifications
@@ -75,12 +75,12 @@ class Spec:
         ex, rd = self.cases()
         for args, expected in itertools.chain(ex, rd):
             got = run_safe(fn, args)
-            if got != ("ok", expected):
+            if not same_behaviour(got, ("ok", expected)):
                 return Counterexample(args, expected, got), 0
         return None, len(ex) + len(rd)
 
     def agrees(self, fn, cex: Counterexample) -> bool:
-        return run_safe(fn, cex.args) == ("ok", cex.expected)
+        return same_behaviour(run_safe(fn, cex.args), ("ok", cex.expected))
 
 
 COARSE_BLOCK = 64  # block size of the coarse diff

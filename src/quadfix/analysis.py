@@ -23,7 +23,7 @@ from .air import (
     ts_walk,
 )
 from .cegis import SKETCHES, cegis
-from .common import copy_args, load
+from .common import copy_args, load, same_behaviour
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES
 from .proof import prove_equivalent, require_z3
@@ -58,7 +58,7 @@ def identify(fn: Callable, budget: int) -> tuple[str | None, int, str]:
         checked = 0
         for args, expected in itertools.chain(ex, rd):
             got, _ = trace_run(fn, args, budget)
-            if got != ("ok", expected):
+            if not same_behaviour(got, ("ok", expected)):
                 notes.append(f"not {spec.name}: {Counterexample(args, expected, got)}")
                 break
             checked += 1

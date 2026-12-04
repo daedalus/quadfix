@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `quadfix analyze --sarif OUT`: SARIF 2.1.0 export (`src/quadfix/sarif.py`)
 
+### Fixed
+- `--run` no longer crashes when an analyzed function returns a numpy array; it is reported as unidentified (`common.same_behaviour`)
+
 ## [0.1.0] - 2026-12-04
 
 ### Added

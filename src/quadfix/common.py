@@ -53,6 +53,15 @@ def run_safe(fn: Callable, args: tuple):
         return ("raise", type(exc).__name__)
 
 
+def same_behaviour(got, want) -> bool:
+    """`got == want`, where an ambiguous truth value (numpy array) means 'differs'."""
+    try:
+        return bool(got == want)
+    except (ValueError, TypeError):
+        # e.g. ("ok", array) == ("ok", [1]) -> elementwise array, no single answer
+        return False
+
+
 def arity(fn: Callable) -> int:
     return len(inspect.signature(fn).parameters)
 

@@ -164,3 +164,24 @@ def test_every_spec_has_a_hand_derived_case():
         "pareto_front",
     }  # hand-checked in test_problems.py / test_patterns.py / test_fuzzer_ports.py
     assert set(acl.SPECS) <= covered | by_hand
+
+
+def test_regression_identify_array_return():
+    """A function returning a numpy array must be 'not identified', not crash."""
+    np = pytest.importorskip("numpy")
+
+    def arr_fn(xs):
+        return np.asarray(xs)
+
+    assert acl.identify(arr_fn, 10_000)[0] is None
+    spec = next(s for s in acl.SPECS.values() if s.arity == 1)
+    cex, checked = spec.verify(arr_fn)
+    assert cex is not None and checked == 0
+
+
+def test_regression_same_behaviour_control():
+    """Control: the comparison still accepts equal values and rejects unequal ones."""
+    same = acl.same_behaviour
+    assert same(("ok", [1, 2]), ("ok", [1, 2]))
+    assert not same(("ok", [1, 2]), ("ok", [2, 1]))
+    assert not same(("raise", "ValueError"), ("ok", 0))
