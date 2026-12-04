@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import quadfix.acl as acl
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -252,3 +254,124 @@ def lowest(a):
     path.write_text(src)
     report = acl.analyze_program(str(path), src, opts(run=True))
     assert report["import_error"] is None, report["import_error"]
+
+
+# ---- Sourcery review of PR #4: analyzer regressions --------------------------
+
+
+def test_regression_hash_annotation_aliases():
+    def kinds(sig):
+        fn = acl.ts_function(acl.ts_parse(f"def f({sig}):\n    pass\n"))
+        return acl.annotated_kinds(fn)
+
+    for ann in ("Dict[str, int]", "DefaultDict[str, int]", "FrozenSet[int]", "Optional[Dict]"):
+        assert kinds(f"t: {ann}") == {"t": "hash"}, ann
+    assert kinds("t: Union[dict, set]") == {"t": "hash"}
+    assert kinds("t: dict | frozenset") == {"t": "hash"}
+    assert kinds("t: Union[List[int], Tuple]") == {"t": "list"}
+    # a mixed union is neither: no kind is claimed
+    assert kinds("t: Union[list, dict]") == {}
+    assert kinds("t: list | dict") == {}
+
+
+@pytest.mark.parametrize(
+    "code, constant",
+    [
+        ("a[-0x3:]", True),  # 3 elements
+        ("a[-3:8]", True),  # at most 3
+        ("a[3:8]", True),
+        ("a[--3:]", False),  # --3 == 3: a suffix
+        ("a[3:-8]", False),  # up to len - 8
+        ("a[:8:-1]", False),  # from the end down to 9
+        ("a[8::-1]", True),  # 9 elements
+        ("a[-1:-4:-1]", True),  # 3 elements
+        ("a[-1:2:-1]", False),  # from the end down to 3
+        ("a[::-1]", False),
+        ("a[:8:k]", False),  # unknown step
+        ("a[:8:2]", True),
+    ],
+)
+def test_regression_slice_bounds_follow_python_semantics(code, constant):
+    tree = acl.ts_parse(f"x = {code}\n")
+    node = next(n for n in acl.ts_walk(tree.root_node) if n.type == "slice")
+    assert acl.slice_is_constant(node) is constant
+
+
+def test_regression_repeated_sign_slice_does_not_abort(tmp_path):
+    f = analyze_src(tmp_path, "def f(a):\n    for x in a:\n        y = a[--3:]\n    return y\n")[
+        "f"
+    ]
+    assert "a[--3:]" in " ".join(hidden_codes(f))
+
+
+def test_regression_spaced_aggregate_gets_aggregate_advice(tmp_path):
+    f = analyze_src(
+        tmp_path, "def f(a):\n    t = 0\n    for x in a:\n        t += max (a)\n    return t\n"
+    )["f"]
+    (hint,) = hidden_codes(f)
+    assert "incrementally" in hint
+
+
+def test_regression_range_of_attribute_is_its_extent(tmp_path):
+    f = analyze_src(tmp_path, "def f(a, cfg):\n    for i in range(cfg.limit):\n        pass\n")["f"]
+    assert f["estimated_bound"] == "O(cfg.limit)"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # a conditional continue can skip the return: the work repeats
+        "        y = sorted(a)\n        if y:\n            continue\n        return y\n",
+        # the raise is caught inside the loop: the work repeats
+        "        try:\n            y = sorted(a)\n            raise ValueError\n"
+        "        except ValueError:\n            pass\n",
+    ],
+)
+def test_regression_conditional_exits_still_repeat(tmp_path, body):
+    f = analyze_src(tmp_path, f"def f(a):\n    for x in a:\n{body}    return None\n")["f"]
+    assert "sorted(a)" in " ".join(hidden_codes(f))
+    assert f["estimated_bound"] == "O(n^2)"
+
+
+def test_regression_work_before_break_runs_once_per_entry(tmp_path):
+    f = analyze_src(
+        tmp_path,
+        "def f(a):\n    for x in a:\n        y = sorted(a)\n        break\n    return None\n",
+    )["f"]
+    assert "sorted(a)" not in " ".join(hidden_codes(f))
+    g = analyze_src(
+        tmp_path,
+        "def g(a, b):\n    for x in a:\n        for z in b:\n"
+        "            y = sorted(b)\n            break\n    return None\n",
+    )["g"]
+    assert "sorted(b)" in " ".join(hidden_codes(g))  # once per outer iteration
+
+
+def test_regression_unrelated_slice_keeps_its_hint(tmp_path):
+    f = analyze_src(
+        tmp_path,
+        "def f(a, b):\n    t = 0\n    for x in a:\n        t += max(a) + len(b[1:])\n    return t\n",
+    )["f"]
+    hints = " ".join(hidden_codes(f))
+    assert "max(a)" in hints and "b[1:]" in hints
+    g = analyze_src(
+        tmp_path, "def g(a, k):\n    return [max(a[i:i + k]) for i in range(len(a))]\n"
+    )["g"]
+    assert len(hidden_codes(g)) == 1  # the slice inside max() shares its hint
+
+
+def test_regression_targets_do_not_share_a_module(tmp_path):
+    import sys
+
+    sys.modules.pop("acl_target", None)
+    a = tmp_path / "a.py"
+    b = tmp_path / "b.py"
+    ns_a = acl.load_target(str(a), "X = 1\n")
+    ns_b = acl.load_target(str(b), "X = 2\n")
+    assert ns_a["X"] == 1 and ns_b["X"] == 2
+    assert sys.modules[ns_a["__name__"]].X == 1
+    assert sys.modules[ns_b["__name__"]].X == 2
+    before = set(sys.modules)
+    with pytest.raises(ZeroDivisionError):
+        acl.load_target(str(tmp_path / "c.py"), "1 / 0\n")
+    assert set(sys.modules) == before

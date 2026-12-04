@@ -144,12 +144,15 @@ def param_names(fn) -> list[str]:
     return names
 
 
-ANNOTATION_PREFIXES = {"typing", "collections", "abc", "Optional"}
+ANNOTATION_PREFIXES = {"typing", "collections", "abc", "Optional", "Union"}
 LIST_ANNOTATIONS = ("list", "List", "tuple", "Tuple", "Sequence", "MutableSequence")
 HASH_ANNOTATIONS = (
     "dict",
+    "Dict",
+    "DefaultDict",
     "set",
     "frozenset",
+    "FrozenSet",
     "Mapping",
     "MutableMapping",
     "Set",
@@ -160,6 +163,43 @@ HASH_ANNOTATIONS = (
     "OrderedDict",
     "ChainMap",
 )
+
+
+def _annotation_kind(text: str) -> str | None:
+    """ "hash" / "list" when every alternative of the annotation agrees.
+
+    Qualifiers are skipped (typing.Mapping, Optional[dict]); each alternative of
+    `Union[a, b]` or `a | b` is classified by its outermost name, so a mixed
+    union such as `list | dict` claims no kind.
+    """
+    body = text.strip()
+    union = re.fullmatch(r"(?:typing\.)?Union\[(.*)\]", body, re.S)
+    alternatives = _split_top(union.group(1), ",") if union else _split_top(body, "|")
+    kinds = set()
+    for alt in alternatives:
+        ids = re.findall(r"[A-Za-z_][A-Za-z_0-9]*", alt)
+        head = next((w for w in ids if w not in ANNOTATION_PREFIXES), "")
+        if head == "None":
+            continue
+        kinds.add(
+            "hash" if head in HASH_ANNOTATIONS else "list" if head in LIST_ANNOTATIONS else None
+        )
+    return kinds.pop() if len(kinds) == 1 else None
+
+
+def _split_top(text: str, sep: str) -> list[str]:
+    """Split on *sep* outside brackets: `Dict[str, int], set` -> two parts."""
+    parts, depth, cur = [], 0, []
+    for ch in text:
+        depth += ch in "[("
+        depth -= ch in "])"
+        if ch == sep and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur))
+    return parts
 
 
 def annotated_kinds(fn) -> dict[str, str]:
@@ -175,23 +215,23 @@ def annotated_kinds(fn) -> dict[str, str]:
             continue
         ann = p.child_by_field_name("type")
         default = p.child_by_field_name("value")
-        ann_ids = re.findall(r"[A-Za-z_][A-Za-z_0-9]*", ts_text(ann)) if ann else []
-        # skip qualifiers: typing.Mapping, collections.abc.Set, Optional[dict]
-        head = next((w for w in ann_ids if w not in ANNOTATION_PREFIXES), "")
-        kind = (
-            "hash"
-            if head in HASH_ANNOTATIONS
-            else "list"
-            if head in LIST_ANNOTATIONS
-            else AIRExtractor._kind_of(default)
-        )
+        kind = _annotation_kind(ts_text(ann)) if ann else None
+        if kind is None:
+            kind = AIRExtractor._kind_of(default)
         if kind in ("hash", "list"):
             found[ts_text(name)] = kind
     return found
 
 
 def slice_is_constant(node) -> bool:
-    """`a[:8]`, `a[2:5]`, `a[-3:]`: at most a literal number of elements."""
+    """`a[:8]`, `a[2:5]`, `a[-3:]`, `a[8::-1]`: at most a literal number of elements.
+
+    With a positive step the slice is bounded by a negative start (`a[-3:8]`)
+    or a nonnegative stop after an omitted/nonnegative start (`a[2:5]`). With a
+    negative step the roles swap: a nonnegative start (`a[8::-1]`) or a
+    negative stop after an omitted/negative start (`a[-1:-4:-1]`). An unknown
+    step bounds nothing.
+    """
     parts = [[]]
     for c in node.children:
         if c.type == ":":
@@ -201,25 +241,65 @@ def slice_is_constant(node) -> bool:
     if len(parts) < 2:
         return False
 
-    def literal(xs):
+    def literal(xs) -> int | None:
+        """Value of a literal integer bound, signs folded: `-0x3` -> -3, `--3` -> 3."""
         if len(xs) != 1:
             return None
-        n = xs[0]
-        if n.type == "integer":
-            return int(ts_text(n), 0)
-        if n.type == "unary_operator" and ts_text(n).lstrip("-+").isdigit():
-            return int(ts_text(n))
-        return None
+        n, sign = xs[0], 1
+        while n.type == "unary_operator":
+            op = n.child_by_field_name("operator")
+            if op is None or ts_text(op) not in "+-":
+                return None
+            sign = -sign if ts_text(op) == "-" else sign
+            n = n.child_by_field_name("argument")
+        if n is None or n.type != "integer":
+            return None
+        try:
+            return sign * int(ts_text(n).replace("_", ""), 0)
+        except ValueError:
+            return None
 
     start, stop = parts[0], parts[1]
-    k = literal(stop) if stop else None
-    if k is not None:  # [:K], [J:K], [-J:-K]
-        j = literal(start) if start else 0
-        return j is not None and (j < 0) == (k < 0)
-    if not stop and start:  # [-K:]
-        k = literal(start)
-        return k is not None and k < 0
-    return False
+    step = parts[2] if len(parts) > 2 else []
+    k = literal(step) if step else 1
+    if k is None or k == 0:
+        return False
+    j = literal(start) if start else None
+    e = literal(stop) if stop else None
+    if (start and j is None) or (stop and e is None):
+        return False  # a non-literal bound: only literal slices are known small
+    if k < 0:
+        return (j is not None and j >= 0) or (e is not None and e < 0 and (j is None or j < 0))
+    return (j is not None and j < 0) or (e is not None and e >= 0 and (j is None or j >= 0))
+
+
+def _range_attribute(header) -> str | None:
+    """`range(cfg.limit)` / `range(0, cfg.limit)` -> "cfg.limit", else None."""
+    if header is None or header.type != "call":
+        return None
+    func = header.child_by_field_name("function")
+    if func is None or ts_text(func) != "range":
+        return None
+    args = positional_args(header)
+    if not args or args[-1 if len(args) < 3 else 1].type != "attribute":
+        return None
+    return ts_text(args[-1 if len(args) < 3 else 1])
+
+
+def _loop_transfers(node) -> set[str]:
+    """ "break" / "continue" statements in *node* that leave its enclosing loop
+    (not ones inside a nested loop or function)."""
+    found: set[str] = set()
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        if n.type in ("break_statement", "continue_statement"):
+            found.add(n.type.split("_")[0])
+            continue
+        if n.type in ("for_statement", "while_statement") or n.type in DEF_TYPES:
+            continue
+        stack.extend(n.named_children)
+    return found
 
 
 def function_locals(fn) -> list[str]:
@@ -270,7 +350,7 @@ SEQUENCE_METHODS = {
     "popleft",
     "appendleft",
 }
-AGGREGATE_RE = re.compile(r"(sum|max|min|any|all)\(")
+AGGREGATE_RE = re.compile(r"(sum|max|min|any|all)\s*\(")
 HASH_CTORS = {"set", "dict", "frozenset", "Counter", "defaultdict", "OrderedDict"}
 
 
@@ -489,7 +569,11 @@ class AIRExtractor:
         if names & self.seq_params:
             return "n"
         others = sorted(names & (set(self.size_params) - self.seq_params))
-        return others[0] if others else "n"
+        if others:
+            return others[0]
+        # range(cfg.limit): the field is the size, not a flag
+        sized = _range_attribute(header)
+        return sized if sized is not None else "n"
 
     # -- traversal ----------------------------------------------------------
     def visit(self, node):
@@ -579,35 +663,74 @@ class AIRExtractor:
         for _ in range(pushed):
             self.stack.pop()
 
-    def _exits_after(self, node) -> bool:
-        """True when, once `node` runs, the function returns or raises before the
-        innermost loop iterates again: the work then happens at most once per call."""
+    def _exits_after(self, node) -> str:
+        """How often `node` runs per iteration of the innermost loop.
+
+        "once": the function then returns or raises before the loop iterates
+        again; "entry": the loop then breaks, so the work runs once per entry;
+        "repeat": otherwise. A later statement that may `continue` the loop
+        means "repeat"; one that may `break` it weakens "once" to "entry"; a
+        raise inside a `try` with handlers below the loop is caught, not an exit.
+        """
         stop = self.stack[-1].node
+        weakest = "once"
         while node is not None and not same_node(node, stop):
             if node.type in COMPREHENSIONS:
-                return False  # the comprehension is the loop
+                return "repeat"  # the comprehension is the loop
             parent = node.parent
             if parent is not None and parent.type == "block":
                 siblings = parent.named_children
                 idx = next(i for i, c in enumerate(siblings) if same_node(c, node))
-                for later in itertools.islice(siblings, idx, None):
-                    if later.type in ("return_statement", "raise_statement"):
-                        return True
-                    if later.type in ("break_statement", "continue_statement"):
-                        return False
+                for pos, later in enumerate(itertools.islice(siblings, idx, None)):
+                    t = later.type
+                    if t == "return_statement" or (
+                        t == "raise_statement" and not self._caught(parent, stop)
+                    ):
+                        return weakest
+                    if t in ("raise_statement", "continue_statement"):
+                        return "repeat"
+                    if t == "break_statement":
+                        return "entry"
+                    if pos == 0:
+                        continue  # holds `node`: its other branches are not on this path
+                    transfers = _loop_transfers(later)
+                    if "continue" in transfers:
+                        return "repeat"
+                    if "break" in transfers:
+                        weakest = "entry"
             if parent is not None and parent.type in ("for_statement", "while_statement"):
-                return False  # reached a loop body/header boundary
+                return "repeat"  # reached a loop body/header boundary
+            node = parent
+        return "repeat"
+
+    @staticmethod
+    def _caught(block, stop) -> bool:
+        """Whether a raise in *block* lands in a handler below loop *stop*."""
+        node = block
+        while node is not None and not same_node(node, stop):
+            parent = node.parent
+            if (
+                parent is not None
+                and parent.type == "try_statement"
+                and same_node(parent.child_by_field_name("body"), node)
+                and any(c.type == "except_clause" for c in parent.named_children)
+            ):
+                return True
             node = parent
         return False
 
     def _hidden(self, node, why: str):
-        if self.stack and not self._exits_after(node):
+        if not self.stack:
+            return
+        runs = self._exits_after(node)
+        loops = self.stack if runs == "repeat" else self.stack[:-1] if runs == "entry" else []
+        if loops:
             self.hidden.append(
                 dict(
                     line=line_of(node),
                     code=ts_text(node)[:60],
                     why=why,
-                    loops=tuple(l.index for l in self.stack),
+                    loops=tuple(l.index for l in loops),
                 )
             )
 
@@ -754,9 +877,11 @@ class AIRExtractor:
                     f"it O(n) overall"
                 )
         seen_fixes: set = set()
-        aggregate_lines = {h["line"] for h in self.hidden if AGGREGATE_RE.match(h["code"])}
+        aggregates = [h for h in self.hidden if AGGREGATE_RE.match(h["code"])]
         for h in self.hidden:
-            if "slice" in h["why"] and h["line"] in aggregate_lines:
+            if "slice" in h["why"] and any(
+                a["line"] == h["line"] and h["code"] in a["code"] for a in aggregates
+            ):
                 continue  # max(a[i:j]): one hint covers both
             if "membership" in h["why"]:
                 fix = "keep a set alongside (or instead of) the list"
