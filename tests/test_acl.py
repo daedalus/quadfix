@@ -1,4 +1,5 @@
 """Smoke and regression tests for acl.py (run: pytest -q --timeout=15)."""
+
 import argparse
 import random
 import subprocess
@@ -15,9 +16,15 @@ BROKEN = ROOT / "samples" / "broken.py"
 
 
 def opts(**kw):
-    base = dict(function=None, run=False, rewrite=None, input_gen=None,
-                sizes=[50, 100, 200], time_sizes=[500, 1000, 2000, 4000],
-                budget=3_000_000)
+    base = dict(
+        function=None,
+        run=False,
+        rewrite=None,
+        input_gen=None,
+        sizes=[50, 100, 200],
+        time_sizes=[500, 1000, 2000, 4000],
+        budget=3_000_000,
+    )
     base.update(kw)
     return argparse.Namespace(**base)
 
@@ -27,8 +34,12 @@ def by_name(report):
 
 
 def test_demo_self_checks_pass():
-    out = subprocess.run([sys.executable, str(ROOT / "acl.py"), "demo", "--quick"],
-                         capture_output=True, text=True, timeout=120)
+    out = subprocess.run(
+        [sys.executable, str(ROOT / "acl.py"), "demo", "--quick"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert out.returncode == 0, out.stdout[-2000:]
     assert "All self-checks passed." in out.stdout
 
@@ -45,7 +56,7 @@ def test_static_bounds_and_hints():
 
 
 def test_amortized_stack_is_linear():
-    src = acl.LIBRARY_SOURCES[1][3]          # nearest_stack
+    src = acl.LIBRARY_SOURCES[1][3]  # nearest_stack
     air = acl.extract_air(src)
     assert air.naive_bound == "O(n^2)" and air.bound == "O(n)"
 
@@ -63,16 +74,13 @@ def test_run_identifies_known_problems():
 
 def test_rewrite_is_reverified(tmp_path):
     out = tmp_path / "sample_fast.py"
-    report = acl.analyze_program(str(SAMPLE), SAMPLE.read_text(),
-                                 opts(run=True, rewrite=str(out)))
+    report = acl.analyze_program(str(SAMPLE), SAMPLE.read_text(), opts(run=True, rewrite=str(out)))
     rewritten = {r["function"]: r for r in report["rewrites"]}
-    assert set(rewritten) == {"previous_lower", "rolling_peak", "skyline_area",
-                              "has_repeat"}
-    assert all(r["verified"] and r["growth"]["label"] == "~n"
-               for r in rewritten.values())
+    assert set(rewritten) == {"previous_lower", "rolling_peak", "skyline_area", "has_repeat"}
+    assert all(r["verified"] and r["growth"]["label"] == "~n" for r in rewritten.values())
     text = out.read_text()
     assert "from collections import deque" in text
-    assert '"""For each day, the most recent earlier day' in text   # docstring kept
+    assert '"""For each day, the most recent earlier day' in text  # docstring kept
 
 
 def test_broken_file_is_still_analyzed():
@@ -96,6 +104,7 @@ def test_cegis_rejects_strict_pop_for_nearest():
 
 # ---- dogfooding regressions: acl.py analyzing its own source --------------
 
+
 def analyze_src(tmp_path, src, **kw):
     path = tmp_path / "prog.py"
     path.write_text(src)
@@ -107,13 +116,16 @@ def hidden_codes(entry):
 
 
 def test_fixed_size_slices_are_not_linear(tmp_path):
-    f = analyze_src(tmp_path, '''
+    f = analyze_src(
+        tmp_path,
+        """
 def f(rows, a):
     for r in rows:
         x = r[:8] + r[2:5] + r[-3:] + r[-3:-1]
         y = r[1:]
         z = r[:-1]
-''')["f"]
+""",
+    )["f"]
     hints = " ".join(hidden_codes(f))
     assert "r[1:]" in hints and "r[:-1]" in hints
     for fixed in ("r[:8]", "r[2:5]", "r[-3:]", "r[-3:-1]"):
@@ -121,21 +133,26 @@ def f(rows, a):
 
 
 def test_annotated_dict_parameter_is_a_hash(tmp_path):
-    f = analyze_src(tmp_path, '''
+    f = analyze_src(
+        tmp_path,
+        """
 def f(names, table: dict[str, int], seen=set(), items: list = ()):
     out = []
     for n in names:
         if n in table and n not in seen and n in items:
             out.append(table[n] + seen[n])
     return out
-''')["f"]
+""",
+    )["f"]
     hints = " ".join(hidden_codes(f))
     assert "n in items" in hints
     assert "n in table" not in hints and "n not in seen" not in hints
 
 
 def test_work_before_return_runs_once(tmp_path):
-    f = analyze_src(tmp_path, '''
+    f = analyze_src(
+        tmp_path,
+        """
 def f(a, b):
     for x in a:
         for y in b:
@@ -144,45 +161,55 @@ def f(a, b):
                 return found
         rest = sorted(b)
     return None
-''')["f"]
+""",
+    )["f"]
     hints = " ".join(hidden_codes(f))
-    assert "sorted(a)" not in hints          # runs once, on the way out
-    assert "sorted(b)" in hints              # runs every outer iteration
+    assert "sorted(a)" not in hints  # runs once, on the way out
+    assert "sorted(b)" in hints  # runs every outer iteration
 
 
 def test_comprehension_in_return_is_still_a_loop(tmp_path):
-    f = analyze_src(tmp_path, '''
+    f = analyze_src(
+        tmp_path,
+        """
 def f(a, k):
     return [max(a[i:i + k]) for i in range(len(a) - k + 1)]
-''')["f"]
+""",
+    )["f"]
     hints = hidden_codes(f)
     assert len(hints) == 1 and "max(a[i:i + k])" in hints[0]
-    assert "incrementally" in hints[0]       # aggregate advice for max()
+    assert "incrementally" in hints[0]  # aggregate advice for max()
 
 
 def test_copy_advice_is_not_aggregate_advice(tmp_path):
-    f = analyze_src(tmp_path, '''
+    f = analyze_src(
+        tmp_path,
+        """
 def f(a):
     out = []
     for x in a:
         out.append(list(a))
     return out
-''')["f"]
+""",
+    )["f"]
     (hint,) = hidden_codes(f)
     assert "hoist" in hint and "monotonic deque" not in hint
 
 
 def test_attribute_object_is_not_an_extent(tmp_path):
-    f = analyze_src(tmp_path, '''
+    f = analyze_src(
+        tmp_path,
+        """
 def f(a, cfg):
     for k in (range(1, len(a) + 2) if cfg.with_k else (None,)):
         pass
-''')["f"]
+""",
+    )["f"]
     assert f["estimated_bound"] == "O(n)"
 
 
 def test_run_imports_dataclasses_with_future_annotations(tmp_path):
-    src = '''from __future__ import annotations
+    src = """from __future__ import annotations
 from dataclasses import dataclass
 
 
@@ -193,7 +220,7 @@ class Point:
 
 def lowest(a):
     return min(a) if a else None
-'''
+"""
     path = tmp_path / "dc.py"
     path.write_text(src)
     report = acl.analyze_program(str(path), src, opts(run=True))
