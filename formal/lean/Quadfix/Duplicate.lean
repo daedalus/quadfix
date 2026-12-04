@@ -65,8 +65,8 @@ theorem anyB_or {β : Type} (f g : β → Bool) :
     ∀ l, anyB (fun y => f y || g y) l = (anyB f l || anyB g l)
   | [] => rfl
   | x :: xs => by
-    show (f x || g x) || anyB (fun y => f y || g y) xs
-        = (f x || anyB f xs) || (g x || anyB g xs)
+    show ((f x || g x) || anyB (fun y => f y || g y) xs)
+        = ((f x || anyB f xs) || (g x || anyB g xs))
     rw [anyB_or f g xs]
     exact or4 _ _ _ _
 
