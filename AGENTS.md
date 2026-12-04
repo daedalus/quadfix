@@ -1,0 +1,145 @@
+# AGENTS.md — quadfix
+
+`acl.py` finds quadratic code in Python programs, explains why it is quadratic, and
+replaces recognized problems with a verified linear version (tests, CEGIS, optional Z3
+proofs). `formal/` holds TLA+ models and Lean 4 proofs of the replacements.
+
+`--run` imports and executes user code: any bug in its budgeting or import path runs
+someone else's program unguarded.
+
+## References (read on demand)
+
+| File | Open when |
+|------|-----------|
+| `README.md` | Changing CLI flags, output, exit codes, specs, or what is claimed as proven. |
+| `formal/README.md` | Touching a linear replacement, a decoy, or the `cegis` loop. |
+
+## Hard Rules
+
+### Scope and conventions
+
+0. Always make surgical changes.
+1. **Always follow existing conventions.** Before adding anything, find the closest existing example and match it: section placement, naming, function shape, flag names, error handling, comment style. Concretely:
+   - New problems register in `SPECS`; implementations (fast, slow, decoy) in `LIBRARY_SOURCES`; sketches in `SKETCHES`.
+   - Code goes in the matching `# ====` section of `acl.py`. It stays one file.
+   - If a convention appears wrong, fix it in one place for everything rather than working around it locally, and say so.
+2. Never bypass the pre-commit hooks (`--no-verify`). Fix the warnings, then recommit.
+3. Always fix impactguard breaking changes.
+4. `SPECS` is the single source of truth for problems. `--run`, CEGIS, `prove` and the demo derive from it; never hardcode spec names elsewhere.
+5. `prototypes/` is verbatim history. Never edit it.
+6. Never commit binaries or tool output: `tla2tools.jar`, `formal/lean/.lake/`, TLC `states/`, `--rewrite` output. Write artifacts outside the repo.
+7. Before deleting code, find where it should be wired first; if not found, clean up. Stay strictly within the scope of the removal.
+8. Do not nuke the repo.
+9. Always make sure new functionality is wired up where needed.
+10. No new runtime dependencies. tree-sitter is required, Z3 optional: Z3 code must degrade cleanly without it, and its tests must skip.
+11. For random, use a seeded `random.Random(seed)` instance; never the module-level `random`.
+12. `try: ... except: pass` is a bad pattern.
+13. Don't touch code unrelated to the change, including comments. Minimize changed lines.
+14. Do not create artifacts in the source dir.
+
+### Soundness
+
+15. Never report "proved" for a result that is unsupported, inconclusive or timed out. Keep README §"What is and isn't proven" true.
+16. A rewrite that fails re-verification or its proof is withheld, never applied.
+17. Exit codes are API: `acl.py` 0/1/2, `acl.py prove` 0/1/2/3. Changing one is a breaking change.
+18. Every call into user code under `--run` stays line-budgeted.
+19. **Always run the control against itself; it's what exposes a broken oracle.** When a test compares an implementation against a reference, also compare the reference against itself and assert that control passes first. Every decoy must still be caught; every TLA+ `_decoy.cfg` must still report a violation. An oracle that cannot fail on identical inputs is not an oracle.
+20. **Formal models follow the code.** A change to a linear replacement, a decoy or `cegis` updates its hand translation in `formal/tla` / `formal/lean`, then: TLC passes every model and fails every decoy cfg; `lake build` passes with no `sorry` and no axioms beyond `propext` and `Quot.sound`. Turn any counterexample into a `test_regression_<brief_description>` test. Pure helpers and doc-only changes are exempt; say "exempt: pure function" in the commit message.
+
+### Testing
+
+21. Bug fix: write the test first, watch it fail, then fix and watch it pass.
+22. New feature: test first (TDD), same loop.
+23. Every new feature gets one falsification test and one adversarial test.
+24. Every fixed bug gets a regression test named `test_regression_<brief_description>`.
+25. No retry-until-random-hit loops (`for _ in range(N): if cond: break`). Seed or script the RNG and assert the exact output.
+26. No hardcoded counts in tests (cases, candidates, programs, behaviours). Use `>=` for minimum bounds; they change whenever a spec or sketch is added.
+27. Equivalence assertions derive one side independently of the code under test.
+28. Every test cleans up after itself.
+29. Think of edge cases: empty input, length 1, all equal, NaN, `1 == True`, unhashable elements, negative values.
+30. If the user says a test hangs, read the code instead of running it.
+31. Doc-only changes (`*.md`, comments, docstrings) run no tests.
+
+### Performance
+
+32. Always look for an O(n) version of any O(n²) algorithm. This tool exists for it.
+33. **Never slower.** Ship a behaviour-preserving speedup only if it is never slower at any realistic input size (interleaved min-of-N; a loss within noise is not slower — re-measure). Gains > 7.5% are meaningful; smaller never-slower gains still ship. Use `acl.py demo --quick` as the end-to-end check.
+34. Check that features and fixes add no speed regression.
+35. Keep memory bounded.
+36. **Push ifs up, fors down.** Decide modes once and bind the result; hand functions the whole batch; hoist loop invariants.
+37. Run `lizard --CCN=15 acl.py` on changed functions and fix new warnings.
+
+### Code style
+
+38. No magic numbers or strings: extract recurring or meaningful values into constants or enums. Keep self-explanatory one-offs inline.
+39. Reduce indentation. Avoid the arrow anti-pattern; use early return and `continue`.
+40. Function names under 30 characters.
+41. Enums instead of booleans for function parameters.
+42. Empty lines between logical blocks.
+43. A short comment per block: *what* and *why*, with an example when possible.
+44. A big class with many members is preferable to a big procedure.
+45. Keep the pipeline layered: SAIR (specs) → AIR (static analysis) → CEGIS → verification → rewrite → proof. A layer calls only the one below it.
+
+### Process and communication
+
+46. Always create TODOs. Commit and push after tests pass; don't re-run tests after pushing.
+47. When told to commit, commit and push. No questions.
+48. Use subagents for multi-file exploration or long tasks.
+49. Plans include code sketches and a section on wiring the feature in.
+50. When planning, test small pieces: copy the function and test it in isolation.
+51. Human-facing text (comments, commits, replies): as few words as possible.
+52. No superlatives or praise. Give the cold hard truth.
+53. Keep docs brief and current. Update `README.md` for anything user-visible.
+54. **Evidence over assumptions. Verification over confidence.**
+
+## Workflow: finish a task
+
+1. Create a TODO tracking the work.
+2. Make surgical changes; every fixed bug ships with a regression test.
+3. `python3 -m pytest -q --timeout=15 tests` — must be green.
+4. `ruff format .` and `ruff check .`.
+5. If formal models are affected, run TLC and `lake build` (Rule 20).
+6. Update docs (Rule 53).
+7. `git commit` — hooks run ruff, pytest and impactguard. Fix warnings, recommit, push.
+
+## Workflow: add a problem
+
+1. Write the spec from the mathematical definition: oracle, bounded-exhaustive inputs, random inputs. Register it in `SPECS`.
+2. Add slow, fast and decoy implementations to `LIBRARY_SOURCES`. The decoy must fail with a minimal counterexample.
+3. If CEGIS should find it, add or extend a sketch in `SKETCHES`.
+4. Run `python3 acl.py demo` — it must end with "All self-checks passed."
+5. Add a `formal/tla` model with a decoy cfg (Rule 20) and a README row.
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `pip install -r requirements.txt` | tree-sitter, tree-sitter-python |
+| `pip install -r requirements-smt.txt` | Optional z3-solver (`--prove`) |
+| `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install` | Dev tools and hooks |
+| `python3 -m pytest -q --timeout=15 tests` | Test suite (`test_prove.py` skips without Z3) |
+| `ruff format .` / `ruff check .` | Format / lint |
+| `python3 acl.py samples/sample.py [--run] [--rewrite OUT] [--prove]` | Analyze a program |
+| `python3 acl.py prove FILE F G [-n N]` | Bounded equivalence proof |
+| `python3 acl.py demo [--quick]` | Self-checking laboratory |
+| `cd formal/tla && java -cp tla2tools.jar tlc2.TLC -config X.cfg X.tla` | Model-check (see `formal/README.md`) |
+| `cd formal/lean && lake build` | Check Lean proofs |
+
+## Layout
+
+```
+acl.py              the tool and the laboratory (single file)
+samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py
+tests/              test_acl.py, test_prove.py (needs z3)
+formal/tla/         TLA+ models + decoy cfgs (TLC)
+formal/lean/        Lean 4 proofs (lake build)
+prototypes/         original prototypes, verbatim (Rule 5)
+ruff.toml           lint config; acl.py per-file-ignores are a ratchet
+```
+
+## Code Style
+
+- Format: `ruff format`; lint: `ruff check`. `ruff.toml` ignores some rules for `acl.py` as a ratchet: fix one, delete its line; never add one.
+- Verify claims against code: read the source before acting on behaviour, type or API shape.
+- Prefer DP over recursion.
+- Hoist `len(data)` out of scan loops.
