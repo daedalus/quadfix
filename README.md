@@ -12,10 +12,12 @@ definitions (**SAIR**, semantic representation). It also describes how code runs
 **CEGIS** (counterexample-guided inductive synthesis).
 
 It is one file, and its only dependencies are tree-sitter and the tree-sitter
-Python grammar.
+Python grammar. [Z3](https://github.com/Z3Prover/z3) is optional: it adds
+bounded equivalence proofs (`--prove`, `acl.py prove`).
 
 ```bash
 pip install -r requirements.txt     # tree-sitter, tree-sitter-python
+pip install -r requirements-smt.txt # optional: z3-solver, for --prove
 python3 acl.py samples/sample.py    # analyze a program
 python3 acl.py demo                 # run the built-in laboratory (~3 s)
 ```
@@ -27,6 +29,7 @@ python3 acl.py analyze prog.py            # static analysis (also: acl.py prog.p
 cat prog.py | python3 acl.py -            # from stdin
 python3 acl.py prog.py --run              # + identify, measure, propose
 python3 acl.py prog.py --rewrite fast.py  # + write a patched, re-verified copy
+python3 acl.py prog.py --rewrite fast.py --prove   # + Z3 proof per rewrite
 python3 acl.py prog.py -f two_sum         # one function (repeatable)
 python3 acl.py prog.py --json             # machine-readable report
 ```
@@ -109,6 +112,69 @@ growth measured again:
 Exit status: 0 on success, 1 if a rewrite fails re-verification, 2 if the
 file cannot be read.
 
+### `--prove [N]`: bounded equivalence proofs (Z3)
+
+Testing checks a few thousand inputs drawn from small value sets. `--prove`
+covers **every list of integers of length ≤ N** (default 5), for every window
+size `k` where the problem has one. It runs the unmodified Python functions on
+integers backed by Z3 terms and explores every branch a comparison can take. On
+each path Z3 is asked whether the two functions can behave differently, where
+behaviour is the result or the type of exception raised. If no path allows a
+difference, equivalence is proved up to N. Otherwise Z3 returns a
+counterexample, and since lengths are tried in increasing order it is the
+shortest one.
+
+- `--run --prove`: proves each identified function equivalent to its replacement.
+- `--rewrite OUT --prove`: proves each **rewritten** function equivalent to your
+  **original** one, checking the actual rewrite in the actual file. A rewrite
+  that fails its proof or its tests is withheld: `OUT` keeps your original
+  function, and the exit status is 1.
+
+```text
+   rewrote previous_lower (nearest, synthesized by CEGIS): verified on 1393 inputs; now ~n (slope 1.0)
+     proof (original vs rewritten): EQUIVALENT for every integer list of length <= 5 [65 paths, 0.1s]
+```
+
+This catches bugs that testing cannot reach. `samples/sentinel.py` initializes a
+running maximum with `-1000`. It matches the window-maximum spec on all 7,408
+test inputs (values in [-10, 10]), so it is identified and a rewrite is
+proposed. The proof then shows that the original and the rewrite disagree:
+
+```text
+   rewrote window_peak (window, synthesized by CEGIS): FAILED: original and rewrite differ: COUNTEREXAMPLE f([-1001], 1): [-1000] vs [-1001] [3 paths, 0.0s]; now ~n (slope 1.0)
+     NOT APPLIED: the output file keeps the original function
+```
+
+`acl.py prove FILE F G` proves any two module-level functions of a file
+equivalent. They must take `(list)` or `(list, k)`; `k` is enumerated over
+`1..n+1`. Options are `-n N`, `--nonneg` (values ≥ 0), `--timeout S` and
+`--json`. Exit status: 0 proved, 1 counterexample, 2 usage error, 3
+inconclusive (unsupported or timed out).
+
+```bash
+$ python3 acl.py prove prototypes/02_monotonic_frontiers.py largest_rectangle largest_rectangle_brute -n 2
+largest_rectangle vs largest_rectangle_brute: COUNTEREXAMPLE f([-1]): raises ValueError vs 0 [2 paths, 0.0s]
+```
+
+What the engine supports:
+- integer arithmetic (`+ - *`, unary minus, `abs`);
+- comparisons, including with `float("inf")`;
+- integers stored in lists, tuples, deques and heaps;
+- `min`, `max` and `sorted`.
+
+When a program needs a concrete value instead (hashing into a set or dict,
+indexing with a value, `//`, `%`, `str()`, float arithmetic), the result is
+reported as **not provable here**, never as proved. This is why `has_repeat`
+→ `dup_guarded` is not proved: the replacement hashes its elements.
+
+Cost grows with the number of paths, which grows exponentially with N. As
+measured:
+- nearest smaller: 197 paths, under 1 s, at N = 6;
+- histogram: 5,862 paths, about 28 s, at N = 5.
+
+`--prove-timeout S` (default 60) caps each proof. When the cap is hit, the
+report gives the largest length that was fully proved.
+
 ## Built-in problems
 
 | spec | definition | linear replacement |
@@ -159,9 +225,15 @@ Established for each accepted replacement:
   domain, plus random inputs;
 - a static bound from a sufficient amortization rule, matched by measured growth.
 
+With `--prove`, additionally:
+- equivalence to your original function for **every** integer list up to the
+  length bound (and every window size), proved by Z3, for code inside the
+  supported subset.
+
 Not established:
-- **Equivalence for all inputs.** That would need a proof or an SMT/symbolic
-  check.
+- **Equivalence for all lengths.** `--prove` is bounded. Unbounded proofs need
+  loop invariants; see `formal/` for hand-written models of the built-in
+  problems.
 - **General algorithm discovery.** The specifications and the two sketches are
   written by hand; CEGIS fills holes in them but does not invent new skeletons.
 - **Exact static bounds.** The static analysis is a heuristic: `while` trip
@@ -183,6 +255,7 @@ been machine-checked yet.
 
 ```bash
 python3 -m pytest -q --timeout=15 tests     # needs pytest-timeout for the flag
+                                            # test_prove.py is skipped without z3
 ```
 
 ## Repository layout
@@ -191,7 +264,10 @@ python3 -m pytest -q --timeout=15 tests     # needs pytest-timeout for the flag
 acl.py              the tool and the laboratory (single file)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
+samples/sentinel.py a bug that tests miss and --prove catches
 tests/test_acl.py   pytest suite
+tests/test_prove.py pytest suite for --prove (needs z3-solver)
+requirements-smt.txt  optional z3-solver dependency
 formal/tla/         TLA+ models (TLC)
 formal/lean/        Lean 4 proofs (lake build)
 prototypes/         the original prototypes, verbatim
