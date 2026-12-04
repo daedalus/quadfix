@@ -1,0 +1,5 @@
+name = "quadfix"
+defaultTargets = ["Quadfix"]
+
+[[lean_lib]]
+name = "Quadfix"
