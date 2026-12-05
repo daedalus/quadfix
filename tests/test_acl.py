@@ -132,12 +132,12 @@ def test_fixed_size_slices_are_not_linear(tmp_path):
 def f(rows, a):
     for r in rows:
         x = r[:8] + r[2:5] + r[-3:] + r[-3:-1]
-        y = r[1:]
-        z = r[:-1]
+        y = a[1:]
+        z = a[:-1]
 """,
     )["f"]
     hints = " ".join(hidden_codes(f))
-    assert "r[1:]" in hints and "r[:-1]" in hints
+    assert "a[1:]" in hints and "a[:-1]" in hints
     for fixed in ("r[:8]", "r[2:5]", "r[-3:]", "r[-3:-1]"):
         assert fixed not in hints
 

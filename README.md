@@ -55,6 +55,15 @@ with syntax errors, because tree-sitter recovers and the report says where.
 - **Loop structure.** It reports loop nests and their extents, counting
   comprehensions as loops. Extents are `n` for loops over input sequences, or a
   parameter name such as `k`.
+- **Loops over a part of the loop variable.** `for row in rows: for c in row`
+  and `[list(x) for x in args]` walk the loop's data once, so the inner loop (or
+  the copy, slice, `.index`, `in` test on the variable) adds no factor: the bound
+  is linear in the *total size* of the nested data. This holds for `v`, `v.attr`,
+  `v[i]`, `v.items()`, `enumerate(v)` and `range(len(v))` of the *direct* parent
+  loop's variable, provided the body does not rebind it. `range(i)` is not a part
+  of `i`: it counts to the value, so `for j in range(i)` stays quadratic. The
+  report carries a caveat when this rule fired; it assumes the elements are
+  distinct pieces of the input (a shared element repeated n times is not).
 - **Amortized loops.** A `while` loop that pops a stack, deque or heap on every
   iteration, where that container is only pushed outside the loop, can run at
   most as many times as there are pushes. It adds nothing to the bound. This is

@@ -649,6 +649,82 @@ def _scan_body(loop) -> str:
     return " ".join(ts_text(c) for c in stmts[:-1])
 
 
+
+# Wrappers that keep "a part of v" a part of v: enumerate(v), range(len(v)), ...
+PART_WRAPPERS = {"enumerate", "reversed", "sorted", "list", "tuple", "set", "iter", "len", "range"}
+# Methods whose result is made of v's own elements (not something larger).
+PART_METHODS = {"items", "keys", "values", "copy", "split", "rsplit", "splitlines"}
+
+
+def part_root(node) -> str | None:
+    """The variable `node` is a part of: `v`, `v.attr`, `v[i]`, `v[i:]`,
+    `v.items()`, `enumerate(v)`, `range(len(v))`; None if it is not clearly one.
+    Conservative: an unknown call or operator means "not a part"."""
+    while node is not None:
+        kind = node.type
+        if kind == "identifier":
+            return ts_text(node)
+        if kind == "attribute":
+            node = node.child_by_field_name("object")
+        elif kind == "subscript":
+            node = node.child_by_field_name("value")
+        elif kind == "parenthesized_expression" and node.named_child_count == 1:
+            node = node.named_children[0]
+        elif kind == "call":
+            func, args = node.child_by_field_name("function"), positional_args(node)
+            if func.type == "attribute" and ts_text(func.child_by_field_name("attribute")) in PART_METHODS:
+                node = func.child_by_field_name("object")
+            elif func.type == "identifier" and ts_text(func) in PART_WRAPPERS and args:
+                if ts_text(func) == "range" and not (
+                    # only range(len(v)): range(i) counts to the VALUE i (triangular),
+                    # range(k, len(v)) is bounded by v but range(len(v), n) is not
+                    len(args) == 1
+                    and args[0].type == "call"
+                    and ts_text(args[0].child_by_field_name("function")) == "len"
+                ):
+                    return None
+                node = args[0]
+            else:
+                return None
+        else:
+            return None
+    return None
+
+
+def _loop_vars(loop) -> set[str]:
+    return set(re.findall(r"[A-Za-z_]\w*", loop.var))
+
+
+def _rebinds(loop, name: str) -> bool:
+    """Whether the loop body rebinds `name` (then it is no longer the element)."""
+    if loop.kind != "for":
+        return False  # a comprehension variable cannot be assigned
+    body = loop.node.child_by_field_name("body")
+    for n in own_walk(body):
+        if n.type in ("assignment", "augmented_assignment", "named_expression"):
+            left = n.child_by_field_name("left") or n.child_by_field_name("name")
+            if name in set(target_identifiers(left)):
+                return True
+        elif n.type in ("for_statement", "for_in_clause"):
+            if name in set(target_identifiers(n.child_by_field_name("left"))):
+                return True
+    return False
+
+
+def is_part_of_loop_var(expr, loop) -> str | None:
+    """The loop variable `expr` is a part of, if `expr` is a part of the element
+    the loop is currently on (and the body never rebinds that variable).
+
+    Work over such a part, summed over every iteration, is the size of the data
+    the loop walks, not one full pass per iteration."""
+    if loop is None or loop.kind not in ("for", "comprehension") or not loop.var:
+        return None
+    root = part_root(expr)
+    if root is None or root not in _loop_vars(loop) or _rebinds(loop, root):
+        return None
+    return root
+
+
 @dataclass
 class LoopInfo:
     index: int
@@ -867,6 +943,8 @@ class AIRExtractor:
         self.ops: list[tuple[str, str, tuple]] = []
         self.states: set[str] = set()
         self.hidden: list[dict] = []
+        self.paid: list[str] = []  # hidden costs that are the loop's own data, walked once
+        self.nested_parts = False
         self.heap = False
         self.heap_in_loop = False
         self.has_try = False
@@ -1014,7 +1092,7 @@ class AIRExtractor:
         elif t == "subscript":
             sub = node.child_by_field_name("subscript")
             if sub is not None and sub.type == "slice" and not slice_is_constant(sub):
-                self._hidden(node, "slice copies its elements")
+                self._hidden(node, "slice copies its elements", node.child_by_field_name("value"))
         for child in node.named_children:
             self.visit(child)
 
@@ -1031,6 +1109,15 @@ class AIRExtractor:
             line_of(node),
             counting=counting_while(node) if kind == "while" else None,
         )
+        root = is_part_of_loop_var(header, info.parent) if kind != "while" else None
+        if root is not None:
+            info.amortized = True
+            info.reason = (
+                f"line {info.line}: iterates over a part of `{root}`, the variable of "
+                f"the enclosing loop (line {info.parent.line}), so over the whole "
+                f"execution it walks that loop's data once, not once per iteration"
+            )
+            self.nested_parts = True
         self.loops.append(info)
         return info
 
@@ -1128,10 +1215,20 @@ class AIRExtractor:
             node = parent
         return False
 
-    def _hidden(self, node, why: str):
+    def _hidden(self, node, why: str, operand=None):
         if not self.stack:
             return
         runs = self._exits_after(node)
+        root = is_part_of_loop_var(operand, self.stack[-1]) if operand is not None else None
+        if root is not None and runs == "repeat":
+            # costs |part of the element| per iteration: the data walked, once overall
+            self.paid.append(
+                f"line {line_of(node)}: `{ts_text(node)[:60]}` works on a part of `{root}`, "
+                f"the loop variable, so over all iterations it costs the size of the data "
+                f"the loop walks, not a pass per iteration"
+            )
+            self.nested_parts = True
+            return
         loops = self.stack if runs == "repeat" else self.stack[:-1] if runs == "entry" else []
         if loops:
             self.hidden.append(
@@ -1151,20 +1248,20 @@ class AIRExtractor:
             if self.root.type == "function_definition" and name == self.short_name:
                 self.recursive = True
             if name in LINEAR_BUILTINS and len(args) == 1 and args[0].type not in COMPREHENSIONS:
-                self._hidden(call, f"{name}() walks its whole argument")
+                self._hidden(call, f"{name}() walks its whole argument", args[0])
         elif func.type == "attribute":
             attr = ts_text(func.child_by_field_name("attribute"))
             obj = func.child_by_field_name("object")
             kind = self.kinds.get(ts_text(obj)) if obj.type == "identifier" else None
             if kind != "hash":
                 if attr in ("index", "count", "remove"):
-                    self._hidden(call, f".{attr}() scans the sequence")
+                    self._hidden(call, f".{attr}() scans the sequence", obj)
                 elif attr == "insert":
-                    self._hidden(call, ".insert() shifts every later element")
+                    self._hidden(call, ".insert() shifts every later element", obj)
                 elif attr == "pop" and args and ts_text(args[0]) != "-1":
-                    self._hidden(call, ".pop(i) shifts every later element")
+                    self._hidden(call, ".pop(i) shifts every later element", obj)
             if attr == "copy":
-                self._hidden(call, ".copy() copies the container")
+                self._hidden(call, ".copy() copies the container", obj)
         target = call_target(call)
         if target is None:
             return
@@ -1187,7 +1284,7 @@ class AIRExtractor:
         if right.type == "list_comprehension" or (
             right.type == "identifier" and self.kinds.get(ts_text(right)) == "list"
         ):
-            self._hidden(node, "membership test on a list scans it")
+            self._hidden(node, "membership test on a list scans it", right)
 
     # -- analysis -----------------------------------------------------------
     @staticmethod
@@ -1366,6 +1463,11 @@ class AIRExtractor:
             uncertain.append("some loop extents are bounded by a non-sequence parameter")
         if any(l.kind == "while" and not l.amortized for l in self.loops):
             uncertain.append("while-loop trip counts are assumed to be ~n")
+        if self.nested_parts:
+            uncertain.append(
+                "n counts the total size of nested data: work on a part of a loop's "
+                "variable is linear in the data walked, not a pass per iteration"
+            )
         if self.recursive:
             uncertain.append("recursive: the bound ignores the recursion")
         return AIR(
@@ -1388,7 +1490,7 @@ class AIRExtractor:
             heap=self.heap,
             naive_bound=format_bound(naive, False),
             bound=format_bound(real, self.heap_in_loop),
-            evidence=[l.reason for l in self.loops if l.amortized],
+            evidence=[l.reason for l in self.loops if l.amortized] + self.paid,
             hidden=[{k: v for k, v in h.items() if k != "loops"} for h in self.hidden],
             hints=self._hints(),
             uncertainties=uncertain,
