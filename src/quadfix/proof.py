@@ -355,6 +355,8 @@ def _show_behaviour(b) -> str:
 def _counterexample(model, xs: list, k) -> list:
     """Concrete [values] (+ [k]) from a model; a symbolic target is evaluated."""
     values = [model.eval(x.e, model_completion=True).as_long() for x in xs]
+    if isinstance(k, list):
+        k = [model.eval(y.e, model_completion=True).as_long() for y in k]
     if isinstance(k, SymInt):
         k = model.eval(k.e, model_completion=True).as_long()
     return [values] + ([k] if k is not None else [])
@@ -379,6 +381,14 @@ def _explore(f, g, args, assumptions, deadline, proof):
             _PATH = None
             return model
     return None
+
+
+def _second_args(domain: ProofDomain, n: int, target):
+    """What the second argument ranges over: a window k in 1..n+1, a symbolic
+    target, or one symbolic list of each length 0..n; (None,) when absent."""
+    if domain.with_list:
+        return [[SymInt(z3.Int(f"b{j}")) for j in range(m)] for m in range(n + 1)]
+    return range(1, n + 2) if domain.with_k else (target,)
 
 
 def prove_equivalent(
@@ -414,10 +424,12 @@ def prove_equivalent(
                     assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
                     # window: k enumerated 1..n+1; target: one symbolic integer
                     target = SymInt(z3.Int("t")) if domain.with_target else None
-                    for k in range(1, n + 2) if domain.with_k else (target,):
+                    for k in _second_args(domain, n, target):
 
                         def args():
-                            return (list(xs),) if k is None else (list(xs), k)
+                            if k is None:
+                                return (list(xs),)
+                            return (list(xs), list(k) if isinstance(k, list) else k)
 
                         model = _explore(f, g, args, assumptions, deadline, proof)
                         if model is not None:

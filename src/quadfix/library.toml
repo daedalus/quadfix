@@ -337,6 +337,61 @@ def unique_guarded(xs):
         return out
 '''
 
+# ---- filtering one list by membership in another ---------------------
+[[impl]]
+name = "filter_notin_scan"
+spec = "filter_notin"
+decoy = false
+src = '''
+def filter_notin_scan(xs, ys):
+    out = []
+    for x in xs:
+        if x not in ys:
+            out.append(x)
+    return out
+'''
+
+# Raises on unhashable elements in either list.
+[[impl]]
+name = "filter_notin_hash_decoy"
+spec = "filter_notin"
+decoy = true
+src = '''
+def filter_notin_hash_decoy(xs, ys):
+    _members = set(ys)
+    return [x for x in xs if x not in _members]
+'''
+
+# Set difference drops order and repeated items.
+[[impl]]
+name = "filter_notin_diff_decoy"
+spec = "filter_notin"
+decoy = true
+src = '''
+def filter_notin_diff_decoy(xs, ys):
+    return list(set(xs) - set(ys))
+'''
+
+# Set membership checks `is`, then ==, like list membership. An unhashable
+# element on either side falls back to the list scan. Precondition: hash
+# consistent with ==.
+[[impl]]
+name = "filter_notin_guarded"
+spec = "filter_notin"
+decoy = false
+src = '''
+def filter_notin_guarded(xs, ys):
+    if not isinstance(xs, (list, tuple)):
+        xs = list(xs)  # one-shot iterators: the fallback rereads them
+    if not isinstance(ys, (list, tuple)):
+        ys = list(ys)
+    try:
+        _members = set(ys)
+        return [x for x in xs if x not in _members]
+    except TypeError:
+        return [x for x in xs if x not in ys]
+'''
+
 # ---- draining a FIFO queue -----------------------------------------
 [[impl]]
 name = "drain_pop0"

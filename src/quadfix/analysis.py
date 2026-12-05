@@ -153,7 +153,7 @@ def replacement_for(spec_name: str) -> tuple[str, str] | None:
                 fn = load(src, f"rank:{name}")
                 bound = extract_air(src).bound
                 slope = measure_growth(fn, SPECS[spec], RANK_SIZES).slope
-                if degree(bound) > degree(growth_label(slope)):
+                if SPECS[spec].timed or degree(bound) > degree(growth_label(slope)):
                     timed = time_growth(fn, SPECS[spec].worst, RANK_TIME_SIZES)["slope"]
                     slope = max(slope, timed or 0)
                 library.append((slope, bound_rank(bound), name, src))
@@ -276,6 +276,12 @@ def match_fragments(src: str, t, namespace: dict, path: str, budget: int) -> lis
     return sorted(chosen, key=lambda m: m["frag"].start)
 
 
+def needs_timing(spec_name: str | None, bound: str, label: str) -> bool:
+    """Is work hidden in C builtins? Always for a spec marked `timed`; otherwise
+    when the static bound exceeds the measured line counts."""
+    return (spec_name is not None and SPECS[spec_name].timed) or degree(bound) > degree(label)
+
+
 def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, opts) -> bool:
     """Is rep_fn measurably faster than the fragment wrapper fn? Lines first,
     then wall clock where the static bound shows work inside C builtins."""
@@ -285,7 +291,9 @@ def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, o
     rep_slope = 9 if rep_slope is None else rep_slope
     faster = slope is None or rep_slope < slope - SLOPE_MARGIN
     bound = extract_air(src).bound
-    if slope is not None and degree(bound) > degree(growth_label(slope)):
+    if slope is not None and (
+        SPECS[spec_name].timed or degree(bound) > degree(growth_label(slope))
+    ):
         timed = time_growth(fn, worst, opts.time_sizes)["slope"]
         rep_timed = time_growth(rep_fn, worst, opts.time_sizes)["slope"]
         faster |= timed is not None and rep_timed is not None and rep_timed < timed - SLOPE_MARGIN
@@ -477,7 +485,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
         else:
             dyn["growth"] = measure_target(fn, model, opts.sizes, opts.budget)
             g = dyn["growth"]
-            if g["slope"] is not None and degree(air.bound) > degree(g["label"]):
+            if g["slope"] is not None and needs_timing(spec_name, air.bound, g["label"]):
                 dyn["note"] = (
                     "static estimate exceeds the line counts: work inside "
                     "C builtins is invisible to line counting, so timing "

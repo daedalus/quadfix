@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `filter_notin` problem: `[x for x in a if x not in b]` against a list parameter, with the
+  scan, a guarded hash-set replacement, two decoys (hash-only, set difference) and a TLA+
+  model (`formal/tla/FilterNotin.tla`); `--prove` takes a second symbolic list
+  (`ProofDomain.with_list`) and `Spec(timed=True)` times the worst case even when the static
+  pass cannot type the container (a parameter), so the speedup is measured, not assumed
 - `quadfix analyze --sarif OUT`: SARIF 2.1.0 export (`src/quadfix/sarif.py`)
 - `tri_pairs` / `tri_pairs_incl` problems: the four triangular summation identities
   (e.g. `sum_{k=0}^{n} sum_{j=k}^{n} 1 = (n+1)(n+2)/2`) as specs, with the four

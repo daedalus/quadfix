@@ -34,6 +34,7 @@ two ways:
 | `HistogramStack` | `hist_stack` / `hist_width_decoy` | best ≤ oracle at every step, best = oracle at the end, heights non-decreasing on the stack, pops ≤ n + 1, termination |
 | `TwoSum` | `two_sum_guarded` (int path) / `two_sum_onepass_decoy` | output = oracle, `last` = last index after pass 1, no pair starts before the scan, termination |
 | `Unique` | `unique_guarded` / `unique_fromkeys_decoy` | output = oracle on every prefix, set = range of output, unhashable `U` takes the list fallback, termination |
+| `FilterNotin` | `filter_notin_guarded` / `filter_notin_hash_decoy` | output = oracle on every prefix, set = range of `b`, unhashable `U` in either list takes the list fallback, termination |
 | `Drain` | `drain_iter` / `drain_pop_decoy` | total = front-to-back fold of the consumed prefix, queue empty at the end, termination; `+` is modelled by the order-sensitive `2 * acc + x` (float rounding) |
 | `WindowSum` | `wsum_running` (int path) / `wsum_offbyone_decoy` | output = oracle for every k, running total = current window, termination |
 | `Interleave` | `interleave_stack` (Bader–Moret–Yan) / `interleave_ownend_decoy` | output = interleaving components (Theorem 1), no empty-stack access, parents point left, stack begins increasing, pops + stack ≤ n, termination |
@@ -70,6 +71,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config HistogramStack.cfg Histogr
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cegis.cfg Cegis.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TwoSum.cfg TwoSum.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Unique.cfg Unique.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config FilterNotin.cfg FilterNotin.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Drain.cfg Drain.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config WindowSum.cfg WindowSum.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Interleave.cfg Interleave.tla
@@ -100,6 +102,7 @@ java -cp tla2tools.jar tlc2.TLC -config WindowDeque_decoy.cfg WindowDeque.tla   
 java -cp tla2tools.jar tlc2.TLC -config HistogramStack_decoy.cfg HistogramStack.tla # e.g. h = <<1, 0>>
 java -cp tla2tools.jar tlc2.TLC -config TwoSum_decoy.cfg TwoSum.tla           # e.g. a = <<0, 0, 1>>, t = 1
 java -cp tla2tools.jar tlc2.TLC -config Unique_decoy.cfg Unique.tla           # a = <<U>>
+java -cp tla2tools.jar tlc2.TLC -config FilterNotin_decoy.cfg FilterNotin.tla # b = <<U>>
 java -cp tla2tools.jar tlc2.TLC -config Drain_decoy.cfg Drain.tla             # e.g. a = <<0, 1>>
 java -cp tla2tools.jar tlc2.TLC -config WindowSum_decoy.cfg WindowSum.tla     # e.g. a = <<0, 1>>, k = 1
 java -cp tla2tools.jar tlc2.TLC -config Interleave_decoy.cfg Interleave.tla   # a = <<0, 1, 0, 1>>
@@ -171,7 +174,7 @@ stack is needed.
 
 ### Not covered in Lean
 
-`window_deque`, `hist_stack`, `two_sum_guarded`, `unique_guarded`,
+`window_deque`, `hist_stack`, `two_sum_guarded`, `unique_guarded`, `filter_notin_guarded`,
 `drain_iter`, `wsum_running`, `interleave_stack`, `swmin_deque`, `merge_two`,
 `cycle_visited`, `cycle_floyd`, `csort_counting`, `lev_myers_bitparallel`,
 `sim_myers_normalised`, `lev_coarse_blockdiff`, `paint_skiplist`,

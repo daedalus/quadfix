@@ -37,6 +37,7 @@ class ProofDomain:
     nonneg: bool = False  # values constrained to be >= 0
     with_target: bool = False  # second argument t, any integer (symbolic)
     with_int: bool = False  # one symbolic integer argument (not a list)
+    with_list: bool = False  # second argument a list of any length 0..n (symbolic)
 
 
 class Spec:
@@ -52,6 +53,7 @@ class Spec:
         random_cases,
         worst,
         proof_domain=ProofDomain(),
+        timed=False,
     ):
         self.name = name
         self.arity = arity_
@@ -61,6 +63,9 @@ class Spec:
         self._random = random_cases  # rng -> iterable of arg tuples
         self.worst = worst  # (n, rng) -> iterable of arg tuples
         self.proof_domain = proof_domain  # input space for --prove
+        # work hides in C builtins on a container the static pass cannot type (a
+        # parameter): always time the worst case, not only when the bound exceeds it
+        self.timed = timed
         self._cases = None
 
     def cases(self):
@@ -122,6 +127,11 @@ def oracle_two_sum(a, t):
 def oracle_unique(a):
     # a[i] for every i with no j < i where a[j] is a[i] or a[j] == a[i] (list `in`)
     return [a[i] for i in range(len(a)) if not any(a[j] is a[i] or a[j] == a[i] for j in range(i))]
+
+
+def oracle_filter_notin(a, b):
+    # a[i] for every i with no j where b[j] is a[i] or b[j] == a[i] (list `not in`)
+    return [x for x in a if not any(y is x or y == x for y in b)]
 
 
 def oracle_drain(a):
@@ -538,6 +548,35 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(list(range(n)),), (rng.sample(range(10 * n), n),)],
+    ),
+    "filter_notin": Spec(
+        "filter_notin",
+        2,
+        "items of a absent from the list b, in order, under list membership (`is` or ==)",
+        oracle_filter_notin,
+        # 1 == True, a shared NaN object, a string and an unhashable list on either side
+        lambda: (
+            (a, b)
+            for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 3)
+            for b in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 2)
+        ),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 8))
+                ],
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 8))
+                ],
+            )
+            for _ in range(300)
+        ],
+        # no item of a is in b: every membership test scans all of b
+        lambda n, rng: [(list(range(n)), list(range(n, 2 * n)))],
+        ProofDomain(with_list=True),
+        timed=True,
     ),
     "drain": Spec(
         "drain",
