@@ -813,6 +813,60 @@ def line_of(node) -> int:
     return node.start_point[0] + 1
 
 
+# ---- power-of-two modulo -> bit mask ------------------------------------------
+
+MASK_HINT = (
+    "`{x} % {m}` with a power-of-two modulus -> `{x} & ((1 << {y}) - 1)`; "
+    "same result for ints, negatives included, and no division"
+)
+
+
+def _strip_parens(node):
+    while node is not None and node.type == "parenthesized_expression" and node.named_children:
+        node = node.named_children[0]
+    return node
+
+
+def _pow2_exponent(node):
+    """Exponent text `y` when `node` is `1 << y` or `2 ** y` (parens allowed), else None."""
+    node = _strip_parens(node)
+    if node is None or node.type != "binary_operator":
+        return None
+    op = node.child_by_field_name("operator")
+    left = _strip_parens(node.child_by_field_name("left"))
+    right = node.child_by_field_name("right")
+    if op is None or left is None or right is None or left.type != "integer":
+        return None
+    lit, optext = ts_text(left), ts_text(op)
+    if (optext, lit) in (("<<", "1"), ("**", "2")):
+        return _compact(_strip_parens(right))
+    return None
+
+
+def pow2_mods(root):
+    """(node, x, m, y) for `x % (1 << y)`, `x % (2 ** y)`, `x %= ...`; format strings are skipped."""
+    found = []
+    for n in own_walk(root):
+        if n.type == "binary_operator":
+            op = n.child_by_field_name("operator")
+            if op is None or ts_text(op) != "%":
+                continue
+            left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
+            if left.type in ("string", "concatenated_string"):  # "%d" % (1 << y) is formatting
+                continue
+        elif n.type == "augmented_assignment":
+            op = n.child_by_field_name("operator")
+            if op is None or ts_text(op) != "%=":
+                continue
+            left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
+        else:
+            continue
+        y = _pow2_exponent(right)
+        if y is not None:
+            found.append((n, _compact(left), _compact(right), y))
+    return found
+
+
 # ---- swap idioms (XOR, tuple, temporary) -------------------------------------
 
 SWAP_XOR = "xor"
@@ -1352,6 +1406,13 @@ class AIRExtractor:
                     hints.append(f"line {line}: " + SORT_HINT.format(base=base))
         return hints
 
+    def _mask_hints(self) -> list[str]:
+        """`x % (1 << y)` / `x % (2 ** y)` -> `x & ((1 << y) - 1)`."""
+        return [
+            f"line {line_of(node)}: " + MASK_HINT.format(x=x, m=m, y=y)
+            for node, x, m, y in pow2_mods(self.body)
+        ]
+
     def _hints(self) -> list[str]:
         hints = [
             f"line {l.line}: {COUNTING_NAME} over `{l.counting.var}` -> "
@@ -1435,6 +1496,7 @@ class AIRExtractor:
                 seen_fixes.add(key)
                 hints.append(f"line {h['line']}: `{h['code']}` inside a loop -> {fix}")
         hints.extend(self._swap_hints())
+        hints.extend(self._mask_hints())
         return list(dict.fromkeys(hints))
 
     def run(self) -> AIR:

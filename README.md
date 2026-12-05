@@ -78,7 +78,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
   prefix sums, or a monotonic deque), temporary-variable swaps (`t = x; x = y; y = t`), XOR swaps (`x ^= y; y ^= x; x ^= y`, which
   zero the value when both operands are one element and fail on non-ints) and
   swap-based comparison sorts (bubble, selection, insertion; XOR, tuple or
-  temporary swap of two elements of one list under a loop nest). A counting `while`
+  temporary swap of two elements of one list under a loop nest), and power-of-two
+  modulo (`x % (1 << y)`, `x % (2 ** y)` -> `x & ((1 << y) - 1)`). A counting `while`
   (`i = a; while i <= n: ...; i += x`) is read as `for i in range(a, n + 1, x)`,
   so it also feeds the pairwise hint. It is reported only when `i` is dead
   afterwards (the `for` ends at `n`, the `while` at `n + 1`), the body has no

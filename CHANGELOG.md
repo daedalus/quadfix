@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Power-of-two modulo matching (`air.py`): `x % (1 << y)`, `x % (2 ** y)` and the `%=` forms (parentheses optional)
+  are reported with the fix `x & ((1 << y) - 1)`, identical for ints, negatives included; string formatting
+  (`"%d" % (1 << y)`) and non-power-of-two moduli (`3 << y`, `2 ** y + 1`) are ignored. Hint only: no library
+  spec, so `--run` does not rewrite it
 - `concat_reversed` problem: chunks joined last to first, the quadratic left-nested append
   (`foldr (flip (++)) []`, Python `acc = c + acc`), with the prepend scan, the `reversed` + `extend`
   replacement and three decoys (forward order, flat reverse, dropped first chunk); `Spec(timed=True)`
