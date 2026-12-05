@@ -1058,6 +1058,14 @@ def normalized_hash(src: str) -> str:
 def render(src: bytes, node, rename: dict, flip: Callable[[object], bool]) -> str:
     """Re-emit the source of `node`, keeping every byte between children as is
     (whitespace, comments), renaming identifiers and flipping chosen comparisons."""
+    out: list[str] = []
+    _render_into(src, node, rename, flip, out)
+    return "".join(out)
+
+
+def _render_into(src: bytes, node, rename: dict, flip: Callable[[object], bool], out: list) -> None:
+    """Append the rendering of `node` to `out`. One shared list, so every byte
+    is copied once instead of once per tree level."""
     if node.type == "identifier":
         name = ts_text(node)
         if (
@@ -1065,21 +1073,30 @@ def render(src: bytes, node, rename: dict, flip: Callable[[object], bool]) -> st
             and node.parent.type == "function_definition"
             and is_field(node, "name")
         ):
-            return rename.get(None, name)
-        return rename.get(name, name) if is_variable(node) else name
+            out.append(rename.get(None, name))
+        else:
+            out.append(rename.get(name, name) if is_variable(node) else name)
+        return
     if node.child_count == 0:
-        return src[node.start_byte : node.end_byte].decode()
+        out.append(src[node.start_byte : node.end_byte].decode())
+        return
     parts = comparison_parts(node)
     if parts and flip(node):
         left, op, right = parts
-        return f"{render(src, right, rename, flip)} {MIRROR[op]} {render(src, left, rename, flip)}"
-    out, cursor = [], node.start_byte
+        # right is rendered before left: keeps the order flip() is consulted in
+        _render_into(src, right, rename, flip, out)
+        out.append(f" {MIRROR[op]} ")
+        _render_into(src, left, rename, flip, out)
+        return
+    cursor = node.start_byte
     for child in node.children:
-        out.append(src[cursor : child.start_byte].decode())
-        out.append(render(src, child, rename, flip))
+        start = child.start_byte
+        if start > cursor:  # most neighbours touch: nothing to decode between them
+            out.append(src[cursor:start].decode())
+        _render_into(src, child, rename, flip, out)
         cursor = child.end_byte
-    out.append(src[cursor : node.end_byte].decode())
-    return "".join(out)
+    if node.end_byte > cursor:
+        out.append(src[cursor : node.end_byte].decode())
 
 
 WORDS = [
