@@ -404,6 +404,12 @@ def prove_equivalent(
     start = time.perf_counter()
     deadline = start + timeout
     proof = Proof("proved", max_n, int_arg=domain.with_int)
+    if domain.nested:
+        # integer lists make both sides raise on every non-empty input: equal, vacuously
+        proof.status = "unsupported"
+        proof.reason = "the input is a list of lists; the prover only ranges over integer lists"
+        proof.proved_up_to = -1
+        return proof
     try:
         with _Alarm(deadline):
             if domain.with_int:

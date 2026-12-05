@@ -239,6 +239,7 @@ report gives the largest length that was fully proved.
 | `two_sum` | first pair `i < j` (by `i`, then `j`) with `a[i] + a[j] == t`, or `None` | last-index dict, ints only (library) |
 | `unique` | first occurrences in order, under list membership | guarded hash set (library) |
 | `filter_notin` | items of `a` absent from the list `b`, in order, under list membership | guarded hash set of `b` (library) |
+| `concat_reversed` | chunks joined last to first (`x_n ++ ... ++ x_1`); the left-nested `acc = c + acc` copies the accumulator every step | `reversed` + `extend` into one list (library) |
 | `drain` | sum of a queue consumed front to back with `pop(0)` | one pass, then `clear()` (library) |
 | `window_sum` | `sum()` of every window of size `k` | running sum, ints only (library) |
 | `interleave` | components of labels that interleave (`a..b..a..b`), as smallest position | one stack of active extents (library) |
@@ -348,6 +349,9 @@ With `--prove`, additionally:
 
 Not established:
 
+- **`--prove` on list-of-lists inputs.** `concat_reversed` takes a list of lists, which the
+  integer-list prover cannot reach; `--prove` reports it as not provable rather than
+  proving it vacuously.
 - **Equivalence for all lengths.** `--prove` is bounded. Unbounded proofs need
   loop invariants; see `formal/` for hand-written models of the built-in
   problems.

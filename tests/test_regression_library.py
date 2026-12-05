@@ -136,6 +136,7 @@ HAND = [
     ("subtree_shapes", ([-1, 0, 0], ["a", "b", "b"]), [0, 1, 1]),
     ("unique", ([1, True, 2, 1.0],), [1, 2]),
     ("filter_notin", ([3, 1, 3, 2], [1]), [3, 3, 2]),
+    ("concat_reversed", ([[1, 2], [3], [4, 5]],), [4, 5, 3, 1, 2]),
     ("next_greater_element", ([2, 1, 3],), [3, 3, -1]),
     ("tri_pairs", (10,), 55),  # 1 + 2 + ... + 10
     ("tri_pairs", (-2,), 0),  # range(-2) is empty

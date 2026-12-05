@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `concat_reversed` problem: chunks joined last to first, the quadratic left-nested append
+  (`foldr (flip (++)) []`, Python `acc = c + acc`), with the prepend scan, the `reversed` + `extend`
+  replacement and three decoys (forward order, flat reverse, dropped first chunk); `Spec(timed=True)`
+  because the copy hides in C and line counts cannot see it
 - XOR-swap and temporary-variable swap matching, and swap-based sort hints (`air.py`): `x ^= y; y ^= x; x ^= y` is reported
   with its tuple-swap fix (as is `t = x; x = y; y = t`) (and why XOR is unsafe: aliased operands zero the value, non-ints
   raise); a XOR, tuple or temporary swap of two elements of one list that is compared with

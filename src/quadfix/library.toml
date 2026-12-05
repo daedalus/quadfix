@@ -392,6 +392,73 @@ def filter_notin_guarded(xs, ys):
         return [x for x in xs if x not in ys]
 '''
 
+# ---- joining chunks last to first ------------------------------------
+# foldr (flip (++)) [] xs: every `c + acc` copies the whole accumulator.
+[[impl]]
+name = "concat_prepend_scan"
+spec = "concat_reversed"
+decoy = false
+src = '''
+def concat_prepend_scan(chunks):
+    acc = []
+    for c in chunks:
+        acc = c + acc
+    return acc
+'''
+
+# One output list, each chunk copied once: O(total length).
+[[impl]]
+name = "concat_reversed_extend"
+spec = "concat_reversed"
+decoy = false
+src = '''
+def concat_reversed_extend(chunks):
+    out = []
+    for c in reversed(chunks):
+        out.extend(c)
+    return out
+'''
+
+# Forward order is x_1 ++ ... ++ x_n: the chunks are not reversed.
+[[impl]]
+name = "concat_forward_decoy"
+spec = "concat_reversed"
+decoy = true
+src = '''
+def concat_forward_decoy(chunks):
+    out = []
+    for c in chunks:
+        out.extend(c)
+    return out
+'''
+
+# Reversing the flat list also reverses the items inside each chunk.
+[[impl]]
+name = "concat_flat_reverse_decoy"
+spec = "concat_reversed"
+decoy = true
+src = '''
+def concat_flat_reverse_decoy(chunks):
+    out = []
+    for c in chunks:
+        out.extend(c)
+    out.reverse()
+    return out
+'''
+
+# Walking reversed(chunks[1:]) skips the first chunk, which goes last.
+[[impl]]
+name = "concat_drop_first_decoy"
+spec = "concat_reversed"
+decoy = true
+src = '''
+def concat_drop_first_decoy(chunks):
+    out = []
+    for c in reversed(chunks[1:]):
+        out.extend(c)
+    return out
+'''
+
 # ---- draining a FIFO queue -----------------------------------------
 [[impl]]
 name = "drain_pop0"

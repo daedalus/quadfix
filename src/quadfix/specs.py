@@ -38,6 +38,7 @@ class ProofDomain:
     with_target: bool = False  # second argument t, any integer (symbolic)
     with_int: bool = False  # one symbolic integer argument (not a list)
     with_list: bool = False  # second argument a list of any length 0..n (symbolic)
+    nested: bool = False  # argument is a list of lists: integer lists cannot reach it
 
 
 class Spec:
@@ -133,6 +134,11 @@ def oracle_unique(a):
 def oracle_filter_notin(a, b):
     # a[i] for every i with no j where b[j] is a[i] or b[j] == a[i] (list `not in`)
     return [x for x in a if not any(y is x or y == x for y in b)]
+
+
+def oracle_concat_reversed(chunks):
+    # x_n ++ ... ++ x_2 ++ x_1: chunks last to first, items inside a chunk keep their order
+    return [item for chunk in reversed(chunks) for item in chunk]
 
 
 def oracle_drain(a):
@@ -590,6 +596,27 @@ SPECS: dict[str, Spec] = {
         # no item of a is in b: every membership test scans all of b
         lambda n, rng: [(list(range(n)), list(range(n, 2 * n)))],
         ProofDomain(with_list=True),
+        timed=True,
+    ),
+    "concat_reversed": Spec(
+        "concat_reversed",
+        1,
+        "chunks joined last to first: x_n ++ ... ++ x_1, each chunk in its own order",
+        oracle_concat_reversed,
+        # empty and one- or two-item chunks, up to 3 of them: order across and inside chunks
+        lambda: (([list(c) for c in chunks],) for chunks in lists(((), (0,), (1,), (0, 1)), 0, 3)),
+        lambda rng: [
+            (
+                [
+                    [rng.randint(-5, 5) for _ in range(rng.randint(0, 4))]
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
+            for _ in range(300)
+        ],
+        # many one-item chunks: a copying prepend moves the whole accumulator every step
+        lambda n, rng: [([[i] for i in range(n)],)],
+        ProofDomain(nested=True),
         timed=True,
     ),
     "drain": Spec(
