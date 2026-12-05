@@ -871,6 +871,77 @@ def csort_quadratic(a):
     return out
 '''
 
+# Swap-based comparison sorts (O(n^2)); XOR swaps are only safe on distinct ints.
+[[impl]]
+name = "csort_bubble_xor"
+spec = "counting_sort"
+decoy = false
+src = '''
+def csort_bubble_xor(a):
+    a = list(a)
+    n = len(a)
+    for i in range(n):
+        for j in range(n - 1 - i):
+            if a[j] > a[j + 1]:
+                a[j] ^= a[j + 1]
+                a[j + 1] ^= a[j]
+                a[j] ^= a[j + 1]
+    return a
+'''
+
+[[impl]]
+name = "csort_selection_xor"
+spec = "counting_sort"
+decoy = false
+src = '''
+def csort_selection_xor(a):
+    a = list(a)
+    n = len(a)
+    for i in range(n):
+        m = i
+        for j in range(i + 1, n):
+            if a[j] < a[m]:
+                m = j
+        # the guard matters: a[i] ^= a[i] would zero the element
+        if m != i:
+            a[i] ^= a[m]
+            a[m] ^= a[i]
+            a[i] ^= a[m]
+    return a
+'''
+
+[[impl]]
+name = "csort_bubble_temp"
+spec = "counting_sort"
+decoy = false
+src = '''
+def csort_bubble_temp(a):
+    a = list(a)
+    n = len(a)
+    for i in range(n):
+        for j in range(n - 1 - i):
+            if a[j] > a[j + 1]:
+                tmp = a[j]
+                a[j] = a[j + 1]
+                a[j + 1] = tmp
+    return a
+'''
+
+[[impl]]
+name = "csort_insertion_swap"
+spec = "counting_sort"
+decoy = false
+src = '''
+def csort_insertion_swap(a):
+    a = list(a)
+    for i in range(1, len(a)):
+        j = i
+        while j > 0 and a[j - 1] > a[j]:
+            a[j - 1], a[j] = a[j], a[j - 1]
+            j -= 1
+    return a
+'''
+
 [[impl]]
 name = "csort_counting"
 spec = "counting_sort"

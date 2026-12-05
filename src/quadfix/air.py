@@ -737,6 +737,111 @@ def line_of(node) -> int:
     return node.start_point[0] + 1
 
 
+# ---- swap idioms (XOR, tuple, temporary) -------------------------------------
+
+SWAP_XOR = "xor"
+SWAP_TUPLE = "tuple"
+SWAP_TEMP = "temp"
+SWAP_BLOCKS = {"block", "module"}
+ORDERING = {"<", ">", "<=", ">="}
+ELEMENT_RE = re.compile(r"([A-Za-z_]\w*)\[[\w+-]+\]")  # `a[j+1]`, not `m[i][j]` or `a[j // 2]`
+SORT_HINT = (
+    "swap-based comparison sort over `{base}` -> `sorted({base})` or `{base}.sort()` is "
+    "O(n log n); counting sort is O(n + range) for bounded ints"
+)
+TEMP_HINT = (
+    "swap of `{x}` and `{y}` through a temporary -> `{x}, {y} = {y}, {x}` "
+    "(when the temporary is dead afterwards)"
+)
+XOR_HINT = (
+    "XOR swap of `{x}` and `{y}` -> `{x}, {y} = {y}, {x}`; XOR zeroes the value "
+    "when both are the same element, and fails on non-ints"
+)
+
+
+def _compact(node) -> str:
+    return "".join(ts_text(node).split())
+
+
+def _assignment(stmt):
+    """(left, right) of the statement `left = right` or `left ^= right`, else None."""
+    if stmt.type != "expression_statement" or not stmt.named_children:
+        return None
+    node = stmt.named_children[0]
+    if node.type not in ("assignment", "augmented_assignment"):
+        return None
+    right = node.child_by_field_name("right")
+    if right is None:
+        return None
+    op = node.child_by_field_name("operator")
+    return node.child_by_field_name("left"), right, (ts_text(op) if op is not None else "=")
+
+
+def _pair(node) -> tuple[str, str] | None:
+    """(x, y) for `x, y` (tuple, list or bare), else None."""
+    if node.type not in ("pattern_list", "tuple_pattern", "expression_list", "tuple"):
+        return None
+    parts = [_compact(c) for c in node.named_children]
+    return (parts[0], parts[1]) if len(parts) == 2 else None
+
+
+def _tuple_swap(first):
+    """(x, y, kind) for `x, y = y, x`, else None."""
+    left, right, op = first
+    pair = _pair(left) if op == "=" else None
+    if pair is None or _pair(right) != pair[::-1] or pair[0] == pair[1]:
+        return None
+    return (*pair, SWAP_TUPLE)
+
+
+def _triple_swap(stmts: list, i: int):
+    """(x, y, kind) for three statements swapping through XOR or a temporary, else None."""
+    parts = [_assignment(s) for s in stmts[i : i + 3]]
+    if len(parts) < 3 or None in parts:
+        return None
+    (a1, b1, o1), (a2, b2, o2), (a3, b3, o3) = [(_compact(a), _compact(b), o) for a, b, o in parts]
+    # x ^= y; y ^= x; x ^= y
+    if {o1, o2, o3} == {"^="} and (a2, b2) == (b1, a1) and (a3, b3) == (a1, b1) and a1 != b1:
+        return a1, b1, SWAP_XOR
+    # t = x; x = y; y = t
+    if {o1, o2, o3} == {"="} and (a3, b3) == (b2, a1) and b1 == a2 and a1 not in (a2, b2):
+        return a2, b2, SWAP_TEMP
+    return None
+
+
+def _swap_at(stmts: list, i: int):
+    """(x, y, kind) when stmts[i:] starts a swap of two distinct places, else None."""
+    first = _assignment(stmts[i])
+    if first is None:
+        return None
+    return _tuple_swap(first) or _triple_swap(stmts, i)
+
+
+def swaps_in(block):
+    """Every swap (statement node, x, y, kind) among the statements of one block."""
+    stmts = [c for c in block.named_children if c.type != "comment"]
+    for i, stmt in enumerate(stmts):
+        found = _swap_at(stmts, i)
+        if found is not None:
+            yield (stmt, *found)
+
+
+def _same_array(x: str, y: str) -> str | None:
+    """`a` when x and y are two elements `a[..]` of one list."""
+    mx, my = ELEMENT_RE.fullmatch(x), ELEMENT_RE.fullmatch(y)
+    return mx.group(1) if mx and my and mx.group(1) == my.group(1) else None
+
+
+def _orders(root, base: str) -> bool:
+    """Does the code compare an element of `base` with <, >, <= or >=?"""
+    return any(
+        n.type == "comparison_operator"
+        and any(c.type in ORDERING for c in n.children)
+        and re.search(rf"\b{re.escape(base)}\[", ts_text(n))
+        for n in own_walk(root)
+    )
+
+
 class AIRExtractor:
     """AIR for one function (or the top-level code of a module) from its
     tree-sitter node: loop nest with extents (comprehensions included), state
@@ -1129,6 +1234,27 @@ class AIRExtractor:
                     )
                     break
 
+    def _swap_hints(self) -> list[str]:
+        """XOR and temporary-variable swaps, and swap-based comparison sorts (bubble/selection/insertion)."""
+        hints: list[str] = []
+        # two loops that really cost a factor each (heap sifts amortize or use a heap)
+        nested = not self.heap and any(
+            sum(1 for c in l.chain() if not c.amortized) >= 2 for l in self.loops
+        )
+        for block in (n for n in own_walk(self.body) if n.type in SWAP_BLOCKS):
+            for stmt, x, y, kind in swaps_in(block):
+                line = line_of(stmt)
+                # an XOR swap is wrong for aliases and non-ints whatever surrounds it
+                if kind == SWAP_XOR:
+                    hints.append(f"line {line}: " + XOR_HINT.format(x=x, y=y))
+                if kind == SWAP_TEMP:
+                    hints.append(f"line {line}: " + TEMP_HINT.format(x=x, y=y))
+                base = _same_array(x, y)
+                # compare-and-swap in a loop nest: the comparison sort the specs know
+                if nested and base and _orders(self.body, base):
+                    hints.append(f"line {line}: " + SORT_HINT.format(base=base))
+        return hints
+
     def _hints(self) -> list[str]:
         hints = [
             f"line {l.line}: {COUNTING_NAME} over `{l.counting.var}` -> "
@@ -1211,6 +1337,7 @@ class AIRExtractor:
             if key not in seen_fixes:
                 seen_fixes.add(key)
                 hints.append(f"line {h['line']}: `{h['code']}` inside a loop -> {fix}")
+        hints.extend(self._swap_hints())
         return list(dict.fromkeys(hints))
 
     def run(self) -> AIR:

@@ -66,7 +66,10 @@ with syntax errors, because tree-sitter recovers and the report says where.
   scans (a set/dict for equality, a dict of complements for pair-sums),
   backward nearest-smaller scans (a monotonic stack), list membership (a set),
   `pop(0)` (`collections.deque`), and repeated aggregates (a running value,
-  prefix sums, or a monotonic deque). A counting `while`
+  prefix sums, or a monotonic deque), temporary-variable swaps (`t = x; x = y; y = t`), XOR swaps (`x ^= y; y ^= x; x ^= y`, which
+  zero the value when both operands are one element and fail on non-ints) and
+  swap-based comparison sorts (bubble, selection, insertion; XOR, tuple or
+  temporary swap of two elements of one list under a loop nest). A counting `while`
   (`i = a; while i <= n: ...; i += x`) is read as `for i in range(a, n + 1, x)`,
   so it also feeds the pairwise hint. It is reported only when `i` is dead
   afterwards (the `for` ends at `n`, the `while` at `n + 1`), the body has no
@@ -244,7 +247,7 @@ report gives the largest length that was fully proved.
 | `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
 | `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
-| `counting_sort` | sorted copy of a list of ints | counting sort (library) |
+| `counting_sort` | sorted copy of a list of ints | counting sort (library); bubble, selection (XOR swap) and insertion sorts are the slow references |
 | `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (library) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |
 | `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |

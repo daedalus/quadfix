@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- XOR-swap and temporary-variable swap matching, and swap-based sort hints (`air.py`): `x ^= y; y ^= x; x ^= y` is reported
+  with its tuple-swap fix (as is `t = x; x = y; y = t`) (and why XOR is unsafe: aliased operands zero the value, non-ints
+  raise); a XOR, tuple or temporary swap of two elements of one list that is compared with
+  `<`/`>` inside a loop nest is reported as a comparison sort (`sorted`, counting sort).
+  `counting_sort` gains the slow references `csort_bubble_xor`, `csort_bubble_temp`, `csort_selection_xor` and
+  `csort_insertion_swap`; `--run` already matched such sorts and rewrites them to `csort_counting`
 - Counting `while` (`i = a; while i <= n: ...; i += 1`) is recognized as `for i in range(a, n + 1)`
   (`<`/`<=`, flipped operands, literal or loop-invariant variable step) when `i` is dead afterwards; it gets its own
   hint and feeds the pairwise `i < j` hint. `is_store` moved from `fragments` to `air`
