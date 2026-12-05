@@ -66,7 +66,14 @@ with syntax errors, because tree-sitter recovers and the report says where.
   scans (a set/dict for equality, a dict of complements for pair-sums),
   backward nearest-smaller scans (a monotonic stack), list membership (a set),
   `pop(0)` (`collections.deque`), and repeated aggregates (a running value,
-  prefix sums, or a monotonic deque).
+  prefix sums, or a monotonic deque). A counting `while`
+  (`i = a; while i <= n: ...; i += x`) is read as `for i in range(a, n + 1, x)`,
+  so it also feeds the pairwise hint. It is reported only when `i` is dead
+  afterwards (the `for` ends at `n`, the `while` at `n + 1`), the body has no
+  `continue`, and neither `i`, the bound nor the step changes in the body. A
+  variable step carries "(when `x` > 0)": 0 never ends the `while`, a negative
+  step empties the `range`. Aliases and
+  calls that mutate the bound's sequence are not tracked.
 
 ```text
 -- previous_lower  (line 7)  params: prices

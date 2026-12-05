@@ -7,12 +7,11 @@ from dataclasses import dataclass
 
 from .air import (
     COMPREHENSIONS,
-    PATTERN_TYPES,
     POP_METHODS,
     PUSH_METHODS,
     _loop_transfers,
     function_locals,
-    is_field,
+    is_store,
     is_variable,
     line_of,
     own_walk,
@@ -35,7 +34,6 @@ UNSAFE = {
     "delete_statement",
 }
 MUTATORS = PUSH_METHODS | POP_METHODS | {"extend", "insert", "sort", "reverse", "clear", "update"}
-BINDERS = {"assignment": "left", "for_statement": "left", "for_in_clause": "left"}
 
 
 @dataclass
@@ -54,26 +52,12 @@ class Fragment:
         return f"def {WRAPPER_NAME}({', '.join(params)}):\n{self.body}    return {self.output}\n"
 
 
-def _is_store(node) -> bool:
-    """`x` in `x = ...`, `for x in`, `(a, b) = ...`: a plain binding, not a read."""
-    top = node
-    while top.parent is not None and top.parent.type in PATTERN_TYPES:
-        top = top.parent
-    parent = top.parent
-    if parent is None:
-        return False
-    field = BINDERS.get(parent.type)
-    if parent.type == "named_expression":
-        field = "name"
-    return field is not None and is_field(top, field)
-
-
 def _loads(node) -> set[str]:
-    return {ts_text(n) for n in own_walk(node) if is_variable(n) and not _is_store(n)}
+    return {ts_text(n) for n in own_walk(node) if is_variable(n) and not is_store(n)}
 
 
 def _stores(node) -> set[str]:
-    return {ts_text(n) for n in own_walk(node) if is_variable(n) and _is_store(n)}
+    return {ts_text(n) for n in own_walk(node) if is_variable(n) and is_store(n)}
 
 
 def _mutated(node) -> set[str]:
@@ -130,7 +114,7 @@ def _live_after(fn, run) -> set[str]:
             live |= {
                 ts_text(n)
                 for n in own_walk(node)
-                if is_variable(n) and not _is_store(n) and not start <= n.start_byte < end
+                if is_variable(n) and not is_store(n) and not start <= n.start_byte < end
             }
         node = node.parent
     return live

@@ -112,6 +112,23 @@ def is_variable(node) -> bool:
     return True
 
 
+BINDERS = {"assignment": "left", "for_statement": "left", "for_in_clause": "left"}
+
+
+def is_store(node) -> bool:
+    """`x` in `x = ...`, `for x in`, `(a, b) = ...`: a plain binding, not a read."""
+    top = node
+    while top.parent is not None and top.parent.type in PATTERN_TYPES:
+        top = top.parent
+    parent = top.parent
+    if parent is None:
+        return False
+    field = BINDERS.get(parent.type)
+    if parent.type == "named_expression":
+        field = "name"
+    return field is not None and is_field(top, field)
+
+
 def identifiers_in(node) -> set[str]:
     return {ts_text(n) for n in ts_walk(node) if is_variable(n)}
 
@@ -367,6 +384,271 @@ AGGREGATE_RE = re.compile(r"(sum|max|min|any|all)\s*\(")
 HASH_CTORS = {"set", "dict", "frozenset", "Counter", "defaultdict", "OrderedDict"}
 
 
+# ---- counting while: `i = a; while i <= n: ...; i += 1` is `for i in range(a, n + 1)` ----
+
+COUNTING_OFFSETS = {"<": 0, "<=": 1}  # range stop = bound + offset
+MUTATING_METHODS = PUSH_METHODS | POP_METHODS | {"extend", "insert", "sort", "reverse", "clear"}
+BOUND_TYPES = {
+    "identifier",
+    "integer",
+    "binary_operator",
+    "unary_operator",
+    "parenthesized_expression",
+    "call",
+}
+BOUND_LEN = "len"  # the one call a bound may hold
+ASSIGNING = {"assignment", "augmented_assignment", "for_statement", "for_in_clause"}
+SCOPE_DECLS = {"global_statement", "nonlocal_statement"}
+LOOP_STATEMENTS = {"for_statement", "while_statement"}
+UNIT_STEP = "1"
+COUNTING_NAME = "counting `while`"  # how its hint names the pattern
+
+
+@dataclass
+class CountingWhile:
+    """A counting while read as a range: `for var in range(start, stop[, step])`."""
+
+    var: str
+    start: object
+    stop: str
+    step: str
+
+    def range_text(self) -> str:
+        args = [ts_text(self.start), self.stop] + ([self.step] if self.step != UNIT_STEP else [])
+        return f"range({', '.join(args)})"
+
+    def step_condition(self) -> str:
+        """A variable step needs a positive value: 0 never ends the while, <0 empties the range."""
+        return "" if self.step.isdigit() else f" (when `{self.step}` > 0)"
+
+
+def _is_pure_bound(bound) -> bool:
+    """Names, int literals, arithmetic and `len(...)`: re-reading it changes nothing.
+    `/` is out: a float bound makes range() raise."""
+    for n in own_walk(bound):
+        if not n.is_named:
+            continue
+        if n.type not in BOUND_TYPES and n.type != "argument_list":
+            return False
+        if n.type == "call" and ts_text(n.child_by_field_name("function")) != BOUND_LEN:
+            return False
+        if n.type == "binary_operator" and ts_text(n.child_by_field_name("operator")) == "/":
+            return False
+    return True
+
+
+def _counting_condition(cond):
+    """`i < n`, `i <= n`, `n > i`, `n >= i` -> (i, n, offset), else None."""
+    parts = comparison_parts(cond) if cond is not None else None
+    if parts is None:
+        return None
+    left, op, right = parts
+    if op in (">", ">="):
+        left, op, right = right, MIRROR[op], left
+    if left.type != "identifier" or not _is_pure_bound(right):
+        return None
+    return ts_text(left), right, COUNTING_OFFSETS[op]
+
+
+def _added_operand(inner, var: str):
+    """The `k` of `i += k` or `i = i + k`, else None."""
+    left, right = inner.child_by_field_name("left"), inner.child_by_field_name("right")
+    if left is None or right is None or ts_text(left) != var:
+        return None
+    if inner.type == "augmented_assignment":
+        return right if ts_text(inner.child_by_field_name("operator")) == "+=" else None
+    if right.type != "binary_operator" or ts_text(right.child_by_field_name("operator")) != "+":
+        return None
+    return (
+        right.child_by_field_name("right")
+        if ts_text(right.child_by_field_name("left")) == var
+        else None
+    )
+
+
+def _step_of(stmt, var: str):
+    """`i += k` or `i = i + k` -> the node k: a positive int literal, or a pure
+    expression such as `x` (its value is checked by the caller's hint)."""
+    inner = stmt.named_children[0] if stmt.type == "expression_statement" else None
+    if inner is None or inner.type not in ("augmented_assignment", "assignment"):
+        return None
+    step = _added_operand(inner, var)
+    if step is None or step.type != "integer":
+        return step if step is not None and _is_pure_bound(step) else None
+    text = ts_text(step)
+    return step if text.isdigit() and int(text) > 0 else None
+
+
+def _init_value(node, var: str):
+    """The `a` of `var = a` directly before the loop, else None."""
+    prev = node.prev_named_sibling
+    while prev is not None and prev.type == "comment":
+        prev = prev.prev_named_sibling
+    inner = (
+        prev.named_children[0] if prev is not None and prev.type == "expression_statement" else None
+    )
+    if inner is None or inner.type != "assignment":
+        return None
+    left, right = inner.child_by_field_name("left"), inner.child_by_field_name("right")
+    if left is None or right is None or right.type == "assignment" or ts_text(left) != var:
+        return None
+    return right
+
+
+def _store_roots(target):
+    """Names a store changes: `a = ..` -> a, `a[i] = ..` -> a, `(a, b) = ..` -> a, b."""
+    if target is None:
+        return
+    if target.type in PATTERN_TYPES:
+        for c in target.named_children:
+            yield from _store_roots(c)
+        return
+    while target.type in ("subscript", "attribute"):
+        target = target.child_by_field_name("value" if target.type == "subscript" else "object")
+    if target.type == "identifier":
+        yield ts_text(target)
+
+
+def _changed_names(node) -> set[str]:
+    """Names rebound or mutated in place anywhere in `node`."""
+    names: set[str] = set()
+    for n in own_walk(node):
+        if n.type in ASSIGNING:
+            names.update(_store_roots(n.child_by_field_name("left")))
+        elif n.type == "named_expression":
+            names.update(_store_roots(n.child_by_field_name("name")))
+        elif n.type == "delete_statement":
+            names.update(identifiers_in(n))
+        elif n.type == "call":
+            target = call_target(n)
+            if target is not None and target[1] in MUTATING_METHODS:
+                names.add(target[0])
+    return names
+
+
+def _loads(node, var: str) -> bool:
+    return any(is_variable(n) and ts_text(n) == var and not is_store(n) for n in own_walk(node))
+
+
+def _kills(stmt, var: str) -> bool:
+    """`var = <expr not reading var>`: later reads see this value, not the loop's."""
+    inner = stmt.named_children[0] if stmt.type == "expression_statement" else None
+    if inner is None or inner.type != "assignment":
+        return False
+    left, right = inner.child_by_field_name("left"), inner.child_by_field_name("right")
+    return right is not None and ts_text(left) == var and not _loads(right, var)
+
+
+def _escapes_function(fn, var: str) -> bool:
+    """A global/nonlocal declaration or a closure can read `var` out of sight."""
+    for n in ts_walk(fn):
+        declared = n.type in SCOPE_DECLS and var in identifiers_in(n)
+        closure = n.type in DEF_TYPES and n.id != fn.id and var in identifiers_in(n)
+        if declared or closure:
+            return True
+    return False
+
+
+def _dead_after(node, var: str, init) -> bool:
+    """No read of `var` can see its value at the end of the loop: a for would
+    leave `n`, the while leaves `n + 1`. Conservative; only inside a function."""
+    cur = node
+    while cur.parent is not None:
+        sib = cur.next_named_sibling
+        while sib is not None:
+            if sib.type != "comment" and _kills(sib, var):
+                return True
+            if sib.type != "comment" and _loads(sib, var):
+                return False
+            sib = sib.next_named_sibling
+        parent = cur.parent
+        if parent.type == "function_definition":
+            return not _escapes_function(parent, var)
+        if parent.type in LOOP_STATEMENTS:  # the next iteration can read it too
+            outside = [
+                n for n in own_walk(parent) if not init.start_byte <= n.start_byte < node.end_byte
+            ]
+            if any(is_variable(n) and ts_text(n) == var and not is_store(n) for n in outside):
+                return False
+        cur = parent
+    return False  # module level: other functions can read globals
+
+
+def _stop_text(bound, offset: int) -> str:
+    """`n` + 1 for `i <= n`: folded when the bound is a plain int literal."""
+    text = ts_text(bound)
+    if not offset:
+        return text
+    if bound.type == "integer" and text.isdigit():
+        return str(int(text) + offset)
+    return f"{text} + {offset}"
+
+
+def _body_changes_bound(stmts, var: str, *exprs) -> bool:
+    """The body (minus its `i += k`) rebinds `i`, or rebinds/mutates a name of the
+    bound or the step."""
+    names = set().union(*(identifiers_in(e) for e in exprs))
+    changed = set().union(*(_changed_names(s) for s in stmts[:-1]), set())
+    return var in changed or var in names or bool(changed & names)
+
+
+def _read_afterwards(node, var: str, init) -> bool:
+    """A read can see `var` after the loop: in its `else`, or later (see _dead_after)."""
+    alt = node.child_by_field_name("alternative")
+    return (alt is not None and _loads(alt, var)) or not _dead_after(node, var, init)
+
+
+def counting_while(node) -> CountingWhile | None:
+    """`i = a; while i < n: ...; i += k` as `for i in range(a, n, k)`, or None
+    when the two can differ: `i` live afterwards, `continue` skipping the
+    increment, `i` or the bound changed by the body, no `a` just before."""
+    cond = _counting_condition(node.child_by_field_name("condition"))
+    body = node.child_by_field_name("body")
+    stmts = [c for c in body.named_children if c.type != "comment"] if body is not None else []
+    if cond is None or not stmts:
+        return None
+    var, bound, offset = cond
+    step = _step_of(stmts[-1], var)
+    start = _init_value(node, var)
+    if step is None or start is None or "continue" in _loop_transfers(body):
+        return None
+    if _body_changes_bound(stmts, var, bound, step) or _read_afterwards(node, var, start.parent):
+        return None
+    return CountingWhile(var, start, _stop_text(bound, offset), ts_text(step))
+
+
+def _loop_var(loop) -> str:
+    """The variable a for or counting while steps, else ''."""
+    if loop is None:
+        return ""
+    if loop.counting is not None:
+        return loop.counting.var
+    return loop.var if loop.kind == "for" else ""
+
+
+def _range_view(loop):
+    """(first argument, argument count) of a `for ... in range(...)` or a
+    counting while, else None."""
+    if loop.counting is not None:
+        return loop.counting.start, 2 + (loop.counting.step != UNIT_STEP)
+    if loop.kind != "for":
+        return None
+    header = loop.node.child_by_field_name("right")
+    if not (header.type == "call" and ts_text(header.child_by_field_name("function")) == "range"):
+        return None
+    args = positional_args(header)
+    return (args[0], len(args)) if args else None
+
+
+def _scan_body(loop) -> str:
+    """The loop body's text; a counting while without its `i += k`."""
+    body = loop.node.child_by_field_name("body")
+    if loop.counting is None:
+        return ts_text(body)
+    stmts = [c for c in body.named_children if c.type != "comment"]
+    return " ".join(ts_text(c) for c in stmts[:-1])
+
+
 @dataclass
 class LoopInfo:
     index: int
@@ -380,6 +662,7 @@ class LoopInfo:
     line: int = 0
     amortized: bool = False
     reason: str = ""
+    counting: CountingWhile | None = None
 
     def chain(self):
         loop = self
@@ -641,6 +924,7 @@ class AIRExtractor:
             node,
             var,
             line_of(node),
+            counting=counting_while(node) if kind == "while" else None,
         )
         self.loops.append(info)
         return info
@@ -846,25 +1130,23 @@ class AIRExtractor:
                     break
 
     def _hints(self) -> list[str]:
-        hints = []
+        hints = [
+            f"line {l.line}: {COUNTING_NAME} over `{l.counting.var}` -> "
+            f"`for {l.counting.var} in {l.counting.range_text()}`{l.counting.step_condition()}"
+            for l in self.loops
+            if l.counting is not None
+        ]
         for inner in self.loops:
             outer = inner.parent
-            if inner.kind != "for" or outer is None or outer.kind != "for" or not outer.var:
+            outer_var = _loop_var(outer)
+            span = _range_view(inner)
+            if span is None or not outer_var:
                 continue
-            header = inner.node.child_by_field_name("right")
-            if not (
-                header.type == "call" and ts_text(header.child_by_field_name("function")) == "range"
-            ):
+            first, nargs = span
+            outer_vars = {v.strip() for v in outer_var.split(",")}
+            if not (identifiers_in(first) & outer_vars) or nargs < 2:
                 continue
-            first = positional_args(header)[:1]
-            outer_vars = {v.strip() for v in outer.var.split(",")}
-            if (
-                not first
-                or not (identifiers_in(first[0]) & outer_vars)
-                or len(positional_args(header)) < 2
-            ):
-                continue
-            body = ts_text(inner.node.child_by_field_name("body"))
+            body = _scan_body(inner)
             if "==" in body and "+" in body:
                 what = (
                     "pair-sum test: a dict of complements finds it in one pass "

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Counting `while` (`i = a; while i <= n: ...; i += 1`) is recognized as `for i in range(a, n + 1)`
+  (`<`/`<=`, flipped operands, literal or loop-invariant variable step) when `i` is dead afterwards; it gets its own
+  hint and feeds the pairwise `i < j` hint. `is_store` moved from `fragments` to `air`
 - `ascii_valid` problem: strict US-ASCII validation of a byte buffer, with the byte scan, the
   `bytes.isascii()` replacement (a constant-factor win; the scan is already linear) and two
   decoys (`<= 0x80` off-by-one, XOR fold that cancels paired high bytes)
