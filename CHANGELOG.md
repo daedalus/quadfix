@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `ascii_valid` problem: strict US-ASCII validation of a byte buffer, with the byte scan, the
+  `bytes.isascii()` replacement (a constant-factor win; the scan is already linear) and two
+  decoys (`<= 0x80` off-by-one, XOR fold that cancels paired high bytes)
 - `filter_notin` problem: `[x for x in a if x not in b]` against a list parameter, with the
   scan, a guarded hash-set replacement, two decoys (hash-only, set difference) and a TLA+
   model (`formal/tla/FilterNotin.tla`); `--prove` takes a second symbolic list

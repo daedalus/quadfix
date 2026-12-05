@@ -132,6 +132,7 @@ HAND = [
     ("levenshtein_similarity", (b"ab", b"ac"), 0.5),
     ("levenshtein_coarse", (bytes(65), bytes(64) + b"\x01"), 1),
     ("hamming_distance", (b"karolin", b"kathrin"), 3),
+    ("ascii_valid", (b"ab\x80",), False),  # 0x80 is the first non-ASCII byte
     ("subtree_shapes", ([-1, 0, 0], ["a", "b", "b"]), [0, 1, 1]),
     ("unique", ([1, True, 2, 1.0],), [1, 2]),
     ("filter_notin", ([3, 1, 3, 2], [1]), [3, 3, 2]),

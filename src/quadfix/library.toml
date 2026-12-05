@@ -1177,6 +1177,53 @@ def ham_wrong_length_decoy(a, b):
     return sum(x != y for x, y in zip(a_pad, b_pad))
 '''
 
+# ---- ascii_valid -----------------------------------------------------
+[[impl]]
+name = "ascii_scan"
+spec = "ascii_valid"
+decoy = false
+src = '''
+def ascii_scan(data):
+    for b in data:
+        if b >= 128:
+            return False
+    return True
+'''
+
+# bytes.isascii() reads the buffer a machine word at a time in C. Needs a
+# bytes-like object (bytes, bytearray; memoryview via bytes()).
+[[impl]]
+name = "ascii_isascii"
+spec = "ascii_valid"
+decoy = false
+src = '''
+def ascii_isascii(data):
+    return bytes(data).isascii()
+'''
+
+# <= 0x80 admits the first non-ASCII byte.
+[[impl]]
+name = "ascii_off_by_one_decoy"
+spec = "ascii_valid"
+decoy = true
+src = '''
+def ascii_off_by_one_decoy(data):
+    return max(data, default=0) <= 128
+'''
+
+# XOR cancels a pair of equal high bytes; the fold must be an OR.
+[[impl]]
+name = "ascii_xor_decoy"
+spec = "ascii_valid"
+decoy = true
+src = '''
+def ascii_xor_decoy(data):
+    acc = 0
+    for b in data:
+        acc ^= b
+    return acc < 128
+'''
+
 # ---- levenshtein_similarity ----------------------------------------
 [[impl]]
 name = "sim_dp_normalised"

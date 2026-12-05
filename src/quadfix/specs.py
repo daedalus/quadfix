@@ -91,6 +91,7 @@ class Spec:
 
 
 COARSE_BLOCK = 64  # block size of the coarse diff
+ASCII_LIMIT = 0x80  # first byte value that is not ASCII
 NAN = float("nan")  # one shared object: identity matters for set()
 UNHASHABLE = [0]
 
@@ -254,6 +255,19 @@ def oracle_hamming_distance(a: bytes, b: bytes) -> int:
     if len(a) != len(b):
         raise ValueError("length mismatch")
     return sum(x != y for x, y in zip(a, b, strict=True))
+
+
+def _ascii_buffer(rng, n: int, with_high_byte: bool) -> bytes:
+    """n ASCII bytes; with_high_byte puts one non-ASCII byte at a random position."""
+    data = bytearray(rng.randrange(ASCII_LIMIT) for _ in range(n))
+    if with_high_byte and n:
+        data[rng.randrange(n)] = rng.randrange(ASCII_LIMIT, 256)
+    return bytes(data)
+
+
+def oracle_ascii_valid(data: bytes) -> bool:
+    """Strict US-ASCII: every byte has its high bit clear (below 0x80)."""
+    return all(b < ASCII_LIMIT for b in data)
 
 
 def oracle_levenshtein_coarse(a, b) -> int:
@@ -793,6 +807,20 @@ SPECS: dict[str, Spec] = {
             )
             for _ in range(5)
         ],
+    ),
+    "ascii_valid": Spec(
+        "ascii_valid",
+        1,
+        "is every byte below 0x80 (strict US-ASCII, high bit clear)?",
+        oracle_ascii_valid,
+        # the ASCII edge (0x7F / 0x80), zero, a letter and the top byte, up to 4 long
+        lambda: ((bytes(a),) for a in lists((0x00, 0x41, 0x7F, 0x80, 0xFF), 0, 4)),
+        # mostly ASCII with at most one high byte somewhere: the early-exit position varies
+        lambda rng: [
+            (_ascii_buffer(rng, rng.randint(0, 64), rng.random() < 0.5),) for _ in range(300)
+        ],
+        # all ASCII: no early exit, every byte is read
+        lambda n, rng: [(_ascii_buffer(rng, n, False),)],
     ),
     "levenshtein_similarity": Spec(
         "levenshtein_similarity",

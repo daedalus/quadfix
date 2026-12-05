@@ -243,6 +243,7 @@ report gives the largest length that was fully proved.
 | `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |
 | `levenshtein_coarse` | number of differing 64-element blocks | slice compare per block (library); already linear |
 | `hamming_distance` | positions where equal-length sequences differ | none: the definition is already linear |
+| `ascii_valid` | is every byte below `0x80` (strict US-ASCII)? | `bytes.isascii()`; the scan is already linear, so this is a constant-factor win (library) |
 | `reversal_distance` | fewest signed reversals sorting a signed permutation of `1..n` | Hannenhalli–Pevzner, components by the `interleave` stack (library) |
 | `edge_components` | seeds linked by shared edges, as smallest seed index | union-find over first owners (library) |
 | `tree_distance_sums` | per node of a parent-array tree, sum of distances to all nodes | subtree sizes, then rerooting (library) |
