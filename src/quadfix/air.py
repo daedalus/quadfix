@@ -806,6 +806,7 @@ class AIRExtractor:
         """Containers popped by a top-level statement of the loop body, i.e. on
         every iteration (not under an if)."""
         popped = set()
+        pop_methods = POP_METHODS | HEAP_POP
         for stmt in loop.node.child_by_field_name("body").named_children:
             if stmt.type != "expression_statement" or not stmt.named_children:
                 continue
@@ -815,7 +816,7 @@ class AIRExtractor:
             if expr is None or expr.type != "call":
                 continue
             target = call_target(expr)
-            if target and target[1] in POP_METHODS | HEAP_POP:
+            if target and target[1] in pop_methods:
                 popped.add(target[0])
         return popped
 
@@ -824,16 +825,18 @@ class AIRExtractor:
         iteration, and whose C-pushes all sit outside it (in an enclosing loop or
         before it) runs at most (#pushes) times over the whole execution, so it
         adds no multiplicative factor to the bound."""
+        pushes_by_name: dict[str, list[frozenset]] = {}
+        for name, op, loops in self.ops:
+            if op == "push":
+                pushes_by_name.setdefault(name, []).append(frozenset(loops))
         for w in self.loops:
             if w.kind != "while" or w.parent is None:
                 continue
             reads = identifiers_in(w.node.child_by_field_name("condition"))
             ancestors = {l.index for l in w.parent.chain()}
             for c in sorted(reads & self._direct_pops(w)):
-                pushes = [loops for (name, op, loops) in self.ops if name == c and op == "push"]
-                if pushes and all(
-                    w.index not in loops and set(loops) <= ancestors for loops in pushes
-                ):
+                pushes = pushes_by_name.get(c)
+                if pushes and all(w.index not in loops and loops <= ancestors for loops in pushes):
                     w.amortized = True
                     w.reason = (
                         f"line {w.line}: while over `{c}` pops `{c}` every "
