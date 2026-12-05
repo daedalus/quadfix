@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 27 model cfgs (2k–796k
+> **Status: machine-checked.** TLC finds no error in the 29 model cfgs (2k–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -54,6 +54,8 @@ two ways:
 | `Pareto` | `pareto_sweep` / `pareto_strict_decoy` | output = oracle for every order `sorted()` may return, each point is decided when scanned, best_y / best_x track the maxima, termination |
 | `SubtreeShapes` | `shapes_intern` / `shapes_unordered_decoy` | output = oracle, interned nodes have equal ids exactly when their (ordered, labelled) shapes are equal, ids ≤ nodes, termination |
 | `RevDist` | `revdist_stack` / `revdist_nohurdle_decoy` | output = breadth-first reversal distance on every signed permutation with n ≤ 4, stack components = the pairwise overlap components of `revdist_overlap`, each walk step marks a new black edge, pops + stack ≤ 2n + 2, termination; the closing hurdle passes are definitions, and no fortress occurs at these sizes |
+| `TriPairs` | `tri_pairs_closed` / `tri_pairs_shift_decoy` | count = the pair-set cardinality (oracle) and the closed form n(n+1)/2 at the end (the identity), count = the pairs visited so far at every step, one pair per step so trips ≤ n², termination |
+| `TriPairsIncl` | `tri_pairs_incl_closed` / `tri_pairs_incl_shift_decoy` | count = the pair-set cardinality and (n+1)(n+2)/2 at the end, count = the pairs visited so far at every step, trips ≤ (n+1)², termination |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -89,6 +91,8 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config EdgeComponents.cfg EdgeCom
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Pareto.cfg Pareto.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config SubtreeShapes.cfg SubtreeShapes.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config RevDist.cfg RevDist.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config TriPairs.cfg TriPairs.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config TriPairsIncl.cfg TriPairsIncl.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -117,6 +121,8 @@ java -cp tla2tools.jar tlc2.TLC -config EdgeComponents_decoy.cfg EdgeComponents.
 java -cp tla2tools.jar tlc2.TLC -config Pareto_decoy.cfg Pareto.tla            # two equal points
 java -cp tla2tools.jar tlc2.TLC -config SubtreeShapes_decoy.cfg SubtreeShapes.tla # 7 nodes, mirrored leaves
 java -cp tla2tools.jar tlc2.TLC -config RevDist_decoy.cfg RevDist.tla          # q = <<2, 1>>
+java -cp tla2tools.jar tlc2.TLC -config TriPairs_decoy.cfg TriPairs.tla    # e.g. n = 0
+java -cp tla2tools.jar tlc2.TLC -config TriPairsIncl_decoy.cfg TriPairsIncl.tla # e.g. n = 0
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -131,8 +137,9 @@ length ≤ 4; `Coarse` alphabet {0, 1}, length ≤ 5 and blocks of 2;
 windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6;
 `TreeDist` ≤ 6 nodes; `EdgeComponents` ≤ 4 seeds holding ≤ 2 of edges {1, 2};
 `Pareto` ≤ 4 points over {0, 1, 2}²; `SubtreeShapes` ≤ 7 nodes, labels {0, 1};
-`RevDist` every signed permutation with n ≤ 4. Float, NaN and non-int paths
-are outside these models. The Python specs exercise them only where their
+`RevDist` every signed permutation with n ≤ 4; `TriPairs`/`TriPairsIncl` every
+n ≤ 8 (negative n, where the ranges are empty, is Python-only). Float, NaN
+and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,
 `two_sum`, `majority_vote`, `levenshtein`, `centered`, `pareto_front`); for the
 comparison patterns such as `nge_stack` they are untested.
@@ -169,7 +176,8 @@ stack is needed.
 `cycle_visited`, `cycle_floyd`, `csort_counting`, `lev_myers_bitparallel`,
 `sim_myers_normalised`, `lev_coarse_blockdiff`, `paint_skiplist`,
 `overlap_bisect`, `center_hoisted`, `tdist_reroot`, `ecomp_unionfind`,
-`pareto_sweep`, `shapes_intern` and `revdist_stack` are only model-checked in
+`pareto_sweep`, `shapes_intern`, `revdist_stack`, `tri_pairs_closed` and
+`tri_pairs_incl_closed` are only model-checked in
 TLA+ (bounded). `hamming_distance` has no replacement to check. Their
 all-input proofs, and a link between these models and the Python source (the
 Lean and TLA+ code is a hand translation), are left open.

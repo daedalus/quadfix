@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import itertools
+import math
 import operator
 import random
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ class ProofDomain:
     with_k: bool = False  # second argument k, enumerated concretely 1..n+1
     nonneg: bool = False  # values constrained to be >= 0
     with_target: bool = False  # second argument t, any integer (symbolic)
+    with_int: bool = False  # one symbolic integer argument (not a list)
 
 
 class Spec:
@@ -353,6 +355,18 @@ def oracle_pareto_front(points):
         for i, (x, y) in enumerate(points)
         if not any(u >= x and v >= y and (u > x or v > y) for u, v in points)
     ]
+
+
+def oracle_tri_pairs(n):
+    # |{(k, j) : 0 <= k <= j < n}| = C(n + 1, 2): pairs with repetition from
+    # max(n, 0) values; 0 when n <= 0, where range(n) is empty
+    return math.comb(max(n, 0) + 1, 2)
+
+
+def oracle_tri_pairs_incl(n):
+    # |{(k, j) : 0 <= k <= j <= n}| = C(n + 2, 2): pairs with repetition from
+    # max(n + 1, 0) values; 0 when n < 0, where range(n + 1) is empty
+    return math.comb(max(n + 1, 0) + 1, 2)
 
 
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
@@ -914,5 +928,25 @@ SPECS: dict[str, Spec] = {
             ([(i % 2, (i + 1) % 2) for i in range(n)],),
             ([(rng.randint(0, 50), rng.randint(0, 50)) for _ in range(n)],),
         ],
+    ),
+    "tri_pairs": Spec(
+        "tri_pairs",
+        1,
+        "number of index pairs 0 <= k <= j < n (the triangular number n(n+1)/2)",
+        oracle_tri_pairs,
+        lambda: ((n,) for n in range(-3, 9)),
+        lambda rng: [(rng.randint(-6, 90),) for _ in range(300)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "tri_pairs_incl": Spec(
+        "tri_pairs_incl",
+        1,
+        "number of index pairs 0 <= k <= j <= n ((n+1)(n+2)/2)",
+        oracle_tri_pairs_incl,
+        lambda: ((n,) for n in range(-3, 9)),
+        lambda rng: [(rng.randint(-6, 90),) for _ in range(300)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

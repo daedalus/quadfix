@@ -219,3 +219,29 @@ def test_regression_two_sum_proof_covers_any_target():
     assert acl.prove_equivalent(slow, slow, domain, 3).status == "proved"  # control
     p = acl.prove_equivalent(slow, odd, domain, 3)
     assert p.status == "counterexample" and p.counterexample[1] == 100
+
+
+def test_proves_over_one_symbolic_integer():
+    # with_int: one symbolic integer argument, no list lengths to enumerate
+    domain = acl.ProofDomain(with_int=True)
+    ns = define("""
+        def succ(n):
+            return n + 1
+        def succ_flipped(n):
+            return 1 + n
+        def next_(n):
+            return n + 2
+    """)
+    p = acl.prove_equivalent(ns["succ"], ns["succ_flipped"], domain, 5)
+    assert p.status == "proved" and "every integer" in p.summary()
+    p = acl.prove_equivalent(ns["succ"], ns["next_"], domain, 5)
+    assert p.status == "counterexample" and p.counterexample == [0]
+
+
+def test_tri_pairs_proof_reports_unsupported_not_vacuous():
+    # range(n) and // need concrete values: the int domain must say
+    # "not provable here", never a vacuous equivalence over list inputs
+    domain = acl.SPECS["tri_pairs"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("tri_pairs_scan"), lib("tri_pairs_closed"), domain, 5)
+    assert p.status == "unsupported"

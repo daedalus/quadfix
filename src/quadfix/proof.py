@@ -305,13 +305,18 @@ class Proof:
     counterexample: list | None = None
     outputs: tuple | None = None  # behaviour of each function on the counterexample
     reason: str = ""
+    int_arg: bool = False  # one integer argument, not a list: every integer
 
     def summary(self) -> str:
         cost = f"[{self.paths} paths, {self.seconds:.1f}s]"
         upto = (
-            f"every integer list of length <= {self.proved_up_to}"
+            (
+                "every integer"
+                if self.int_arg
+                else f"every integer list of length <= {self.proved_up_to}"
+            )
             if self.proved_up_to >= 0
-            else "no length"
+            else ("nothing" if self.int_arg else "no length")
         )
         if self.status == "proved":
             return f"EQUIVALENT for {upto} {cost}"
@@ -327,7 +332,7 @@ class Proof:
                 + (f" (EQUIVALENT for {upto} before that)" if self.proved_up_to >= 1 else "")
                 + f" {cost}"
             )
-        return f"timed out before proving any length {cost}"
+        return f"timed out before proving anything {cost}"
 
     def as_dict(self) -> dict:
         return dict(
@@ -355,46 +360,73 @@ def _counterexample(model, xs: list, k) -> list:
     return [values] + ([k] if k is not None else [])
 
 
+def _explore(f, g, args, assumptions, deadline, proof):
+    """Run f and g on args() under every decision path (the technique
+    CrossHair uses); return the model of a behaviour that differs, or None
+    when none can. The counterexample itself is extracted by the caller, whose
+    domain knows the shape of the arguments."""
+    global _PATH
+    todo = [[]]
+    while todo:
+        _PATH = _PathContext(todo.pop(), assumptions, deadline)
+        r1 = _observe(f, args())
+        r2 = _observe(g, args())
+        todo.extend(_PATH.pending)
+        proof.paths += 1
+        _PATH.solver.add(_behaviours_differ(r1, r2))
+        if _PATH.solver.check() == z3.sat:
+            model = _PATH.solver.model()
+            _PATH = None
+            return model
+    return None
+
+
 def prove_equivalent(
     f: Callable, g: Callable, domain: ProofDomain, max_n: int, timeout: float = 60.0
 ) -> Proof:
     """Prove f and g behave identically (same result, or same exception type) on
     every list of integers of length <= max_n (and every k in 1..n+1 when the
     domain has a window argument, or every integer target when it has a target
-    argument), or return the smallest counterexample."""
+    argument), or on one symbolic integer argument when domain.with_int, or
+    return the smallest counterexample."""
     global _PATH
     require_z3()
     start = time.perf_counter()
     deadline = start + timeout
-    proof = Proof("proved", max_n)
+    proof = Proof("proved", max_n, int_arg=domain.with_int)
     try:
         with _Alarm(deadline):
-            for n in range(max_n + 1):
-                xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
-                assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
-                # window: k enumerated 1..n+1; target: one symbolic integer
-                target = SymInt(z3.Int("t")) if domain.with_target else None
-                for k in range(1, n + 2) if domain.with_k else (target,):
+            if domain.with_int:
+                # one symbolic integer: every integer at once, no lengths to
+                # enumerate; max_n only bounds what a report shows
+                n = SymInt(z3.Int("n"))
+                model = _explore(f, g, lambda: (n,), [], deadline, proof)
+                if model is not None:
+                    cex = [model.eval(n.e, model_completion=True).as_long()]
+                    proof.status = "counterexample"
+                    proof.counterexample = cex
+                    proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
+                    return proof
+                proof.proved_up_to = max_n
+            else:
+                for n in range(max_n + 1):
+                    xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
+                    assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
+                    # window: k enumerated 1..n+1; target: one symbolic integer
+                    target = SymInt(z3.Int("t")) if domain.with_target else None
+                    for k in range(1, n + 2) if domain.with_k else (target,):
 
-                    def args():
-                        return (list(xs),) if k is None else (list(xs), k)
+                        def args():
+                            return (list(xs),) if k is None else (list(xs), k)
 
-                    todo = [[]]
-                    while todo:
-                        _PATH = _PathContext(todo.pop(), assumptions, deadline)
-                        r1 = _observe(f, args())
-                        r2 = _observe(g, args())
-                        todo.extend(_PATH.pending)
-                        proof.paths += 1
-                        _PATH.solver.add(_behaviours_differ(r1, r2))
-                        if _PATH.solver.check() == z3.sat:
-                            cex = _counterexample(_PATH.solver.model(), xs, k)
-                            _PATH = None
+                        model = _explore(f, g, args, assumptions, deadline, proof)
+                        if model is not None:
+                            cex = _counterexample(model, xs, k)
                             proof.status = "counterexample"
                             proof.counterexample = cex
                             proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
                             return proof
-                proof.proved_up_to = n
+                    proof.proved_up_to = n
     except SymbolicUnsupported as exc:
         proof.status, proof.reason = "unsupported", str(exc)
     except ProofTimeout:

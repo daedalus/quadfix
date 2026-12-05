@@ -135,6 +135,10 @@ HAND = [
     ("subtree_shapes", ([-1, 0, 0], ["a", "b", "b"]), [0, 1, 1]),
     ("unique", ([1, True, 2, 1.0],), [1, 2]),
     ("next_greater_element", ([2, 1, 3],), [3, 3, -1]),
+    ("tri_pairs", (10,), 55),  # 1 + 2 + ... + 10
+    ("tri_pairs", (-2,), 0),  # range(-2) is empty
+    ("tri_pairs_incl", (4,), 15),  # 5 + 4 + 3 + 2 + 1
+    ("tri_pairs_incl", (-1,), 0),  # no pair with 0 <= k <= j <= -1
 ]
 
 

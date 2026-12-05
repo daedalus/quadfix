@@ -325,7 +325,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 origin=origin, bound=extract_air(rep_src).bound, growth=rep_growth
             )
             target_slope = dyn["growth"].get("slope") if isinstance(dyn["growth"], dict) else None
-            faster = target_slope is None or (rep_growth["slope"] or 9) < target_slope - 0.3
+            # slope 0.0 (an O(1) replacement) is a slope, not a missing one
+            rep_slope = rep_growth["slope"] if rep_growth["slope"] is not None else 9
+            faster = target_slope is None or rep_slope < target_slope - 0.3
             if "timing" in dyn:
                 rep_time = time_growth(rep_fn, SPECS[spec_name].worst, opts.time_sizes)
                 dyn["replacement"]["timing"] = rep_time

@@ -232,6 +232,8 @@ report gives the largest length that was fully proved.
 | `subtree_shapes` | per node, smallest node with the same labelled ordered subtree | bottom-up interning (library) |
 | `centered` | each element minus the mean of all | mean hoisted out of the loop (library) |
 | `pareto_front` | indices of 2-D points no other point dominates | sort, then one scan, `O(n log n)` (library) |
+| `tri_pairs` | number of index pairs `0 <= k <= j < n` (the triangular number `n(n+1)/2`) | closed form, exact for every integer `n` (library) |
+| `tri_pairs_incl` | number of index pairs `0 <= k <= j <= n` (`(n+1)(n+2)/2`) | closed form, exact for every integer `n` (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -264,6 +266,8 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `subtree_shapes`: sorted children (unordered AHU) merge mirrored subtrees.
 - `centered`: mean of the prefix seen so far, a stale cache (`[1, -1]`).
 - `pareto_front`: strict improvement only drops equal points (`[(0, 0), (0, 0)]`).
+- `tri_pairs`: the closed form of the inclusive bounds, `(n+1)(n+2)/2` (`n = 0` gives 1, not 0), and the diagonal `k == j` dropped, `n(n-1)/2` (`n = 1` gives 0, not 1).
+- `tri_pairs_incl`: the closed form of the exclusive bounds, `n(n+1)/2` (`n = 0` gives 0, not 1).
 
 The last eight come from `daedalus/fuzzer`; only the exact,
 behaviour-preserving part of each change is a problem here (sampling, MinHash
@@ -309,7 +313,8 @@ With `--prove`, additionally:
 
 - equivalence to your original function for **every** integer list up to the
   length bound (and every window size, or every integer target for
-  `two_sum`), proved by Z3, for code inside the supported subset.
+  `two_sum`), or over **every** integer for the one-argument `tri_pairs`
+  counts, proved by Z3, for code inside the supported subset.
 
 Not established:
 

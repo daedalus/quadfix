@@ -1833,3 +1833,123 @@ def pareto_sweep(points):
     result.sort()
     return result
 '''
+
+# ---- triangular pair counts ---------------------------------------------
+# The four identities, one per loop shape; the scans are the left sides, the
+# closed forms the right sides. The count only depends on the domain width
+# m = max(width(n), 0) (a negative domain is empty, the loops never run), so
+# the k <= j and j <= k orientations and the 0..n-1 / 1..n shifts pair up:
+#   sum_{k=0}^{n}   sum_{j=k}^{n}   1 = (n+1)(n+2)/2   tri_pairs_incl_scan
+#   sum_{k=0}^{n-1} sum_{j=k}^{n-1} 1 = n(n+1)/2       tri_pairs_scan
+#   sum_{k=1}^{n}   sum_{j=k}^{n}   1 = n(n+1)/2       tri_pairs_offset_scan
+#   sum_{k=0}^{n}   sum_{j=0}^{k}   1 = (n+1)(n+2)/2   tri_pairs_incl_upper_scan
+
+[[impl]]
+name = "tri_pairs_scan"
+spec = "tri_pairs"
+decoy = false
+src = '''
+def tri_pairs_scan(n):
+    total = 0
+    for k in range(n):
+        for j in range(k, n):
+            total += 1
+    return total
+'''
+
+# The same pairs over the 1-based domain 1..n.
+[[impl]]
+name = "tri_pairs_offset_scan"
+spec = "tri_pairs"
+decoy = false
+src = '''
+def tri_pairs_offset_scan(n):
+    total = 0
+    for k in range(1, n + 1):
+        for j in range(k, n + 1):
+            total += 1
+    return total
+'''
+
+# The closed form n(n+1)/2, clamped for the empty domain n <= 0.
+[[impl]]
+name = "tri_pairs_closed"
+spec = "tri_pairs"
+decoy = false
+src = '''
+def tri_pairs_closed(n):
+    m = max(n, 0)
+    return m * (m + 1) // 2
+'''
+
+# The closed form of the inclusive bounds (n+1)(n+2)/2: one shift too far.
+# n = 0 counts the pair (0, 0): expected 0, got 1.
+[[impl]]
+name = "tri_pairs_shift_decoy"
+spec = "tri_pairs"
+decoy = true
+src = '''
+def tri_pairs_shift_decoy(n):
+    return (n + 1) * (n + 2) // 2
+'''
+
+# Pairs k < j only, the diagonal k == j dropped: n = 1 loses the pair
+# (0, 0): expected 1, got 0.
+[[impl]]
+name = "tri_pairs_diagonal_decoy"
+spec = "tri_pairs"
+decoy = true
+src = '''
+def tri_pairs_diagonal_decoy(n):
+    return n * (n - 1) // 2
+'''
+
+# sum_{k=0}^{n} sum_{j=k}^{n} 1: the pairs over the closed domain 0..n.
+[[impl]]
+name = "tri_pairs_incl_scan"
+spec = "tri_pairs_incl"
+decoy = false
+src = '''
+def tri_pairs_incl_scan(n):
+    total = 0
+    for k in range(n + 1):
+        for j in range(k, n + 1):
+            total += 1
+    return total
+'''
+
+# sum_{k=0}^{n} sum_{j=0}^{k} 1: the transposed triangle, same pairs.
+[[impl]]
+name = "tri_pairs_incl_upper_scan"
+spec = "tri_pairs_incl"
+decoy = false
+src = '''
+def tri_pairs_incl_upper_scan(n):
+    total = 0
+    for k in range(n + 1):
+        for j in range(k + 1):
+            total += 1
+    return total
+'''
+
+# The closed form (n+1)(n+2)/2, clamped for the empty domain n < 0.
+[[impl]]
+name = "tri_pairs_incl_closed"
+spec = "tri_pairs_incl"
+decoy = false
+src = '''
+def tri_pairs_incl_closed(n):
+    m = max(n + 1, 0)
+    return m * (m + 1) // 2
+'''
+
+# The closed form of the exclusive bounds n(n+1)/2: one shift short.
+# n = 0 counts the pair (0, 0): expected 1, got 0.
+[[impl]]
+name = "tri_pairs_incl_shift_decoy"
+spec = "tri_pairs_incl"
+decoy = true
+src = '''
+def tri_pairs_incl_shift_decoy(n):
+    return n * (n + 1) // 2
+'''
