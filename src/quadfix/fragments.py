@@ -109,11 +109,14 @@ def _is_safe(run) -> bool:
 def _runs(block):
     """Every run of consecutive statements in a block that holds a loop."""
     stmts = [c for c in block.named_children if c.type != "comment"]
+    # Walk each statement once; a run holds a loop iff one of its statements does.
+    has_loop = [any(n.type in LOOPS for n in own_walk(s)) for s in stmts]
     for i in range(len(stmts)):
+        seen_loop = False
         for j in range(i + 1, min(len(stmts), i + MAX_RUN) + 1):
-            run = stmts[i:j]
-            if any(n.type in LOOPS for s in run for n in own_walk(s)):
-                yield run
+            seen_loop = seen_loop or has_loop[j - 1]
+            if seen_loop:
+                yield stmts[i:j]
 
 
 def _live_after(fn, run) -> set[str]:
@@ -138,12 +141,14 @@ def _inputs(run, local: set[str]) -> list[str]:
     A name bound inside a statement (`for x in xs`) is local to it."""
     bound: set[str] = set()
     inputs: list[str] = []
+    in_inputs: set[str] = set()
     for stmt in run:
         stores = _stores(stmt)
         for name in sorted(
             _loads(stmt) & local - bound - stores, key=lambda s: _first_use(stmt, s)
         ):
-            if name not in inputs:
+            if name not in in_inputs:
+                in_inputs.add(name)
                 inputs.append(name)
         bound |= stores
     return inputs
