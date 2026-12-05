@@ -14,6 +14,7 @@ from .cegis import *  # noqa: F401, F403
 from .cli import *  # noqa: F401, F403
 from .common import *  # noqa: F401, F403
 from .demo import *  # noqa: F401, F403
+from .fragments import *  # noqa: F401, F403
 from .growth import *  # noqa: F401, F403
 from .library import *  # noqa: F401, F403
 from .proof import *  # noqa: F401, F403

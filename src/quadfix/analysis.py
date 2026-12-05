@@ -24,6 +24,7 @@ from .air import (
 )
 from .cegis import SKETCHES, cegis
 from .common import copy_args, load, same_behaviour
+from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES
 from .proof import prove_equivalent, require_z3
@@ -237,6 +238,164 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
     return data[:insert_at].decode() + "\n" + block + data[insert_at:].decode()
 
 
+FRAGMENT_MARK = "@"  # edit key `func@line`: a call site that replaces a fragment
+HELPER_PREFIX = "_quadfix_"  # module-level function a call site delegates to
+FRAGMENT_CHECK_SIZES = [1, 2, 3, 5, 8, 13, 21, 34, 55]
+SLOPE_MARGIN = 0.3  # a replacement must beat the original by this much
+
+
+def fragment_function(frag: Fragment, params: tuple[str, ...], namespace: dict, tag: str):
+    """The fragment as a function over `params`, compiled in the target's globals."""
+    scope = dict(namespace)
+    exec(compile(frag.wrapper(params), f"<acl:fragment:{tag}>", "exec"), scope)  # noqa: S102
+    return scope[WRAPPER_NAME]
+
+
+def match_fragments(src: str, t, namespace: dict, path: str, budget: int) -> list[dict]:
+    """Largest non-overlapping fragments of t that compute a known spec.
+    Each is (fragment, params, spec_name, checked, function)."""
+    matches = []
+    for frag in discover_fragments(src, t.node):
+        for params in itertools.permutations(frag.inputs):
+            try:
+                fn = fragment_function(frag, params, namespace, f"{path}:{frag.line}")
+            except SyntaxError:
+                continue
+            spec_name, checked, _note = identify(fn, budget)
+            if spec_name:
+                matches.append(
+                    dict(frag=frag, params=params, spec=spec_name, checked=checked, fn=fn)
+                )
+                break
+    matches.sort(key=lambda m: m["frag"].start - m["frag"].end)
+    chosen: list[dict] = []
+    for m in matches:
+        f = m["frag"]
+        if all(f.end <= c["frag"].start or f.start >= c["frag"].end for c in chosen):
+            chosen.append(m)
+    return sorted(chosen, key=lambda m: m["frag"].start)
+
+
+def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, opts) -> bool:
+    """Is rep_fn measurably faster than the fragment wrapper fn? Lines first,
+    then wall clock where the static bound shows work inside C builtins."""
+    worst = SPECS[spec_name].worst
+    slope = measure_target(fn, worst, opts.sizes, opts.budget)["slope"]
+    rep_slope = measure_target(rep_fn, worst, opts.sizes, opts.budget)["slope"]
+    rep_slope = 9 if rep_slope is None else rep_slope
+    faster = slope is None or rep_slope < slope - SLOPE_MARGIN
+    bound = extract_air(src).bound
+    if slope is not None and degree(bound) > degree(growth_label(slope)):
+        timed = time_growth(fn, worst, opts.time_sizes)["slope"]
+        rep_timed = time_growth(rep_fn, worst, opts.time_sizes)["slope"]
+        faster |= timed is not None and rep_timed is not None and rep_timed < timed - SLOPE_MARGIN
+    return faster
+
+
+def helper_source(rep_src: str, name: str) -> str:
+    """The replacement function, renamed to `name`."""
+    ident = ts_function(ts_parse(rep_src)).child_by_field_name("name")
+    data = rep_src.encode()
+    return (data[: ident.start_byte] + name.encode() + data[ident.end_byte :]).decode()
+
+
+def top_level_start(node) -> int:
+    """Start of the module-level statement that holds node."""
+    while node.parent is not None and node.parent.parent is not None:
+        node = node.parent
+    return node.start_byte
+
+
+def queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state) -> str:
+    """Add the call-site edit (and, once per spec, the helper) for match m.
+    state = (edits, originals, models, helpers). Returns the report status."""
+    edits, originals, models, helpers = state
+    frag, spec_name = m["frag"], m["spec"]
+    name = HELPER_PREFIX + spec_name
+    if model is None:
+        return "refused: no input model to verify the enclosing function"
+    if spec_name not in helpers:
+        helpers[spec_name] = name
+        pos = top_level_start(t.node)
+        text = helper_source(rep_src, name) + "\n\n"
+        edits.append((pos, pos, text, name, spec_name, origin, rep_src))
+    call = f"{frag.output} = {name}({', '.join(m['params'])})"
+    key = f"{t.qualname}{FRAGMENT_MARK}{frag.line}"
+    edits.append((frag.start, frag.end, call, key, spec_name, origin, ""))
+    originals[key] = fn
+    models[key] = model
+    return "queued"
+
+
+def analyze_fragments(src, t, fn, path, opts, model, state) -> list[dict]:
+    """Report (and with --rewrite queue) partial matches inside an unidentified function."""
+    namespace = fn.__globals__
+    found = []
+    for m in match_fragments(src, t, namespace, path, opts.budget // 10):
+        frag, spec_name = m["frag"], m["spec"]
+        rep_src, origin = replacement_for(spec_name)
+        rep_fn = load(rep_src, f"replacement:{spec_name}")
+        entry = dict(
+            line=frag.line,
+            end_line=frag.end_line,
+            spec=spec_name,
+            inputs=list(m["params"]),
+            output=frag.output,
+            identification=f"matches the `{spec_name}` oracle on {m['checked']} inputs",
+            origin=origin,
+            rewrite=None,
+        )
+        found.append(entry)
+        if not opts.rewrite:
+            continue
+        if not fragment_speedup(m["fn"], rep_fn, spec_name, frag.wrapper(m["params"]), opts):
+            entry["rewrite"] = "skipped: replacement is not measurably faster"
+            continue
+        entry["rewrite"] = queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state)
+    return found
+
+
+def fragment_difference(old_fn: Callable, new_fn: Callable, model: Callable, budget: int):
+    """(first differing input or None, inputs compared) for two enclosing functions."""
+    checked = 0
+    for n in FRAGMENT_CHECK_SIZES:
+        for args in model(n, random.Random(n)):
+            old, _ = trace_run(old_fn, args, budget)
+            new, _ = trace_run(new_fn, args, budget)
+            if not same_behaviour(new, old):
+                return Counterexample(args, old[1], new), checked
+            checked += 1
+    return None, checked
+
+
+def verify_fragment_edit(key, spec_name, origin, namespace, originals, models, opts) -> dict:
+    """Result row for a call-site edit: the rewritten enclosing function must
+    behave like the original on the input model."""
+    new_fn = namespace[key.split(FRAGMENT_MARK)[0]]
+    cex, checked = fragment_difference(originals[key], new_fn, models[key], opts.budget)
+    return dict(
+        function=key,
+        spec=spec_name,
+        origin=origin,
+        verified=cex is None,
+        checked=checked,
+        counterexample=str(cex) if cex else None,
+        growth=measure_target(new_fn, models[key], opts.sizes, opts.budget),
+        proof=None,
+        applied=True,
+    )
+
+
+def surviving_edits(edits: list, failed: set[str]) -> list:
+    """Edits left once failed ones go: a failed spec takes all its fragment
+    edits with it, and a helper with no call site left goes too."""
+    is_fragment = lambda e: FRAGMENT_MARK in e[3] or e[3].startswith(HELPER_PREFIX)  # noqa: E731
+    bad_specs = {e[4] for e in edits if e[3] in failed and is_fragment(e)}
+    kept = [e for e in edits if e[3] not in failed and not (is_fragment(e) and e[4] in bad_specs)]
+    called = {e[4] for e in kept if FRAGMENT_MARK in e[3]}
+    return [e for e in kept if not e[3].startswith(HELPER_PREFIX) or e[4] in called]
+
+
 def analyze_program(path: str, src: str, opts) -> dict:
     tree = ts_parse(src, strict=False)
     report = dict(
@@ -257,6 +416,8 @@ def analyze_program(path: str, src: str, opts) -> dict:
     user_model = eval(opts.input_gen, {"random": random}) if opts.input_gen else None  # noqa: S307
     edits = []
     originals: dict[str, Callable] = {}
+    models: dict[str, Callable] = {}
+    helpers: dict[str, str] = {}
     prove_n = getattr(opts, "prove", None)
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
     for t in targets:
@@ -302,6 +463,12 @@ def analyze_program(path: str, src: str, opts) -> dict:
             if spec_name
             else note or "no built-in spec with this arity"
         )
+        if not spec_name and t.module_level:
+            frag_model = user_model or guess_inputs(fn)
+            state = (edits, originals, models, helpers)
+            found = analyze_fragments(src, t, fn, path, opts, frag_model, state)
+            if found:
+                dyn["fragments"] = found
         model = SPECS[spec_name].worst if spec_name else user_model or guess_inputs(fn)
         if user_model is not None:
             model = user_model
@@ -357,7 +524,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 except ValueError as exc:
                     dyn["rewrite_refused"] = str(exc)
     if opts.rewrite:
-        report["rewrites"] = write_rewrite(path, src, edits, opts, originals)
+        report["rewrites"] = write_rewrite(path, src, edits, opts, originals, models)
     return report
 
 
@@ -376,7 +543,12 @@ def _rewritten_source(src: str, edits: list) -> str:
 
 
 def write_rewrite(
-    path: str, src: str, edits: list, opts, originals: dict | None = None
+    path: str,
+    src: str,
+    edits: list,
+    opts,
+    originals: dict | None = None,
+    models: dict | None = None,
 ) -> list[dict]:
     """Write the patched copy, then re-import it and check every rewritten
     function: against its spec (tests), for growth, and with --prove against the
@@ -394,6 +566,13 @@ def write_rewrite(
     results = []
     namespace = load_target(opts.rewrite, new_src)
     for _s, _e, _t, qualname, spec_name, origin, _r in edits:
+        if FRAGMENT_MARK in qualname:
+            results.append(
+                verify_fragment_edit(
+                    qualname, spec_name, origin, namespace, originals, models, opts
+                )
+            )
+            continue
         fn = namespace[qualname]
         cex, checked = SPECS[spec_name].verify(fn)
         growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
@@ -419,12 +598,13 @@ def write_rewrite(
         results.append(entry)
     failed = {r["function"] for r in results if not r["verified"]}
     if failed:
-        kept = [e for e in edits if e[3] not in failed]
+        kept = surviving_edits(edits, failed)
         final_src = _rewritten_source(src, kept) if kept else src
         with open(opts.rewrite, "w", encoding="utf-8") as fh:
             fh.write(final_src)
+        kept_keys = {e[3] for e in kept}
         for r in results:
-            r["applied"] = r["function"] not in failed
+            r["applied"] = r["function"] in kept_keys
     return results
 
 
@@ -489,6 +669,13 @@ def print_report(report: dict) -> None:
                 f"   replacement: {r['origin']}, static {r['bound']}, measured "
                 f"{r['growth']['label']} (slope {r['growth']['slope']}){timed}"
             )
+        for fr in d.get("fragments", []):
+            print(
+                f"   fragment: lines {fr['line']}-{fr['end_line']}: {fr['identification']} "
+                f"(inputs {', '.join(fr['inputs'])} -> {fr['output']}); replacement: {fr['origin']}"
+            )
+            if fr["rewrite"] and fr["rewrite"] != "queued":
+                print(f"   fragment rewrite {fr['rewrite']}")
         if "rewrite_skipped" in d:
             print(f"   rewrite skipped: {d['rewrite_skipped']}")
         if "rewrite_refused" in d:

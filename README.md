@@ -98,6 +98,16 @@ with syntax errors, because tree-sitter recovers and the report says where.
    static bound is higher than its line counts, it is also timed, so a
    `sum(a[i:j])` per window is never chosen as "linear".
 
+1. **Partial matches.** A function that matches no specification is also
+   searched for *fragments*: runs of consecutive statements, at any block depth,
+   that hold a loop and compute a known specification on their own. A fragment's
+   inputs are the locals it reads before binding them; its output is the one
+   variable it writes that is read afterwards (or anywhere in an enclosing
+   loop). The run becomes a function and goes through the same identification.
+   Runs that `return`, `yield`, `break` out of an outer loop, rebind scope or
+   mutate their inputs in place are skipped, as is the whole body (identified
+   above). Overlapping matches keep the largest run.
+
 Functions that match no specification still get growth measurements. They use a
 default input model (a list of ints, plus `k = n/4` for a second argument), or
 your own:
@@ -121,6 +131,14 @@ growth measured again:
 ```text
    rewrote skyline_area (histogram, synthesized by CEGIS): verified on 5661 inputs; now ~n (slope 0.99)
 ```
+
+A matched fragment is replaced by `out = _quadfix_<spec>(inputs)`, and the
+verified replacement is added once per spec before the first function that uses
+it. A fragment rewrite is checked on the library replacement (specification) and
+on the rewritten enclosing function against the original, on the input model
+(`--input-gen` or the default one); with no model the rewrite is refused. If
+either check fails, all fragment edits for that spec are withheld. `--prove`
+does not cover fragments.
 
 Exit status: 0 on success, 1 if a rewrite fails re-verification, 2 if the
 file cannot be read.
@@ -331,6 +349,10 @@ Not established:
   unguarded and need hashable edges and labels). They assume hash agrees with `==`, `==` is
   reflexive for non-NaN values, transitive (an equivalence relation: `interleave`
   groups labels by it) and free of side effects.
+- **Fragment equivalence.** A fragment matches a specification on the test set;
+  the enclosing function is compared with its rewrite only on the input model.
+  Output variables are found by name, so aliasing (`b = a; b.append(x)`) and
+  side effects outside the run are not seen.
 - **Argument mutation.** Specs compare return values only. `drain_iter`
   consumes the queue like `pop(0)` does, also when an addition raises, but
   not atomically: concurrent callers on one queue need their own lock.
@@ -366,6 +388,7 @@ src/quadfix/        the tool, split by concern
   cegis.py          sketch synthesis
   signatures.py     behavioural signatures
   targets.py        target loading and parsing
+  fragments.py      statement runs inside a function (partial matches)
   sarif.py          SARIF 2.1.0 export of the report
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs

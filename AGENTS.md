@@ -78,7 +78,7 @@ someone else's program unguarded.
 42. Empty lines between logical blocks.
 43. A short comment per block: *what* and *why*, with an example when possible.
 44. A big class with many members is preferable to a big procedure.
-45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/sarif → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
+45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
 
 ### Process and communication
 
@@ -138,6 +138,7 @@ src/quadfix/        the tool, split by concern
   cegis.py          sketch synthesis
   signatures.py     behavioural signatures
   targets.py        target loading and parsing
+  fragments.py      statement runs inside a function, as callable wrappers
   sarif.py          SARIF 2.1.0 export of the report
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
