@@ -3295,3 +3295,84 @@ src = '''
 def convolution_delta_short_decoy(n, M, f, g):
     return sum((f(n + 1 - m) - f(n - m)) * g(m) for m in range(-M, M))
 '''
+
+# ---- longest increasing subsequence ------------------------------------
+# DP on the end index: O(n^2).
+[[impl]]
+name = "lis_dp"
+spec = "lis_length"
+decoy = false
+src = '''
+def lis_dp(a):
+    best = []
+    for i in range(len(a)):
+        run = 1
+        for j in range(i):
+            if a[j] < a[i] and best[j] + 1 > run:
+                run = best[j] + 1
+        best.append(run)
+    return max(best) if best else 0
+'''
+
+# Patience: tails[k] is the smallest end of an increasing run of length k + 1;
+# bisect_left keeps the runs strict. O(n log n). NaN and mixed types break the
+# bisect order (NaN compares false both ways): such inputs take the DP.
+[[impl]]
+name = "lis_patience"
+spec = "lis_length"
+decoy = false
+src = '''
+def lis_patience(a):
+    from bisect import bisect_left
+
+    if not all(x.__class__ in (int, bool, float) and x == x for x in a):
+        best = []
+        for i in range(len(a)):
+            run = 1
+            for j in range(i):
+                if a[j] < a[i] and best[j] + 1 > run:
+                    run = best[j] + 1
+            best.append(run)
+        return max(best) if best else 0
+    tails = []
+    for x in a:
+        k = bisect_left(tails, x)
+        if k == len(tails):
+            tails.append(x)
+        else:
+            tails[k] = x
+    return len(tails)
+'''
+
+# bisect_right lets an equal value extend a run: [1, 1] returns 2, not 1.
+[[impl]]
+name = "lis_nonstrict_decoy"
+spec = "lis_length"
+decoy = true
+src = '''
+def lis_nonstrict_decoy(a):
+    from bisect import bisect_right
+
+    tails = []
+    for x in a:
+        k = bisect_right(tails, x)
+        if k == len(tails):
+            tails.append(x)
+        else:
+            tails[k] = x
+    return len(tails)
+'''
+
+# Appends only when x beats the last tail, never replaces: [1, 0, 1] returns 1, not 2.
+[[impl]]
+name = "lis_greedy_decoy"
+spec = "lis_length"
+decoy = true
+src = '''
+def lis_greedy_decoy(a):
+    tails = []
+    for x in a:
+        if not tails or x > tails[-1]:
+            tails.append(x)
+    return len(tails)
+'''

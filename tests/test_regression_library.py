@@ -164,6 +164,8 @@ HAND = [
     ("longest_consecutive", ([100, 4, 200, 1, 3, 2],), 4),  # 1, 2, 3, 4
     ("longest_consecutive", ([1, 2, 2, 3],), 3),  # a repeat counts once
     ("prepend_build", (["ab", "c", "de"],), "decab"),
+    ("lis_length", ([10, 9, 2, 5, 3, 7, 101, 18],), 4),  # 2, 3, 7, 18
+    ("lis_length", ([2, 2, 2],), 1),  # strict: ties do not extend
 ]
 
 

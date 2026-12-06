@@ -604,6 +604,15 @@ def oracle_prepend_build(pieces):
     return "".join(pieces[::-1])
 
 
+def oracle_lis_length(a):
+    # longest strictly increasing subsequence, by DP on the end index; 0 for the empty list.
+    # Comparison is `<`: NaN extends nothing and is extended by nothing
+    best = []
+    for i, x in enumerate(a):
+        best.append(1 + max((best[j] for j in range(i) if a[j] < x), default=0))
+    return max(best, default=0)
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1548,5 +1557,17 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(0, n, conv_ramp, conv_shift)],
         ProofDomain(nested=True),
+    ),
+    "lis_length": Spec(
+        "lis_length",
+        1,
+        "length of the longest strictly increasing subsequence",
+        oracle_lis_length,
+        lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 6)),
+        lambda rng: [
+            ([rng.choice((-3, 0, 1, 2, 5, 0.5, True, NAN)) for _ in range(rng.randint(0, 25))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
     ),
 }
