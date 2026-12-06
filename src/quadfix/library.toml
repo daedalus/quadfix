@@ -3701,3 +3701,63 @@ def pal_even_decoy(s):
             best = hi - lo - 1
     return best
 '''
+
+# ---- binomial coefficient ------------------------------------------------
+# Three factorials: C(n, r) = n! // r! // (n - r)!. Work hides in C builtins.
+[[impl]]
+name = "ncr_factorial"
+spec = "ncr"
+decoy = false
+src = '''
+def ncr_factorial(n, r):
+    from math import factorial
+
+    return factorial(n) // factorial(r) // factorial(n - r)
+'''
+
+# math.comb on exact ints inside 0 <= r <= n (exact; it returns 0 outside, the
+# factorial form raises); anything else keeps the factorial form.
+[[impl]]
+name = "ncr_comb"
+spec = "ncr"
+decoy = false
+src = '''
+def ncr_comb(n, r):
+    from math import comb, factorial
+
+    # exact int/bool only: a subclass may redefine -; floats and strings keep the factorials
+    if n.__class__ in (int, bool) and r.__class__ in (int, bool) and 0 <= r <= n:
+        return comb(n, r)
+    return factorial(n) // factorial(r) // factorial(n - r)
+'''
+
+# Division truncated before the next factor: C(4, 2) returns 4, not 6.
+[[impl]]
+name = "ncr_early_div_decoy"
+spec = "ncr"
+decoy = true
+src = '''
+def ncr_early_div_decoy(n, r):
+    r = min(r, n - r)
+    result = 1
+    for i in range(1, r + 1):
+        result = result // i * (n - r + i)
+    return result
+'''
+
+# Numerator one factor too long: C(2, 0) returns 2, not 1.
+[[impl]]
+name = "ncr_extra_term_decoy"
+spec = "ncr"
+decoy = true
+src = '''
+def ncr_extra_term_decoy(n, r):
+    r = min(r, n - r)
+    numer = 1
+    for i in range(n, n - r - 1, -1):
+        numer *= i
+    denom = 1
+    for i in range(1, r + 1):
+        denom *= i
+    return numer // denom
+'''

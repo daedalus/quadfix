@@ -217,7 +217,7 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 −1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
 strings of length ≤ 6 over {0, 1} with 0 also the separator. The odd/even-centre decoys of `longest_palindrome`,
 the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
-decoy of `lis_length` and the `0` for "no pair" decoy of `min_pair_diff` have no model loop; they are checked in Python.
+decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff` and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python.
 Float, NaN
 and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,

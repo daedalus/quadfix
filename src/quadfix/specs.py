@@ -639,6 +639,14 @@ def oracle_longest_palindrome(s):
     )
 
 
+def oracle_ncr(n, r):
+    # C(n, r) from Pascal's rule, defined for 0 <= r <= n: C(4, 2) = 6
+    row = [1]
+    for _ in range(n):
+        row = [1, *(row[i] + row[i + 1] for i in range(len(row) - 1)), 1]
+    return row[r]
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1664,5 +1672,16 @@ SPECS: dict[str, Spec] = {
             ("".join(rng.choice("ab") for _ in range(n)),),
         ],
         ProofDomain(nested=True),
+    ),
+    "ncr": Spec(
+        "ncr",
+        2,
+        "binomial coefficient C(n, r) for 0 <= r <= n",
+        oracle_ncr,
+        lambda: ((n, r) for n in range(9) for r in range(n + 1)),
+        lambda rng: [(n, rng.randint(0, n)) for n in (rng.randint(0, 60) for _ in range(300))],
+        lambda n, rng: [(n, n // 2), (n, n), (n, 1), (2 * n, n)],
+        ProofDomain(nested=True),
+        timed=True,
     ),
 }

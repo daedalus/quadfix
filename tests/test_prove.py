@@ -247,6 +247,15 @@ def test_tri_pairs_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_ncr_proof_reports_unsupported_not_vacuous():
+    # (n, r) fills no integer-list or single-integer domain: both sides would
+    # raise the same TypeError, a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["ncr"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("ncr_factorial"), lib("ncr_early_div_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_single_sum_proof_reports_unsupported_not_vacuous():
     # the domain fills the (g, f) callables in, but range(n) still needs a
     # concrete value: never a vacuous equivalence over mismatched arity

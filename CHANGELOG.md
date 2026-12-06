@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `ncr` problem: `C(n, r)` for `0 <= r <= n`. Reference: three factorials. Replacement: `math.comb` on exact ints
+  inside the domain, factorials otherwise (same exceptions). Two decoys (early division, extra numerator
+  term). Both forms are `O(n^2)` bit work: `--run` identifies it, a rewrite is withheld unless the loop form
+  is measured. `--prove` reports `unsupported`. No TLA+ model: the replacement is one builtin call
+  (exempt: pure function)
 - `convolution` and `convolution_delta` problems: the windowed sum `f(n - m) * g(m)` over `-M <= m <= M`
   and its difference in `n`. Every shape is `O(M)` (2M + 1 calls of `f` and `g`): no asymptotic
   rewrite. The fold that pairs `m` with `-m` is a decoy without an `M < 0` guard (adds `f(n) * g(0)` to an

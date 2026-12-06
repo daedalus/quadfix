@@ -172,6 +172,8 @@ HAND = [
     ("substring_all", ("aaaa", "aa"), [0, 1, 2]),  # overlapping matches
     ("longest_palindrome", ("babad",), 3),  # bab or aba
     ("longest_palindrome", ("cbbd",), 2),  # even length
+    ("ncr", (4, 2), 6),
+    ("ncr", (52, 5), 2598960),  # poker hands
 ]
 
 
