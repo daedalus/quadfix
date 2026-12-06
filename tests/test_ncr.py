@@ -27,6 +27,26 @@ SOURCE_MUL = (
     "        denom *= i\n"
     "    return numer // denom\n"
 )
+SOURCE_GCD = (
+    "from math import gcd\n\n\n"
+    "def choose(n, r):\n"
+    "    if n < 0 or r < 0 or r > n:\n"
+    "        return 0\n"
+    "    r = min(r, n - r)\n"
+    "    result = 1\n"
+    "    for i in range(1, r + 1):\n"
+    "        a = n - r + i\n"
+    "        b = i\n"
+    "        g = gcd(a, b)\n"
+    "        a //= g\n"
+    "        b //= g\n"
+    "        g = gcd(result, b)\n"
+    "        result //= g\n"
+    "        b //= g\n"
+    "        result *= a\n"
+    "        result //= b\n"
+    "    return result\n"
+)
 
 
 def lib(name):
@@ -36,6 +56,11 @@ def lib(name):
 
 def impls(decoy):
     return [n for n, s, d, _src in acl.LIBRARY_SOURCES if s == SPEC and d == decoy]
+
+
+def guarded():
+    # ncr_gcd is a reference shape: it returns 0 outside the domain and trusts int arithmetic
+    return [n for n in impls(False) if n != "ncr_gcd"]
 
 
 def opts(**kw):
@@ -129,7 +154,7 @@ def test_decoys_fail_on_their_counterexample():
 @pytest.mark.parametrize("args", [(3, 5), (3, -1), (-2, 0), (4.0, 2), (4, 2.0), ("4", 2)])
 def test_out_of_domain_matches_the_reference_form(args):
     slow = acl.run_safe(lib("ncr_factorial"), args)
-    for name in impls(False):
+    for name in guarded():
         assert acl.run_safe(lib(name), args) == slow, (name, args)
 
 
@@ -141,7 +166,7 @@ class IntLike(int):
 def test_int_subclass_keeps_the_exact_form():
     args = (IntLike(6), 3)
     expected = lib("ncr_factorial")(*args)
-    for name in impls(False):
+    for name in guarded():
         assert lib(name)(*args) == expected, name
 
 
@@ -156,12 +181,13 @@ def test_adversarial_shapes(n):
 
 
 # -- wiring: --run identifies it, measures it, rewrites it -----------------------
-def test_run_identifies_and_rewrites(tmp_path):
+@pytest.mark.parametrize("source", [SOURCE_MUL, SOURCE_GCD])
+def test_run_identifies_and_rewrites(tmp_path, source):
     out = tmp_path / "fast.py"
-    report = acl.analyze_program("t.py", SOURCE_MUL, opts(rewrite=str(out)))
+    report = acl.analyze_program("t.py", source, opts(rewrite=str(out)))
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
-    assert dyn["replacement"]["origin"].startswith("library ")
+    assert dyn["replacement"]["origin"] == "library ncr_comb"
     assert out.exists()
     namespace = {}
     exec(compile(out.read_text(), str(out), "exec"), namespace)  # noqa: S102

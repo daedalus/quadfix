@@ -3731,6 +3731,34 @@ def ncr_comb(n, r):
     return factorial(n) // factorial(r) // factorial(n - r)
 '''
 
+# Multiplicative loop with gcd reduction: O(r) steps, 0 outside 0 <= r <= n. Slower
+# than math.comb at every size (Python loop, two gcds per step), so never chosen.
+[[impl]]
+name = "ncr_gcd"
+spec = "ncr"
+decoy = false
+src = '''
+def ncr_gcd(n, r):
+    from math import gcd
+
+    if n < 0 or r < 0 or r > n:
+        return 0
+    r = min(r, n - r)
+    result = 1
+    for i in range(1, r + 1):
+        a = n - r + i
+        b = i
+        g = gcd(a, b)
+        a //= g
+        b //= g
+        g = gcd(result, b)
+        result //= g
+        b //= g
+        result *= a
+        result //= b
+    return result
+'''
+
 # Division truncated before the next factor: C(4, 2) returns 4, not 6.
 [[impl]]
 name = "ncr_early_div_decoy"
