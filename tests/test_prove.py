@@ -295,6 +295,36 @@ def test_matrix_multiply_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_pascal_table_proof_reports_unsupported_not_vacuous():
+    # range(n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["pascal_table"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("pascal_cells"), lib("pascal_short_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_coprime_pairs_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["coprime_pairs"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("coprime_gcd"), lib("coprime_self_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_goldbach_pairs_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["goldbach_pairs"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("goldbach_loops"), lib("goldbach_one_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_congruent_pairs_proof_reports_unsupported_not_vacuous():
+    # the target is the modulus: a symbolic one reaches the pair scan's `%`, never a vacuous proof
+    domain = acl.SPECS["congruent_pairs"].proof_domain
+    assert domain.with_target
+    p = acl.prove_equivalent(lib("congruent_scan"), lib("congruent_equal_decoy"), domain, 3)
+    assert p.status == "unsupported"
+
+
 def test_single_sum_proof_reports_unsupported_not_vacuous():
     # the domain fills the (g, f) callables in, but range(n) still needs a
     # concrete value: never a vacuous equivalence over mismatched arity

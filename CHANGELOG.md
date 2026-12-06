@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Eleven problems from a quadratic-code survey: `max_subarray_ninf` and `closest_pair` (the `-inf` / `inf` forms of `max_subarray` and `min_pair_diff`),
+  `max_product`, `longest_palindrome_str`, `congruent_pairs`, `goldbach_pairs`, `convex_hull`, and the output-bound `pascal_table`, `coprime_pairs`,
+  `distance_matrix`, `knapsack`. Algorithmic gains (Kadane variants, sort, Manacher, residue buckets, sieve, monotone chain) are rewritten; the output-bound
+  ones are identified and their rewrite withheld, with constant-factor library impls behind size cutoffs so they are never slower. `convex_hull` is specified
+  for points in general position: gift wrapping hangs or drops points on collinear hull edges, and the chain returns the strict hull there. Two to three decoys
+  each. `--prove` reports `unsupported` where the domain is an integer or modulus. TLA+ models `MaxSubarrayNinf`, `MaxProduct`, `ClosestPair`,
+  `LongestPalindromeStr`, `PascalTable`, `CoprimeSieve`, `CongruentBuckets`, `GoldbachSieve`, `ConvexHullMonotone`, `DistSymmetric`, `KnapRow`, each with a decoy cfg
 - `primes_upto` problem: every prime `p <= n`. Reference: trial division by every smaller number (`primes_trial`) or up to the root (`primes_trial_root`, never chosen).
   Replacement: `primes_eratosthenes`, a `bytearray` sieve striking from `p * p`, trial division below 16. Two decoys (marking stops before the root, striking from `p`).
   `--prove` reports `unsupported`. TLA+ model `PrimesUpto` with a decoy cfg

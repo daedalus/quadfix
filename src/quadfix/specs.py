@@ -7,6 +7,7 @@ import itertools
 import math
 import operator
 import random
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .common import copy_args, lists, run_safe, same_behaviour
@@ -799,6 +800,116 @@ def tree_shapes(n: int, rng: random.Random) -> list[list]:
     ]
 
 
+def oracle_max_subarray_ninf(a):
+    # largest sum of a non-empty contiguous run, folded left to right; -inf for []
+    return max(
+        (
+            functools.reduce(operator.add, a[i:j], 0)
+            for i in range(len(a))
+            for j in range(i + 1, len(a) + 1)
+        ),
+        default=-math.inf,
+    )
+
+
+def oracle_max_product(a):
+    # largest product of a non-empty contiguous run, folded left to right; -inf for []
+    return max(
+        (
+            functools.reduce(operator.mul, a[i:j], 1)
+            for i in range(len(a))
+            for j in range(i + 1, len(a) + 1)
+        ),
+        default=-math.inf,
+    )
+
+
+def oracle_closest_pair(a):
+    # smallest |a[i] - a[j]| over i < j; inf without a pair
+    return min(
+        (abs(a[i] - a[j]) for i in range(len(a)) for j in range(i + 1, len(a))),
+        default=math.inf,
+    )
+
+
+def oracle_palindrome_str(s):
+    # the longest substring equal to its reverse, the leftmost one on a tie; "" for ""
+    best = ""
+    for i in range(len(s)):
+        for j in range(i + 1, len(s) + 1):
+            if s[i:j] == s[i:j][::-1] and j - i > len(best):
+                best = s[i:j]
+    return best
+
+
+def oracle_pascal_table(n):
+    # C[i][j] = i choose j for j <= i, 0 above the diagonal: n + 1 rows of n + 1 entries
+    return [[math.comb(i, j) if j <= i else 0 for j in range(n + 1)] for i in range(n + 1)]
+
+
+def oracle_coprime_pairs(n):
+    # (i, j) with 1 <= i < j <= n sharing no divisor above 1, by i then j
+    return [
+        (i, j)
+        for i in range(1, n + 1)
+        for j in range(i + 1, n + 1)
+        if all(i % d or j % d for d in range(2, i + 1))
+    ]
+
+
+def oracle_congruent_pairs(a, modulus):
+    # (i, j) with i < j and modulus dividing a[i] - a[j], by i then j
+    return [
+        (i, j) for i in range(len(a)) for j in range(i + 1, len(a)) if (a[i] - a[j]) % modulus == 0
+    ]
+
+
+def oracle_goldbach_pairs(n):
+    # (p, q) with p <= q, p + q == n and both prime, by p
+    def prime(m):
+        return m > 1 and all(m % d for d in range(2, m))
+
+    return [(p, n - p) for p in range(2, n // 2 + 1) if prime(p) and prime(n - p)]
+
+
+def oracle_convex_hull(points):
+    # vertices counter-clockwise from the least point, points in general position:
+    # an edge p -> q has every other point strictly on its left
+    pts = sorted(set(points))
+    if len(pts) <= 1:
+        return pts
+
+    def left(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0
+
+    nxt = {
+        p: q
+        for p in pts
+        for q in pts
+        if p != q and all(left(p, q, r) for r in pts if r != p and r != q)
+    }
+    hull, p = [pts[0]], nxt[pts[0]]
+    while p != pts[0]:
+        hull.append(p)
+        p = nxt[p]
+    return hull
+
+
+def oracle_distance_matrix(points):
+    # squared Euclidean distance between every two points
+    return [[(p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for q in points] for p in points]
+
+
+def oracle_knapsack(weights, values, capacity):
+    # best total value of a subset of items whose weights sum to at most capacity
+    n = len(weights)
+    return max(
+        sum(values[i] for i in range(n) if mask >> i & 1)
+        for mask in range(1 << n)
+        if sum(weights[i] for i in range(n) if mask >> i & 1) <= capacity
+    )
+
+
 def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
     """Adversarial shapes: different algorithms hit their worst case on different
     ones, so cost is the maximum over all of them."""
@@ -809,6 +920,56 @@ def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
         [low + (i % 2) for i in range(n)],  # zig-zag
         [rng.randint(low, low + 50) for _ in range(n)],
     ]
+
+
+def general_position(rng: random.Random, k: int, span: int = 5) -> list[tuple]:
+    """k grid points, no three collinear, chosen greedily in a seeded shuffle."""
+    grid = [(x, y) for x in range(-span, span + 1) for y in range(-span, span + 1)]
+    rng.shuffle(grid)
+    chosen: list[tuple] = []
+    for q in grid:
+        if len(chosen) == k:
+            break
+        if all(
+            (b[0] - a[0]) * (q[1] - a[1]) != (b[1] - a[1]) * (q[0] - a[0])
+            for a, b in itertools.combinations(chosen, 2)
+        ):
+            chosen.append(q)
+    return chosen
+
+
+def hull_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        pts = general_position(rng, rng.randint(0, 9))
+        cases.append((pts + pts[: rng.randint(0, 2)],))  # a repeated point is one point
+    return cases
+
+
+def hull_exhaustive() -> Iterable[tuple]:
+    grid = [(x, y) for x in range(4) for y in range(4)]
+    for k in range(5):
+        for pts in itertools.combinations(grid, k):
+            collinear = any(
+                (b[0] - a[0]) * (c[1] - a[1]) == (b[1] - a[1]) * (c[0] - a[0])
+                for a, b, c in itertools.combinations(pts, 3)
+            )
+            if not collinear:
+                yield (list(pts),)
+
+
+def knapsack_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(200):
+        k = rng.randint(0, 8)
+        cases.append(
+            (
+                [rng.randint(0, 10) for _ in range(k)],
+                [rng.randint(-3, 20) for _ in range(k)],
+                rng.randint(0, 30),
+            )
+        )
+    return cases
 
 
 SPECS: dict[str, Spec] = {
@@ -1839,6 +2000,176 @@ SPECS: dict[str, Spec] = {
         ],
         # n cells per matrix
         lambda n, rng: [(random_matrix(math.isqrt(n), rng), random_matrix(math.isqrt(n), rng))],
+        ProofDomain(nested=True),
+        timed=True,
+    ),
+    "max_subarray_ninf": Spec(
+        "max_subarray_ninf",
+        1,
+        "largest sum of a non-empty contiguous run; -inf for the empty list",
+        oracle_max_subarray_ninf,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2), 0, 5)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((-10, -3, 0, 1, 7, True, 10, 0.5, -1.5))
+                    for _ in range(rng.randint(0, 30))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "max_product": Spec(
+        "max_product",
+        1,
+        "largest product of a non-empty contiguous run; -inf for the empty list",
+        oracle_max_product,
+        lambda: ((a,) for a in lists((-2, -1, 0, 1, 2), 0, 5)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((-3, -1, 0, 1, 2, True, 3, 0.5, -1.5))
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "closest_pair": Spec(
+        "closest_pair",
+        1,
+        "smallest |a[i] - a[j]| over i < j; inf without a pair",
+        oracle_closest_pair,
+        lambda: ((a,) for a in lists((-1, 0, 2, 5), 0, 5)),
+        lambda rng: [
+            ([rng.choice((-7, 0, 1, 3, 10, 0.5, True)) for _ in range(rng.randint(0, 20))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "longest_palindrome_str": Spec(
+        "longest_palindrome_str",
+        1,
+        "the longest palindromic substring, the leftmost on a tie",
+        oracle_palindrome_str,
+        lambda: (
+            ("".join(t),)
+            for n in range(9)
+            for t in itertools.product("ab#" if n < 7 else "ab", repeat=n)
+        ),
+        lambda rng: [
+            ("".join(rng.choice("abc#") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        lambda n, rng: [
+            ("a" * n,),
+            ("ab" * (n // 2),),
+            ("a" * (n // 2) + "b" + "a" * (n // 2),),
+            ("".join(rng.choice("ab") for _ in range(n)),),
+        ],
+        ProofDomain(nested=True),
+        timed=True,
+    ),
+    "pascal_table": Spec(
+        "pascal_table",
+        1,
+        "Pascal's triangle as an (n + 1) x (n + 1) table, zeros above the diagonal",
+        oracle_pascal_table,
+        lambda: ((n,) for n in range(13)),
+        lambda rng: [(rng.randint(0, 40),) for _ in range(100)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
+    ),
+    "coprime_pairs": Spec(
+        "coprime_pairs",
+        1,
+        "every pair 1 <= i < j <= n with no common divisor above 1, by i then j",
+        oracle_coprime_pairs,
+        lambda: ((n,) for n in range(25)),
+        lambda rng: [(rng.randint(0, 60),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "congruent_pairs": Spec(
+        "congruent_pairs",
+        2,
+        "every index pair i < j whose values differ by a multiple of a non-zero modulus",
+        oracle_congruent_pairs,
+        lambda: ((a, m) for a in lists((-2, -1, 0, 1, 2, 3), 0, 4) for m in (1, 2, 3, -2)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((-7, -1, 0, 1, 2, 5, 8, True, 0.5, 2.5))
+                    for _ in range(rng.randint(0, 20))
+                ],
+                rng.choice((1, 2, 3, 4, -3, 7)),
+            )
+            for _ in range(300)
+        ],
+        # distinct residues: no output, so only the pair scan itself is measured
+        lambda n, rng: [(list(range(n)), n * n + 1)],
+        ProofDomain(with_target=True),
+    ),
+    "goldbach_pairs": Spec(
+        "goldbach_pairs",
+        1,
+        "every (p, q) with p <= q prime and p + q == n, by p",
+        oracle_goldbach_pairs,
+        lambda: ((n,) for n in range(40)),
+        lambda rng: [(rng.randint(0, 300),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
+    ),
+    "convex_hull": Spec(
+        "convex_hull",
+        1,
+        "convex hull vertices counter-clockwise from the least point, no three points collinear",
+        oracle_convex_hull,
+        hull_exhaustive,
+        hull_cases,
+        # every point is a vertex: a wrap walks all of them, n scans each
+        lambda n, rng: [([(i, i * i) for i in range(n)],)],
+        ProofDomain(nested=True),
+    ),
+    "distance_matrix": Spec(
+        "distance_matrix",
+        1,
+        "squared Euclidean distance between every two points of a list",
+        oracle_distance_matrix,
+        lambda: (
+            (list(ps),)
+            for k in range(4)
+            for ps in itertools.product(itertools.product((-1, 0, 2), repeat=2), repeat=k)
+        ),
+        lambda rng: [
+            (
+                [
+                    (rng.choice((-3, 0, 1, 4, 0.5, True)), rng.choice((-2, 0, 2, 3, 1.5)))
+                    for _ in range(rng.randint(0, 10))
+                ],
+            )
+            for _ in range(200)
+        ],
+        lambda n, rng: [([(i, 2 * i) for i in range(n)],)],
+        ProofDomain(nested=True),
+    ),
+    "knapsack": Spec(
+        "knapsack",
+        3,
+        "best total value of items taken at most once under a weight capacity (weights >= 0)",
+        oracle_knapsack,
+        lambda: (
+            (list(w), list(v), c)
+            for k in range(4)
+            for w in itertools.product((0, 1, 2), repeat=k)
+            for v in itertools.product((-1, 1, 2), repeat=k)
+            for c in range(4)
+        ),
+        knapsack_cases,
+        lambda n, rng: [([1 + i % 7 for i in range(n)], [1 + i % 11 for i in range(n)], n)],
         ProofDomain(nested=True),
         timed=True,
     ),

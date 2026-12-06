@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 53 model cfgs (57–796k
+> **Status: machine-checked.** TLC finds no error in the 64 model cfgs (45–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -81,6 +81,17 @@ two ways:
 | `Factorial` | `factorial_tree` / `factorial_drop_odd_decoy` (`Factorial_decoy.cfg`) | running product = product of the consumed factors, pairing keeps the list's product = n!, list never grows, output = oracle, termination; `Cutoff` stands for the 512-factor cutoff |
 | `PrimesUpto` | `primes_eratosthenes` / striking from `p` (`PrimesUpto_decoy.cfg`) | a prime is never struck, struck numbers are composite, flags = the oracle's primes when the loop ends, termination; the trial-division branch below 16 is the reference loop and is not modelled |
 | `TransitiveClosure` | `closure_bitset` / `closure_swapped_order_decoy` (`TransitiveClosure_decoy.cfg`) | rows at stage k + 1 above the cursor and stage k below it (the Warshall recurrence), final rows = the oracle's walks of >= 1 edges, termination; rows are sets of columns, the big-int OR is a union |
+| `MaxSubarrayNinf` | `subninf_kadane` (int path) / `subninf_zero_decoy` (`MaxSubarrayNinf_decoy.cfg`) | `-inf` until an element is scanned, best = oracle on every prefix, run = best run ending at the last element, termination |
+| `MaxProduct` | `maxprod_extremes` (int path) / `maxprod_maxonly_decoy` | `hi` and `lo` = the extreme products of runs ending at the last element, best = oracle on every prefix, termination |
+| `ClosestPair` | `closest_inf_sorted` (int path) / `closest_inf_order_decoy` | as `MinPairDiff`, with `inf` for fewer than two items decided before the loop |
+| `LongestPalindromeStr` | `palstr_manacher` / the last-widest tie rule (`LongestPalindromeStr_decoy.cfg`) | as `LongestPalindrome`, plus widest radius and its centre name the leftmost longest palindrome |
+| `PascalTable` | `pascal_rows` (the `n >= 256` path) / `pascal_ragged_decoy` | every stored row = the oracle's row, `cur` = the last row at full width, termination |
+| `CoprimeSieve` | `coprime_sieve` (the `n >= 128` path) / `coprime_self_decoy` | the crossed-out set keeps exactly the coprime `j`, pairs so far = oracle's pairs for `i' < i`, termination |
+| `CongruentBuckets` | `congruent_buckets` (int path, length ≥ 2) / `congruent_order_decoy` | buckets = scanned indices per residue in order, `slot` = position in the bucket, pairs emitted = oracle's for indices `< e`, termination |
+| `GoldbachSieve` | `goldbach_sieve` (`n >= 4`) / `goldbach_one_decoy` | primes never crossed out, composites with a smaller factor crossed out, sieve = primes once `p * p > n`, output = oracle, termination |
+| `ConvexHullMonotone` | `hull_monotone` (int pairs) / `hull_lower_decoy` | every chain turns strictly left, output = the oracle's edge-defined hull, termination; point sets with no three collinear |
+| `DistSymmetric` | `dist_symmetric` (the `n >= 16` path) / `dist_upper_decoy` | every cell passed and its mirror = oracle's distance, output = oracle, termination |
+| `KnapRow` | `knap_row` (int path) / `knap_unbounded_decoy` | after k items every cell = the best subset value for that capacity, output = oracle, termination |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -143,6 +154,17 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config LongestPalindrome.cfg Long
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Factorial.cfg Factorial.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrimesUpto.cfg PrimesUpto.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TransitiveClosure.cfg TransitiveClosure.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MaxSubarrayNinf.cfg MaxSubarrayNinf.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MaxProduct.cfg MaxProduct.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config ClosestPair.cfg ClosestPair.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config LongestPalindromeStr.cfg LongestPalindromeStr.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PascalTable.cfg PascalTable.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config CoprimeSieve.cfg CoprimeSieve.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config CongruentBuckets.cfg CongruentBuckets.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config GoldbachSieve.cfg GoldbachSieve.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config ConvexHullMonotone.cfg ConvexHullMonotone.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config DistSymmetric.cfg DistSymmetric.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config KnapRow.cfg KnapRow.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -198,6 +220,17 @@ java -cp tla2tools.jar tlc2.TLC -config LongestPalindrome_decoy.cfg LongestPalin
 java -cp tla2tools.jar tlc2.TLC -config Factorial_decoy.cfg Factorial.tla # PairCorrect, n = 4
 java -cp tla2tools.jar tlc2.TLC -config PrimesUpto_decoy.cfg PrimesUpto.tla # PrimesKept, n = 4
 java -cp tla2tools.jar tlc2.TLC -config TransitiveClosure_decoy.cfg TransitiveClosure.tla # FinalCorrect, a 3-cycle
+java -cp tla2tools.jar tlc2.TLC -config MaxSubarrayNinf_decoy.cfg MaxSubarrayNinf.tla # BestIsOracle, the empty list
+java -cp tla2tools.jar tlc2.TLC -config MaxProduct_decoy.cfg MaxProduct.tla # BestIsOracle, a = <<-2, 1, -2>>
+java -cp tla2tools.jar tlc2.TLC -config ClosestPair_decoy.cfg ClosestPair.tla # FinalCorrect, a = <<-1, 3, 0>>
+java -cp tla2tools.jar tlc2.TLC -config LongestPalindromeStr_decoy.cfg LongestPalindromeStr.tla # FinalCorrect, s = <<0, 1>>
+java -cp tla2tools.jar tlc2.TLC -config PascalTable_decoy.cfg PascalTable.tla # RowsAreOracle, n = 1
+java -cp tla2tools.jar tlc2.TLC -config CoprimeSieve_decoy.cfg CoprimeSieve.tla # KeptIsCoprime, n = 1
+java -cp tla2tools.jar tlc2.TLC -config CongruentBuckets_decoy.cfg CongruentBuckets.tla # FinalCorrect, a = <<0, 1, 1, 0, 0>>
+java -cp tla2tools.jar tlc2.TLC -config GoldbachSieve_decoy.cfg GoldbachSieve.tla # FinalCorrect, n = 4
+java -cp tla2tools.jar tlc2.TLC -config ConvexHullMonotone_decoy.cfg ConvexHullMonotone.tla # FinalCorrect, a triangle
+java -cp tla2tools.jar tlc2.TLC -config DistSymmetric_decoy.cfg DistSymmetric.tla # CellsAreOracle, two distinct points
+java -cp tla2tools.jar tlc2.TLC -config KnapRow_decoy.cfg KnapRow.tla # RowIsOracle, capacity 2
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -224,9 +257,9 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 `LongestConsecutive` values {0..3} and length ≤ 5; `PrependBuild` ≤ 4 pieces of ≤ 2 characters over {1, 2}.
 `LisLength` values −1..2 and length ≤ 6; `CountInversions` values {0..3} and length ≤ 5; `MinPairDiff` values
 −1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
-strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. The odd/even-centre decoys of `longest_palindrome`,
+strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. The odd/even-centre decoys of `longest_palindrome`,
 the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
-decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python.
+decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, the 0-for-empty decoys of `closest_pair`, the odd-centre decoy of `longest_palindrome_str`, the short-table decoy of `pascal_table`, the `j`-outer decoy of `coprime_pairs`, the equal-values decoy of `congruent_pairs`, the `p < q` decoy of `goldbach_pairs`, the clockwise decoy of `convex_hull`, the unrooted decoy of `distance_matrix`, the strict-capacity decoy of `knapsack`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python.
 Float, NaN
 and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,

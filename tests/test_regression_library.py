@@ -182,6 +182,17 @@ HAND = [
     ("transitive_closure", ([[0]],), [[0]]),  # no self loop, no path
     ("floyd_warshall", ([[0, 4, 1], [9, 0, 9], [9, 2, 0]],), [[0, 3, 1], [9, 0, 9], [9, 2, 0]]),
     ("matrix_multiply", ([[1, 2], [3, 4]], [[1, 2], [3, 4]]), [[7, 10], [15, 22]]),
+    ("max_subarray_ninf", ([-3, -1, -2],), -1),  # non-empty: the best single element
+    ("max_product", ([-2, 3, -4],), 24),  # two negatives
+    ("closest_pair", ([4, 9, 1, 8],), 1),  # 9 and 8, not neighbours in the list
+    ("longest_palindrome_str", ("babad",), "bab"),  # bab or aba: the leftmost
+    ("pascal_table", (3,), [[1, 0, 0, 0], [1, 1, 0, 0], [1, 2, 1, 0], [1, 3, 3, 1]]),
+    ("coprime_pairs", (4,), [(1, 2), (1, 3), (1, 4), (2, 3), (3, 4)]),  # (2, 4) shares 2
+    ("congruent_pairs", ([5, 1, 9, 2], 4), [(0, 1), (0, 2), (1, 2)]),
+    ("goldbach_pairs", (10,), [(3, 7), (5, 5)]),
+    ("convex_hull", ([(0, 0), (4, 0), (4, 4), (0, 4), (1, 2)],), [(0, 0), (4, 0), (4, 4), (0, 4)]),
+    ("distance_matrix", ([(0, 0), (3, 4)],), [[0, 25], [25, 0]]),
+    ("knapsack", ([1, 3, 4, 5], [1, 4, 5, 7], 7), 9),  # the 3 and the 4
 ]
 
 

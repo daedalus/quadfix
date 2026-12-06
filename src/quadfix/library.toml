@@ -4284,3 +4284,909 @@ def matmul_short_inner_decoy(A, B):
 
     return C
 '''
+
+# ---- maximum subarray sum, -inf when empty --------------------------------
+# Every run: O(n^2).
+[[impl]]
+name = "subninf_pairs"
+spec = "max_subarray_ninf"
+decoy = false
+src = '''
+def subninf_pairs(a):
+    best = float("-inf")
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            best = max(best, total)
+    return best
+'''
+
+# Kadane on exact ints (a subclass may redefine +; floats keep the pair scan,
+# whose running additions round like the oracle's front-to-back fold). O(n).
+[[impl]]
+name = "subninf_kadane"
+spec = "max_subarray_ninf"
+decoy = false
+src = '''
+def subninf_kadane(a):
+    best = float("-inf")
+    if all(x.__class__ in (int, bool) for x in a):
+        run = 0
+        for x in a:
+            run = (run if run > 0 else 0) + x
+            if run > best:
+                best = run
+        return best
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            best = max(best, total)
+    return best
+'''
+
+# best starts at 0: [-1] returns 0, not -1.
+[[impl]]
+name = "subninf_zero_decoy"
+spec = "max_subarray_ninf"
+decoy = true
+src = '''
+def subninf_zero_decoy(a):
+    best = 0
+    run = 0
+    for x in a:
+        run = (run if run > 0 else 0) + x
+        if run > best:
+            best = run
+    return best
+'''
+
+# Largest prefix sum: [-1, 2] returns 1, not 2.
+[[impl]]
+name = "subninf_prefix_decoy"
+spec = "max_subarray_ninf"
+decoy = true
+src = '''
+def subninf_prefix_decoy(a):
+    best = float("-inf")
+    total = 0
+    for x in a:
+        total += x
+        if total > best:
+            best = total
+    return best
+'''
+
+# ---- maximum subarray product ---------------------------------------------
+# Every run: O(n^2).
+[[impl]]
+name = "maxprod_pairs"
+spec = "max_product"
+decoy = false
+src = '''
+def maxprod_pairs(a):
+    best = float("-inf")
+    for i in range(len(a)):
+        product = 1
+        for j in range(i, len(a)):
+            product *= a[j]
+            best = max(best, product)
+    return best
+'''
+
+# Best and worst product ending at each element: a negative flips them. Exact
+# ints only (inf * 0 and rounding break the exchange argument); anything else
+# keeps the pair scan. O(n).
+[[impl]]
+name = "maxprod_extremes"
+spec = "max_product"
+decoy = false
+src = '''
+def maxprod_extremes(a):
+    best = float("-inf")
+    if all(x.__class__ in (int, bool) for x in a):
+        hi = lo = 1
+        for x in a:
+            ends = (hi * x, lo * x, 1 * x)
+            hi, lo = max(ends), min(ends)
+            if hi > best:
+                best = hi
+        return best
+    for i in range(len(a)):
+        product = 1
+        for j in range(i, len(a)):
+            product *= a[j]
+            best = max(best, product)
+    return best
+'''
+
+# Tracks only the best product: [-2, 1, -2] returns 1, not 4.
+[[impl]]
+name = "maxprod_maxonly_decoy"
+spec = "max_product"
+decoy = true
+src = '''
+def maxprod_maxonly_decoy(a):
+    best = float("-inf")
+    hi = 1
+    for x in a:
+        hi = max(hi * x, x)
+        best = max(best, hi)
+    return best
+'''
+
+# No fresh start at an element: [-2, 1] returns -2, not 1.
+[[impl]]
+name = "maxprod_norestart_decoy"
+spec = "max_product"
+decoy = true
+src = '''
+def maxprod_norestart_decoy(a):
+    best = float("-inf")
+    hi = lo = 1
+    for x in a:
+        ends = (hi * x, lo * x)
+        hi, lo = max(ends), min(ends)
+        best = max(best, hi)
+    return best
+'''
+
+# ---- closest pair, inf when there is none -----------------------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "closest_inf_pairs"
+spec = "closest_pair"
+decoy = false
+src = '''
+def closest_inf_pairs(a):
+    best = float("inf")
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            best = min(best, abs(a[i] - a[j]))
+    return best
+'''
+
+# The closest pair is adjacent in sorted order: O(n log n). Exact int/bool only
+# (a subclass may redefine - or <; floats keep the pair scan).
+[[impl]]
+name = "closest_inf_sorted"
+spec = "closest_pair"
+decoy = false
+src = '''
+def closest_inf_sorted(a):
+    if not all(x.__class__ in (int, bool) for x in a):
+        best = float("inf")
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                best = min(best, abs(a[i] - a[j]))
+        return best
+    if len(a) < 2:
+        return float("inf")
+    s = sorted(a)
+    return min(s[i + 1] - s[i] for i in range(len(s) - 1))
+'''
+
+# Adjacent in the original order: [-1, 0, -1] returns 1, not 0.
+[[impl]]
+name = "closest_inf_order_decoy"
+spec = "closest_pair"
+decoy = true
+src = '''
+def closest_inf_order_decoy(a):
+    if len(a) < 2:
+        return float("inf")
+    return min(abs(a[i + 1] - a[i]) for i in range(len(a) - 1))
+'''
+
+# 0 for "no pair" instead of inf: [] and [5] return 0.
+[[impl]]
+name = "closest_inf_zero_decoy"
+spec = "closest_pair"
+decoy = true
+src = '''
+def closest_inf_zero_decoy(a):
+    if len(a) < 2:
+        return 0
+    s = sorted(a)
+    return min(s[i + 1] - s[i] for i in range(len(s) - 1))
+'''
+
+# ---- the longest palindromic substring -------------------------------------
+# Every substring, reversed and compared: O(n^3).
+[[impl]]
+name = "palstr_substrings"
+spec = "longest_palindrome_str"
+decoy = false
+src = '''
+def palstr_substrings(s):
+    best = ""
+    for i in range(len(s)):
+        for j in range(i + 1, len(s) + 1):
+            t = s[i:j]
+            if t == t[::-1] and len(t) > len(best):
+                best = t
+    return best
+'''
+
+# Manacher over "#a#b#" (a '#' inside s is safe: mirrored positions have the
+# same parity, so a separator never meets a character); the first widest
+# radius is the leftmost longest palindrome. str only: other sequences keep the
+# substring scan. O(n).
+[[impl]]
+name = "palstr_manacher"
+spec = "longest_palindrome_str"
+decoy = false
+src = '''
+def palstr_manacher(s):
+    if s.__class__ is not str:
+        best = ""
+        for i in range(len(s)):
+            for j in range(i + 1, len(s) + 1):
+                t = s[i:j]
+                if t == t[::-1] and len(t) > len(best):
+                    best = t
+        return best
+    t = "#" + "#".join(s) + "#"
+    n = len(t)
+    rad = [0] * n
+    centre = right = 0
+    widest = at = 0
+    for i in range(n):
+        if i < right:
+            rad[i] = min(right - i, rad[2 * centre - i])
+        while i - rad[i] - 1 >= 0 and i + rad[i] + 1 < n and t[i - rad[i] - 1] == t[i + rad[i] + 1]:
+            rad[i] += 1
+        if i + rad[i] > right:
+            centre, right = i, i + rad[i]
+        if rad[i] > widest:
+            widest, at = rad[i], i
+    start = (at - widest) // 2
+    return s[start : start + widest]
+'''
+
+# The rightmost one on a tie: "ab" returns "b", not "a".
+[[impl]]
+name = "palstr_last_decoy"
+spec = "longest_palindrome_str"
+decoy = true
+src = '''
+def palstr_last_decoy(s):
+    best = ""
+    for c in range(len(s)):
+        for lo, hi in ((c, c), (c, c + 1)):
+            while lo >= 0 and hi < len(s) and s[lo] == s[hi]:
+                lo -= 1
+                hi += 1
+            if hi - lo - 1 >= len(best):
+                best = s[lo + 1 : hi]
+    return best
+'''
+
+# Odd centres only: "aa" returns "a", not "aa".
+[[impl]]
+name = "palstr_odd_decoy"
+spec = "longest_palindrome_str"
+decoy = true
+src = '''
+def palstr_odd_decoy(s):
+    best = ""
+    for c in range(len(s)):
+        lo = hi = c
+        while lo >= 0 and hi < len(s) and s[lo] == s[hi]:
+            lo -= 1
+            hi += 1
+        if hi - lo - 1 > len(best):
+            best = s[lo + 1 : hi]
+    return best
+'''
+
+# ---- Pascal's triangle as a table ------------------------------------------
+# Cell by cell, the corner and diagonal set first: O(n^2) cells, all in Python.
+[[impl]]
+name = "pascal_cells"
+spec = "pascal_table"
+decoy = false
+src = '''
+def pascal_cells(n):
+    C = [[0] * (n + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        C[i][0] = C[i][i] = 1
+        for j in range(1, i):
+            C[i][j] = C[i - 1][j - 1] + C[i - 1][j]
+    return C
+'''
+
+# A row is the previous row plus itself shifted right, one C-level map per row.
+# The table has n^2 entries, so this is the same O(n^2) work at a constant factor
+# below the cell loop: ~1.3x at n = 400, no gain below ~250, so small n keeps the
+# cell loop. Ints only, anything else keeps the cell loop.
+[[impl]]
+name = "pascal_rows"
+spec = "pascal_table"
+decoy = false
+src = '''
+def pascal_rows(n):
+    if n.__class__ not in (int, bool) or n < 256:
+        C = [[0] * (n + 1) for _ in range(n + 1)]
+        for i in range(n + 1):
+            C[i][0] = C[i][i] = 1
+            for j in range(1, i):
+                C[i][j] = C[i - 1][j - 1] + C[i - 1][j]
+        return C
+    from operator import add
+
+    row = [1] + [0] * n
+    rows = [row]
+    for _ in range(n):
+        row = [*map(add, [0, *row[:n]], row)]
+        rows.append(row)
+    return rows
+'''
+
+# Rows stop at the diagonal: n = 1 returns [[1], [1, 1]], not [[1, 0], [1, 1]].
+[[impl]]
+name = "pascal_ragged_decoy"
+spec = "pascal_table"
+decoy = true
+src = '''
+def pascal_ragged_decoy(n):
+    rows = [[1]]
+    for i in range(n):
+        row = rows[-1]
+        rows.append([1, *(row[j] + row[j + 1] for j in range(i)), 1])
+    return rows
+'''
+
+# One row short: n = 0 returns [], not [[1]].
+[[impl]]
+name = "pascal_short_decoy"
+spec = "pascal_table"
+decoy = true
+src = '''
+def pascal_short_decoy(n):
+    C = [[0] * (n + 1) for _ in range(n)]
+    for i in range(n):
+        C[i][0] = C[i][i] = 1
+        for j in range(1, i):
+            C[i][j] = C[i - 1][j - 1] + C[i - 1][j]
+    return C
+'''
+
+# ---- coprime pairs --------------------------------------------------------
+# A gcd per pair: O(n^2).
+[[impl]]
+name = "coprime_gcd"
+spec = "coprime_pairs"
+decoy = false
+src = '''
+def coprime_gcd(n):
+    from math import gcd
+
+    result = []
+    for i in range(1, n + 1):
+        for j in range(i + 1, n + 1):
+            if gcd(i, j) == 1:
+                result.append((i, j))
+    return result
+'''
+
+# For each i cross out the multiples of its prime factors with one slice
+# assignment per prime and keep the rest with itertools.compress: no gcd. The
+# output has ~0.3 n^2 pairs, so this is O(n^2) at a constant factor below the
+# gcd loop (~1.7x at n = 400) but slower below ~100, so small n keeps the gcd
+# loop. Ints only.
+[[impl]]
+name = "coprime_sieve"
+spec = "coprime_pairs"
+decoy = false
+src = '''
+def coprime_sieve(n):
+    from itertools import compress
+    from math import gcd, isqrt
+
+    if n.__class__ not in (int, bool) or n < 128:
+        result = []
+        for i in range(1, n + 1):
+            for j in range(i + 1, n + 1):
+                if gcd(i, j) == 1:
+                    result.append((i, j))
+        return result
+    spf = list(range(n + 1))
+    for p in range(2, isqrt(n) + 1):
+        if spf[p] == p:
+            for m in range(p * p, n + 1, p):
+                if spf[m] == m:
+                    spf[m] = p
+    result = []
+    for i in range(1, n + 1):
+        ok = bytearray(b"\x01") * (n - i)
+        x = i
+        while x > 1:
+            p = spf[x]
+            while x % p == 0:
+                x //= p
+            first = (i // p + 1) * p - i - 1
+            ok[first::p] = bytes(len(range(first, n - i, p)))
+        result.extend([(i, j) for j in compress(range(i + 1, n + 1), ok)])
+    return result
+'''
+
+# j = i allowed: n = 1 returns [(1, 1)], not [].
+[[impl]]
+name = "coprime_self_decoy"
+spec = "coprime_pairs"
+decoy = true
+src = '''
+def coprime_self_decoy(n):
+    from math import gcd
+
+    result = []
+    for i in range(1, n + 1):
+        for j in range(i, n + 1):
+            if gcd(i, j) == 1:
+                result.append((i, j))
+    return result
+'''
+
+# j outer: n = 4 returns (1, 3), (2, 3) before (1, 4), not by i first.
+[[impl]]
+name = "coprime_order_decoy"
+spec = "coprime_pairs"
+decoy = true
+src = '''
+def coprime_order_decoy(n):
+    from math import gcd
+
+    result = []
+    for j in range(2, n + 1):
+        for i in range(1, j):
+            if gcd(i, j) == 1:
+                result.append((i, j))
+    return result
+'''
+
+# ---- congruent pairs ---------------------------------------------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "congruent_scan"
+spec = "congruent_pairs"
+decoy = false
+src = '''
+def congruent_scan(a, modulus):
+    result = []
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if (a[i] - a[j]) % modulus == 0:
+                result.append((i, j))
+    return result
+'''
+
+# Bucket indices by residue, then pair each index with the later ones of its
+# bucket: O(n + k) for k pairs. Exact int/bool values and modulus only (floats
+# round differently in a - b than in a % m and b % m, so they keep the scan);
+# fewer than two items never reach the modulus, as in the scan.
+[[impl]]
+name = "congruent_buckets"
+spec = "congruent_pairs"
+decoy = false
+src = '''
+def congruent_buckets(a, modulus):
+    result = []
+    if len(a) < 2:
+        return result
+    ints = (int, bool)
+    if modulus.__class__ not in ints or not all(x.__class__ in ints for x in a):
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                if (a[i] - a[j]) % modulus == 0:
+                    result.append((i, j))
+        return result
+    keys = [x % modulus for x in a]
+    buckets = {}
+    slot = []
+    for i, key in enumerate(keys):
+        bucket = buckets.setdefault(key, [])
+        slot.append(len(bucket))
+        bucket.append(i)
+    for i, key in enumerate(keys):
+        for j in buckets[key][slot[i] + 1 :]:
+            result.append((i, j))
+    return result
+'''
+
+# Equal values only: [0, 2] with modulus 2 returns [], not [(0, 1)].
+[[impl]]
+name = "congruent_equal_decoy"
+spec = "congruent_pairs"
+decoy = true
+src = '''
+def congruent_equal_decoy(a, modulus):
+    result = []
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[i] == a[j]:
+                result.append((i, j))
+    return result
+'''
+
+# Bucket by bucket instead of by i: [0, 1, 1, 0, 0] with modulus 2 returns
+# (0, 3), (0, 4), (3, 4), (1, 2), not (0, 3), (0, 4), (1, 2), (3, 4).
+[[impl]]
+name = "congruent_order_decoy"
+spec = "congruent_pairs"
+decoy = true
+src = '''
+def congruent_order_decoy(a, modulus):
+    buckets = {}
+    for i, x in enumerate(a):
+        buckets.setdefault(x % modulus, []).append(i)
+    result = []
+    for bucket in buckets.values():
+        for k, i in enumerate(bucket):
+            for j in bucket[k + 1 :]:
+                result.append((i, j))
+    return result
+'''
+
+# ---- Goldbach pairs ------------------------------------------------------------
+# Every (p, q) and a primality test each: O(n^2 sqrt(n)).
+[[impl]]
+name = "goldbach_loops"
+spec = "goldbach_pairs"
+decoy = false
+src = '''
+def goldbach_loops(n):
+    result = []
+    for p in range(2, n + 1):
+        for q in range(p, n + 1):
+            if p + q == n and all(p % d for d in range(2, p)) and all(q % d for d in range(2, q)):
+                result.append((p, q))
+    return result
+'''
+
+# One sieve to n and one pass over p <= n / 2: O(n log log n). Ints only; any
+# other n raises in range() exactly as the loops do.
+[[impl]]
+name = "goldbach_sieve"
+spec = "goldbach_pairs"
+decoy = false
+src = '''
+def goldbach_sieve(n):
+    from math import isqrt
+
+    if n.__class__ not in (int, bool):
+        result = []
+        for p in range(2, n + 1):
+            for q in range(p, n + 1):
+                if p + q == n and all(p % d for d in range(2, p)) and all(q % d for d in range(2, q)):
+                    result.append((p, q))
+        return result
+    if n < 4:
+        return []
+    sieve = bytearray(b"\x01") * (n + 1)
+    sieve[0] = sieve[1] = 0
+    for p in range(2, isqrt(n) + 1):
+        if sieve[p]:
+            sieve[p * p :: p] = bytes(len(range(p * p, n + 1, p)))
+    return [(p, n - p) for p in range(2, n // 2 + 1) if sieve[p] and sieve[n - p]]
+'''
+
+# p < q: n = 4 returns [], not [(2, 2)].
+[[impl]]
+name = "goldbach_strict_decoy"
+spec = "goldbach_pairs"
+decoy = true
+src = '''
+def goldbach_strict_decoy(n):
+    sieve = [False, False] + [True] * max(n - 1, 0)
+    for p in range(2, n + 1):
+        if sieve[p]:
+            for m in range(p * p, n + 1, p):
+                sieve[m] = False
+    return [(p, n - p) for p in range(2, n // 2 + 1) if sieve[p] and sieve[n - p] and p < n - p]
+'''
+
+# 1 counted as prime: n = 2 returns [(1, 1)], not [].
+[[impl]]
+name = "goldbach_one_decoy"
+spec = "goldbach_pairs"
+decoy = true
+src = '''
+def goldbach_one_decoy(n):
+    sieve = [False] + [True] * max(n, 0)
+    for p in range(2, n + 1):
+        if sieve[p]:
+            for m in range(p * p, n + 1, p):
+                sieve[m] = False
+    return [(p, n - p) for p in range(1, n // 2 + 1) if sieve[p] and sieve[n - p]]
+'''
+
+# ---- convex hull -----------------------------------------------------------------
+# Gift wrapping: each of the h vertices scans every point, O(n h). Points in
+# general position: with three collinear points on a hull edge the wrap can
+# stop early or never stop.
+[[impl]]
+name = "hull_wrap"
+spec = "convex_hull"
+decoy = false
+src = '''
+def hull_wrap(points):
+    points = list(set(points))
+    if len(points) <= 1:
+        return points
+    hull = []
+    p = min(points)
+    while True:
+        hull.append(p)
+        q = points[0]
+        for r in points[1:]:
+            if q == p or (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0:
+                q = r
+        p = q
+        if p == hull[0]:
+            break
+    return hull
+'''
+
+# Andrew's monotone chain: sort, then one pass for the lower and one for the
+# upper hull, popping non-left turns: O(n log n). Exact int/bool pairs only
+# (float turns can round differently from the wrap's); anything else keeps the
+# wrap. Collinear input is outside the spec: the chain returns the strict hull,
+# where the wrap stops early or never stops.
+[[impl]]
+name = "hull_monotone"
+spec = "convex_hull"
+decoy = false
+src = '''
+def hull_monotone(points):
+    ints = (int, bool)
+    pts = list(set(points))
+    if not all(p.__class__ is tuple and len(p) == 2 and p[0].__class__ in ints and p[1].__class__ in ints for p in pts):
+        if len(pts) <= 1:
+            return pts
+        hull = []
+        p = min(pts)
+        while True:
+            hull.append(p)
+            q = pts[0]
+            for r in pts[1:]:
+                if q == p or (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0:
+                    q = r
+            p = q
+            if p == hull[0]:
+                break
+        return hull
+    if len(pts) <= 1:
+        return pts
+    pts.sort()
+    chains = []
+    for order in (pts, pts[::-1]):
+        chain = []
+        for r in order:
+            while len(chain) >= 2:
+                o, q = chain[-2], chain[-1]
+                if (q[0] - o[0]) * (r[1] - o[1]) - (q[1] - o[1]) * (r[0] - o[0]) > 0:
+                    break
+                chain.pop()
+            chain.append(r)
+        chains.append(chain[:-1])
+    return chains[0] + chains[1]
+'''
+
+# Lower hull only: the triangle (0, 0), (2, 0), (1, 1) returns two vertices.
+[[impl]]
+name = "hull_lower_decoy"
+spec = "convex_hull"
+decoy = true
+src = '''
+def hull_lower_decoy(points):
+    pts = sorted(set(points))
+    if len(pts) <= 1:
+        return pts
+    chain = []
+    for r in pts:
+        while len(chain) >= 2:
+            o, q = chain[-2], chain[-1]
+            if (q[0] - o[0]) * (r[1] - o[1]) - (q[1] - o[1]) * (r[0] - o[0]) > 0:
+                break
+            chain.pop()
+        chain.append(r)
+    return chain
+'''
+
+# Clockwise: the triangle (0, 0), (2, 0), (1, 1) returns (0, 0), (1, 1), (2, 0).
+[[impl]]
+name = "hull_clockwise_decoy"
+spec = "convex_hull"
+decoy = true
+src = '''
+def hull_clockwise_decoy(points):
+    pts = sorted(set(points))
+    if len(pts) <= 1:
+        return pts
+    chains = []
+    for order in (pts, pts[::-1]):
+        chain = []
+        for r in order:
+            while len(chain) >= 2:
+                o, q = chain[-2], chain[-1]
+                if (q[0] - o[0]) * (r[1] - o[1]) - (q[1] - o[1]) * (r[0] - o[0]) > 0:
+                    break
+                chain.pop()
+            chain.append(r)
+        chains.append(chain[:-1])
+    return (chains[0] + chains[1])[:1] + (chains[0] + chains[1])[:0:-1]
+'''
+
+# ---- squared distance matrix ------------------------------------------------------
+# Every ordered pair, both points unpacked each time: n^2 cells.
+[[impl]]
+name = "dist_full"
+spec = "distance_matrix"
+decoy = false
+src = '''
+def dist_full(points):
+    n = len(points)
+    D = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            x1, y1 = points[i]
+            x2, y2 = points[j]
+            D[i][j] = (x1 - x2) ** 2 + (y1 - y2) ** 2
+    return D
+'''
+
+# The matrix is symmetric and every point is unpacked once: half the cells, a
+# fraction of the unpacking. The output has n^2 entries, so this is the same
+# O(n^2) at a constant factor (~1.8x at n = 200), slower below ~15 points, so
+# small lists keep the full loop. Exact int/bool/float pairs only (x - y and
+# y - x are exact negations there), anything else keeps the full loop.
+[[impl]]
+name = "dist_symmetric"
+spec = "distance_matrix"
+decoy = false
+src = '''
+def dist_symmetric(points):
+    n = len(points)
+    D = [[0.0] * n for _ in range(n)]
+    if n < 16:
+        for i in range(n):
+            for j in range(n):
+                x1, y1 = points[i]
+                x2, y2 = points[j]
+                D[i][j] = (x1 - x2) ** 2 + (y1 - y2) ** 2
+        return D
+    xs = []
+    ys = []
+    for p in points:
+        x, y = p
+        xs.append(x)
+        ys.append(y)
+    if not all(v.__class__ in (int, bool, float) for v in xs + ys):
+        for i in range(n):
+            for j in range(n):
+                x1, y1 = points[i]
+                x2, y2 = points[j]
+                D[i][j] = (x1 - x2) ** 2 + (y1 - y2) ** 2
+        return D
+    for i in range(n):
+        x1 = xs[i]
+        y1 = ys[i]
+        row = D[i]
+        for j in range(i, n):
+            d = (x1 - xs[j]) ** 2 + (y1 - ys[j]) ** 2
+            row[j] = d
+            D[j][i] = d
+    return D
+'''
+
+# Unrooted: the distance without the square, [(0, 0), (3, 4)] gives 5 not 25.
+[[impl]]
+name = "dist_root_decoy"
+spec = "distance_matrix"
+decoy = true
+src = '''
+def dist_root_decoy(points):
+    return [[((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5 for q in points] for p in points]
+'''
+
+# Upper triangle only: [(0, 0), (1, 0)] leaves D[1][0] at 0.0, not 1.
+[[impl]]
+name = "dist_upper_decoy"
+spec = "distance_matrix"
+decoy = true
+src = '''
+def dist_upper_decoy(points):
+    n = len(points)
+    D = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i, n):
+            D[i][j] = (points[i][0] - points[j][0]) ** 2 + (points[i][1] - points[j][1]) ** 2
+    return D
+'''
+
+# ---- 0/1 knapsack ---------------------------------------------------------------------
+# A row of the table per item: n * capacity cells.
+[[impl]]
+name = "knap_table"
+spec = "knapsack"
+decoy = false
+src = '''
+def knap_table(weights, values, capacity):
+    n = len(weights)
+    dp = [[0] * (capacity + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        w, v = weights[i - 1], values[i - 1]
+        for c in range(capacity + 1):
+            dp[i][c] = dp[i - 1][c]
+            if w <= c:
+                dp[i][c] = max(dp[i][c], dp[i - 1][c - w] + v)
+    return dp[n][capacity]
+'''
+
+# One row, rebuilt per item from the old row with a single comprehension:
+# O(capacity) memory and no per-cell indexing. Still n * capacity cells, so a
+# constant factor, not a better bound (the problem is pseudo-polynomial). Exact
+# non-negative int weights and int values, capacity >= 0, one value per weight;
+# anything else keeps the table.
+[[impl]]
+name = "knap_row"
+spec = "knapsack"
+decoy = false
+src = '''
+def knap_row(weights, values, capacity):
+    ints = (int, bool)
+    n = len(weights)
+    if (
+        capacity.__class__ not in ints
+        or capacity < 0
+        or len(values) < n
+        or not all(w.__class__ in ints and w >= 0 for w in weights)
+        or not all(v.__class__ in ints for v in values[:n])
+    ):
+        dp = [[0] * (capacity + 1) for _ in range(n + 1)]
+        for i in range(1, n + 1):
+            w, v = weights[i - 1], values[i - 1]
+            for c in range(capacity + 1):
+                dp[i][c] = dp[i - 1][c]
+                if w <= c:
+                    dp[i][c] = max(dp[i][c], dp[i - 1][c - w] + v)
+        return dp[n][capacity]
+    row = [0] * (capacity + 1)
+    for w, v in zip(weights, values):
+        if w > capacity:
+            continue
+        row[w:] = [x if x >= y + v else y + v for x, y in zip(row[w:], row)]
+    return row[capacity]
+'''
+
+# Items reusable (cells updated in place, low capacity first): weights [1],
+# values [1], capacity 2 returns 2, not 1.
+[[impl]]
+name = "knap_unbounded_decoy"
+spec = "knapsack"
+decoy = true
+src = '''
+def knap_unbounded_decoy(weights, values, capacity):
+    row = [0] * (capacity + 1)
+    for w, v in zip(weights, values):
+        for c in range(w, capacity + 1):
+            row[c] = max(row[c], row[c - w] + v)
+    return row[capacity]
+'''
+
+# Weight must be strictly under the capacity: weights [1], values [1], capacity 1
+# returns 0, not 1.
+[[impl]]
+name = "knap_strict_decoy"
+spec = "knapsack"
+decoy = true
+src = '''
+def knap_strict_decoy(weights, values, capacity):
+    row = [0] * (capacity + 1)
+    for w, v in zip(weights, values):
+        for c in range(capacity, w, -1):
+            row[c] = max(row[c], row[c - w] + v)
+    return row[capacity]
+'''

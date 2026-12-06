@@ -304,6 +304,17 @@ report gives the largest length that was fully proved.
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
 | `matrix_multiply` | `A * B` for square integer matrices | columns of `B` once, then `sum(map(mul, row, col))` per cell, int matrices of 6 or more rows only, timed (library); still O(n^3), a constant factor |
+| `max_subarray_ninf` | largest sum of a non-empty contiguous run, `-inf` for `[]` (`max_subarray` returns 0) | Kadane on exact ints (library); O(n) |
+| `max_product` | largest product of a non-empty contiguous run, `-inf` for `[]` | best and worst product ending at each element, exact ints (library); O(n) |
+| `closest_pair` | smallest `abs(a[i] - a[j])` over `i < j`, `inf` without a pair (`min_pair_diff` returns `None`) | sort and compare neighbours, exact ints (library); O(n log n) |
+| `longest_palindrome_str` | the longest palindromic substring itself, the leftmost on a tie (`longest_palindrome` returns the length) | Manacher, `str` only, timed (library); O(n) |
+| `pascal_table` | Pascal's triangle as an `(n + 1) x (n + 1)` table, zeros above the diagonal | a row is the previous row plus itself shifted, one `map(add, ...)` per row, `n >= 256` only, timed (library); the table has n^2 entries, so a constant factor and the rewrite is withheld |
+| `coprime_pairs` | every pair `1 <= i < j <= n` with no common divisor above 1, by `i` then `j` | cross out the multiples of the primes of `i` with slice assignments, `n >= 128` only (library); O(n^2) output, a constant factor, rewrite withheld |
+| `congruent_pairs` | every index pair `i < j` whose values differ by a multiple of a non-zero modulus | bucket indices by residue, pair within a bucket, exact ints (library); O(n + k) for k pairs |
+| `goldbach_pairs` | every `(p, q)` with `p <= q` prime and `p + q == n`, by `p` | one sieve and one pass over `p <= n / 2`, timed (library); O(n log log n). The function must define its own `is_prime` for `--run` to execute it |
+| `convex_hull` | hull vertices counter-clockwise from the least point, **no three points collinear** | Andrew's monotone chain, exact int pairs (library); O(n log n). Gift wrapping stops early or never stops on collinear hull points; the chain returns the strict hull there |
+| `distance_matrix` | squared Euclidean distance between every two points | fill one triangle and mirror it, points unpacked once, 16 or more points (library); n^2 entries, a constant factor, rewrite withheld |
+| `knapsack` | 0/1 knapsack value, weights `>= 0` | one row rebuilt per item with a comprehension, timed (library); still O(n * capacity), a constant factor (3-4x), rewrite withheld |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -356,6 +367,17 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
 - `matrix_multiply`: rows of `B` used as columns, i.e. `A * B^T` (`[[0, 0], [0, 1]]` times `[[0, 0], [1, 0]]`); inner sum one term short (`[[1]]` times `[[1]]` gives `[[0]]`).
+- `max_subarray_ninf`: best starts at the value 0 (`[-1]` gives 0, not -1); largest prefix sum (`[-1, 2]` gives 1, not 2).
+- `max_product`: only the best product carried (`[-2, 1, -2]` gives 1, not 4); no fresh start at an element (`[-2, 1]` gives -2, not 1).
+- `closest_pair`: neighbours in the original order (`[-1, 0, -1]` gives 1, not 0); 0 for "no pair" (`[]` gives 0, not `inf`).
+- `longest_palindrome_str`: the rightmost palindrome on a tie (`"ab"` gives `"b"`); odd centres only (`"aa"` gives `"a"`).
+- `pascal_table`: rows stopping at the diagonal (`n = 1` gives `[[1], [1, 1]]`); one row short (`n = 0` gives `[]`).
+- `coprime_pairs`: `j = i` allowed (`n = 1` gives `[(1, 1)]`); `j` as the outer loop (`n = 4` lists `(2, 3)` before `(1, 4)`).
+- `congruent_pairs`: equal values instead of equal residues (`[0, 2]`, modulus 2); pairs grouped by bucket instead of by `i` (`[0, 1, 1, 0, 0]`).
+- `goldbach_pairs`: `p < q` (`n = 4` loses `(2, 2)`); 1 counted as prime (`n = 2` gives `(1, 1)`).
+- `convex_hull`: the lower hull only (a triangle loses its top vertex); clockwise order.
+- `distance_matrix`: the distance without the square (`[(0, 0), (3, 4)]` gives 5, not 25); the upper triangle only (`D[1][0]` stays 0).
+- `knapsack`: items reusable (`[1]`, `[1]`, capacity 2 gives 2, not 1); weight strictly under the capacity (`[1]`, `[1]`, capacity 1 gives 0).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
