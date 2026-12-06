@@ -3622,3 +3622,82 @@ def substr_empty_decoy(text, pat):
         i = text.find(pat, i + 1)
     return result
 '''
+
+# ---- longest palindromic substring -------------------------------------
+# Expand around every centre (odd and even): O(n^2).
+[[impl]]
+name = "pal_expand"
+spec = "longest_palindrome"
+decoy = false
+src = '''
+def pal_expand(s):
+    best = 0
+    for c in range(len(s)):
+        for lo, hi in ((c, c), (c, c + 1)):
+            while lo >= 0 and hi < len(s) and s[lo] == s[hi]:
+                lo -= 1
+                hi += 1
+            if hi - lo - 1 > best:
+                best = hi - lo - 1
+    return best
+'''
+
+# Manacher: a separator between characters makes every palindrome odd; radii
+# reuse the mirror of the rightmost one. A '#' inside s is safe: mirrored
+# positions have the same parity, so a separator never meets a character.
+# O(n).
+[[impl]]
+name = "pal_manacher"
+spec = "longest_palindrome"
+decoy = false
+src = '''
+def pal_manacher(s):
+    t = "#" + "#".join(s) + "#"
+    n = len(t)
+    rad = [0] * n
+    centre = right = 0
+    for i in range(n):
+        if i < right:
+            rad[i] = min(right - i, rad[2 * centre - i])
+        while i - rad[i] - 1 >= 0 and i + rad[i] + 1 < n and t[i - rad[i] - 1] == t[i + rad[i] + 1]:
+            rad[i] += 1
+        if i + rad[i] > right:
+            centre, right = i, i + rad[i]
+    return max(rad)
+'''
+
+# Odd centres only: "aa" returns 1, not 2.
+[[impl]]
+name = "pal_odd_decoy"
+spec = "longest_palindrome"
+decoy = true
+src = '''
+def pal_odd_decoy(s):
+    best = 0
+    for c in range(len(s)):
+        lo = hi = c
+        while lo >= 0 and hi < len(s) and s[lo] == s[hi]:
+            lo -= 1
+            hi += 1
+        if hi - lo - 1 > best:
+            best = hi - lo - 1
+    return best
+'''
+
+# Even centres only: "a" returns 0, not 1.
+[[impl]]
+name = "pal_even_decoy"
+spec = "longest_palindrome"
+decoy = true
+src = '''
+def pal_even_decoy(s):
+    best = 0
+    for c in range(len(s)):
+        lo, hi = c, c + 1
+        while lo >= 0 and hi < len(s) and s[lo] == s[hi]:
+            lo -= 1
+            hi += 1
+        if hi - lo - 1 > best:
+            best = hi - lo - 1
+    return best
+'''

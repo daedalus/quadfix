@@ -170,6 +170,8 @@ HAND = [
     ("min_pair_diff", ([4, 9, 1, 8],), 1),  # 9 and 8, not neighbours in the list
     ("min_pair_diff", ([7],), None),  # no pair
     ("substring_all", ("aaaa", "aa"), [0, 1, 2]),  # overlapping matches
+    ("longest_palindrome", ("babad",), 3),  # bab or aba
+    ("longest_palindrome", ("cbbd",), 2),  # even length
 ]
 
 

@@ -631,6 +631,14 @@ def oracle_substring_all(text, pat):
     return [i for i in range(len(text) - len(pat) + 1) if text[i : i + len(pat)] == pat]
 
 
+def oracle_longest_palindrome(s):
+    # length of the longest substring equal to its reverse; 0 for ""
+    return max(
+        (j - i for i in range(len(s)) for j in range(i + 1, len(s) + 1) if s[i:j] == s[i:j][::-1]),
+        default=0,
+    )
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1639,5 +1647,22 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
         timed=True,
+    ),
+    "longest_palindrome": Spec(
+        "longest_palindrome",
+        1,
+        "length of the longest palindromic substring",
+        oracle_longest_palindrome,
+        lambda: (("".join(t),) for n in range(9) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        lambda n, rng: [
+            ("a" * n,),
+            ("ab" * (n // 2),),
+            ("a" * (n // 2) + "b" + "a" * (n // 2),),
+            ("".join(rng.choice("ab") for _ in range(n)),),
+        ],
+        ProofDomain(nested=True),
     ),
 }
