@@ -2647,3 +2647,153 @@ def maxscale_hoisted(a):
     high = max(a)
     return [x / high for x in a]
 '''
+
+
+# ---- staircase sum flattened to one loop ----------------------------------
+# sum of f(k, j) over 0 <= k < n, k <= j < g(k): the double sum as one loop
+# over the flattened index i, by inverting the prefix sums of the row widths.
+
+# The flat enumeration: one g(k) call per row, one f(k, j) per pair. O(T), T terms.
+
+[[impl]]
+name = "single_sum_scan"
+spec = "single_sum"
+decoy = false
+src = '''
+def single_sum_scan(n, g, f):
+    total = 0
+    k = 0
+    j = 0
+
+    while k < n:
+        end = g(k)
+
+        while j < end:
+            total += f(k, j)
+            j += 1
+
+        k += 1
+        j = k
+
+    return total
+'''
+
+# The single loop: prefix sums of the row widths, one binary search per
+# flattened index. O(T log n): the search dominates, not the enumeration.
+
+[[impl]]
+name = "single_sum_bisect"
+spec = "single_sum"
+decoy = false
+src = '''
+def single_sum_bisect(n, g, f):
+    lengths = [max(0, g(k) - k) for k in range(n)]
+
+    prefix = [0]
+    for length in lengths:
+        prefix.append(prefix[-1] + length)
+
+    total = 0
+
+    for i in range(prefix[-1]):
+        lo, hi = 0, n
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if prefix[mid + 1] <= i:
+                lo = mid + 1
+            else:
+                hi = mid
+
+        k = lo
+        j = k + i - prefix[k]
+
+        total += f(k, j)
+
+    return total
+'''
+
+# The quadratic rescan: the prefix sums are recomputed inside the loop, so
+# every flattened index pays O(n) in C-level sum(slice): one line, ~n^2 on the
+# clock (Spec(timed=True) times it).
+
+[[impl]]
+name = "single_sum_rescan"
+spec = "single_sum"
+decoy = false
+src = '''
+def single_sum_rescan(n, g, f):
+    lengths = [max(0, g(k) - k) for k in range(n)]
+
+    total_terms = sum(lengths)
+    total = 0
+    k = 0
+
+    for i in range(total_terms):
+        while k < n and i >= sum(lengths[:k + 1]):
+            k += 1
+
+        j = k + i - sum(lengths[:k])
+
+        total += f(k, j)
+
+    return total
+'''
+
+# k < j instead of k <= j: the diagonal pair is dropped (n = 1, g(0) = 1).
+
+[[impl]]
+name = "single_sum_strict_decoy"
+spec = "single_sum"
+decoy = true
+src = '''
+def single_sum_strict_decoy(n, g, f):
+    total = 0
+    k = 0
+
+    while k < n:
+        j = k + 1
+        end = g(k)
+
+        while j < end:
+            total += f(k, j)
+            j += 1
+
+        k += 1
+
+    return total
+'''
+
+# No max(0, .): a row above the diagonal (g(k) < k) gets a negative width,
+# the prefix stops being monotone and the binary search mislands
+# (n = 2, bounds (2, 0)).
+
+[[impl]]
+name = "single_sum_unclamped_decoy"
+spec = "single_sum"
+decoy = true
+src = '''
+def single_sum_unclamped_decoy(n, g, f):
+    lengths = [g(k) - k for k in range(n)]
+
+    prefix = [0]
+    for length in lengths:
+        prefix.append(prefix[-1] + length)
+
+    total = 0
+
+    for i in range(prefix[-1]):
+        lo, hi = 0, n
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if prefix[mid + 1] <= i:
+                lo = mid + 1
+            else:
+                hi = mid
+
+        k = lo
+        j = k + i - prefix[k]
+
+        total += f(k, j)
+
+    return total
+'''

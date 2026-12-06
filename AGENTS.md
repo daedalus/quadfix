@@ -13,6 +13,7 @@ someone else's program unguarded.
 |------|-----------|
 | `README.md` | Changing CLI flags, output, exit codes, specs, or what is claimed as proven. |
 | `formal/README.md` | Touching a linear replacement, a decoy, or the `cegis` loop. |
+| `docs/LIBRARY_ANATOMY.md` | Adding or changing a library problem or pattern (spec, `[[impl]]`s, sketches, probes, proof domains, TLA+ models). |
 
 ## Hard Rules
 
@@ -103,6 +104,10 @@ someone else's program unguarded.
 7. `git commit` — hooks run ruff, pytest and impactguard. Fix warnings, recommit, push.
 
 ## Workflow: add a problem
+
+Read `docs/LIBRARY_ANATOMY.md` first: it maps every piece of the library
+(`SPECS`, `library.toml`, sketches, probes, proof domains, TLA+ models) and
+the checklist below in full.
 
 1. Write the spec from the mathematical definition: oracle, bounded-exhaustive inputs, random inputs. Register it in `SPECS`.
 2. Add slow, fast and decoy implementations to `library.toml`. The decoy must fail with a minimal counterexample.

@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 38 model cfgs (2k–796k
+> **Status: machine-checked.** TLC finds no error in the 39 model cfgs (2k–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -66,6 +66,7 @@ two ways:
 | `Normalized` | `norm_hoisted` / `norm_running_decoy` | output = oracle as exact fractions (inputs with a nonzero sum), the hoisted total never changes, termination; integers only |
 | `MinShifted` | `minshift_hoisted` / `minshift_running_decoy` | output = oracle, the hoisted minimum never changes, the empty list returns `[]`, termination; integers only |
 | `MaxScaled` | `maxscale_hoisted` / `maxscale_running_decoy` | output = oracle as exact fractions (inputs with a nonzero maximum), the hoisted maximum never changes, the empty list returns `[]`, termination; integers only |
+| `SingleSum` | `single_sum_scan` / `single_sum_strict_decoy` | total = oracle, total = sum over the pairs visited so far, one pair per step so trips ≤ \|Pairs\|, termination; every n ≤ MaxN, every g in [0..MaxN−1 → 0..MaxG] and every f over the staircase pairs |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -113,6 +114,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config CountEach.cfg CountEach.tl
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Normalized.cfg Normalized.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config MinShifted.cfg MinShifted.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config MaxScaled.cfg MaxScaled.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SingleSum.cfg SingleSum.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -153,6 +155,7 @@ java -cp tla2tools.jar tlc2.TLC -config CountEach_decoy.cfg CountEach.tla # a = 
 java -cp tla2tools.jar tlc2.TLC -config Normalized_decoy.cfg Normalized.tla # e.g. a = <<1, 2>>
 java -cp tla2tools.jar tlc2.TLC -config MinShifted_decoy.cfg MinShifted.tla # e.g. a = <<3, 1>>
 java -cp tla2tools.jar tlc2.TLC -config MaxScaled_decoy.cfg MaxScaled.tla # e.g. a = <<1, 2>>
+java -cp tla2tools.jar tlc2.TLC -config SingleSum_decoy.cfg SingleSum.tla # e.g. n = 1, g[0] = 1, f(0, 0) = 1
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -170,7 +173,10 @@ windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6
 `RevDist` every signed permutation with n ≤ 4; `TriPairs`/`TriPairsIncl` every
 n ≤ 8 (negative n, where the ranges are empty, is Python-only). `PrefixSums`, `SuffixMax`, `PrefixMin`, `Normalized`, `MinShifted` and `MaxScaled`
 use values {0..3} and length ≤ 6; `FilterIn` and `SubsetCheck` the `FilterNotin`
-bounds; `CountEach` values {0, 1} plus `U`, length ≤ 5. Float, NaN
+bounds; `CountEach` values {0, 1} plus `U`, length ≤ 5; `SingleSum` every
+n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
+{0, 1} (negative n and g(k) < 0, where the ranges are empty, is Python-only).
+Float, NaN
 and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,
 `two_sum`, `majority_vote`, `levenshtein`, `centered`, `pareto_front`); for the
@@ -208,8 +214,8 @@ stack is needed.
 `cycle_visited`, `cycle_floyd`, `csort_counting`, `lev_myers_bitparallel`,
 `sim_myers_normalised`, `lev_coarse_blockdiff`, `paint_skiplist`,
 `overlap_bisect`, `center_hoisted`, `tdist_reroot`, `ecomp_unionfind`,
-`pareto_sweep`, `shapes_intern`, `revdist_stack`, `tri_pairs_closed` and
-`tri_pairs_incl_closed` are only model-checked in
+`pareto_sweep`, `shapes_intern`, `revdist_stack`, `tri_pairs_closed`,
+`tri_pairs_incl_closed` and `single_sum_scan` are only model-checked in
 TLA+ (bounded). `hamming_distance` has no replacement to check. Their
 all-input proofs, and a link between these models and the Python source (the
 Lean and TLA+ code is a hand translation), are left open.

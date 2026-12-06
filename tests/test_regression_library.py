@@ -152,6 +152,7 @@ HAND = [
     ("normalized", ([1, 3],), [0.25, 0.75]),  # 1/4 and 3/4
     ("min_shifted", ([4, 6, 5],), [0, 2, 1]),
     ("max_scaled", ([2, 4],), [0.5, 1.0]),
+    ("single_sum", (4, acl.stair_gapped, acl.term_count), 6),  # rows k % 3 != 0 hold 3 terms
 ]
 
 

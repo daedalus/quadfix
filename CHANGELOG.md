@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `single_sum` problem: the staircase double sum `sum of f(k, j) over 0 <= k < n, k <= j < g(k)` as
+  one flattened loop, from the five loop shapes of the pattern family (flat enumeration, prefix +
+  binary search, prefix + two-pointer, recomputed prefix sums, `find_k` helper form). The library
+  holds the scan, the bisect inversion and the rescan (the prefix sums recomputed inside the loop:
+  quadratic, the work hidden in C-level `sum(slice)`), plus two decoys (diagonal dropped, `max(0, .)`
+  missing); `Spec(timed=True)` times the rescan's hidden quadratic cost, and the first arity-3 spec
+  needs `ProofDomain(with_int=True, with_funcs=True)` (the `(g, f)` callables are filled in after the
+  symbolic integer; `--prove` still reports `range(n)` unsupported) and `PROBES[3]` for behavioural
+  signatures. The pointer and helper shapes tie or beat the scan only by measurement noise or an
+  unsound `O(n)` bound (`g` can return `k * k`), so they are test surface forms, not library impls.
+  TLA+ model `formal/tla/SingleSum.tla` (every `n`, `g` and `f` up to the bounds) with a decoy cfg
 - Power-of-two modulo matching (`air.py`): `x % (1 << y)`, `x % (2 ** y)` and the `%=` forms (parentheses optional)
   are reported with the fix `x & ((1 << y) - 1)`, identical for ints, negatives included; string formatting
   (`"%d" % (1 << y)`) and non-power-of-two moduli (`3 << y`, `2 ** y + 1`) are ignored. Hint only: no library

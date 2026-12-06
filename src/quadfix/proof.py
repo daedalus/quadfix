@@ -391,13 +391,32 @@ def _second_args(domain: ProofDomain, n: int, target):
     return range(1, n + 2) if domain.with_k else (target,)
 
 
+def proof_g(k):
+    # g for the with_funcs domain: rows of width 0, 1 and 2, empty rows included
+    return k + (k % 3)
+
+
+def proof_f(k, j):
+    # f for the with_funcs domain: distinct, nonzero off the diagonal
+    return (j - k) * (k + 1)
+
+
+PROOF_FUNCS = (proof_g, proof_f)  # the (g, f) callables after the symbolic integer
+
+
+def proof_funcs(domain: ProofDomain) -> tuple:
+    """The (g, f) callables the with_funcs domain fills in after the integer."""
+    return PROOF_FUNCS if domain.with_funcs else ()
+
+
 def prove_equivalent(
     f: Callable, g: Callable, domain: ProofDomain, max_n: int, timeout: float = 60.0
 ) -> Proof:
     """Prove f and g behave identically (same result, or same exception type) on
     every list of integers of length <= max_n (and every k in 1..n+1 when the
     domain has a window argument, or every integer target when it has a target
-    argument), or on one symbolic integer argument when domain.with_int, or
+    argument), or on one symbolic integer argument when domain.with_int (with
+    the domain's (g, f) callables trailing it when domain.with_funcs), or
     return the smallest counterexample."""
     global _PATH
     require_z3()
@@ -414,11 +433,13 @@ def prove_equivalent(
         with _Alarm(deadline):
             if domain.with_int:
                 # one symbolic integer: every integer at once, no lengths to
-                # enumerate; max_n only bounds what a report shows
+                # enumerate; max_n only bounds what a report shows. with_funcs
+                # fills the (g, f) callables in after it.
                 n = SymInt(z3.Int("n"))
-                model = _explore(f, g, lambda: (n,), [], deadline, proof)
+                tail = proof_funcs(domain)
+                model = _explore(f, g, lambda: (n, *tail), [], deadline, proof)
                 if model is not None:
-                    cex = [model.eval(n.e, model_completion=True).as_long()]
+                    cex = [model.eval(n.e, model_completion=True).as_long(), *tail]
                     proof.status = "counterexample"
                     proof.counterexample = cex
                     proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))

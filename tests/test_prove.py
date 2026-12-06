@@ -245,3 +245,12 @@ def test_tri_pairs_proof_reports_unsupported_not_vacuous():
     assert domain.with_int
     p = acl.prove_equivalent(lib("tri_pairs_scan"), lib("tri_pairs_closed"), domain, 5)
     assert p.status == "unsupported"
+
+
+def test_single_sum_proof_reports_unsupported_not_vacuous():
+    # the domain fills the (g, f) callables in, but range(n) still needs a
+    # concrete value: never a vacuous equivalence over mismatched arity
+    domain = acl.SPECS["single_sum"].proof_domain
+    assert domain.with_int and domain.with_funcs
+    p = acl.prove_equivalent(lib("single_sum_rescan"), lib("single_sum_scan"), domain, 5)
+    assert p.status == "unsupported"

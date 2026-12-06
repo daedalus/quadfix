@@ -38,6 +38,7 @@ class ProofDomain:
     with_target: bool = False  # second argument t, any integer (symbolic)
     with_int: bool = False  # one symbolic integer argument (not a list)
     with_list: bool = False  # second argument a list of any length 0..n (symbolic)
+    with_funcs: bool = False  # trailing (g, f) callables after the symbolic integer
     nested: bool = False  # argument is a list of lists: integer lists cannot reach it
 
 
@@ -442,6 +443,82 @@ def oracle_min_shifted(a):
 def oracle_max_scaled(a):
     # each element divided by the maximum of all of them; ZeroDivisionError on a zero max
     return [x / max(a) for x in a]
+
+
+def oracle_single_sum(n, g, f):
+    # sum of f(k, j) over the staircase region 0 <= k < n, k <= j < g(k);
+    # a row with g(k) <= k holds no terms, and n <= 0 is empty
+    return sum(f(k, j) for k in range(n) for j in range(k, g(k)))
+
+
+def stair_empty(k):
+    # g: every row is empty, g(k) = k
+    return k
+
+
+def stair_unit(k):
+    # g: every row holds exactly one term, the diagonal
+    return k + 1
+
+
+def stair_wide(k):
+    # g: the row at k is as wide as the index itself, g(k) = 2k + 1
+    return 2 * k + 1
+
+
+def stair_gapped(k):
+    # g: every third row is empty, the others hold three terms
+    return k if k % 3 == 0 else k + 3
+
+
+def stair_chaotic(k):
+    # g: non-monotone, rows above and below the diagonal
+    return (7 * k + 3) % 5 + (k % 2) * 6 - 1
+
+
+G_ROWS = (stair_empty, stair_unit, stair_wide, stair_gapped, stair_chaotic)
+
+
+def term_count(k, j):
+    # f: count the pairs, so g(k) = n degenerates to tri_pairs
+    return 1
+
+
+def term_offset(k, j):
+    # f: how far the pair reaches past the diagonal
+    return j - k
+
+
+def term_weighted(k, j):
+    # f: weights that differ on every pair
+    return (k + 1) * (j + 2)
+
+
+def term_signed(k, j):
+    # f: negative terms, so the total can be negative
+    return k - 2 * j
+
+
+F_TERMS = (term_count, term_offset, term_weighted, term_signed)
+
+
+def stair_from_bounds(bounds: tuple):
+    """g that repeats a tuple of row bounds: k -> bounds[k % len(bounds)]."""
+
+    def g(k):
+        return bounds[k % len(bounds)]
+
+    return g
+
+
+def stair_worst(k):
+    # g for growth: every row holds three terms, ~n terms with k growing
+    return k + 3
+
+
+def term_worst(k, j):
+    # f for growth: cheap arithmetic, nonzero off the diagonal
+    return (j - k) * (k + 1)
 
 
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
@@ -1252,5 +1329,25 @@ SPECS: dict[str, Spec] = {
             if not a or max(a) != 0
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng, 1)],
+    ),
+    "single_sum": Spec(
+        "single_sum",
+        3,
+        "sum of f(k, j) over the index pairs 0 <= k < n, k <= j < g(k)",
+        oracle_single_sum,
+        lambda: ((n, g, f) for n in range(-3, 6) for g in G_ROWS for f in F_TERMS),
+        lambda rng: [
+            (
+                rng.randint(-3, 14),
+                stair_from_bounds(tuple(rng.randint(-2, 16) for _ in range(6))),
+                F_TERMS[rng.randrange(len(F_TERMS))],
+            )
+            for _ in range(300)
+        ],
+        # rows of constant width: ~n terms, k growing down the rows, so the
+        # rescan's recomputed prefix sums cost ~n per term in C builtins
+        lambda n, rng: [(n, stair_worst, term_worst)],
+        ProofDomain(with_int=True, with_funcs=True),
+        timed=True,
     ),
 }

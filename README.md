@@ -284,6 +284,7 @@ report gives the largest length that was fully proved.
 | `normalized` | each element divided by the sum of all | sum hoisted out of the loop (library) |
 | `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (library) |
 | `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (library) |
+| `single_sum` | sum of `f(k, j)` over the pairs `0 <= k < n, k <= j < g(k)` | flat two-variable enumeration; the flattened single loop recomputing the prefix sums per index is quadratic, timed (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -323,6 +324,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `prefix_min`: sentinel 0 instead of the first element (`[2, 3]` gives `[0, 0]`).
 - `filter_in`, `subset_check`, `count_each`: hash-only versions raise on unhashable elements (`[[0]]`); `set(a) & set(b)` drops order and repeats; `len(set(a) & set(b)) == len(a)` is False for `[1, 1]` in `[1]`; counting from the item on gives `[2, 1]` for `[1, 1]`.
 - `normalized`, `min_shifted`, `max_scaled`: the total, minimum or maximum of the prefix seen so far, a stale cache (`[1, 3]`, `[3, 1]`, `[1, 2]`).
+- `single_sum`: `k < j` drops every diagonal pair (`n = 1`, `g(0) = 1` gives 0, not 1); no `max(0, .)` lets a row above the diagonal (`g(1) = 0`) make its length negative, so the prefix stops being monotone and the binary search mislands (`n = 2`, bounds `(2, 0)` gives 1, not 2).
 
 The last eight come from `daedalus/fuzzer`; only the exact,
 behaviour-preserving part of each change is a problem here (sampling, MinHash
