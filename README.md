@@ -299,6 +299,7 @@ report gives the largest length that was fully proved.
 | `substring_all` | every start of a pattern in a text, overlapping matches, the empty pattern at every position | Z-function over `pat + sentinel + text`, `str` only, timed (library); O(n + m), see the note below |
 | `longest_palindrome` | length of the longest palindromic substring | Manacher (library); O(n) |
 | `ncr` | binomial coefficient `C(n, r)` for `0 <= r <= n` | `math.comb` on exact ints (library); constant factor over the factorial form, rewrite withheld when only that gain is measured |
+| `factorial` | `n!` for integers `n >= 0` | binary splitting: pairwise product tree, the running product below 512 factors, timed (library); subquadratic big-int work, rewrite withheld when the gain is not measured |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -346,6 +347,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `substring_all`: resuming after each match, like `str.count`, loses overlaps (`"aaa"`, `"aa"` gives `[0]`); the empty pattern matching nowhere (`"ab"`, `""`).
 - `longest_palindrome`: odd centres only (`"aa"` gives 1, not 2); even centres only (`"a"` gives 0, not 1).
 - `ncr`: division truncated before the next factor (`C(4, 2)` gives 4, not 6); numerator one factor too long (`C(2, 0)` gives 2, not 1).
+- `factorial`: an odd leftover factor dropped when pairing (`4!` gives 6, not 24); range one short (`2!` gives 1, not 2).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

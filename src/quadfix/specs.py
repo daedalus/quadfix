@@ -647,6 +647,14 @@ def oracle_ncr(n, r):
     return row[r]
 
 
+def oracle_factorial(n):
+    # n! from n! = n * (n - 1)!, 0! = 1: 5! = 120
+    table = [1]
+    for k in range(1, n + 1):
+        table.append(k * table[-1])
+    return table[n]
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1682,6 +1690,17 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(n, rng.randint(0, n)) for n in (rng.randint(0, 60) for _ in range(300))],
         lambda n, rng: [(n, n // 2), (n, n), (n, 1), (2 * n, n)],
         ProofDomain(nested=True),
+        timed=True,
+    ),
+    "factorial": Spec(
+        "factorial",
+        1,
+        "factorial n! for integers n >= 0",
+        oracle_factorial,
+        lambda: ((n,) for n in range(12)),
+        lambda rng: [(rng.randint(0, 200),) for _ in range(300)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
         timed=True,
     ),
 }

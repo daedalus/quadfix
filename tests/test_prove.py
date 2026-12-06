@@ -256,6 +256,14 @@ def test_ncr_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_factorial_proof_reports_unsupported_not_vacuous():
+    # range(2, n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["factorial"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("factorial_loop"), lib("factorial_short_range_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_single_sum_proof_reports_unsupported_not_vacuous():
     # the domain fills the (g, f) callables in, but range(n) still needs a
     # concrete value: never a vacuous equivalence over mismatched arity

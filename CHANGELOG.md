@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `factorial` problem: `n!` for `n >= 0`. Reference: running product (`factorial_loop`, and the table form
+  `factorial_dp`, never chosen). Replacement: `factorial_tree`, binary splitting as a pairwise product list,
+  the running product below 512 factors. Two decoys (odd tail dropped, range one short). Recursive
+  `product(a, b)` helper forms, cached or not, are identified. `--prove` reports `unsupported`. TLA+ model `Factorial` with a decoy cfg
 - `ncr` problem: `C(n, r)` for `0 <= r <= n`. Reference: three factorials. Replacement: `math.comb` on exact ints
   inside the domain, factorials otherwise (same exceptions); the gcd loop `ncr_gcd` is a never-chosen reference. Two decoys (early division, extra numerator
   term). Both forms are `O(n^2)` bit work: `--run` identifies it, a rewrite is withheld unless the loop form

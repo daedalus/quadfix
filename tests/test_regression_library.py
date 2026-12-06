@@ -174,6 +174,8 @@ HAND = [
     ("longest_palindrome", ("cbbd",), 2),  # even length
     ("ncr", (4, 2), 6),
     ("ncr", (52, 5), 2598960),  # poker hands
+    ("factorial", (0,), 1),  # empty product
+    ("factorial", (20,), 2432902008176640000),
 ]
 
 

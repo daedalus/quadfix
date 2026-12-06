@@ -3789,3 +3789,82 @@ def ncr_extra_term_decoy(n, r):
         denom *= i
     return numer // denom
 '''
+
+# ---- factorial -----------------------------------------------------------
+# Running product: each multiply has a growing big-int operand, O(n^2) bit work.
+[[impl]]
+name = "factorial_loop"
+spec = "factorial"
+decoy = false
+src = '''
+def factorial_loop(n):
+    result = 1
+    for i in range(2, n + 1):
+        result *= i
+    return result
+'''
+
+# Table of every n!: same work as the loop, O(n) extra memory. Reference shape, never chosen.
+[[impl]]
+name = "factorial_dp"
+spec = "factorial"
+decoy = false
+src = '''
+def factorial_dp(n):
+    dp = [1] * (n + 1)
+
+    for i in range(2, n + 1):
+        dp[i] = i * dp[i - 1]
+
+    return dp[n]
+'''
+
+# Binary splitting: multiply neighbours pairwise so operands stay equal in size. Short
+# ranges keep the running product (the list of factors costs more than it saves).
+[[impl]]
+name = "factorial_tree"
+spec = "factorial"
+decoy = false
+src = '''
+def factorial_tree(n):
+    factors = range(2, n + 1)
+
+    # short range: running product, e.g. 5! = 2 * 3 * 4 * 5
+    if len(factors) < 512:
+        result = 1
+        for factor in factors:
+            result *= factor
+        return result
+
+    # long range: [2, 3, 4, 5, 6] -> [6, 20, 6] -> [120, 6] -> [720]; an odd tail carries over
+    nums = list(factors)
+    while len(nums) > 1:
+        nums = [a * b for a, b in zip(nums[::2], nums[1::2])] + nums[len(nums) // 2 * 2 :]
+    return nums[0]
+'''
+
+# Odd tail dropped when pairing: 4! returns 6, not 24.
+[[impl]]
+name = "factorial_drop_odd_decoy"
+spec = "factorial"
+decoy = true
+src = '''
+def factorial_drop_odd_decoy(n):
+    nums = list(range(2, n + 1))
+    while len(nums) > 1:
+        nums = [a * b for a, b in zip(nums[::2], nums[1::2])]
+    return nums[0] if nums else 1
+'''
+
+# Range stops one short: 2! returns 1, not 2.
+[[impl]]
+name = "factorial_short_range_decoy"
+spec = "factorial"
+decoy = true
+src = '''
+def factorial_short_range_decoy(n):
+    result = 1
+    for i in range(2, n):
+        result *= i
+    return result
+'''
