@@ -264,6 +264,37 @@ def test_factorial_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_primes_upto_proof_reports_unsupported_not_vacuous():
+    # range(2, n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["primes_upto"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("primes_trial"), lib("primes_mark_self_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_transitive_closure_proof_reports_unsupported_not_vacuous():
+    # a matrix is a list of lists: integer lists cannot reach it, so both sides would raise the
+    # same TypeError, a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["transitive_closure"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("closure_loop"), lib("closure_reflexive_decoy"), domain, 3)
+    assert p.status == "unsupported"
+
+
+def test_floyd_warshall_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["floyd_warshall"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("floyd_loop"), lib("floyd_k_inner_decoy"), domain, 3)
+    assert p.status == "unsupported"
+
+
+def test_matrix_multiply_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["matrix_multiply"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("matmul_loop"), lib("matmul_short_inner_decoy"), domain, 3)
+    assert p.status == "unsupported"
+
+
 def test_single_sum_proof_reports_unsupported_not_vacuous():
     # the domain fills the (g, f) callables in, but range(n) still needs a
     # concrete value: never a vacuous equivalence over mismatched arity

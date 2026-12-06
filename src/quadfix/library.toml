@@ -3868,3 +3868,419 @@ def factorial_short_range_decoy(n):
         result *= i
     return result
 '''
+
+# ---- primes_upto ---------------------------------------------------------
+# Trial division by every smaller number, stopping at the first divisor: O(n^2 / log n).
+[[impl]]
+name = "primes_trial"
+spec = "primes_upto"
+decoy = false
+src = '''
+def primes_trial(n):
+    primes = []
+
+    for x in range(2, n + 1):
+        is_prime = True
+
+        for d in range(2, x):
+            if x % d == 0:
+                is_prime = False
+                break
+
+        if is_prime:
+            primes.append(x)
+
+    return primes
+'''
+
+# Trial division up to sqrt(x): O(n^1.5). Reference shape, ranked below the sieve.
+[[impl]]
+name = "primes_trial_root"
+spec = "primes_upto"
+decoy = false
+src = '''
+def primes_trial_root(n):
+    primes = []
+
+    for x in range(2, n + 1):
+        d = 2
+
+        while d * d <= x:
+            if x % d == 0:
+                break
+            d += 1
+        else:
+            primes.append(x)
+
+    return primes
+'''
+
+# Sieve of Eratosthenes on a bytearray: strike the multiples of each prime p from p * p,
+# O(n log log n). The slice assignment runs in C. Below 16 trial division is cheaper.
+[[impl]]
+name = "primes_eratosthenes"
+spec = "primes_upto"
+decoy = false
+src = '''
+def primes_eratosthenes(n):
+    # tiny bound: the flag array costs more than trial division, e.g. 10 -> [2, 3, 5, 7]
+    if n < 16:
+        primes = []
+
+        for x in range(2, n + 1):
+            for d in range(2, x):
+                if x % d == 0:
+                    break
+            else:
+                primes.append(x)
+
+        return primes
+
+    from math import isqrt
+
+    # flags[i] is 1 while i may still be prime: 0 and 1 are struck first
+    flags = bytearray([1]) * (n + 1)
+    flags[0] = flags[1] = 0
+
+    # strike multiples from p * p: 3 * 3 = 9, since 6 was already struck by 2
+    for p in range(2, isqrt(n) + 1):
+        if flags[p]:
+            flags[p * p :: p] = bytes(len(range(p * p, n + 1, p)))
+
+    return [i for i, flag in enumerate(flags) if flag]
+'''
+
+# Marking loop stops before sqrt(n) on a perfect square: 4 stays "prime".
+[[impl]]
+name = "primes_short_root_decoy"
+spec = "primes_upto"
+decoy = true
+src = '''
+def primes_short_root_decoy(n):
+    from math import isqrt
+
+    if n < 2:
+        return []
+
+    flags = bytearray([1]) * (n + 1)
+    flags[0] = flags[1] = 0
+
+    for p in range(2, isqrt(n)):
+        if flags[p]:
+            flags[p * p :: p] = bytes(len(range(p * p, n + 1, p)))
+
+    return [i for i, flag in enumerate(flags) if flag]
+'''
+
+# Strikes from p instead of p * p, so every prime removes itself: n = 4 gives [3].
+[[impl]]
+name = "primes_mark_self_decoy"
+spec = "primes_upto"
+decoy = true
+src = '''
+def primes_mark_self_decoy(n):
+    from math import isqrt
+
+    if n < 2:
+        return []
+
+    flags = bytearray([1]) * (n + 1)
+    flags[0] = flags[1] = 0
+
+    for p in range(2, isqrt(n) + 1):
+        if flags[p]:
+            flags[p::p] = bytes(len(range(p, n + 1, p)))
+
+    return [i for i, flag in enumerate(flags) if flag]
+'''
+
+# ---- transitive_closure --------------------------------------------------
+
+# Warshall with a Python-level inner loop over j: O(n^3) operations.
+[[impl]]
+name = "closure_loop"
+spec = "transitive_closure"
+decoy = false
+src = '''
+def closure_loop(graph):
+    n = len(graph)
+    reach = [row[:] for row in graph]
+
+    for k in range(n):
+        for i in range(n):
+            for j in range(n):
+                reach[i][j] |= reach[i][k] & reach[k][j]
+
+    return reach
+'''
+
+# Warshall on bitset rows: row i is one int, so "row i |= row k" is one big-int OR for all j,
+# O(n^3 / word size). Small or ragged matrices keep the plain loop (the bit packing costs more).
+[[impl]]
+name = "closure_bitset"
+spec = "transitive_closure"
+decoy = false
+src = '''
+def closure_bitset(graph):
+    n = len(graph)
+
+    # small or ragged matrix: the plain triple loop, e.g. a 3 x 3 graph
+    if n < 8 or any(len(row) != n for row in graph):
+        reach = [row[:] for row in graph]
+
+        for k in range(n):
+            for i in range(n):
+                for j in range(n):
+                    reach[i][j] |= reach[i][k] & reach[k][j]
+
+        return reach
+
+    # row i as an int, bit j set when i -> j: [0, 1, 1] -> 0b110
+    rows = [int("".join("1" if v else "0" for v in reversed(row)), 2) for row in graph]
+
+    # if i reaches k, i reaches everything k reaches: one OR instead of n cell updates
+    for k in range(n):
+        row_k = rows[k]
+        bit = 1 << k
+
+        for i in range(n):
+            if rows[i] & bit:
+                rows[i] |= row_k
+
+    # back to 0/1 lists, bit j is column j
+    width = f"0{n}b"
+    return [[int(c) for c in reversed(format(r, width))] for r in rows]
+'''
+
+# Intermediate node k as the middle loop instead of the outer one: a 3-cycle
+# [[0, 0, 1], [1, 0, 0], [0, 1, 0]] is left incomplete.
+[[impl]]
+name = "closure_swapped_order_decoy"
+spec = "transitive_closure"
+decoy = true
+src = '''
+def closure_swapped_order_decoy(graph):
+    n = len(graph)
+    reach = [row[:] for row in graph]
+
+    for i in range(n):
+        for k in range(n):
+            for j in range(n):
+                reach[i][j] |= reach[i][k] & reach[k][j]
+
+    return reach
+'''
+
+# Diagonal set to 1 first (reflexive closure): [[0]] returns [[1]].
+[[impl]]
+name = "closure_reflexive_decoy"
+spec = "transitive_closure"
+decoy = true
+src = '''
+def closure_reflexive_decoy(graph):
+    n = len(graph)
+    reach = [row[:] for row in graph]
+
+    for i in range(n):
+        reach[i][i] = 1
+
+    for k in range(n):
+        for i in range(n):
+            for j in range(n):
+                reach[i][j] |= reach[i][k] & reach[k][j]
+
+    return reach
+'''
+
+# ---- floyd_warshall ------------------------------------------------------
+
+# Floyd-Warshall, one Python-level min per cell: O(n^3) operations, in place.
+[[impl]]
+name = "floyd_loop"
+spec = "floyd_warshall"
+decoy = false
+src = '''
+def floyd_loop(dist):
+    n = len(dist)
+
+    for k in range(n):
+        for i in range(n):
+            for j in range(n):
+                dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])
+
+    return dist
+'''
+
+# Same recurrence, one row at a time: row i is rebuilt from row k in a comprehension, and a
+# row whose i -> k is inf is skipped. Still O(n^3), a constant factor faster. Rows are updated
+# in place, like the loop. Below 3 nodes or on a ragged matrix the plain loop runs.
+[[impl]]
+name = "floyd_rows"
+spec = "floyd_warshall"
+decoy = false
+src = '''
+def floyd_rows(dist):
+    n = len(dist)
+
+    # tiny or ragged matrix: the plain triple loop
+    if n < 3 or any(len(row) != n for row in dist):
+        for k in range(n):
+            for i in range(n):
+                for j in range(n):
+                    dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])
+
+        return dist
+
+    from math import inf
+
+    for k in range(n):
+        row_k = dist[k]
+
+        for row in dist:
+            via = row[k]
+
+            # no path i -> k: nothing to relax, e.g. via = inf
+            if via == inf:
+                continue
+
+            row[:] = [d if d <= (t := via + b) else t for d, b in zip(row, row_k)]
+
+    return dist
+'''
+
+# Intermediate node k as the innermost loop: wrong on 4 nodes, e.g.
+# [[0, 1, 1, 1], [1, 0, 1, 1], [inf, inf, 0, 1], [inf, 1, 1, 0]].
+[[impl]]
+name = "floyd_k_inner_decoy"
+spec = "floyd_warshall"
+decoy = true
+src = '''
+def floyd_k_inner_decoy(dist):
+    n = len(dist)
+
+    for i in range(n):
+        for j in range(n):
+            for k in range(n):
+                dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])
+
+    return dist
+'''
+
+# A missing edge ends the whole pass for this k instead of skipping the row:
+# [[0, 1, 1], [inf, 0, 1], [1, inf, 0]] keeps 2 -> 1 at inf.
+[[impl]]
+name = "floyd_break_inf_decoy"
+spec = "floyd_warshall"
+decoy = true
+src = '''
+def floyd_break_inf_decoy(dist):
+    from math import inf
+
+    n = len(dist)
+
+    for k in range(n):
+        row_k = dist[k]
+
+        for row in dist:
+            via = row[k]
+
+            if via == inf:
+                break
+
+            row[:] = [d if d <= (t := via + b) else t for d, b in zip(row, row_k)]
+
+    return dist
+'''
+
+# ---- matrix_multiply -----------------------------------------------------
+
+# Triple loop, one multiply-add per step: O(n^3).
+[[impl]]
+name = "matmul_loop"
+spec = "matrix_multiply"
+decoy = false
+src = '''
+def matmul_loop(A, B):
+    n = len(A)
+    C = [[0] * n for _ in range(n)]
+
+    for i in range(n):
+        for j in range(n):
+            for k in range(n):
+                C[i][j] += A[i][k] * B[k][j]
+
+    return C
+'''
+
+# Columns of B once, then one sum(map(mul, row, col)) per cell: still O(n^3), the inner loop
+# runs in C. Only for square int matrices of 6 or more rows: float sums would round differently
+# (sum() compensates), and small sizes lose to the setup.
+[[impl]]
+name = "matmul_zip"
+spec = "matrix_multiply"
+decoy = false
+src = '''
+def matmul_zip(A, B):
+    n = len(A)
+
+    # outside the fast domain: the plain triple loop
+    if (
+        n < 6
+        or len(B) != n
+        or any(len(r) != n for r in A)
+        or any(len(r) != n for r in B)
+        or not all(type(v) is int for r in A for v in r)
+        or not all(type(v) is int for r in B for v in r)
+    ):
+        C = [[0] * n for _ in range(n)]
+
+        for i in range(n):
+            for j in range(n):
+                for k in range(n):
+                    C[i][j] += A[i][k] * B[k][j]
+
+        return C
+
+    from operator import mul
+
+    # columns of B as tuples: zip(*[[1, 2], [3, 4]]) -> (1, 3), (2, 4)
+    cols = list(zip(*B))
+    return [[sum(map(mul, row, col)) for col in cols] for row in A]
+'''
+
+# Rows of B used as columns, so it computes A * B^T: [[0, 0], [0, 1]] times [[0, 0], [1, 0]]
+# gives [[0, 0], [0, 0]], not [[0, 0], [1, 0]].
+[[impl]]
+name = "matmul_no_transpose_decoy"
+spec = "matrix_multiply"
+decoy = true
+src = '''
+def matmul_no_transpose_decoy(A, B):
+    n = len(A)
+    C = [[0] * n for _ in range(n)]
+
+    for i in range(n):
+        for j in range(n):
+            for k in range(n):
+                C[i][j] += A[i][k] * B[j][k]
+
+    return C
+'''
+
+# Inner sum stops one term short: [[1]] times [[1]] gives [[0]].
+[[impl]]
+name = "matmul_short_inner_decoy"
+spec = "matrix_multiply"
+decoy = true
+src = '''
+def matmul_short_inner_decoy(A, B):
+    n = len(A)
+    C = [[0] * n for _ in range(n)]
+
+    for i in range(n):
+        for j in range(n):
+            for k in range(n - 1):
+                C[i][j] += A[i][k] * B[k][j]
+
+    return C
+'''

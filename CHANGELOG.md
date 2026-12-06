@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `primes_upto` problem: every prime `p <= n`. Reference: trial division by every smaller number (`primes_trial`) or up to the root (`primes_trial_root`, never chosen).
+  Replacement: `primes_eratosthenes`, a `bytearray` sieve striking from `p * p`, trial division below 16. Two decoys (marking stops before the root, striking from `p`).
+  `--prove` reports `unsupported`. TLA+ model `PrimesUpto` with a decoy cfg
+- `transitive_closure` problem: closure of a 0/1 matrix by paths of >= 1 edges. Reference: Warshall's triple loop (`closure_loop`, also the `or` form). Replacement:
+  `closure_bitset`, rows as big ints so one OR updates a whole row (O(n^3 / word size)); the loop runs below 8 nodes and on ragged input. Two decoys (swapped loop
+  order, reflexive start). `--prove` reports `unsupported`. TLA+ model `TransitiveClosure` with a decoy cfg
+- `floyd_warshall` problem: all-pairs shortest paths for a zero-diagonal matrix without negative weights. Reference: the in-place triple loop. Replacement: `floyd_rows`, the
+  same recurrence a row at a time (about 2x faster at 8-32 nodes), still O(n^3): `--run` identifies it and reports the replacement, the rewrite is withheld because only the
+  constant factor gains. Two decoys (k innermost, `break` on a missing edge). No TLA+ model: the replacement is the same loop; checked in Python
+- `matrix_multiply` problem: `A * B` for square integer matrices. Reference: the triple loop. Replacement: `matmul_zip`, columns of `B` once and `sum(map(mul, ...))` per cell, only
+  for int matrices of 6 or more rows (float sums round differently under `sum()`). Two decoys (no transpose, inner sum one term short). No TLA+ model: same recurrence, checked in Python
 - `factorial` problem: `n!` for `n >= 0`. Reference: running product (`factorial_loop`, and the table form
   `factorial_dp`, never chosen). Replacement: `factorial_tree`, binary splitting as a pairwise product list,
   the running product below 512 factors. Two decoys (odd tail dropped, range one short). Recursive
@@ -85,6 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Fixed
+- `copy_args` copies the rows of a list of lists too: an in-place matrix routine (Floyd-Warshall) no longer corrupts the shared spec cases (`test_regression_copy_args_nested_rows`)
 - `--run` no longer crashes when an analyzed function returns a numpy array; it is reported as unidentified (`common.same_behaviour`)
 - an O(1) replacement (measured slope 0.0) is no longer "not measurably faster": the slope was read as missing and the rewrite skipped (`analysis.analyze_program`)
 

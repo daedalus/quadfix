@@ -300,6 +300,10 @@ report gives the largest length that was fully proved.
 | `longest_palindrome` | length of the longest palindromic substring | Manacher (library); O(n) |
 | `ncr` | binomial coefficient `C(n, r)` for `0 <= r <= n` | `math.comb` on exact ints (library); constant factor over the factorial form, rewrite withheld when only that gain is measured |
 | `factorial` | `n!` for integers `n >= 0` | binary splitting: pairwise product tree, the running product below 512 factors, timed (library); subquadratic big-int work, rewrite withheld when the gain is not measured |
+| `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
+| `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
+| `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
+| `matrix_multiply` | `A * B` for square integer matrices | columns of `B` once, then `sum(map(mul, row, col))` per cell, int matrices of 6 or more rows only, timed (library); still O(n^3), a constant factor |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -348,6 +352,10 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `longest_palindrome`: odd centres only (`"aa"` gives 1, not 2); even centres only (`"a"` gives 0, not 1).
 - `ncr`: division truncated before the next factor (`C(4, 2)` gives 4, not 6); numerator one factor too long (`C(2, 0)` gives 2, not 1).
 - `factorial`: an odd leftover factor dropped when pairing (`4!` gives 6, not 24); range one short (`2!` gives 1, not 2).
+- `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
+- `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
+- `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
+- `matrix_multiply`: rows of `B` used as columns, i.e. `A * B^T` (`[[0, 0], [0, 1]]` times `[[0, 0], [1, 0]]`); inner sum one term short (`[[1]]` times `[[1]]` gives `[[0]]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

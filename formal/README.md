@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 51 model cfgs (57–796k
+> **Status: machine-checked.** TLC finds no error in the 53 model cfgs (57–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -79,6 +79,8 @@ two ways:
 | `SubstringAll` | `substr_zfunc` / the Z-function without a sentinel (`SubstringAll_decoy.cfg`) | every stored z = longest common prefix, matches found = the oracle's starts that end before i, successful comparisons ≤ n, output = oracle, termination; the empty pattern is the initial state |
 | `LongestPalindrome` | `pal_manacher` / Manacher without the `right - i` cap (`LongestPalindrome_decoy.cfg`) | every radius = true palindrome radius, right = rightmost reach and centre reaches it, successful comparisons ≤ n, max radius = oracle, termination; the separator is also a character of the string |
 | `Factorial` | `factorial_tree` / `factorial_drop_odd_decoy` (`Factorial_decoy.cfg`) | running product = product of the consumed factors, pairing keeps the list's product = n!, list never grows, output = oracle, termination; `Cutoff` stands for the 512-factor cutoff |
+| `PrimesUpto` | `primes_eratosthenes` / striking from `p` (`PrimesUpto_decoy.cfg`) | a prime is never struck, struck numbers are composite, flags = the oracle's primes when the loop ends, termination; the trial-division branch below 16 is the reference loop and is not modelled |
+| `TransitiveClosure` | `closure_bitset` / `closure_swapped_order_decoy` (`TransitiveClosure_decoy.cfg`) | rows at stage k + 1 above the cursor and stage k below it (the Warshall recurrence), final rows = the oracle's walks of >= 1 edges, termination; rows are sets of columns, the big-int OR is a union |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -139,6 +141,8 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config MinPairDiff.cfg MinPairDif
 java -cp tla2tools.jar tlc2.TLC -workers auto -config SubstringAll.cfg SubstringAll.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config LongestPalindrome.cfg LongestPalindrome.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Factorial.cfg Factorial.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PrimesUpto.cfg PrimesUpto.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config TransitiveClosure.cfg TransitiveClosure.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -192,6 +196,8 @@ java -cp tla2tools.jar tlc2.TLC -config MinPairDiff_decoy.cfg MinPairDiff.tla # 
 java -cp tla2tools.jar tlc2.TLC -config SubstringAll_decoy.cfg SubstringAll.tla # e.g. pat = <<"a">>, text = <<"a">>
 java -cp tla2tools.jar tlc2.TLC -config LongestPalindrome_decoy.cfg LongestPalindrome.tla # e.g. RadIsOracle on a short string
 java -cp tla2tools.jar tlc2.TLC -config Factorial_decoy.cfg Factorial.tla # PairCorrect, n = 4
+java -cp tla2tools.jar tlc2.TLC -config PrimesUpto_decoy.cfg PrimesUpto.tla # PrimesKept, n = 4
+java -cp tla2tools.jar tlc2.TLC -config TransitiveClosure_decoy.cfg TransitiveClosure.tla # FinalCorrect, a 3-cycle
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -218,9 +224,9 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 `LongestConsecutive` values {0..3} and length ≤ 5; `PrependBuild` ≤ 4 pieces of ≤ 2 characters over {1, 2}.
 `LisLength` values −1..2 and length ≤ 6; `CountInversions` values {0..3} and length ≤ 5; `MinPairDiff` values
 −1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
-strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors. The odd/even-centre decoys of `longest_palindrome`,
+strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. The odd/even-centre decoys of `longest_palindrome`,
 the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
-decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python.
+decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python.
 Float, NaN
 and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,

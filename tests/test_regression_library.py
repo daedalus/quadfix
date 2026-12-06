@@ -176,6 +176,12 @@ HAND = [
     ("ncr", (52, 5), 2598960),  # poker hands
     ("factorial", (0,), 1),  # empty product
     ("factorial", (20,), 2432902008176640000),
+    ("primes_upto", (1,), []),  # no prime below 2
+    ("primes_upto", (30,), [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]),
+    ("transitive_closure", ([[0, 1], [1, 0]],), [[1, 1], [1, 1]]),  # a 2-cycle reaches itself
+    ("transitive_closure", ([[0]],), [[0]]),  # no self loop, no path
+    ("floyd_warshall", ([[0, 4, 1], [9, 0, 9], [9, 2, 0]],), [[0, 3, 1], [9, 0, 9], [9, 2, 0]]),
+    ("matrix_multiply", ([[1, 2], [3, 4]], [[1, 2], [3, 4]]), [[7, 10], [15, 22]]),
 ]
 
 

@@ -655,6 +655,89 @@ def oracle_factorial(n):
     return table[n]
 
 
+def oracle_primes_upto(n):
+    # p is prime iff it has exactly two divisors in 1..p: primes up to 10 are [2, 3, 5, 7]
+    return [p for p in range(2, n + 1) if sum(p % d == 0 for d in range(1, p + 1)) == 2]
+
+
+def oracle_transitive_closure(graph):
+    # reach[i][j] = 1 iff a path of >= 1 edges leads i -> j: a lone node without a self loop reaches nothing
+    n = len(graph)
+    out = []
+    for source in range(n):
+        seen = set()
+        stack = [j for j in range(n) if graph[source][j]]
+        while stack:
+            v = stack.pop()
+            if v in seen:
+                continue
+            seen.add(v)
+            stack.extend(j for j in range(n) if graph[v][j])
+        out.append([1 if j in seen else 0 for j in range(n)])
+    return out
+
+
+def oracle_floyd_warshall(dist):
+    # shortest path lengths, by Bellman-Ford from each source: n relaxation rounds suffice
+    n = len(dist)
+    out = []
+    for source in range(n):
+        best = [math.inf] * n
+        best[source] = 0
+        for _ in range(n):
+            for u in range(n):
+                for v in range(n):
+                    if best[u] + dist[u][v] < best[v]:
+                        best[v] = best[u] + dist[u][v]
+        out.append(best)
+    return out
+
+
+def oracle_matrix_multiply(a, b):
+    # C[i][j] = sum over k of A[i][k] * B[k][j]: [[1, 2], [3, 4]] squared is [[7, 10], [15, 22]]
+    n = len(a)
+    return [[sum(a[i][k] * b[k][j] for k in range(n)) for j in range(n)] for i in range(n)]
+
+
+def square_matrices(alphabet: tuple, n: int) -> list[list]:
+    """Every n x n matrix over the alphabet."""
+    cells = itertools.product(alphabet, repeat=n * n)
+    return [[list(c[i * n : (i + 1) * n]) for i in range(n)] for c in cells]
+
+
+def zero_diagonal_dists(weights: tuple, n: int) -> list[list]:
+    """Every n x n distance matrix with a zero diagonal and off-diagonal entries from weights."""
+    offdiag = [(i, j) for i in range(n) for j in range(n) if i != j]
+    out = []
+    for values in itertools.product(weights, repeat=len(offdiag)):
+        m = [[0] * n for _ in range(n)]
+        for (i, j), v in zip(offdiag, values, strict=True):
+            m[i][j] = v
+        out.append(m)
+    return out
+
+
+def random_graph(n, rng, density=0.3):
+    return [[1 if rng.random() < density else 0 for _ in range(n)] for _ in range(n)]
+
+
+def cycle_with_chords(n, rng):
+    return [
+        [1 if j == (i + 1) % n or rng.random() < 0.2 else 0 for j in range(n)] for i in range(n)
+    ]
+
+
+def random_dist(n, rng):
+    return [
+        [0 if i == j else (rng.randint(1, 9) if rng.random() < 0.5 else math.inf) for j in range(n)]
+        for i in range(n)
+    ]
+
+
+def random_matrix(n, rng):
+    return [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1701,6 +1784,62 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 200),) for _ in range(300)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        timed=True,
+    ),
+    "primes_upto": Spec(
+        "primes_upto",
+        1,
+        "every prime p <= n in ascending order",
+        oracle_primes_upto,
+        lambda: ((n,) for n in range(60)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(200)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
+    ),
+    "transitive_closure": Spec(
+        "transitive_closure",
+        1,
+        "transitive closure of a 0/1 adjacency matrix: reach[i][j] iff a path of >= 1 edges",
+        oracle_transitive_closure,
+        lambda: ((g,) for n in range(4) for g in square_matrices((0, 1), n)),
+        lambda rng: [(random_graph(n, rng),) for n in range(13) for _ in range(20)],
+        # n cells: a cycle plus random chords, the closure fills the whole matrix
+        lambda n, rng: [(cycle_with_chords(math.isqrt(n), rng),)],
+        ProofDomain(nested=True),
+        timed=True,
+    ),
+    "floyd_warshall": Spec(
+        "floyd_warshall",
+        1,
+        "all-pairs shortest paths of a distance matrix with a zero diagonal and no negative weights",
+        oracle_floyd_warshall,
+        lambda: ((d,) for n in range(4) for d in zero_diagonal_dists((1, 2, math.inf), n)),
+        lambda rng: [(random_dist(n, rng),) for n in range(10) for _ in range(20)],
+        lambda n, rng: [(random_dist(math.isqrt(n), rng),)],  # n cells
+        ProofDomain(nested=True),
+        timed=True,
+    ),
+    "matrix_multiply": Spec(
+        "matrix_multiply",
+        2,
+        "product C = A * B of two square integer matrices",
+        oracle_matrix_multiply,
+        lambda: itertools.chain(
+            [([], [])],
+            (
+                (a, b)
+                for a in square_matrices((-1, 0, 2), 1)
+                for b in square_matrices((-1, 0, 2), 1)
+            ),
+            ((a, b) for a in square_matrices((0, 1), 2) for b in square_matrices((0, 1), 2)),
+        ),
+        lambda rng: [
+            (random_matrix(n, rng), random_matrix(n, rng)) for n in range(10) for _ in range(20)
+        ],
+        # n cells per matrix
+        lambda n, rng: [(random_matrix(math.isqrt(n), rng), random_matrix(math.isqrt(n), rng))],
+        ProofDomain(nested=True),
         timed=True,
     ),
 }
