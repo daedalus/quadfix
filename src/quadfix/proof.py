@@ -426,7 +426,9 @@ def prove_equivalent(
     if domain.nested:
         # integer lists make both sides raise on every non-empty input: equal, vacuously
         proof.status = "unsupported"
-        proof.reason = "the input is a list of lists; the prover only ranges over integer lists"
+        proof.reason = (
+            "the input is a list of lists or strings; the prover only ranges over integer lists"
+        )
         proof.proved_up_to = -1
         return proof
     try:

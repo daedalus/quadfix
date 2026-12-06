@@ -39,7 +39,7 @@ class ProofDomain:
     with_int: bool = False  # one symbolic integer argument (not a list)
     with_list: bool = False  # second argument a list of any length 0..n (symbolic)
     with_funcs: bool = False  # trailing (g, f) callables after the symbolic integer
-    nested: bool = False  # argument is a list of lists: integer lists cannot reach it
+    nested: bool = False  # argument is a list of lists or strings: integer lists cannot reach it
 
 
 class Spec:
@@ -519,6 +519,53 @@ def stair_worst(k):
 def term_worst(k, j):
     # f for growth: cheap arithmetic, nonzero off the diagonal
     return (j - k) * (k + 1)
+
+
+def fold_sum(xs):
+    # ((0 + x0) + x1) + ...: the order of `total += x`; sum() compensates floats since 3.12
+    return functools.reduce(operator.add, xs, 0)
+
+
+def oracle_max_profit(a):
+    # max(0, a[j] - a[i]) over i < j: the best single buy-then-sell, 0 when no trade gains
+    return max([0, *(a[j] - a[i] for i in range(len(a)) for j in range(i + 1, len(a)))])
+
+
+def oracle_max_subarray(a):
+    # largest sum of a non-empty contiguous run a[i:j]; 0 for the empty list
+    return max(
+        (fold_sum(a[i:j]) for i in range(len(a)) for j in range(i + 1, len(a) + 1)), default=0
+    )
+
+
+def oracle_subarray_sum_k(a, k):
+    # number of non-empty contiguous runs a[i:j] whose sum is k
+    return sum(1 for i in range(len(a)) for j in range(i + 1, len(a) + 1) if fold_sum(a[i:j]) == k)
+
+
+def oracle_pair_count_diff(a, k):
+    # number of index pairs i < j with a[j] - a[i] == k
+    return sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if a[j] - a[i] == k)
+
+
+def oracle_longest_consecutive(a):
+    # longest r such that x, x + 1, ..., x + r - 1 are all in a for some x in a; membership
+    # as list `in` (`is` or ==), repeats count once, 0 for the empty list
+    def present(v):
+        return any(y is v or y == v for y in a)
+
+    best = 0
+    for x in a:
+        run = 1
+        while present(x + run):
+            run += 1
+        best = max(best, run)
+    return best
+
+
+def oracle_prepend_build(pieces):
+    # x_n + ... + x_1: what `acc = c + acc` builds from "" (a str; other items raise)
+    return "".join(pieces[::-1])
 
 
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
@@ -1348,6 +1395,81 @@ SPECS: dict[str, Spec] = {
         # rescan's recomputed prefix sums cost ~n per term in C builtins
         lambda n, rng: [(n, stair_worst, term_worst)],
         ProofDomain(with_int=True, with_funcs=True),
+        timed=True,
+    ),
+    "max_profit": Spec(
+        "max_profit",
+        1,
+        "best a[j] - a[i] over i < j, floored at 0 (no trade)",
+        oracle_max_profit,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2), 0, 5)),
+        lambda rng: [
+            ([rng.choice((-10, -3, 0, 1, 7, True, 10)) for _ in range(rng.randint(0, 30))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "max_subarray": Spec(
+        "max_subarray",
+        1,
+        "largest sum of a non-empty contiguous run; 0 for the empty list",
+        oracle_max_subarray,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2), 0, 5)),
+        lambda rng: [
+            ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],) for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "subarray_sum_k": Spec(
+        "subarray_sum_k",
+        2,
+        "number of non-empty contiguous runs whose sum is k",
+        oracle_subarray_sum_k,
+        lambda: ((a, k) for a in lists((-1, 0, 1, 2), 0, 4) for k in range(-2, 4)),
+        lambda rng: [
+            (a, rng.randint(-5, 5))
+            for a in ([rng.randint(-3, 3) for _ in range(rng.randint(0, 20))] for _ in range(300))
+        ],
+        lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
+        ProofDomain(with_target=True),
+    ),
+    "pair_count_diff": Spec(
+        "pair_count_diff",
+        2,
+        "number of index pairs i < j with a[j] - a[i] == k",
+        oracle_pair_count_diff,
+        lambda: ((a, k) for a in lists((0, 1, 2, 3), 0, 4) for k in range(-2, 3)),
+        lambda rng: [
+            (a, rng.randint(-4, 4))
+            for a in ([rng.randint(-4, 4) for _ in range(rng.randint(0, 20))] for _ in range(300))
+        ],
+        lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
+        ProofDomain(with_target=True),
+    ),
+    "longest_consecutive": Spec(
+        "longest_consecutive",
+        1,
+        "longest run x, x + 1, ... of values present in the list; repeats count once",
+        oracle_longest_consecutive,
+        lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 5)),
+        lambda rng: [
+            ([rng.randint(-6, 6) for _ in range(rng.randint(0, 20))],) for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "prepend_build": Spec(
+        "prepend_build",
+        1,
+        "string built by prepending each piece in turn: x_n + ... + x_1",
+        oracle_prepend_build,
+        lambda: ((a,) for a in lists(("", "a", "bc"), 0, 4)),
+        lambda rng: [
+            (["".join(rng.choice("abc") for _ in range(rng.randint(0, 3))) for _ in range(12)],)
+            for _ in range(300)
+        ],
+        # many long pieces: a copying prepend moves the whole accumulator every step
+        lambda n, rng: [(["x" * 16] * n,)],
+        ProofDomain(nested=True),
         timed=True,
     ),
 }

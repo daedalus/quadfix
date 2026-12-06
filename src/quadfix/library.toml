@@ -2797,3 +2797,443 @@ def single_sum_unclamped_decoy(n, g, f):
 
     return total
 '''
+
+# ---- best single buy-then-sell -----------------------------------------
+[[impl]]
+name = "profit_pairs"
+spec = "max_profit"
+decoy = false
+src = '''
+def profit_pairs(a):
+    best = 0
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[j] - a[i] > best:
+                best = a[j] - a[i]
+    return best
+'''
+
+# Running minimum on ints only (exact); anything else keeps the pair scan.
+[[impl]]
+name = "profit_running"
+spec = "max_profit"
+decoy = false
+src = '''
+def profit_running(a):
+    best = 0
+    # exact int/bool only: a subclass may redefine -; floats and NaN keep the scan
+    if not all(x.__class__ in (int, bool) for x in a):
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                if a[j] - a[i] > best:
+                    best = a[j] - a[i]
+        return best
+    low = None
+    for x in a:
+        if low is not None and x - low > best:
+            best = x - low
+        if low is None or x < low:
+            low = x
+    return best
+'''
+
+# Global max - min ignores order: [2, 1] has no trade, this returns 1.
+[[impl]]
+name = "profit_range_decoy"
+spec = "max_profit"
+decoy = true
+src = '''
+def profit_range_decoy(a):
+    return max(a) - min(a) if a else 0
+'''
+
+# best starts at the first difference instead of 0: [2, 1] returns -1, not 0.
+[[impl]]
+name = "profit_nofloor_decoy"
+spec = "max_profit"
+decoy = true
+src = '''
+def profit_nofloor_decoy(a):
+    if len(a) < 2:
+        return 0
+    low = a[0]
+    best = a[1] - a[0]
+    for x in a[1:]:
+        if x - low > best:
+            best = x - low
+        if x < low:
+            low = x
+    return best
+'''
+
+# ---- maximum subarray sum ----------------------------------------------
+[[impl]]
+name = "subarray_pairs"
+spec = "max_subarray"
+decoy = false
+src = '''
+def subarray_pairs(a):
+    best = None
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            if best is None or total > best:
+                best = total
+    return 0 if best is None else best
+'''
+
+# Kadane on ints only (exact); anything else keeps the pair scan, whose running
+# additions round like the oracle's front-to-back fold.
+[[impl]]
+name = "subarray_kadane"
+spec = "max_subarray"
+decoy = false
+src = '''
+def subarray_kadane(a):
+    best = None
+    # exact int/bool only: a subclass may redefine +; floats and NaN keep the scan
+    if all(x.__class__ in (int, bool) for x in a):
+        run = 0
+        for x in a:
+            run = (run if run > 0 else 0) + x
+            if best is None or run > best:
+                best = run
+        return 0 if best is None else best
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            if best is None or total > best:
+                best = total
+    return 0 if best is None else best
+'''
+
+# best starts at 0: the empty subarray is allowed, so [-1] returns 0, not -1.
+[[impl]]
+name = "subarray_empty_decoy"
+spec = "max_subarray"
+decoy = true
+src = '''
+def subarray_empty_decoy(a):
+    best = 0
+    run = 0
+    for x in a:
+        run = (run if run > 0 else 0) + x
+        if run > best:
+            best = run
+    return best
+'''
+
+# Largest prefix sum: only runs starting at index 0. [-1, 2] returns 1, not 2.
+[[impl]]
+name = "subarray_prefix_decoy"
+spec = "max_subarray"
+decoy = true
+src = '''
+def subarray_prefix_decoy(a):
+    best = None
+    total = 0
+    for x in a:
+        total += x
+        if best is None or total > best:
+            best = total
+    return 0 if best is None else best
+'''
+
+# ---- subarrays summing to k --------------------------------------------
+[[impl]]
+name = "subk_pairs"
+spec = "subarray_sum_k"
+decoy = false
+src = '''
+def subk_pairs(a, k):
+    count = 0
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            if total == k:
+                count += 1
+    return count
+'''
+
+# Prefix sums in a dict: a run a[i:j] sums to k when prefix[j] - prefix[i] == k.
+# Ints only (exact); anything else keeps the pair scan.
+[[impl]]
+name = "subk_prefix"
+spec = "subarray_sum_k"
+decoy = false
+src = '''
+def subk_prefix(a, k):
+    count = 0
+    # exact int/bool only: a subclass may redefine + and -; floats and NaN keep the scan
+    if k.__class__ in (int, bool) and all(x.__class__ in (int, bool) for x in a):
+        seen = {0: 1}
+        total = 0
+        for x in a:
+            total += x
+            count += seen.get(total - k, 0)
+            seen[total] = seen.get(total, 0) + 1
+        return count
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            if total == k:
+                count += 1
+    return count
+'''
+
+# Sliding window: valid only while every element is > 0 (one window per right edge).
+# A negative breaks it: [1, -1] with k = 0 returns 0, not 1; zeros too: [0, 0] returns 2, not 3.
+[[impl]]
+name = "subk_window_decoy"
+spec = "subarray_sum_k"
+decoy = true
+src = '''
+def subk_window_decoy(a, k):
+    count = 0
+    left = 0
+    total = 0
+    for right in range(len(a)):
+        total += a[right]
+        while total > k and left <= right:
+            total -= a[left]
+            left += 1
+        if total == k and left <= right:
+            count += 1
+    return count
+'''
+
+# No {0: 1} seed: runs starting at index 0 are never counted. [2] with k = 2 returns 0.
+[[impl]]
+name = "subk_noseed_decoy"
+spec = "subarray_sum_k"
+decoy = true
+src = '''
+def subk_noseed_decoy(a, k):
+    seen = {}
+    total = 0
+    count = 0
+    for x in a:
+        total += x
+        count += seen.get(total - k, 0)
+        seen[total] = seen.get(total, 0) + 1
+    return count
+'''
+
+# ---- pairs with a given difference -------------------------------------
+[[impl]]
+name = "pairdiff_pairs"
+spec = "pair_count_diff"
+decoy = false
+src = '''
+def pairdiff_pairs(a, k):
+    count = 0
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[j] - a[i] == k:
+                count += 1
+    return count
+'''
+
+# Count earlier items equal to x - k, then add x. Ints only (exact).
+[[impl]]
+name = "pairdiff_counter"
+spec = "pair_count_diff"
+decoy = false
+src = '''
+def pairdiff_counter(a, k):
+    count = 0
+    # exact int/bool only: a subclass may redefine -; floats and NaN keep the scan
+    if k.__class__ in (int, bool) and all(x.__class__ in (int, bool) for x in a):
+        seen = {}
+        for x in a:
+            count += seen.get(x - k, 0)
+            seen[x] = seen.get(x, 0) + 1
+        return count
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[j] - a[i] == k:
+                count += 1
+    return count
+'''
+
+# x is added before its own lookup: at k == 0 it pairs with itself. [1] returns 1, not 0.
+[[impl]]
+name = "pairdiff_self_decoy"
+spec = "pair_count_diff"
+decoy = true
+src = '''
+def pairdiff_self_decoy(a, k):
+    seen = {}
+    count = 0
+    for x in a:
+        seen[x] = seen.get(x, 0) + 1
+        count += seen.get(x - k, 0)
+    return count
+'''
+
+# Counts multiplied with no regard to order (k == 0 gives c * c, not C(c, 2)):
+# [3, 1] with k = 2 returns 1, not 0.
+[[impl]]
+name = "pairdiff_unordered_decoy"
+spec = "pair_count_diff"
+decoy = true
+src = '''
+def pairdiff_unordered_decoy(a, k):
+    counts = {}
+    for x in a:
+        counts[x] = counts.get(x, 0) + 1
+    return sum(c * counts.get(x + k, 0) for x, c in counts.items())
+'''
+
+# ---- longest consecutive run -------------------------------------------
+[[impl]]
+name = "consec_scan"
+spec = "longest_consecutive"
+decoy = false
+src = '''
+def consec_scan(a):
+    best = 0
+    for x in a:
+        run = 1
+        while x + run in a:
+            run += 1
+        if run > best:
+            best = run
+    return best
+'''
+
+# Hash set; a run is walked only from its start (x - 1 absent), so every value is
+# visited once. Ints only (exact); anything else keeps the scan.
+[[impl]]
+name = "consec_set"
+spec = "longest_consecutive"
+decoy = false
+src = '''
+def consec_set(a):
+    best = 0
+    # exact int/bool only: a subclass may redefine + and -; floats and NaN keep the scan
+    if all(x.__class__ in (int, bool) for x in a):
+        seen = set(a)
+        for x in seen:
+            if x - 1 in seen:
+                continue
+            run = 1
+            while x + run in seen:
+                run += 1
+            if run > best:
+                best = run
+        return best
+    for x in a:
+        run = 1
+        while x + run in a:
+            run += 1
+        if run > best:
+            best = run
+    return best
+'''
+
+# Sorted scan with no dedupe: a repeat resets the run. [1, 2, 2, 3] returns 2, not 3.
+[[impl]]
+name = "consec_sorted_decoy"
+spec = "longest_consecutive"
+decoy = true
+src = '''
+def consec_sorted_decoy(a):
+    s = sorted(a)
+    best = 0
+    run = 0
+    for i in range(len(s)):
+        run = run + 1 if i and s[i] == s[i - 1] + 1 else 1
+        if run > best:
+            best = run
+    return best
+'''
+
+# Sorted scan that also accepts equal neighbours: a repeat lengthens the run. [1, 1]
+# returns 2, not 1.
+[[impl]]
+name = "consec_dupcount_decoy"
+spec = "longest_consecutive"
+decoy = true
+src = '''
+def consec_dupcount_decoy(a):
+    s = sorted(a)
+    best = 0
+    run = 0
+    for i in range(len(s)):
+        run = run + 1 if i and s[i] - s[i - 1] in (0, 1) else 1
+        if run > best:
+            best = run
+    return best
+'''
+
+# ---- building a string back to front -----------------------------------
+# acc = c + acc copies the whole accumulator on every step.
+[[impl]]
+name = "prepend_concat"
+spec = "prepend_build"
+decoy = false
+src = '''
+def prepend_concat(pieces):
+    acc = ""
+    for c in pieces:
+        acc = c + acc
+    return acc
+'''
+
+# insert(0, c) shifts every part on every step.
+[[impl]]
+name = "prepend_insert"
+spec = "prepend_build"
+decoy = false
+src = '''
+def prepend_insert(pieces):
+    parts = []
+    for c in pieces:
+        parts.insert(0, c)
+    return "".join(parts)
+'''
+
+# Append, reverse once, join once: O(total length).
+[[impl]]
+name = "prepend_append_reverse"
+spec = "prepend_build"
+decoy = false
+src = '''
+def prepend_append_reverse(pieces):
+    parts = []
+    for c in pieces:
+        parts.append(c)
+    parts.reverse()
+    return "".join(parts)
+'''
+
+# Append without the reverse: the pieces come out first to last.
+[[impl]]
+name = "prepend_forward_decoy"
+spec = "prepend_build"
+decoy = true
+src = '''
+def prepend_forward_decoy(pieces):
+    parts = []
+    for c in pieces:
+        parts.append(c)
+    return "".join(parts)
+'''
+
+# Reversing the joined text also reverses the characters inside each piece.
+[[impl]]
+name = "prepend_chars_decoy"
+spec = "prepend_build"
+decoy = true
+src = '''
+def prepend_chars_decoy(pieces):
+    parts = []
+    for c in pieces:
+        parts.append(c)
+    return "".join(parts)[::-1]
+'''

@@ -285,6 +285,12 @@ report gives the largest length that was fully proved.
 | `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (library) |
 | `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (library) |
 | `single_sum` | sum of `f(k, j)` over the pairs `0 <= k < n, k <= j < g(k)` | flat two-variable enumeration; the flattened single loop recomputing the prefix sums per index is quadratic, timed (library) |
+| `max_profit` | best `a[j] - a[i]` over `i < j`, floored at 0 | running minimum, ints only (library) |
+| `max_subarray` | largest sum of a non-empty contiguous run, 0 for the empty list | Kadane, ints only (library) |
+| `subarray_sum_k` | number of non-empty contiguous runs summing to `k` | prefix-sum dict, ints only (library) |
+| `pair_count_diff` | number of pairs `i < j` with `a[j] - a[i] == k` | counts of earlier values, ints only (library) |
+| `longest_consecutive` | longest run `x, x + 1, ...` of values present, repeats once | hash set, walk from run starts only, ints only (library) |
+| `prepend_build` | string built by prepending each piece (`acc = c + acc`, `insert(0, c)`) | append, reverse once, join (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a

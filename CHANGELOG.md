@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Tier-2 problems from the library handover: `max_profit` (running minimum), `max_subarray` (Kadane),
+  `subarray_sum_k` (prefix-sum dict), `pair_count_diff` (counter), `longest_consecutive` (hash set, walk
+  from run starts) and `prepend_build` (`acc = c + acc` / `insert(0, c)` -> append, reverse, join). Each has
+  its pair-scan or prepend slow reference, an ints-only guarded replacement (floats, NaN and int subclasses
+  keep the exact scan) and two decoys, plus a TLA+ model with a decoy cfg. `prepend_build` is
+  `Spec(timed=True)` (the copy hides in C). `--prove` on a list of strings now reports `unsupported`
+  like a list of lists
 - `single_sum` problem: the staircase double sum `sum of f(k, j) over 0 <= k < n, k <= j < g(k)` as
   one flattened loop, from the five loop shapes of the pattern family (flat enumeration, prefix +
   binary search, prefix + two-pointer, recomputed prefix sums, `find_k` helper form). The library

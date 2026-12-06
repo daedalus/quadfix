@@ -153,6 +153,15 @@ HAND = [
     ("min_shifted", ([4, 6, 5],), [0, 2, 1]),
     ("max_scaled", ([2, 4],), [0.5, 1.0]),
     ("single_sum", (4, acl.stair_gapped, acl.term_count), 6),  # rows k % 3 != 0 hold 3 terms
+    ("max_profit", ([7, 1, 5, 3, 6, 4],), 5),  # buy at 1, sell at 6
+    ("max_profit", ([7, 6, 4, 3, 1],), 0),  # falling: no trade
+    ("max_subarray", ([-2, 1, -3, 4, -1, 2, 1, -5, 4],), 6),  # 4, -1, 2, 1
+    ("max_subarray", ([-3, -1, -2],), -1),  # non-empty: the least bad element
+    ("subarray_sum_k", ([1, -1, 1, -1], 0), 4),  # negatives: runs overlap
+    ("pair_count_diff", ([1, 5, 3, 4, 2], 2), 1),  # (1, 3); (5, 3) runs the wrong way
+    ("longest_consecutive", ([100, 4, 200, 1, 3, 2],), 4),  # 1, 2, 3, 4
+    ("longest_consecutive", ([1, 2, 2, 3],), 3),  # a repeat counts once
+    ("prepend_build", (["ab", "c", "de"],), "decab"),
 ]
 
 
