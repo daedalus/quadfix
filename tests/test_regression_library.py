@@ -142,6 +142,16 @@ HAND = [
     ("tri_pairs", (-2,), 0),  # range(-2) is empty
     ("tri_pairs_incl", (4,), 15),  # 5 + 4 + 3 + 2 + 1
     ("tri_pairs_incl", (-1,), 0),  # no pair with 0 <= k <= j <= -1
+    ("prefix_sums", ([3, -1, 2],), [3, 2, 4]),
+    ("suffix_max", ([1, 3, 2],), [3, 3, 2]),  # the 1 sees the 3 to its right
+    ("prefix_min", ([3, 1, 2],), [3, 1, 1]),
+    ("filter_in", ([3, 1, 3, 2], [3]), [3, 3]),  # order and repeats kept
+    ("subset_check", ([1, 1], [1]), True),  # a repeat in a is no problem
+    ("subset_check", ([1, 2], [1]), False),
+    ("count_each", ([5, 6, 5],), [2, 1, 2]),
+    ("normalized", ([1, 3],), [0.25, 0.75]),  # 1/4 and 3/4
+    ("min_shifted", ([4, 6, 5],), [0, 2, 1]),
+    ("max_scaled", ([2, 4],), [0.5, 1.0]),
 ]
 
 

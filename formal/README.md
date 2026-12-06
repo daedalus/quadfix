@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 29 model cfgs (2k–796k
+> **Status: machine-checked.** TLC finds no error in the 38 model cfgs (2k–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -57,6 +57,15 @@ two ways:
 | `RevDist` | `revdist_stack` / `revdist_nohurdle_decoy` | output = breadth-first reversal distance on every signed permutation with n ≤ 4, stack components = the pairwise overlap components of `revdist_overlap`, each walk step marks a new black edge, pops + stack ≤ 2n + 2, termination; the closing hurdle passes are definitions, and no fortress occurs at these sizes |
 | `TriPairs` | `tri_pairs_closed` / `tri_pairs_shift_decoy` | count = the pair-set cardinality (oracle) and the closed form n(n+1)/2 at the end (the identity), count = the pairs visited so far at every step, one pair per step so trips ≤ n², termination |
 | `TriPairsIncl` | `tri_pairs_incl_closed` / `tri_pairs_incl_shift_decoy` | count = the pair-set cardinality and (n+1)(n+2)/2 at the end, count = the pairs visited so far at every step, trips ≤ (n+1)², termination |
+| `PrefixSums` | `psum_running` (int path) / `psum_offbyone_decoy` | output = oracle, total = sum of the prefix scanned so far, termination; integers only (float `sum()` is checked in Python) |
+| `SuffixMax` | `smax_running` / `smax_forward_decoy` | output = oracle after the final reverse, best = maximum of the suffix scanned so far, termination |
+| `PrefixMin` | `pmin_running` / `pmin_zero_decoy` | output = oracle, best = minimum of the prefix scanned so far, termination |
+| `FilterIn` | `filter_in_guarded` / `filter_in_hash_decoy` | output = oracle on every prefix, set = range of `b`, unhashable `U` in either list takes the list fallback, termination |
+| `SubsetCheck` | `subset_guarded` / `subset_hash_decoy` | output = oracle (a missing item ends the scan with False), every item before `i` is in `b`, unhashable `U` takes the list fallback, termination |
+| `CountEach` | `count_each_guarded` / `count_each_hash_decoy` | output = oracle on every prefix, counts = occurrences in the prefix after pass 1, unhashable `U` takes the `a.count` fallback, one step per item in each pass, termination |
+| `Normalized` | `norm_hoisted` / `norm_running_decoy` | output = oracle as exact fractions (inputs with a nonzero sum), the hoisted total never changes, termination; integers only |
+| `MinShifted` | `minshift_hoisted` / `minshift_running_decoy` | output = oracle, the hoisted minimum never changes, the empty list returns `[]`, termination; integers only |
+| `MaxScaled` | `maxscale_hoisted` / `maxscale_running_decoy` | output = oracle as exact fractions (inputs with a nonzero maximum), the hoisted maximum never changes, the empty list returns `[]`, termination; integers only |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -95,6 +104,15 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config SubtreeShapes.cfg SubtreeS
 java -cp tla2tools.jar tlc2.TLC -workers auto -config RevDist.cfg RevDist.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TriPairs.cfg TriPairs.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TriPairsIncl.cfg TriPairsIncl.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PrefixSums.cfg PrefixSums.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SuffixMax.cfg SuffixMax.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PrefixMin.cfg PrefixMin.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config FilterIn.cfg FilterIn.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SubsetCheck.cfg SubsetCheck.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config CountEach.cfg CountEach.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Normalized.cfg Normalized.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MinShifted.cfg MinShifted.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MaxScaled.cfg MaxScaled.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -126,6 +144,15 @@ java -cp tla2tools.jar tlc2.TLC -config SubtreeShapes_decoy.cfg SubtreeShapes.tl
 java -cp tla2tools.jar tlc2.TLC -config RevDist_decoy.cfg RevDist.tla          # q = <<2, 1>>
 java -cp tla2tools.jar tlc2.TLC -config TriPairs_decoy.cfg TriPairs.tla    # e.g. n = 0
 java -cp tla2tools.jar tlc2.TLC -config TriPairsIncl_decoy.cfg TriPairsIncl.tla # e.g. n = 0
+java -cp tla2tools.jar tlc2.TLC -config PrefixSums_decoy.cfg PrefixSums.tla # e.g. a = <<1>>
+java -cp tla2tools.jar tlc2.TLC -config SuffixMax_decoy.cfg SuffixMax.tla # e.g. a = <<1, 2>>
+java -cp tla2tools.jar tlc2.TLC -config PrefixMin_decoy.cfg PrefixMin.tla # e.g. a = <<2>>
+java -cp tla2tools.jar tlc2.TLC -config FilterIn_decoy.cfg FilterIn.tla # b = <<U>>
+java -cp tla2tools.jar tlc2.TLC -config SubsetCheck_decoy.cfg SubsetCheck.tla # b = <<U>>
+java -cp tla2tools.jar tlc2.TLC -config CountEach_decoy.cfg CountEach.tla # a = <<U>>
+java -cp tla2tools.jar tlc2.TLC -config Normalized_decoy.cfg Normalized.tla # e.g. a = <<1, 2>>
+java -cp tla2tools.jar tlc2.TLC -config MinShifted_decoy.cfg MinShifted.tla # e.g. a = <<3, 1>>
+java -cp tla2tools.jar tlc2.TLC -config MaxScaled_decoy.cfg MaxScaled.tla # e.g. a = <<1, 2>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -141,7 +168,9 @@ windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6
 `TreeDist` ≤ 6 nodes; `EdgeComponents` ≤ 4 seeds holding ≤ 2 of edges {1, 2};
 `Pareto` ≤ 4 points over {0, 1, 2}²; `SubtreeShapes` ≤ 7 nodes, labels {0, 1};
 `RevDist` every signed permutation with n ≤ 4; `TriPairs`/`TriPairsIncl` every
-n ≤ 8 (negative n, where the ranges are empty, is Python-only). Float, NaN
+n ≤ 8 (negative n, where the ranges are empty, is Python-only). `PrefixSums`, `SuffixMax`, `PrefixMin`, `Normalized`, `MinShifted` and `MaxScaled`
+use values {0..3} and length ≤ 6; `FilterIn` and `SubsetCheck` the `FilterNotin`
+bounds; `CountEach` values {0, 1} plus `U`, length ≤ 5. Float, NaN
 and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,
 `two_sum`, `majority_vote`, `levenshtein`, `centered`, `pareto_front`); for the

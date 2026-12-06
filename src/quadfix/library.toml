@@ -2193,3 +2193,457 @@ src = '''
 def tri_pairs_incl_shift_decoy(n):
     return n * (n + 1) // 2
 '''
+
+
+# ---- prefix sums -------------------------------------------------------
+[[impl]]
+name = "psum_scan"
+spec = "prefix_sums"
+decoy = false
+src = '''
+def psum_scan(a):
+    return [sum(a[: i + 1]) for i in range(len(a))]
+'''
+
+# Off by one: the running total before the current element is added.
+
+[[impl]]
+name = "psum_offbyone_decoy"
+spec = "prefix_sums"
+decoy = true
+src = '''
+def psum_offbyone_decoy(a):
+    total = 0
+    result = []
+    for x in a:
+        result.append(total)
+        total += x
+    return result
+'''
+
+# Running total for any element type: float rounding drifts from sum().
+
+[[impl]]
+name = "psum_unguarded_decoy"
+spec = "prefix_sums"
+decoy = true
+src = '''
+def psum_unguarded_decoy(a):
+    total = 0
+    result = []
+    for x in a:
+        total += x
+        result.append(total)
+    return result
+'''
+
+# Running total on ints only (exact); anything else keeps sum() per prefix.
+
+[[impl]]
+name = "psum_running"
+spec = "prefix_sums"
+decoy = false
+src = '''
+def psum_running(a):
+    # exact int/bool only: a subclass may redefine +
+    if not all(x.__class__ in (int, bool) for x in a):
+        return [sum(a[: i + 1]) for i in range(len(a))]
+    total = 0
+    result = []
+    for x in a:
+        total += x
+        result.append(total)
+    return result
+'''
+
+
+# ---- suffix maximum ----------------------------------------------------
+[[impl]]
+name = "smax_scan"
+spec = "suffix_max"
+decoy = false
+src = '''
+def smax_scan(a):
+    return [max(a[i:]) for i in range(len(a))]
+'''
+
+# Scans from the left: the running maximum of the prefix, not of the suffix.
+
+[[impl]]
+name = "smax_forward_decoy"
+spec = "suffix_max"
+decoy = true
+src = '''
+def smax_forward_decoy(a):
+    best = None
+    result = []
+    for x in a:
+        if best is None or x > best:
+            best = x
+        result.append(best)
+    return result
+'''
+
+# Right to left, then reversed. Precondition: a total order (no NaN), as prefix_max.
+
+[[impl]]
+name = "smax_running"
+spec = "suffix_max"
+decoy = false
+src = '''
+def smax_running(a):
+    best = None
+    result = []
+    for i in range(len(a) - 1, -1, -1):
+        if best is None or a[i] >= best:
+            best = a[i]
+        result.append(best)
+    result.reverse()
+    return result
+'''
+
+
+# ---- prefix minimum ----------------------------------------------------
+[[impl]]
+name = "pmin_scan"
+spec = "prefix_min"
+decoy = false
+src = '''
+def pmin_scan(a):
+    return [min(a[: i + 1]) for i in range(len(a))]
+'''
+
+# Sentinel 0 instead of the first element: wrong when every value is positive.
+
+[[impl]]
+name = "pmin_zero_decoy"
+spec = "prefix_min"
+decoy = true
+src = '''
+def pmin_zero_decoy(a):
+    best = 0
+    result = []
+    for x in a:
+        if x < best:
+            best = x
+        result.append(best)
+    return result
+'''
+
+[[impl]]
+name = "pmin_running"
+spec = "prefix_min"
+decoy = false
+src = '''
+def pmin_running(a):
+    best = None
+    result = []
+    for x in a:
+        if best is None or x < best:
+            best = x
+        result.append(best)
+    return result
+'''
+
+
+# ---- filter: items present in another list -------------------------------
+[[impl]]
+name = "filter_in_scan"
+spec = "filter_in"
+decoy = false
+src = '''
+def filter_in_scan(xs, ys):
+    out = []
+    for x in xs:
+        if x in ys:
+            out.append(x)
+    return out
+'''
+
+# Raises on unhashable elements in either list.
+
+[[impl]]
+name = "filter_in_hash_decoy"
+spec = "filter_in"
+decoy = true
+src = '''
+def filter_in_hash_decoy(xs, ys):
+    _members = set(ys)
+    return [x for x in xs if x in _members]
+'''
+
+# Set intersection drops order and repeated items.
+
+[[impl]]
+name = "filter_in_inter_decoy"
+spec = "filter_in"
+decoy = true
+src = '''
+def filter_in_inter_decoy(xs, ys):
+    return list(set(xs) & set(ys))
+'''
+
+# Set membership checks `is`, then ==, like list membership. An unhashable
+# element on either side falls back to the list scan. Precondition: hash
+# consistent with ==.
+
+[[impl]]
+name = "filter_in_guarded"
+spec = "filter_in"
+decoy = false
+src = '''
+def filter_in_guarded(xs, ys):
+    if not isinstance(xs, (list, tuple)):
+        xs = list(xs)  # one-shot iterators: the fallback rereads them
+    if not isinstance(ys, (list, tuple)):
+        ys = list(ys)
+    try:
+        _members = set(ys)
+        return [x for x in xs if x in _members]
+    except TypeError:
+        return [x for x in xs if x in ys]
+'''
+
+
+# ---- subset: every item present in another list ---------------------------
+[[impl]]
+name = "subset_scan"
+spec = "subset_check"
+decoy = false
+src = '''
+def subset_scan(xs, ys):
+    for x in xs:
+        if x not in ys:
+            return False
+    return True
+'''
+
+# Raises on unhashable elements in either list.
+
+[[impl]]
+name = "subset_hash_decoy"
+spec = "subset_check"
+decoy = true
+src = '''
+def subset_hash_decoy(xs, ys):
+    return set(xs) <= set(ys)
+'''
+
+# Counts distinct matches against len(xs): a repeated item makes it False.
+
+[[impl]]
+name = "subset_count_decoy"
+spec = "subset_check"
+decoy = true
+src = '''
+def subset_count_decoy(xs, ys):
+    return len(set(xs) & set(ys)) == len(xs)
+'''
+
+# Same guard as filter_in_guarded: `is`, then ==; unhashable falls back to the scan.
+
+[[impl]]
+name = "subset_guarded"
+spec = "subset_check"
+decoy = false
+src = '''
+def subset_guarded(xs, ys):
+    if not isinstance(xs, (list, tuple)):
+        xs = list(xs)  # one-shot iterators: the fallback rereads them
+    if not isinstance(ys, (list, tuple)):
+        ys = list(ys)
+    try:
+        _members = set(ys)
+        return all(x in _members for x in xs)
+    except TypeError:
+        return all(x in ys for x in xs)
+'''
+
+
+# ---- occurrences of every item ---------------------------------------------
+[[impl]]
+name = "count_each_scan"
+spec = "count_each"
+decoy = false
+src = '''
+def count_each_scan(a):
+    return [a.count(x) for x in a]
+'''
+
+# Raises on unhashable elements.
+
+[[impl]]
+name = "count_each_hash_decoy"
+spec = "count_each"
+decoy = true
+src = '''
+def count_each_hash_decoy(a):
+    _counts = {}
+    for x in a:
+        _counts[x] = _counts.get(x, 0) + 1
+    return [_counts[x] for x in a]
+'''
+
+# Counts only the occurrences from the item on: [1, 1] -> [2, 1].
+
+[[impl]]
+name = "count_each_later_decoy"
+spec = "count_each"
+decoy = true
+src = '''
+def count_each_later_decoy(a):
+    return [a[i:].count(a[i]) for i in range(len(a))]
+'''
+
+# A dict keyed like set membership (`is`, then ==), so a shared NaN object counts
+# with itself and distinct NaNs do not. An unhashable element falls back to the
+# scan. Precondition: hash consistent with ==.
+
+[[impl]]
+name = "count_each_guarded"
+spec = "count_each"
+decoy = false
+src = '''
+def count_each_guarded(a):
+    if not isinstance(a, (list, tuple)):
+        a = list(a)  # one-shot iterators: the fallback rereads them
+    try:
+        _counts = {}
+        for x in a:
+            _counts[x] = _counts.get(x, 0) + 1
+        return [_counts[x] for x in a]
+    except TypeError:
+        return [a.count(x) for x in a]
+'''
+
+
+# ---- hoisted sum: each element over the total -------------------------------
+[[impl]]
+name = "norm_rescan"
+spec = "normalized"
+decoy = false
+src = '''
+def norm_rescan(a):
+    result = []
+    for x in a:
+        result.append(x / sum(a))
+    return result
+'''
+
+# Total of the prefix seen so far, a stale cache ([1, 3] -> [1.0, 0.75]).
+
+[[impl]]
+name = "norm_running_decoy"
+spec = "normalized"
+decoy = true
+src = '''
+def norm_running_decoy(a):
+    result = []
+    total = 0
+    for x in a:
+        total += x
+        result.append(x / total)
+    return result
+'''
+
+# Sum hoisted out of the loop: O(n). An empty list never divides.
+
+[[impl]]
+name = "norm_hoisted"
+spec = "normalized"
+decoy = false
+src = '''
+def norm_hoisted(a):
+    total = sum(a)
+    return [x / total for x in a]
+'''
+
+
+# ---- hoisted minimum: each element over the floor ----------------------------
+[[impl]]
+name = "minshift_rescan"
+spec = "min_shifted"
+decoy = false
+src = '''
+def minshift_rescan(a):
+    result = []
+    for x in a:
+        result.append(x - min(a))
+    return result
+'''
+
+# Minimum of the prefix seen so far, a stale cache ([3, 1] -> [0, 0]).
+
+[[impl]]
+name = "minshift_running_decoy"
+spec = "min_shifted"
+decoy = true
+src = '''
+def minshift_running_decoy(a):
+    result = []
+    low = None
+    for x in a:
+        if low is None or x < low:
+            low = x
+        result.append(x - low)
+    return result
+'''
+
+# Minimum hoisted out of the loop: O(n). min([]) raises, the empty loop does not.
+
+[[impl]]
+name = "minshift_hoisted"
+spec = "min_shifted"
+decoy = false
+src = '''
+def minshift_hoisted(a):
+    if not a:
+        return []
+    low = min(a)
+    return [x - low for x in a]
+'''
+
+
+# ---- hoisted maximum: each element over the peak ------------------------------
+[[impl]]
+name = "maxscale_rescan"
+spec = "max_scaled"
+decoy = false
+src = '''
+def maxscale_rescan(a):
+    result = []
+    for x in a:
+        result.append(x / max(a))
+    return result
+'''
+
+# Maximum of the prefix seen so far, a stale cache ([1, 3] -> [1.0, 1.0]).
+
+[[impl]]
+name = "maxscale_running_decoy"
+spec = "max_scaled"
+decoy = true
+src = '''
+def maxscale_running_decoy(a):
+    result = []
+    high = None
+    for x in a:
+        if high is None or x > high:
+            high = x
+        result.append(x / high)
+    return result
+'''
+
+# Maximum hoisted out of the loop: O(n). max([]) raises, the empty loop does not.
+
+[[impl]]
+name = "maxscale_hoisted"
+spec = "max_scaled"
+decoy = false
+src = '''
+def maxscale_hoisted(a):
+    if not a:
+        return []
+    high = max(a)
+    return [x / high for x in a]
+'''

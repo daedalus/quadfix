@@ -205,8 +205,10 @@ def run_demo(argv: list[str]) -> int:
             for line in best.src.rstrip().splitlines():
                 print("       | " + line)
     check(
-        set(synthesized) == {"nearest", "window", "histogram", "sliding_window_min", "prefix_max"},
-        "CEGIS should solve nearest, window, histogram, sliding_window_min, and prefix_max",
+        set(synthesized)
+        == {"nearest", "window", "histogram", "sliding_window_min", "prefix_max", "prefix_min"},
+        "CEGIS should solve nearest, window, histogram, sliding_window_min, prefix_max, "
+        "and prefix_min",
     )
 
     # ------------------------------------------------------------------ 6

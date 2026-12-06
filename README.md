@@ -275,6 +275,15 @@ report gives the largest length that was fully proved.
 | `pareto_front` | indices of 2-D points no other point dominates | sort, then one scan, `O(n log n)` (library) |
 | `tri_pairs` | number of index pairs `0 <= k <= j < n` (the triangular number `n(n+1)/2`) | closed form, exact for every integer `n` (library) |
 | `tri_pairs_incl` | number of index pairs `0 <= k <= j <= n` (`(n+1)(n+2)/2`) | closed form, exact for every integer `n` (library) |
+| `prefix_sums` | `sum()` of every prefix | running total, ints only (library) |
+| `suffix_max` | maximum of every suffix | right-to-left running maximum, then reverse (library) |
+| `prefix_min` | running minimum | running minimum (CEGIS; library `pmin_running`) |
+| `filter_in` | items of `a` present in the list `b`, in order, under list membership | guarded hash set of `b` (library) |
+| `subset_check` | is every item of `a` in the list `b`? (list membership) | guarded hash set of `b` (library) |
+| `count_each` | for every item, how often it occurs (`list.count` semantics) | guarded dict of counts (library) |
+| `normalized` | each element divided by the sum of all | sum hoisted out of the loop (library) |
+| `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (library) |
+| `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -309,6 +318,11 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `pareto_front`: strict improvement only drops equal points (`[(0, 0), (0, 0)]`).
 - `tri_pairs`: the closed form of the inclusive bounds, `(n+1)(n+2)/2` (`n = 0` gives 1, not 0), and the diagonal `k == j` dropped, `n(n-1)/2` (`n = 1` gives 0, not 1).
 - `tri_pairs_incl`: the closed form of the exclusive bounds, `n(n+1)/2` (`n = 0` gives 0, not 1).
+- `prefix_sums`: the running total on any element type drifts from `sum()` (`[1e16, 1.0, 1.0, -1e16]`); the fast path takes exact ints only. Off by one: the total before the current element.
+- `suffix_max`: scanning from the left returns the prefix maximum (`[1, 3, 2]`).
+- `prefix_min`: sentinel 0 instead of the first element (`[2, 3]` gives `[0, 0]`).
+- `filter_in`, `subset_check`, `count_each`: hash-only versions raise on unhashable elements (`[[0]]`); `set(a) & set(b)` drops order and repeats; `len(set(a) & set(b)) == len(a)` is False for `[1, 1]` in `[1]`; counting from the item on gives `[2, 1]` for `[1, 1]`.
+- `normalized`, `min_shifted`, `max_scaled`: the total, minimum or maximum of the prefix seen so far, a stale cache (`[1, 3]`, `[3, 1]`, `[1, 2]`).
 
 The last eight come from `daedalus/fuzzer`; only the exact,
 behaviour-preserving part of each change is a problem here (sampling, MinHash

@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are reported with the fix `x & ((1 << y) - 1)`, identical for ints, negatives included; string formatting
   (`"%d" % (1 << y)`) and non-power-of-two moduli (`3 << y`, `2 ** y + 1`) are ignored. Hint only: no library
   spec, so `--run` does not rewrite it
+- tier-1 problems: `prefix_sums`, `suffix_max`, `prefix_min`, `filter_in`, `subset_check`, `count_each`,
+  `normalized`, `min_shifted`, `max_scaled`, each with slow, fast and decoy implementations and a TLA+ model
+  with a decoy cfg (`formal/tla`); `hoist_invariant` of the handover is three specs, one per hoisted
+  aggregate. The frontier sketch also solves `prefix_min`, so the demo's CEGIS check lists it
 - `concat_reversed` problem: chunks joined last to first, the quadratic left-nested append
   (`foldr (flip (++)) []`, Python `acc = c + acc`), with the prepend scan, the `reversed` + `extend`
   replacement and three decoys (forward order, flat reverse, dropped first chunk); `Spec(timed=True)`

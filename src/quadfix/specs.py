@@ -399,6 +399,51 @@ def oracle_tri_pairs_incl(n):
     return math.comb(max(n + 1, 0) + 1, 2)
 
 
+def oracle_prefix_sums(a):
+    # sum() of every prefix a[0..i]: the running total, float rounding included
+    return [sum(a[: i + 1]) for i in range(len(a))]
+
+
+def oracle_suffix_max(a):
+    # maximum of every suffix a[i..n-1]
+    return [max(a[i:]) for i in range(len(a))]
+
+
+def oracle_prefix_min(a):
+    # minimum of every prefix a[0..i]
+    return [min(a[: i + 1]) for i in range(len(a))]
+
+
+def oracle_filter_in(a, b):
+    # a[i] for every i with some j where b[j] is a[i] or b[j] == a[i] (list `in`)
+    return [x for x in a if any(y is x or y == x for y in b)]
+
+
+def oracle_subset_check(a, b):
+    # every a[i] has some j with b[j] is a[i] or b[j] == a[i] (list `in`)
+    return all(any(y is x or y == x for y in b) for x in a)
+
+
+def oracle_count_each(a):
+    # for every i, the number of j with a[j] is a[i] or a[j] == a[i] (list.count)
+    return [sum(1 for y in a if y is x or y == x) for x in a]
+
+
+def oracle_normalized(a):
+    # each element divided by the sum of all of them; ZeroDivisionError on a zero sum
+    return [x / sum(a) for x in a]
+
+
+def oracle_min_shifted(a):
+    # each element minus the minimum of all of them
+    return [x - min(a) for x in a]
+
+
+def oracle_max_scaled(a):
+    # each element divided by the maximum of all of them; ZeroDivisionError on a zero max
+    return [x / max(a) for x in a]
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1042,5 +1087,170 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-6, 90),) for _ in range(300)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "prefix_sums": Spec(
+        "prefix_sums",
+        1,
+        "sum() of every prefix of a",
+        oracle_prefix_sums,
+        lambda: ((a,) for a in lists((-1, 1, 0.1, 1e16), 0, 5)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((-10, -1, 0, 3, True, 0.1, 0.7, 1e16))
+                    for _ in range(rng.randint(0, 30))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "suffix_max": Spec(
+        "suffix_max",
+        1,
+        "maximum of every suffix of a",
+        oracle_suffix_max,
+        lambda: ((a,) for a in lists((-1, 0, 1), 0, 6)),
+        lambda rng: [
+            ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],) for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "prefix_min": Spec(
+        "prefix_min",
+        1,
+        "running minimum of a",
+        oracle_prefix_min,
+        lambda: ((a,) for a in lists((-1, 0, 1), 0, 6)),
+        lambda rng: [
+            ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],) for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "filter_in": Spec(
+        "filter_in",
+        2,
+        "items of a present in the list b, in order, under list membership (`is` or ==)",
+        oracle_filter_in,
+        # 1 == True, a shared NaN object, a string and an unhashable list on either side
+        lambda: (
+            (a, b)
+            for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 3)
+            for b in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 2)
+        ),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 8))
+                ],
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 8))
+                ],
+            )
+            for _ in range(300)
+        ],
+        # every item of a is in b, at its end: every membership test scans all of b
+        lambda n, rng: [(list(range(n)), list(range(n)))],
+        ProofDomain(with_list=True),
+        timed=True,
+    ),
+    "subset_check": Spec(
+        "subset_check",
+        2,
+        "is every item of a in the list b? (list membership: `is` or ==)",
+        oracle_subset_check,
+        # 1 == True, a shared NaN object, a string and an unhashable list on either side
+        lambda: (
+            (a, b)
+            for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 3)
+            for b in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 2)
+        ),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 6))
+                ],
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 8))
+                ],
+            )
+            for _ in range(300)
+        ],
+        # every item of a is the last of b: all the tests succeed and scan all of b
+        lambda n, rng: [([n - 1] * n, list(range(n)))],
+        ProofDomain(with_list=True),
+        timed=True,
+    ),
+    "count_each": Spec(
+        "count_each",
+        1,
+        "for every item, how often it occurs in the list (list.count: `is` or ==)",
+        oracle_count_each,
+        # 1 == True, a shared NaN object, a string and an unhashable list. The string
+        # comes first: the first case after [] must not be [0], a cycle that other
+        # specs' oracles (tree_distance_sums) follow until memory runs out
+        lambda: ((a,) for a in lists(("a", 0, 1, True, NAN, UNHASHABLE), 0, 4)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(list(range(n)),)],
+        timed=True,
+    ),
+    "normalized": Spec(
+        "normalized",
+        1,
+        "each element divided by the sum of all elements",
+        oracle_normalized,
+        # a zero sum raises in the oracle: the inputs keep the sum nonzero
+        lambda: ((a,) for a in lists((1, -1, 0, 0.1, 0.7, True), 0, 4) if not a or sum(a) != 0),
+        # floats: sum() rounding (compensated on 3.12+) must match exactly
+        lambda rng: [
+            (a,)
+            for a in (
+                [rng.choice((-3, 0, 2, 0.1, 0.2, 0.3, 1e16)) for _ in range(rng.randint(0, 12))]
+                for _ in range(300)
+            )
+            if not a or sum(a) != 0
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng, 1)],
+    ),
+    "min_shifted": Spec(
+        "min_shifted",
+        1,
+        "each element minus the minimum of all elements",
+        oracle_min_shifted,
+        lambda: ((a,) for a in lists((1, -1, 0, 0.1, 0.7, True), 0, 4)),
+        lambda rng: [
+            ([rng.choice((-3, 0, 2, 0.1, 0.2, 0.3, 1e16)) for _ in range(rng.randint(0, 12))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "max_scaled": Spec(
+        "max_scaled",
+        1,
+        "each element divided by the maximum of all elements",
+        oracle_max_scaled,
+        # a zero maximum raises in the oracle: the inputs keep the maximum nonzero
+        lambda: ((a,) for a in lists((1, -1, 0, 0.1, 0.7, True), 0, 4) if not a or max(a) != 0),
+        lambda rng: [
+            (a,)
+            for a in (
+                [rng.choice((-3, 0, 2, 0.1, 0.2, 0.3, 1e16)) for _ in range(rng.randint(0, 12))]
+                for _ in range(300)
+            )
+            if not a or max(a) != 0
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng, 1)],
     ),
 }
