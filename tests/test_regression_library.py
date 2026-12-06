@@ -169,6 +169,7 @@ HAND = [
     ("count_inversions", ([2, 4, 1, 3, 5],), 3),  # (2, 1) (4, 1) (4, 3)
     ("min_pair_diff", ([4, 9, 1, 8],), 1),  # 9 and 8, not neighbours in the list
     ("min_pair_diff", ([7],), None),  # no pair
+    ("substring_all", ("aaaa", "aa"), [0, 1, 2]),  # overlapping matches
 ]
 
 

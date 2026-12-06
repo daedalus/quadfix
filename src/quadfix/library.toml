@@ -3543,3 +3543,82 @@ def closest_zero_decoy(a):
     s = sorted(a)
     return min(s[i + 1] - s[i] for i in range(len(s) - 1))
 '''
+
+# ---- every occurrence of a pattern -------------------------------------
+# Compare a slice at every start: O(n m), the compares hide in C.
+[[impl]]
+name = "substr_naive"
+spec = "substring_all"
+decoy = false
+src = '''
+def substr_naive(text, pat):
+    result = []
+    for i in range(len(text) - len(pat) + 1):
+        if text[i : i + len(pat)] == pat:
+            result.append(i)
+    return result
+'''
+
+# Z-function of pat + sentinel + text: z[i] == len(pat) marks a start. The
+# sentinel is None, equal to no character. O(n + m). Non-str input keeps the scan.
+[[impl]]
+name = "substr_zfunc"
+spec = "substring_all"
+decoy = false
+src = '''
+def substr_zfunc(text, pat):
+    if text.__class__ is not str or pat.__class__ is not str:
+        return [i for i in range(len(text) - len(pat) + 1) if text[i : i + len(pat)] == pat]
+    m = len(pat)
+    if m == 0:
+        return list(range(len(text) + 1))
+    s = [*pat, None, *text]
+    n = len(s)
+    z = [0] * n
+    lo = hi = 0
+    result = []
+    for i in range(1, n):
+        if i < hi:
+            z[i] = min(hi - i, z[i - lo])
+        while i + z[i] < n and s[z[i]] == s[i + z[i]]:
+            z[i] += 1
+        if i + z[i] > hi:
+            lo, hi = i, i + z[i]
+        if z[i] == m:
+            result.append(i - m - 1)
+    return result
+'''
+
+# Resumes after each match, like str.count: "aaa" / "aa" returns [0], not [0, 1].
+[[impl]]
+name = "substr_disjoint_decoy"
+spec = "substring_all"
+decoy = true
+src = '''
+def substr_disjoint_decoy(text, pat):
+    result = []
+    if not pat:
+        return list(range(len(text) + 1))
+    i = text.find(pat)
+    while i >= 0:
+        result.append(i)
+        i = text.find(pat, i + len(pat))
+    return result
+'''
+
+# The empty pattern matches nowhere: ("ab", "") returns [], not [0, 1, 2].
+[[impl]]
+name = "substr_empty_decoy"
+spec = "substring_all"
+decoy = true
+src = '''
+def substr_empty_decoy(text, pat):
+    if not pat:
+        return []
+    result = []
+    i = text.find(pat)
+    while i >= 0:
+        result.append(i)
+        i = text.find(pat, i + 1)
+    return result
+'''

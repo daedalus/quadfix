@@ -625,6 +625,12 @@ def oracle_min_pair_diff(a):
     )
 
 
+def oracle_substring_all(text, pat):
+    # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
+    # convention: the empty pattern matches at every position 0..len(text))
+    return [i for i in range(len(text) - len(pat) + 1) if text[i : i + len(pat)] == pat]
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1605,5 +1611,33 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "substring_all": Spec(
+        "substring_all",
+        2,
+        "every start of the pattern in the text, overlapping matches included",
+        oracle_substring_all,
+        lambda: (
+            ("".join(t), "".join(u))
+            for n in range(7)
+            for t in itertools.product("ab", repeat=n)
+            for m in range(4)
+            for u in itertools.product("ab", repeat=m)
+        ),
+        lambda rng: [
+            (
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 4))),
+            )
+            for _ in range(300)
+        ],
+        # long text, long pattern that almost matches: a naive scan compares most of it each time
+        lambda n, rng: [
+            ("a" * n, "a" * (n // 2 - 1) + "b"),
+            ("a" * n, "a" * (n // 2)),
+            ("ab" * (n // 2), "ab" * (n // 4) + "c"),
+        ],
+        ProofDomain(nested=True),
+        timed=True,
     ),
 }
