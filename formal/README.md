@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 45 model cfgs (2k–796k
+> **Status: machine-checked.** TLC finds no error in the 50 model cfgs (2k–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -73,6 +73,11 @@ two ways:
 | `PairCountDiff` | `pairdiff_counter` (int path) / `pairdiff_self_decoy` | count = oracle on every prefix, seen = counts of scanned items, termination; every k in −2..2 |
 | `LongestConsecutive` | `consec_set` (int path) / `consec_dupcount_decoy` | best = longest run among the starts taken, in every order a set may iterate, visits ≤ \|set\|, output = oracle, termination |
 | `PrependBuild` | `prepend_append_reverse` / `prepend_forward_decoy` | parts = scanned pieces in order, result = last piece first, termination; pieces are strings of ≤ 2 characters |
+| `LisLength` | `lis_patience` (numeric path) / `lis_nonstrict_decoy` | tails strictly increasing, tails[k] = smallest end of an increasing run of length k, length = oracle on every prefix, termination |
+| `CountInversions` | `inversions_merge` (numeric path) / `inversions_ties_decoy` | at every level start the blocks are sorted with the input's counts and total = inversions inside one block, the merge in progress is non-decreasing, total = oracle at the end, termination |
+| `MinPairDiff` | `closest_sorted` (int path) / `closest_original_decoy` | sorted = permutation of the input, best = closest pair of the sorted prefix, output = oracle, termination; fewer than two items return `None` before the loop |
+| `SubstringAll` | `substr_zfunc` / the Z-function without a sentinel (`SubstringAll_decoy.cfg`) | every stored z = longest common prefix, matches found = the oracle's starts that end before i, successful comparisons ≤ n, output = oracle, termination; the empty pattern is the initial state |
+| `LongestPalindrome` | `pal_manacher` / Manacher without the `right - i` cap (`LongestPalindrome_decoy.cfg`) | every radius = true palindrome radius, right = rightmost reach and centre reaches it, successful comparisons ≤ n, max radius = oracle, termination; the separator is also a character of the string |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -127,6 +132,11 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config SubarraySumK.cfg SubarrayS
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PairCountDiff.cfg PairCountDiff.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config LongestConsecutive.cfg LongestConsecutive.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrependBuild.cfg PrependBuild.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config LisLength.cfg LisLength.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config CountInversions.cfg CountInversions.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MinPairDiff.cfg MinPairDiff.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SubstringAll.cfg SubstringAll.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config LongestPalindrome.cfg LongestPalindrome.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -174,6 +184,11 @@ java -cp tla2tools.jar tlc2.TLC -config SubarraySumK_decoy.cfg SubarraySumK.tla 
 java -cp tla2tools.jar tlc2.TLC -config PairCountDiff_decoy.cfg PairCountDiff.tla # e.g. a = <<0>>, k = 0
 java -cp tla2tools.jar tlc2.TLC -config LongestConsecutive_decoy.cfg LongestConsecutive.tla # e.g. a = <<0, 0>>
 java -cp tla2tools.jar tlc2.TLC -config PrependBuild_decoy.cfg PrependBuild.tla # e.g. two one-character pieces
+java -cp tla2tools.jar tlc2.TLC -config LisLength_decoy.cfg LisLength.tla # e.g. a = <<0, 0>>
+java -cp tla2tools.jar tlc2.TLC -config CountInversions_decoy.cfg CountInversions.tla # e.g. a = <<0, 0>>
+java -cp tla2tools.jar tlc2.TLC -config MinPairDiff_decoy.cfg MinPairDiff.tla # e.g. a = <<-1, 3, 0>>
+java -cp tla2tools.jar tlc2.TLC -config SubstringAll_decoy.cfg SubstringAll.tla # e.g. pat = <<"a">>, text = <<"a">>
+java -cp tla2tools.jar tlc2.TLC -config LongestPalindrome_decoy.cfg LongestPalindrome.tla # e.g. RadIsOracle on a short string
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -198,6 +213,11 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 `SubarraySumK` values −1..2, length ≤ 5 and k in −2..3; `PairCountDiff` values {0..3}, length ≤ 6 and k in
 −2..2 (the negative ranges are written in the module: TLC configs take no negative numbers);
 `LongestConsecutive` values {0..3} and length ≤ 5; `PrependBuild` ≤ 4 pieces of ≤ 2 characters over {1, 2}.
+`LisLength` values −1..2 and length ≤ 6; `CountInversions` values {0..3} and length ≤ 5; `MinPairDiff` values
+−1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
+strings of length ≤ 6 over {0, 1} with 0 also the separator. The odd/even-centre decoys of `longest_palindrome`,
+the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
+decoy of `lis_length` and the `0` for "no pair" decoy of `min_pair_diff` have no model loop; they are checked in Python.
 Float, NaN
 and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,

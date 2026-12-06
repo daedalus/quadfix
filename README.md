@@ -293,6 +293,11 @@ report gives the largest length that was fully proved.
 | `pair_count_diff` | number of pairs `i < j` with `a[j] - a[i] == k` | counts of earlier values, ints only (library) |
 | `longest_consecutive` | longest run `x, x + 1, ...` of values present, repeats once | hash set, walk from run starts only, ints only (library) |
 | `prepend_build` | string built by prepending each piece (`acc = c + acc`, `insert(0, c)`) | append, reverse once, join (library) |
+| `lis_length` | length of the longest strictly increasing subsequence | patience sorting with `bisect_left`, numeric lists without NaN (library); O(n log n), not linear |
+| `count_inversions` | number of pairs `i < j` with `a[i] > a[j]` | bottom-up merge sort that counts the jumps, numeric lists without NaN (library); O(n log n) |
+| `min_pair_diff` | smallest `abs(a[j] - a[i])` over `i < j`, `None` without a pair | sort, then neighbours, ints only (library); O(n log n) |
+| `substring_all` | every start of a pattern in a text, overlapping matches, the empty pattern at every position | Z-function over `pat + sentinel + text`, `str` only, timed (library); O(n + m), see the note below |
+| `longest_palindrome` | length of the longest palindromic substring | Manacher (library); O(n) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -334,6 +339,16 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `normalized`, `min_shifted`, `max_scaled`: the total, minimum or maximum of the prefix seen so far, a stale cache (`[1, 3]`, `[3, 1]`, `[1, 2]`).
 - `single_sum`: `k < j` drops every diagonal pair (`n = 1`, `g(0) = 1` gives 0, not 1); no `max(0, .)` lets a row above the diagonal (`g(1) = 0`) make its length negative, so the prefix stops being monotone and the binary search mislands (`n = 2`, bounds `(2, 0)` gives 1, not 2).
 - `convolution`, `convolution_delta`: the fold without the `M < 0` guard adds `f(n) * g(0)` to an empty window (`n = 1`, `M = -1`, `f(k) = k`, `g(k) = k + 1` gives 1, not 0); `range(-M, M)` drops the last term (`n = 1`, `M = 0` gives 0, not 1).
+- `lis_length`: `bisect_right` lets an equal value extend a run (`[1, 1]` gives 2); appending only when the value beats the last tail never replaces a tail (`[1, 0, 1]` gives 1, not 2).
+- `count_inversions`: neighbours only (`[1, 0, 0]` gives 1, not 2); `<=` on the merge counts equal values (`[0, 0]` gives 1, not 0).
+- `min_pair_diff`: neighbours in the original order (`[1, 9, 2]`); `0` for "no pair" instead of `None`.
+- `substring_all`: resuming after each match, like `str.count`, loses overlaps (`"aaa"`, `"aa"` gives `[0]`); the empty pattern matching nowhere (`"ab"`, `""`).
+- `longest_palindrome`: odd centres only (`"aa"` gives 1, not 2); even centres only (`"a"` gives 0, not 1).
+
+`substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
+compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
+scan below about 50 000 characters (and on random text at every size). It wins on long near-matches
+(`"a" * 100000` against `"a" * 49999 + "b"`: about 55 ms against 130 ms).
 
 The last eight come from `daedalus/fuzzer`; only the exact,
 behaviour-preserving part of each change is a problem here (sampling, MinHash

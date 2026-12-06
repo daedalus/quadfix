@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   empty window); the guarded fold ties the sum and is a test surface form. The fused delta loop is about
   1.3x faster than two convolutions subtracted. Ints only (a fold reorders float sums). First arity-4
   specs: `PROBES[4]`, `--prove` reports `unsupported`. No TLA+ model yet
+- Tier-3 problems from the library handover, O(n log n) or better but not always linear: `lis_length`
+  (patience + `bisect_left`), `count_inversions` (bottom-up merge sort), `min_pair_diff` (sort, then
+  neighbours), `substring_all` (Z-function) and `longest_palindrome` (Manacher). Each has its quadratic
+  reference, a guarded replacement (NaN, mixed types and int subclasses keep the exact scan; non-`str`
+  input keeps the slice scan) and two decoys, plus a TLA+ model with a decoy cfg. `substring_all` is
+  `Spec(timed=True)` and `ProofDomain(nested=True)`; `--run` identifies it but withholds the rewrite
+  at its measured sizes, as the C slice compare beats the Python Z-function there
 - Tier-2 problems from the library handover: `max_profit` (running minimum), `max_subarray` (Kadane),
   `subarray_sum_k` (prefix-sum dict), `pair_count_diff` (counter), `longest_consecutive` (hash set, walk
   from run starts) and `prepend_build` (`acc = c + acc` / `insert(0, c)` -> append, reverse, join). Each has
