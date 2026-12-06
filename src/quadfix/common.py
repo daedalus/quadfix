@@ -41,8 +41,23 @@ def short_hash(text: str, n: int = 12) -> str:
 
 
 def copy_args(args: tuple) -> tuple:
-    """Implementations may mutate their inputs; give each call fresh lists."""
-    return tuple([list(x) if isinstance(x, list) else x for x in args])  # list: 45% faster
+    """Implementations may mutate their inputs; give each call fresh lists (and fresh rows)."""
+    copied = []
+
+    for x in args:
+        # not a list: nothing to copy, e.g. an int or a string
+        if not isinstance(x, list):
+            copied.append(x)
+            continue
+
+        # a list of lists is a matrix: copy its rows too, or an in-place routine corrupts the case
+        if x and isinstance(x[0], list):
+            copied.append([list(r) if isinstance(r, list) else r for r in x])
+            continue
+
+        copied.append(list(x))  # list: 45% faster
+
+    return tuple(copied)
 
 
 def run_safe(fn: Callable, args: tuple):

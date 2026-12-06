@@ -16,6 +16,20 @@ def test_copy_args_does_not_mutate_inputs():
     assert a == [1, 2, 3]
 
 
+def test_regression_copy_args_nested_rows():
+    # an in-place matrix routine (Floyd-Warshall) writes through the shared rows of a shallow copy
+    rows = [[1, 2], [3, 4]]
+    copied = acl.copy_args((rows, 5))
+    copied[0][0][0] = 99
+    copied[0][1].append(7)
+    assert rows == [[1, 2], [3, 4]]
+    assert copied[1] == 5
+
+
+def test_copy_args_keeps_mixed_and_empty_lists():
+    assert acl.copy_args(([], [[]], ["ab", "c"], (1, 2))) == ([], [[]], ["ab", "c"], (1, 2))
+
+
 def test_run_safe_returns_value():
     def f(x):
         return x * 2
