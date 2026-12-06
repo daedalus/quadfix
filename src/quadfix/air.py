@@ -806,7 +806,9 @@ def own_walk(node):
     while stack:
         n = stack.pop()
         yield n
-        stack.extend(reversed([c for c in n.children if c.type not in DEF_TYPES]))
+        kids = n.children
+        if kids:  # leaves are most nodes: skip building the list
+            stack.extend([c for c in reversed(kids) if c.type not in DEF_TYPES])
 
 
 def line_of(node) -> int:

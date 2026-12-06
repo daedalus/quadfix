@@ -538,9 +538,20 @@ def analyze_program(path: str, src: str, opts) -> dict:
 
 def _rewritten_source(src: str, edits: list) -> str:
     data = src.encode()
-    for start, end, text, *_ in sorted(edits, key=lambda e: e[0], reverse=True):
-        data = data[:start] + text.encode() + data[end:]
-    new_src = data.decode()
+    ordered = sorted(edits, key=lambda e: e[0], reverse=True)
+    pieces, pos = [], len(data)  # last piece first: one join instead of a copy per edit
+    for start, end, text, *_ in ordered:
+        if end > pos:  # overlapping edits: apply one at a time on the shifting buffer
+            for start, end, text, *_ in ordered:
+                data = data[:start] + text.encode() + data[end:]
+            pieces = [data]
+            break
+        pieces += [data[end:pos], text.encode()]
+        pos = start
+    else:
+        pieces.append(data[:pos])
+        pieces.reverse()
+    new_src = b"".join(pieces).decode()
     needed = {}
     for *_, rep_src in edits:
         if "deque(" in rep_src:
