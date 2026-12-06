@@ -166,6 +166,7 @@ HAND = [
     ("prepend_build", (["ab", "c", "de"],), "decab"),
     ("lis_length", ([10, 9, 2, 5, 3, 7, 101, 18],), 4),  # 2, 3, 7, 18
     ("lis_length", ([2, 2, 2],), 1),  # strict: ties do not extend
+    ("count_inversions", ([2, 4, 1, 3, 5],), 3),  # (2, 1) (4, 1) (4, 3)
 ]
 
 

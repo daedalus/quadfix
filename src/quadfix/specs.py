@@ -613,6 +613,11 @@ def oracle_lis_length(a):
     return max(best, default=0)
 
 
+def oracle_count_inversions(a):
+    # number of index pairs i < j with a[i] > a[j]; equal values and NaN never count
+    return sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if a[i] > a[j])
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1563,6 +1568,18 @@ SPECS: dict[str, Spec] = {
         1,
         "length of the longest strictly increasing subsequence",
         oracle_lis_length,
+        lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 6)),
+        lambda rng: [
+            ([rng.choice((-3, 0, 1, 2, 5, 0.5, True, NAN)) for _ in range(rng.randint(0, 25))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "count_inversions": Spec(
+        "count_inversions",
+        1,
+        "number of pairs i < j with a[i] > a[j]",
+        oracle_count_inversions,
         lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 6)),
         lambda rng: [
             ([rng.choice((-3, 0, 1, 2, 5, 0.5, True, NAN)) for _ in range(rng.randint(0, 25))],)

@@ -3376,3 +3376,106 @@ def lis_greedy_decoy(a):
             tails.append(x)
     return len(tails)
 '''
+
+# ---- inversions --------------------------------------------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "inversions_pairs"
+spec = "count_inversions"
+decoy = false
+src = '''
+def inversions_pairs(a):
+    total = 0
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[i] > a[j]:
+                total += 1
+    return total
+'''
+
+# Bottom-up merge sort; when the right run's head is smaller than the left
+# run's head, it jumps over every element still left in the left run. Ties take
+# the left element first (equal pairs are not inversions). O(n log n). NaN and
+# mixed types break the merge order: such inputs take the pair scan.
+[[impl]]
+name = "inversions_merge"
+spec = "count_inversions"
+decoy = false
+src = '''
+def inversions_merge(a):
+    if not all(x.__class__ in (int, bool, float) and x == x for x in a):
+        total = 0
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                if a[i] > a[j]:
+                    total += 1
+        return total
+    src = list(a)
+    n = len(src)
+    total = 0
+    width = 1
+    while width < n:
+        dst = []
+        for lo in range(0, n, 2 * width):
+            mid = min(lo + width, n)
+            hi = min(lo + 2 * width, n)
+            i = lo
+            j = mid
+            while i < mid and j < hi:
+                if src[j] < src[i]:
+                    total += mid - i
+                    dst.append(src[j])
+                    j += 1
+                else:
+                    dst.append(src[i])
+                    i += 1
+            dst.extend(src[i:mid])
+            dst.extend(src[j:hi])
+        src = dst
+        width *= 2
+    return total
+'''
+
+# Counts neighbours only: [1, 0, 0] has 2 inversions, this finds 1.
+[[impl]]
+name = "inversions_adjacent_decoy"
+spec = "count_inversions"
+decoy = true
+src = '''
+def inversions_adjacent_decoy(a):
+    return sum(1 for i in range(len(a) - 1) if a[i] > a[i + 1])
+'''
+
+# Merge with <= on the jump test: equal values count as inversions, [1, 1]
+# returns 1, not 0.
+[[impl]]
+name = "inversions_ties_decoy"
+spec = "count_inversions"
+decoy = true
+src = '''
+def inversions_ties_decoy(a):
+    src = list(a)
+    n = len(src)
+    total = 0
+    width = 1
+    while width < n:
+        dst = []
+        for lo in range(0, n, 2 * width):
+            mid = min(lo + width, n)
+            hi = min(lo + 2 * width, n)
+            i = lo
+            j = mid
+            while i < mid and j < hi:
+                if src[j] <= src[i]:
+                    total += mid - i
+                    dst.append(src[j])
+                    j += 1
+                else:
+                    dst.append(src[i])
+                    i += 1
+            dst.extend(src[i:mid])
+            dst.extend(src[j:hi])
+        src = dst
+        width *= 2
+    return total
+'''
