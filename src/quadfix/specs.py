@@ -618,6 +618,13 @@ def oracle_count_inversions(a):
     return sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if a[i] > a[j])
 
 
+def oracle_min_pair_diff(a):
+    # smallest |a[j] - a[i]| over i < j; None when there is no pair
+    return min(
+        (abs(a[j] - a[i]) for i in range(len(a)) for j in range(i + 1, len(a))), default=None
+    )
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1583,6 +1590,18 @@ SPECS: dict[str, Spec] = {
         lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 6)),
         lambda rng: [
             ([rng.choice((-3, 0, 1, 2, 5, 0.5, True, NAN)) for _ in range(rng.randint(0, 25))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "min_pair_diff": Spec(
+        "min_pair_diff",
+        1,
+        "smallest |a[j] - a[i]| over i < j; None without a pair",
+        oracle_min_pair_diff,
+        lambda: ((a,) for a in lists((-1, 0, 2, 5), 0, 5)),
+        lambda rng: [
+            ([rng.choice((-7, 0, 1, 3, 10, 0.5, True)) for _ in range(rng.randint(0, 20))],)
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],

@@ -3479,3 +3479,67 @@ def inversions_ties_decoy(a):
         width *= 2
     return total
 '''
+
+# ---- closest pair ------------------------------------------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "closest_pairs"
+spec = "min_pair_diff"
+decoy = false
+src = '''
+def closest_pairs(a):
+    best = None
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            d = abs(a[j] - a[i])
+            if best is None or d < best:
+                best = d
+    return best
+'''
+
+# The closest pair is adjacent in sorted order: O(n log n). Exact int/bool only
+# (a subclass may redefine - or <; floats and NaN keep the pair scan).
+[[impl]]
+name = "closest_sorted"
+spec = "min_pair_diff"
+decoy = false
+src = '''
+def closest_sorted(a):
+    if not all(x.__class__ in (int, bool) for x in a):
+        best = None
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                d = abs(a[j] - a[i])
+                if best is None or d < best:
+                    best = d
+        return best
+    if len(a) < 2:
+        return None
+    s = sorted(a)
+    return min(s[i + 1] - s[i] for i in range(len(s) - 1))
+'''
+
+# Adjacent in the original order: [1, 9, 2] returns 7, not 1.
+[[impl]]
+name = "closest_original_decoy"
+spec = "min_pair_diff"
+decoy = true
+src = '''
+def closest_original_decoy(a):
+    if len(a) < 2:
+        return None
+    return min(abs(a[i + 1] - a[i]) for i in range(len(a) - 1))
+'''
+
+# 0 for "no pair" instead of None: [] and [5] return 0.
+[[impl]]
+name = "closest_zero_decoy"
+spec = "min_pair_diff"
+decoy = true
+src = '''
+def closest_zero_decoy(a):
+    if len(a) < 2:
+        return 0
+    s = sorted(a)
+    return min(s[i + 1] - s[i] for i in range(len(s) - 1))
+'''

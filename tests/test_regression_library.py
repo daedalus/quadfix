@@ -167,6 +167,8 @@ HAND = [
     ("lis_length", ([10, 9, 2, 5, 3, 7, 101, 18],), 4),  # 2, 3, 7, 18
     ("lis_length", ([2, 2, 2],), 1),  # strict: ties do not extend
     ("count_inversions", ([2, 4, 1, 3, 5],), 3),  # (2, 1) (4, 1) (4, 3)
+    ("min_pair_diff", ([4, 9, 1, 8],), 1),  # 9 and 8, not neighbours in the list
+    ("min_pair_diff", ([7],), None),  # no pair
 ]
 
 
