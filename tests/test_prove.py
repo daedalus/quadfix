@@ -254,3 +254,14 @@ def test_single_sum_proof_reports_unsupported_not_vacuous():
     assert domain.with_int and domain.with_funcs
     p = acl.prove_equivalent(lib("single_sum_rescan"), lib("single_sum_scan"), domain, 5)
     assert p.status == "unsupported"
+
+
+@pytest.mark.parametrize("spec", ["convolution", "convolution_delta"])
+def test_convolution_proof_reports_unsupported_not_vacuous(spec):
+    # (n, M, f, g) fills no integer-list domain: a vacuous equivalence would
+    # hide the unguarded fold, so the honest answer is unsupported
+    domain = acl.SPECS[spec].proof_domain
+    fast = "convolution_sum" if spec == "convolution" else "convolution_delta_fused"
+    slow = "convolution_folded_decoy" if spec == "convolution" else "convolution_delta_short_decoy"
+    p = acl.prove_equivalent(lib(slow), lib(fast), domain, 3)
+    assert p.status == "unsupported"

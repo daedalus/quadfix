@@ -18,6 +18,14 @@ def _g_wild(k):
     return (3 * k + 1) % 5
 
 
+def _k_ramp(k):
+    return k
+
+
+def _k_square(k):
+    return k * k + 1
+
+
 def _f_span(k, j):
     return j - k
 
@@ -31,6 +39,14 @@ PROBES = {
     2: [(a, k) for a in lists((0, 1, 2), 0, 5) for k in range(1, len(a) + 2)],
     # (n, g, f): the row bounds and the term value arrive as callables
     3: [(n, g, f) for n in range(6) for g in (_g_plain, _g_wild) for f in (_f_span, _f_weight)],
+    # (n, M, f, g): a window of half-width M around the shift, negative included
+    4: [
+        (n, M, f, g)
+        for n in range(-2, 3)
+        for M in range(-1, 4)
+        for f in (_k_ramp, _k_square)
+        for g in (_k_square, _k_ramp)
+    ],
 }
 
 

@@ -285,6 +285,8 @@ report gives the largest length that was fully proved.
 | `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (library) |
 | `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (library) |
 | `single_sum` | sum of `f(k, j)` over the pairs `0 <= k < n, k <= j < g(k)` | flat two-variable enumeration; the flattened single loop recomputing the prefix sums per index is quadratic, timed (library) |
+| `convolution` | sum of `f(n - m) * g(m)` over `-M <= m <= M`, 0 when `M < 0` | the definition; linear, no asymptotic gain (library) |
+| `convolution_delta` | `(f * g)(n + 1) - (f * g)(n)` over the same window | one fused sum of differences, about 1.3x two convolutions (library) |
 | `max_profit` | best `a[j] - a[i]` over `i < j`, floored at 0 | running minimum, ints only (library) |
 | `max_subarray` | largest sum of a non-empty contiguous run, 0 for the empty list | Kadane, ints only (library) |
 | `subarray_sum_k` | number of non-empty contiguous runs summing to `k` | prefix-sum dict, ints only (library) |
@@ -331,6 +333,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `filter_in`, `subset_check`, `count_each`: hash-only versions raise on unhashable elements (`[[0]]`); `set(a) & set(b)` drops order and repeats; `len(set(a) & set(b)) == len(a)` is False for `[1, 1]` in `[1]`; counting from the item on gives `[2, 1]` for `[1, 1]`.
 - `normalized`, `min_shifted`, `max_scaled`: the total, minimum or maximum of the prefix seen so far, a stale cache (`[1, 3]`, `[3, 1]`, `[1, 2]`).
 - `single_sum`: `k < j` drops every diagonal pair (`n = 1`, `g(0) = 1` gives 0, not 1); no `max(0, .)` lets a row above the diagonal (`g(1) = 0`) make its length negative, so the prefix stops being monotone and the binary search mislands (`n = 2`, bounds `(2, 0)` gives 1, not 2).
+- `convolution`, `convolution_delta`: the fold without the `M < 0` guard adds `f(n) * g(0)` to an empty window (`n = 1`, `M = -1`, `f(k) = k`, `g(k) = k + 1` gives 1, not 0); `range(-M, M)` drops the last term (`n = 1`, `M = 0` gives 0, not 1).
 
 The last eight come from `daedalus/fuzzer`; only the exact,
 behaviour-preserving part of each change is a problem here (sampling, MinHash

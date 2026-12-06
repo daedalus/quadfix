@@ -153,6 +153,8 @@ HAND = [
     ("min_shifted", ([4, 6, 5],), [0, 2, 1]),
     ("max_scaled", ([2, 4],), [0.5, 1.0]),
     ("single_sum", (4, acl.stair_gapped, acl.term_count), 6),  # rows k % 3 != 0 hold 3 terms
+    ("convolution", (2, 1, acl.conv_ramp, acl.conv_shift), 4),  # f(3) g(-1) + f(2) g(0) + f(1) g(1)
+    ("convolution_delta", (7, 1, acl.conv_ramp, acl.conv_shift), 3),  # g(-1) + g(0) + g(1)
     ("max_profit", ([7, 1, 5, 3, 6, 4],), 5),  # buy at 1, sell at 6
     ("max_profit", ([7, 6, 4, 3, 1],), 0),  # falling: no trade
     ("max_subarray", ([-2, 1, -3, 4, -1, 2, 1, -5, 4],), 6),  # 4, -1, 2, 1

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `convolution` and `convolution_delta` problems: the windowed sum `f(n - m) * g(m)` over `-M <= m <= M`
+  and its difference in `n`. Every shape is `O(M)` (2M + 1 calls of `f` and `g`): no asymptotic
+  rewrite. The fold that pairs `m` with `-m` is a decoy without an `M < 0` guard (adds `f(n) * g(0)` to an
+  empty window); the guarded fold ties the sum and is a test surface form. The fused delta loop is about
+  1.3x faster than two convolutions subtracted. Ints only (a fold reorders float sums). First arity-4
+  specs: `PROBES[4]`, `--prove` reports `unsupported`. No TLA+ model yet
 - Tier-2 problems from the library handover: `max_profit` (running minimum), `max_subarray` (Kadane),
   `subarray_sum_k` (prefix-sum dict), `pair_count_diff` (counter), `longest_consecutive` (hash set, walk
   from run starts) and `prepend_build` (`acc = c + acc` / `insert(0, c)` -> append, reverse, join). Each has

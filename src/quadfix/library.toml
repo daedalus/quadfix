@@ -3237,3 +3237,61 @@ def prepend_chars_decoy(pieces):
         parts.append(c)
     return "".join(parts)[::-1]
 '''
+
+
+# ---- windowed convolution --------------------------------------------------
+# sum of f(n - m) * g(m) over -M <= m <= M, and its difference in n. Every shape
+# makes 2M + 1 calls of f and of g: O(M), no asymptotic gain between them. The
+# fold that pairs m with -m ties the sum (decided by noise): a test surface form.
+
+# The definition: one generator over the window. Empty (0) for M < 0.
+
+[[impl]]
+name = "convolution_sum"
+spec = "convolution"
+decoy = false
+src = '''
+def convolution_sum(n, M, f, g):
+    return sum(f(n - m) * g(m) for m in range(-M, M + 1))
+'''
+
+# The fold without the M < 0 guard: f(n) * g(0) is added to an empty window.
+# Fails on (n=1, M=-1, f(k)=k, g(k)=k+1): 1, not 0.
+
+[[impl]]
+name = "convolution_folded_decoy"
+spec = "convolution"
+decoy = true
+src = '''
+def convolution_folded_decoy(n, M, f, g):
+    result = f(n) * g(0)
+
+    for m in range(1, M + 1):
+        result += f(n - m) * g(m) + f(n + m) * g(-m)
+
+    return result
+'''
+
+# The difference as one sum of differences: one pass, f called twice per term.
+# About 1.3x the speed of two convolutions subtracted (two passes, same calls).
+
+[[impl]]
+name = "convolution_delta_fused"
+spec = "convolution_delta"
+decoy = false
+src = '''
+def convolution_delta_fused(n, M, f, g):
+    return sum((f(n + 1 - m) - f(n - m)) * g(m) for m in range(-M, M + 1))
+'''
+
+# Window one term short: range(-M, M) drops m = M.
+# Fails on (n=1, M=0, f(k)=k, g(k)=k+1): 0, not 1.
+
+[[impl]]
+name = "convolution_delta_short_decoy"
+spec = "convolution_delta"
+decoy = true
+src = '''
+def convolution_delta_short_decoy(n, M, f, g):
+    return sum((f(n + 1 - m) - f(n - m)) * g(m) for m in range(-M, M))
+'''

@@ -451,6 +451,42 @@ def oracle_single_sum(n, g, f):
     return sum(f(k, j) for k in range(n) for j in range(k, g(k)))
 
 
+def oracle_convolution(n, M, f, g):
+    # sum of f(n - m) * g(m) over the window -M <= m <= M; empty (0) when M < 0
+    return sum(f(n - m) * g(m) for m in range(-M, M + 1))
+
+
+def oracle_convolution_delta(n, M, f, g):
+    # (f * g)(n + 1) - (f * g)(n) over the same window, as two separate sums
+    upper = sum(f(n + 1 - m) * g(m) for m in range(-M, M + 1))
+    lower = sum(f(n - m) * g(m) for m in range(-M, M + 1))
+    return upper - lower
+
+
+def conv_ramp(k):
+    # f or g: the identity, k
+    return k
+
+
+def conv_shift(k):
+    # f or g: k + 1, nonzero at 0
+    return k + 1
+
+
+def conv_square(k):
+    # f or g: k * k + 1, even and positive
+    return k * k + 1
+
+
+def conv_signed(k):
+    # f or g: alternating sign by parity, neither odd nor even
+    return -k if k % 2 else k + 2
+
+
+CONV_F = (conv_ramp, conv_square, conv_signed)
+CONV_G = (conv_shift, conv_square, conv_signed)
+
+
 def stair_empty(k):
     # g: every row is empty, g(k) = k
     return k
@@ -1471,5 +1507,46 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(["x" * 16] * n,)],
         ProofDomain(nested=True),
         timed=True,
+    ),
+    "convolution": Spec(
+        "convolution",
+        4,
+        "sum of f(n - m) * g(m) over the window -M <= m <= M; 0 when M < 0",
+        oracle_convolution,
+        lambda: (
+            (n, M, f, g) for n in range(-3, 4) for M in range(-2, 4) for f in CONV_F for g in CONV_G
+        ),
+        lambda rng: [
+            (
+                rng.randint(-6, 6),
+                rng.randint(-3, 8),
+                CONV_F[rng.randrange(len(CONV_F))],
+                CONV_G[rng.randrange(len(CONV_G))],
+            )
+            for _ in range(300)
+        ],
+        # a window of ~n terms: the cost is the 2M + 1 calls of f and g
+        lambda n, rng: [(0, n, conv_ramp, conv_shift)],
+        ProofDomain(nested=True),
+    ),
+    "convolution_delta": Spec(
+        "convolution_delta",
+        4,
+        "(f * g)(n + 1) - (f * g)(n) over the window -M <= m <= M, as one sum",
+        oracle_convolution_delta,
+        lambda: (
+            (n, M, f, g) for n in range(-3, 4) for M in range(-2, 4) for f in CONV_F for g in CONV_G
+        ),
+        lambda rng: [
+            (
+                rng.randint(-6, 6),
+                rng.randint(-3, 8),
+                CONV_F[rng.randrange(len(CONV_F))],
+                CONV_G[rng.randrange(len(CONV_G))],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [(0, n, conv_ramp, conv_shift)],
+        ProofDomain(nested=True),
     ),
 }
