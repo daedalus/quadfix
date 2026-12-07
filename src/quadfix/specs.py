@@ -910,6 +910,30 @@ def oracle_knapsack(weights, values, capacity):
     )
 
 
+def binom_triangle_sum(first, top):
+    # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
+    rows = [[1]]
+    for _ in range(top - 1):
+        prev = rows[-1]
+        rows.append([1, *(prev[j] + prev[j + 1] for j in range(len(prev) - 1)), 1])
+    return sum(rows[i][j] for j in range(first, top) for i in range(j, top))
+
+
+def oracle_binom_sum_incl(n):
+    # sum over j = 0..n, i = j..n of C(i, j): n = 2 gives 3 + 3 + 1 = 7
+    return binom_triangle_sum(0, n + 1)
+
+
+def oracle_binom_sum_excl(n):
+    # sum over j = 0..n-1, i = j..n-1 of C(i, j): n = 3 gives 3 + 3 + 1 = 7
+    return binom_triangle_sum(0, n)
+
+
+def oracle_binom_sum_pos(n):
+    # sum over j = 1..n, i = j..n of C(i, j): n = 3 gives 6 + 4 + 1 = 11
+    return binom_triangle_sum(1, n + 1)
+
+
 def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
     """Adversarial shapes: different algorithms hit their worst case on different
     ones, so cost is the maximum over all of them."""
@@ -2172,5 +2196,35 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([1 + i % 7 for i in range(n)], [1 + i % 11 for i in range(n)], n)],
         ProofDomain(nested=True),
         timed=True,
+    ),
+    "binom_sum_incl": Spec(
+        "binom_sum_incl",
+        1,
+        "sum of C(i, j) over 0 <= j <= i <= n, for integers n >= 0",
+        oracle_binom_sum_incl,
+        lambda: ((n,) for n in range(12)),
+        lambda rng: [(rng.randint(0, 30),) for _ in range(200)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "binom_sum_excl": Spec(
+        "binom_sum_excl",
+        1,
+        "sum of C(i, j) over 0 <= j <= i <= n - 1, for integers n >= 0",
+        oracle_binom_sum_excl,
+        lambda: ((n,) for n in range(12)),
+        lambda rng: [(rng.randint(0, 30),) for _ in range(200)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "binom_sum_pos": Spec(
+        "binom_sum_pos",
+        1,
+        "sum of C(i, j) over 1 <= j <= i <= n, for integers n >= 0",
+        oracle_binom_sum_pos,
+        lambda: ((n,) for n in range(12)),
+        lambda rng: [(rng.randint(0, 30),) for _ in range(200)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `binom_sum_incl`, `binom_sum_excl`, `binom_sum_pos` problems: double sums of `C(i, j)` over a triangle, `j = 0..n`, `0..n-1`, `1..n` with `i = j..n` (`n - 1`, `n`).
+  Reference: nested loops with `math.comb` (`binom_*_loop`). Replacement: the closed forms `2^(n+1) - 1`, `2^n - 1`, `2^(n+1) - n - 2` (`binom_*_pow2`), which take the
+  loops' bounds from `len(range(...))`. Two decoys each (wrong loop bounds, last `-1` dropped). `--prove` reports `unsupported`. TLA+ model `BinomSum` with three
+  cfgs (`BinomSumIncl`, `BinomSumExcl`, `BinomSumPos`), each with a decoy cfg
 - Eleven problems from a quadratic-code survey: `max_subarray_ninf` and `closest_pair` (the `-inf` / `inf` forms of `max_subarray` and `min_pair_diff`),
   `max_product`, `longest_palindrome_str`, `congruent_pairs`, `goldbach_pairs`, `convex_hull`, and the output-bound `pascal_table`, `coprime_pairs`,
   `distance_matrix`, `knapsack`. Algorithmic gains (Kadane variants, sort, Manacher, residue buckets, sieve, monotone chain) are rewritten; the output-bound

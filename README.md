@@ -315,6 +315,9 @@ report gives the largest length that was fully proved.
 | `convex_hull` | hull vertices counter-clockwise from the least point, **no three points collinear** | Andrew's monotone chain, exact int pairs (library); O(n log n). Gift wrapping stops early or never stops on collinear hull points; the chain returns the strict hull there |
 | `distance_matrix` | squared Euclidean distance between every two points | fill one triangle and mirror it, points unpacked once, 16 or more points (library); n^2 entries, a constant factor, rewrite withheld |
 | `knapsack` | 0/1 knapsack value, weights `>= 0` | one row rebuilt per item with a comprehension, timed (library); still O(n * capacity), a constant factor (3-4x), rewrite withheld |
+| `binom_sum_incl` | sum of `C(i, j)` over `0 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - 1` (library); O(1) lines, O(n) bit work |
+| `binom_sum_excl` | sum of `C(i, j)` over `0 <= j <= i <= n - 1`, `n >= 0` | closed form `2^n - 1` (library); O(1) lines, O(n) bit work |
+| `binom_sum_pos` | sum of `C(i, j)` over `1 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - n - 2` (library); O(1) lines, O(n) bit work |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -378,6 +381,9 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `convex_hull`: the lower hull only (a triangle loses its top vertex); clockwise order.
 - `distance_matrix`: the distance without the square (`[(0, 0), (3, 4)]` gives 5, not 25); the upper triangle only (`D[1][0]` stays 0).
 - `knapsack`: items reusable (`[1]`, `[1]`, capacity 2 gives 2, not 1); weight strictly under the capacity (`[1]`, `[1]`, capacity 1 gives 0).
+- `binom_sum_incl`: diagonal skipped (`n = 0` gives 0, not 1); last `-1` dropped (`n = 0` gives 2, not 1).
+- `binom_sum_excl`: bounds one too long (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).
+- `binom_sum_pos`: `j` from 0 (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

@@ -176,6 +176,9 @@ HAND = [
     ("ncr", (52, 5), 2598960),  # poker hands
     ("factorial", (0,), 1),  # empty product
     ("factorial", (20,), 2432902008176640000),
+    ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
+    ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
+    ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1
     ("primes_upto", (1,), []),  # no prime below 2
     ("primes_upto", (30,), [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]),
     ("transitive_closure", ([[0, 1], [1, 0]],), [[1, 1], [1, 1]]),  # a 2-cycle reaches itself

@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 64 model cfgs (45–796k
+> **Status: machine-checked.** TLC finds no error in the 67 model cfgs (45–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -92,6 +92,7 @@ two ways:
 | `ConvexHullMonotone` | `hull_monotone` (int pairs) / `hull_lower_decoy` | every chain turns strictly left, output = the oracle's edge-defined hull, termination; point sets with no three collinear |
 | `DistSymmetric` | `dist_symmetric` (the `n >= 16` path) / `dist_upper_decoy` | every cell passed and its mirror = oracle's distance, output = oracle, termination |
 | `KnapRow` | `knap_row` (int path) / `knap_unbounded_decoy` | after k items every cell = the best subset value for that capacity, output = oracle, termination |
+| `BinomSum` | `binom_incl_pow2`, `binom_excl_pow2`, `binom_pos_pow2` / the `*_no_minus_decoy` forms (`BinomSum{Incl,Excl,Pos}_decoy.cfg`) | each row is Pascal's row i, a row sums to 2^i, rows seen so far = the double sum (oracle), closed form = oracle at the end, termination; `First` and `Shift` pick the variant |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -165,6 +166,9 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config GoldbachSieve.cfg Goldbach
 java -cp tla2tools.jar tlc2.TLC -workers auto -config ConvexHullMonotone.cfg ConvexHullMonotone.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config DistSymmetric.cfg DistSymmetric.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config KnapRow.cfg KnapRow.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config BinomSumIncl.cfg BinomSum.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config BinomSumExcl.cfg BinomSum.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config BinomSumPos.cfg BinomSum.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -231,6 +235,9 @@ java -cp tla2tools.jar tlc2.TLC -config GoldbachSieve_decoy.cfg GoldbachSieve.tl
 java -cp tla2tools.jar tlc2.TLC -config ConvexHullMonotone_decoy.cfg ConvexHullMonotone.tla # FinalCorrect, a triangle
 java -cp tla2tools.jar tlc2.TLC -config DistSymmetric_decoy.cfg DistSymmetric.tla # CellsAreOracle, two distinct points
 java -cp tla2tools.jar tlc2.TLC -config KnapRow_decoy.cfg KnapRow.tla # RowIsOracle, capacity 2
+java -cp tla2tools.jar tlc2.TLC -config BinomSumIncl_decoy.cfg BinomSum.tla # FinalCorrect, n = 0
+java -cp tla2tools.jar tlc2.TLC -config BinomSumExcl_decoy.cfg BinomSum.tla # FinalCorrect, n = 0
+java -cp tla2tools.jar tlc2.TLC -config BinomSumPos_decoy.cfg BinomSum.tla # FinalCorrect, n = 0
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -257,7 +264,7 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 `LongestConsecutive` values {0..3} and length ≤ 5; `PrependBuild` ≤ 4 pieces of ≤ 2 characters over {1, 2}.
 `LisLength` values −1..2 and length ≤ 6; `CountInversions` values {0..3} and length ≤ 5; `MinPairDiff` values
 −1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
-strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. The odd/even-centre decoys of `longest_palindrome`,
+strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors; `BinomSum` every n ≤ 12 in each of its three variants. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. The odd/even-centre decoys of `longest_palindrome`,
 the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
 decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, the 0-for-empty decoys of `closest_pair`, the odd-centre decoy of `longest_palindrome_str`, the short-table decoy of `pascal_table`, the `j`-outer decoy of `coprime_pairs`, the equal-values decoy of `congruent_pairs`, the `p < q` decoy of `goldbach_pairs`, the clockwise decoy of `convex_hull`, the unrooted decoy of `distance_matrix`, the strict-capacity decoy of `knapsack`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python.
 Float, NaN

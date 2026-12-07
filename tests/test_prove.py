@@ -325,6 +325,22 @@ def test_congruent_pairs_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+@pytest.mark.parametrize(
+    "spec, loop, decoy",
+    [
+        ("binom_sum_incl", "binom_incl_loop", "binom_incl_strict_decoy"),
+        ("binom_sum_excl", "binom_excl_loop", "binom_excl_long_decoy"),
+        ("binom_sum_pos", "binom_pos_loop", "binom_pos_from_zero_decoy"),
+    ],
+)
+def test_binom_sum_proof_reports_unsupported_not_vacuous(spec, loop, decoy):
+    # range(n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib(loop), lib(decoy), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_single_sum_proof_reports_unsupported_not_vacuous():
     # the domain fills the (g, f) callables in, but range(n) still needs a
     # concrete value: never a vacuous equivalence over mismatched arity
