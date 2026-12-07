@@ -24,6 +24,7 @@ someone else's program unguarded.
    - New problems register in `SPECS`; implementations (fast, slow, decoy) as `[[impl]]` in `library.toml` (loaded into `LIBRARY_SOURCES`); sketches in `SKETCHES`.
    - Code goes in the concern module under `src/quadfix/` that matches it (see Layout). `acl.py` is a compatibility facade, not an implementation home.
    - If a convention appears wrong, fix it in one place for everything rather than working around it locally, and say so.
+   - Always maintain descriptive names for the problems being added to the library.
 2. Never bypass the pre-commit hooks (`--no-verify`). Fix the warnings, then recommit.
 3. Always fix impactguard breaking changes.
 4. `SPECS` is the single source of truth for problems. `--run`, CEGIS, `prove` and the demo derive from it; never hardcode spec names elsewhere.
@@ -166,3 +167,4 @@ ruff.toml           lint config; per-module ratchet
 - Verify claims against code: read the source before acting on behaviour, type or API shape.
 - Prefer DP over recursion.
 - Hoist `len(data)` out of scan loops.
+- For linting toml use tomllint.
