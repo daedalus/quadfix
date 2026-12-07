@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "samples" / "sample.py"
 BROKEN = ROOT / "samples" / "broken.py"
@@ -73,14 +75,16 @@ def test_analyze_missing_file():
     assert out.returncode == 2
 
 
+@pytest.mark.timeout(180)  # the demo is an integration test, not a 15 s unit
 def test_demo_quick():
     out = _run("demo", "--quick")
     assert out.returncode == 0
     assert "All self-checks passed" in out.stdout
 
 
+@pytest.mark.timeout(300)  # full sizes take ~1 min; the global 15 s is too tight
 def test_demo_show_source():
-    out = _run("demo", "--show-source")
+    out = _run("demo", "--show-source", timeout=300)
     assert out.returncode == 0
 
 

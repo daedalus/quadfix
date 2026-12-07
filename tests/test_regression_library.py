@@ -198,6 +198,8 @@ HAND = [
     ("tchoukaillon", (5,), 1717),
     ("max_subarray_ninf", ([-3, -1, -2],), -1),  # non-empty: the best single element
     ("max_product", ([-2, 3, -4],), 24),  # two negatives
+    ("a352881", (1,), 2),  # k=2: 4 has divisors {1, 2} in range; no k < 10 beats 2
+    ("a352881", (2,), 12),  # k=12: 144 has 7 divisors in [2, 12]; no k < 100 beats 7
     ("closest_pair", ([4, 9, 1, 8],), 1),  # 9 and 8, not neighbours in the list
     ("longest_palindrome_str", ("babad",), "bab"),  # bab or aba: the leftmost
     ("pascal_table", (3,), [[1, 0, 0, 0], [1, 1, 0, 0], [1, 2, 1, 0], [1, 3, 3, 1]]),

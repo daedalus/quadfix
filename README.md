@@ -320,7 +320,7 @@ report gives the largest length that was fully proved.
 | `binom_sum_excl` | sum of `C(i, j)` over `0 <= j <= i <= n - 1`, `n >= 0` | closed form `2^n - 1` (library); O(1) lines, O(n) bit work |
 | `binom_sum_pos` | sum of `C(i, j)` over `1 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - n - 2` (library); O(1) lines, O(n) bit work |
 | `gcd` | greatest common divisor, integers `>= 1` | Euclid's remainder step (library); O(log) instead of O(max) subtractions |
-| `mult` | `x * y` for `y >= 0`, by repeated addition | `x * y` (library); `y <= 0` gives 0 |
+| `mult` | `x * y` for `y >= 0`, by repeated addition | `x * y` (library); `y <= 0` gives 0. The quarter-square identity `((x + y)^2 - (x - y)^2) / 4` is also verified, but `x * y` stays the ranked replacement |
 | `powmod` | `base^exponent mod modulus`, `exponent >= 0`, `modulus >= 1` | three-argument `pow` (library); O(log exponent) |
 | `sub_mod` | `n mod a` by subtraction, `a >= 1`, `n >= 0` | `n % a` (library) |
 | `sub_divmod` | `(n // d, n % d)` by subtraction, `d >= 1`, `n >= 0` | `divmod(n, d)` (library) |
@@ -328,6 +328,7 @@ report gives the largest length that was fully proved.
 | `prime_factors` | prime factors of `n >= 2`, ascending, with multiplicity | trial division to `sqrt(n)` (library); O(sqrt n) instead of O(n) |
 | `pow10` | `x * 10^(p - 1)` for `p >= 1`, `x` for `p <= 1` | `x * 10 ** (p - 1)` (library); the shift-and-add loop is O(p) big-int steps |
 | `tchoukaillon` | OEIS A382454: solutions winning the Tchoukaillon game with `n` seeds and `2n` pits; equivalently the Mahonian number `M(2n+1, n)` | prefix sums replace the `O(j)` inner loop and the hidden `np[:n+1]` slice copy (library); O(n^2) instead of O(n^3), timed |
+| `a352881` | OEIS A352881: `k` in `[1, 10^n)` maximizing the divisors `d` of `k*k` with `max(1, k*k // (10^n - k) + 1) <= d <= k` | smallest-prime-factor sieve plus per-`k` divisor generation from its factorization (library); O(10^n · polylog) instead of O(10^{2n}) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -402,6 +403,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `prime_factors`: leftover prime dropped (`6` gives `[2]`); strict bound (`4` gives `[4]`).
 - `pow10`: one zero too many (`pow10(1, 2)` gives 100); no `p <= 0` guard (`pow10(1, 0)` gives 0.1).
 - `tchoukaillon`: prefix-sum index one short (`pre[min(i, L-1)]` instead of `pre[min(i, L-1) + 1]`; `a(1)` gives 0, not 2).
+- `a352881`: lower bound dropped (`f(1)` gives 6, not 2).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

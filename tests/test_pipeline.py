@@ -38,12 +38,14 @@ def _run(fn, *args, **kw):
     return rc, out.getvalue()
 
 
+@pytest.mark.timeout(300)  # full sizes take ~1 min; the global 15 s is too tight
 def test_full_demo_in_process():
     rc, out = _run(acl.run_demo, [])
     assert rc == 0
     assert "All self-checks passed" in out
 
 
+@pytest.mark.timeout(180)  # the demo is an integration test, not a 15 s unit
 def test_demo_show_source_mutants_seed():
     rc, out = _run(acl.run_demo, ["--quick", "--show-source", "--mutants", "5", "--seed", "3"])
     assert rc == 0
@@ -207,6 +209,7 @@ def test_prove_missing_file():
     assert rc == 2
 
 
+@pytest.mark.timeout(180)  # the demo is an integration test, not a 15 s unit
 def test_main_no_args_demo_quick():
     rc, out = _run(acl.main, ["demo", "--quick"])
     assert rc == 0

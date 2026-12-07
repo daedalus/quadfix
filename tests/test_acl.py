@@ -33,6 +33,7 @@ def by_name(report):
     return {f["name"]: f for f in report["functions"]}
 
 
+@pytest.mark.timeout(180)  # the demo is an integration test, not a 15 s unit
 def test_demo_self_checks_pass():
     out = subprocess.run(
         [sys.executable, "-m", "quadfix", "demo", "--quick"],

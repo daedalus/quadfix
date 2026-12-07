@@ -57,6 +57,18 @@ Gaps come from the README "Built-in problems" table. No candidate below has been
 - 3-sum, k-sum: no linear fix.
 - Float variants of running-sum problems: not exact; ints-only with guards.
 
+## Newly added in this session (2026-12-07)
+From `levenshtein_distance` evolution:
+- `levenshtein_dp` (classic two‑row DP)
+- `levenshtein_myers` (bit‑parallel Myers O(ND))
+- `levenshtein_numpy` (vectorized numpy DP, 51× speedup)
+- `levenshtein_coarse` (block diff script fallback)
+- `hamming_distance`
+- `levenshtein_similarity`
+
+And earlier (2026-12-02):
+- `sliding_window_min`, `merge_two_sorted_lists`, `prefix_max`, `majority_vote`, `cycle_detection`, `counting_sort`, `next_greater_element`.
+
 ## Pending
 
 - Pick tier/items; build test-first, one commit per problem.

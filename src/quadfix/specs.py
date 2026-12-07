@@ -1093,6 +1093,20 @@ def knapsack_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_a352881(n):
+    # k=x*y and d=x+y: return the k in [1, 10^n) maximizing the number of
+    # divisors d of k*k with max(1, k*k//(10^n - k) + 1) <= d <= k
+    bc, bk, L = 0, None, 10**n
+    for k in range(1, L):
+        c, k2 = 0, k * k
+        for d in range(max(1, k2 // (L - k) + 1), k + 1):
+            if k2 % d == 0:
+                c += 1
+        if c > bc:
+            bc, bk = c, k
+    return bk
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -2420,5 +2434,15 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+    ),
+    "a352881": Spec(
+        "a352881",
+        1,
+        "k in [1, 10^n) maximizing the count of divisors d of k*k with max(1, k*k//(10^n-k)+1) <= d <= k",
+        oracle_a352881,
+        lambda: ((n,) for n in range(1, 4)),
+        lambda rng: [(rng.randint(1, 3),) for _ in range(50)],
+        lambda n, rng: [(rng.randint(1, 3),)],
+        ProofDomain(with_int=True),
     ),
 }

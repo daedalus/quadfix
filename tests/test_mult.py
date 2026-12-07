@@ -15,6 +15,7 @@ SPEC = "mult"
 SURFACE = {
     "repeat_add": "def mult(x, y):\n    z = 0\n    while y > 0:\n        z += x\n        y -= 1\n    return z\n",
     "for_range": "def mult(x, y):\n    total = 0\n    for _ in range(y):\n        total = total + x\n    return total\n",
+    "quarter_square": "def mult(x, y):\n    return ((x + y) ** 2) // 4 - ((x - y) ** 2) // 4\n",
 }
 
 
@@ -87,6 +88,33 @@ def test_oracle_matches_the_independent_reference():
 def test_edge_cases_match_the_reference(args):
     for name in impls(False):
         assert acl.run_safe(lib(name), args) == ("ok", reference(*args)), (name, args)
+
+
+# -- quarter-square: exact on ints, not on floats ---------------------------
+def test_quarter_square_is_exact_for_wide_ints():
+    fast = lib("mult_quarter_square")
+    for args in [
+        (2**53 + 1, 1),
+        (-(2**80), 7),
+        (2**100 + 1, 3**40),
+        (123456789, 987654321),
+    ]:
+        assert fast(*args) == reference(*args), args
+        assert type(fast(*args)) is int, args
+
+
+def test_quarter_square_float_division_loses_the_product():
+    # why the impl uses //: / converts the squares to float and rounds
+    a, b = 2**53 + 1, 1
+    assert reference(a, b) == a * b  # control
+    approx = ((a + b) ** 2) / 4 - ((a - b) ** 2) / 4
+    assert approx != reference(a, b)
+    assert lib("mult_quarter_square")(a, b) == reference(a, b)
+
+
+def test_quarter_square_line_growth_is_constant():
+    growth = acl.measure_growth(lib("mult_quarter_square"), acl.SPECS[SPEC], [50, 100, 200])
+    assert growth.slope < 0.5
 
 
 # -- falsification: each decoy is kept for a minimal counterexample ------------

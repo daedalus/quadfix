@@ -4123,7 +4123,7 @@ def floyd_rows(dist):
     n = len(dist)
 
     # tiny or ragged matrix: the plain triple loop
-    if n < 3 or any(len(row) != n for row in dist):
+    if n <= 3 or any(len(row) != n for row in dist):
         for k in range(n):
             for i in range(n):
                 for j in range(n):
@@ -5464,6 +5464,27 @@ def mult_builtin(x, y):
     return z
 '''
 
+# Quarter squares: x * y = floor((x + y)^2 / 4) - floor((x - y)^2 / 4), exact
+# for ints. Two squarings and a division cost more than one multiply, so this
+# is a verified alternative, not the ranked replacement. Exact ints with
+# y > 0 only; anything else keeps the repeated addition.
+[[impl]]
+name = "mult_quarter_square"
+spec = "mult"
+decoy = false
+src = '''
+def mult_quarter_square(x, y):
+    if type(x) is int and type(y) is int and y > 0:
+        return ((x + y) ** 2) // 4 - ((x - y) ** 2) // 4
+
+    z = 0
+    while y > 0:
+        z += x
+        y -= 1
+
+    return z
+'''
+
 # Shift-and-add reads the low bit after shifting: mult(1, 1) returns 0, not 1.
 [[impl]]
 name = "mult_shift_first_decoy"
@@ -5876,24 +5897,39 @@ def pow10_pow(x, p):
     return x
 '''
 
-# One zero too many: pow10(1, 2) returns 100, not 10.
+# One zero too many: pow10(1, 2) returns 100, not 10. Non-int args take the
+# loop path, as in pow10_pow, so a behaviour probe (which passes a list as x)
+# cannot repeat that list 10**p times.
 [[impl]]
 name = "pow10_off_by_one_decoy"
 spec = "pow10"
 decoy = true
 src = '''
 def pow10_off_by_one_decoy(x, p):
-    return x * 10 ** p if p > 0 else x
+    if type(x) is int and type(p) is int:
+        return x * 10 ** p if p > 0 else x
+
+    for _ in range(1, p):
+        x = (x << 3) + (x << 1)
+
+    return x
 '''
 
-# No guard for p <= 0: pow10(1, 0) returns 0.1, not 1.
+# No guard for p <= 0: pow10(1, 0) returns 0.1, not 1. Non-int args take the
+# loop path (see pow10_off_by_one_decoy).
 [[impl]]
 name = "pow10_no_guard_decoy"
 spec = "pow10"
 decoy = true
 src = '''
 def pow10_no_guard_decoy(x, p):
-    return x * 10 ** (p - 1)
+    if type(x) is int and type(p) is int:
+        return x * 10 ** (p - 1)
+
+    for _ in range(1, p):
+        x = (x << 3) + (x << 1)
+
+    return x
 '''
 
 # ---- tchoukaillon ---------------------------------------------------------
@@ -5968,3 +6004,85 @@ def tchoukaillon_off_by_one_decoy(n):
              for i in range(m)]
     return p[n]
 '''
+# ---- a352881 -------------------------------------------------
+[[impl]]
+name = "a352881_quadratic"
+spec = "a352881"
+decoy = false
+src = """
+def a352881_quadratic(n):
+    # Original quadratic version: O(L^2) where L = 10**n
+    bc, bk, L = 0, None, 10 ** n
+    for k in range(1, L):
+        c, k2 = 0, k * k
+        for d in range(max(1, k2 // (L - k) + 1), k + 1):
+            if k2 % d == 0: c += 1
+        if c > bc:
+            bc, bk = c, k
+    return bk
+"""
+
+[[impl]]
+name = "a352881_linear"
+spec = "a352881"
+decoy = false
+src = """
+def a352881_linear(n):
+    # Linearized: O(L * polylog L) via SPF sieve + divisor generation, L = 10**n
+    def _spf_sieve(L):
+        spf = list(range(L + 1))
+        for i in range(2, int(L ** 0.5) + 1):
+            if spf[i] == i:
+                for j in range(i * i, L + 1, i):
+                    if spf[j] == j:
+                        spf[j] = i
+        return spf
+
+    def _count_divisors_in_range(k, L, spf):
+        temp = k
+        factors = []
+        while temp > 1:
+            p = spf[temp]
+            exp = 0
+            while temp % p == 0:
+                temp //= p
+                exp += 1
+            factors.append((p, exp))
+        divisors = [1]
+        for p, exp in factors:
+            new_divs = []
+            power = 1
+            for _ in range(2 * exp + 1):
+                for d in divisors:
+                    new_divs.append(d * power)
+                power *= p
+            divisors = new_divs
+        lower = max(1, (k * k) // (L - k) + 1)
+        return sum(1 for d in divisors if lower <= d <= k)
+
+    L = 10 ** n
+    spf = _spf_sieve(L)
+    best_c, best_k = -1, None
+    for k in range(1, L // 2):
+        c = _count_divisors_in_range(k, L, spf)
+        if c > best_c:
+            best_c, best_k = c, k
+    return best_k
+"""
+
+[[impl]]
+name = "a352881_decoy"
+spec = "a352881"
+decoy = true
+src = """
+def a352881_decoy(n):
+    # Decoy: ignores the lower bound k*k//(L-k)+1, counts all d of k*k with d <= k
+    bc, bk, L = 0, None, 10 ** n
+    for k in range(1, L):
+        c, k2 = 0, k * k
+        for d in range(1, k + 1):
+            if k2 % d == 0: c += 1
+        if c > bc:
+            bc, bk = c, k
+    return bk
+"""
