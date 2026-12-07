@@ -2473,11 +2473,12 @@ SPECS: dict[str, Spec] = {
             for base in [2, 8, 10, 16]
         ),
         lambda rng: [
-            (a, b, base)
-            for _ in range(200)
-            for a in lists((0, 1, 2), 0, 5)
-            for b in lists((0, 1, 2), 0, 5)
-            for base in [2, 8, 10, 16]
+            (
+                [rng.randint(0, min(2, base - 1)) for _ in range(rng.randint(0, 5))],
+                [rng.randint(0, min(2, base - 1)) for _ in range(rng.randint(0, 5))],
+                base,
+            )
+            for base in (rng.choice([2, 8, 10, 16]) for _ in range(200))
         ],
         lambda n, rng: [
             (a, b, base) for a in shapes(n, rng) for b in shapes(n, rng) for base in [10]
