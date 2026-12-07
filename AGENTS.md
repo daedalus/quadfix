@@ -92,6 +92,7 @@ someone else's program unguarded.
 52. No superlatives or praise. Give the cold hard truth.
 53. Keep docs brief and current. Update `README.md` for anything user-visible.
 54. **Evidence over assumptions. Verification over confidence.**
+55. Do not run the full pytest suite only affected tests.
 
 ## Workflow: finish a task
 
