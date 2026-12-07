@@ -767,6 +767,36 @@ def oracle_pow10(x, p):
     return int(str(x) + "0" * (p - 1))
 
 
+def oracle_tchoukaillon(n):
+    # OEIS A382454: number of solutions winning the Tchoukaillon game with n
+    # seeds and 2n pits. Closed form a(n) = A008302(2n + 1, n), where A008302
+    # is the triangle of Mahonian numbers: M(N, K) = number of permutations
+    # of {1..N} with exactly K inversions. Computed from the recurrence
+    # M(N, K) = sum_{j=0..N-1} M(N - 1, K - j), with M(0, 0) = 1 and
+    # M(0, K) = 0 for K > 0. First terms: 1, 2, 9, 49, 285, 1717, 10569, ...
+    # Independent of the tchoukaillon_loop library impl, which is the OEIS Python code.
+    if n < 0:
+        raise ValueError("tchoukaillon is defined for n >= 0")
+    if n == 0:
+        return 1
+    big_n = 2 * n + 1
+    target = n
+    # Row 0: M(0, 0) = 1; M(0, k) = 0 for k > 0. Keep only 0..target.
+    row = [1] + [0] * target
+    for length in range(1, big_n + 1):
+        # M(length, k) = sum_{j=max(0, k-(length-1))..k} row_prev[j]
+        # window of width `length` ending at k. Build via prefix sums.
+        pre = [0]
+        for v in row:
+            pre.append(pre[-1] + v)
+        new_row = [0] * (target + 1)
+        for k in range(target + 1):
+            lo = max(0, k - (length - 1))
+            new_row[k] = pre[k + 1] - pre[lo]
+        row = new_row
+    return row[target]
+
+
 def square_matrices(alphabet: tuple, n: int) -> list[list]:
     """Every n x n matrix over the alphabet."""
     cells = itertools.product(alphabet, repeat=n * n)
@@ -2375,5 +2405,20 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 10**12), rng.randint(-2, 40)) for _ in range(200)],
         lambda n, rng: [(7, n)],
         ProofDomain(nested=True),
+    ),
+    "tchoukaillon": Spec(
+        "tchoukaillon",
+        1,
+        "OEIS A382454: solutions winning the Tchoukaillon game with n seeds and 2n pits; "
+        "equivalently the Mahonian number M(2n+1, n), permutations of {1..2n+1} with n inversions",
+        oracle_tchoukaillon,
+        lambda: ((n,) for n in range(11)),  # 1, 2, 9, 49, 285, 1717, 10569, 66013, ...
+        # cap at n = 30: the slow impl traces ~n^2.8 lines, and identify()
+        # runs on opts.budget // 10; n = 60 would blow that budget before
+        # the spec can confirm a match.
+        lambda rng: [(rng.randint(0, 30),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
     ),
 }

@@ -327,6 +327,7 @@ report gives the largest length that was fully proved.
 | `legendre` | 0 if `q` divides `p`, 1 if `p` is a square mod `q`, else -1 | Euler's criterion once trial division proves `q` an odd prime, else the scan (library); O(sqrt q) |
 | `prime_factors` | prime factors of `n >= 2`, ascending, with multiplicity | trial division to `sqrt(n)` (library); O(sqrt n) instead of O(n) |
 | `pow10` | `x * 10^(p - 1)` for `p >= 1`, `x` for `p <= 1` | `x * 10 ** (p - 1)` (library); the shift-and-add loop is O(p) big-int steps |
+| `tchoukaillon` | OEIS A382454: solutions winning the Tchoukaillon game with `n` seeds and `2n` pits; equivalently the Mahonian number `M(2n+1, n)` | prefix sums replace the `O(j)` inner loop and the hidden `np[:n+1]` slice copy (library); O(n^2) instead of O(n^3), timed |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -400,6 +401,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `legendre`: residue `q - 1` not mapped to -1 (`legendre(2, 5)` gives 4); no primality test (`legendre(2, 9)` gives 7).
 - `prime_factors`: leftover prime dropped (`6` gives `[2]`); strict bound (`4` gives `[4]`).
 - `pow10`: one zero too many (`pow10(1, 2)` gives 100); no `p <= 0` guard (`pow10(1, 0)` gives 0.1).
+- `tchoukaillon`: prefix-sum index one short (`pre[min(i, L-1)]` instead of `pre[min(i, L-1) + 1]`; `a(1)` gives 0, not 2).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
@@ -492,6 +494,13 @@ Not established:
 - **Argument mutation.** Specs compare return values only. `drain_iter`
   consumes the queue like `pop(0)` does, also when an addition raises, but
   not atomically: concurrent callers on one queue need their own lock.
+- **`--prove` on operators outside the supported subset.** The symbolic prover
+  walks `+`, `-`, `*`, comparisons, `abs`, and (for a *concrete* non-negative
+  shift amount) `<<` and `>>`, which lower to multiplication and floor
+  division. Anything else that needs a concrete value (`//`, `%`, `/`,
+  `**`, `&`, `|`, `^`, `~`, hashing into a set/dict, indexing with a value,
+  `str()`, float arithmetic, `1 << n` with a symbolic `n`) stops the proof as
+  `unsupported` instead of guessing.
 
 ## Formal models
 

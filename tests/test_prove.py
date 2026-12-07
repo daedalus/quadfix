@@ -391,9 +391,23 @@ def test_prime_factors_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_tchoukaillon_proof_reports_unsupported_not_vacuous():
+    # range(1, 2*n + 2) needs a concrete n: never a vacuous equivalence that
+    # hides the decoys. The n << 1 bitshift is no longer a blocker thanks to
+    # concrete-shift support in proof.py; the symbolic range bound still is,
+    # the same constraint that bites factorial and primes_upto.
+    domain = acl.SPECS["tchoukaillon"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(
+        lib("tchoukaillon_loop"), lib("tchoukaillon_off_by_one_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 # -- shift support: lshift/rshift by a concrete amount lower to Z3 Int arithmetic,
 #    symbolic/negative amounts stay unsupported. Closes the lshift blocker that
-#    hid equivalence of the OEIS A382454 Tchoukaillon counter (see test_qme.py).
+#    hid equivalence of the OEIS A382454 Tchoukaillon counter (see
+#    test_tchoukaillon.py).
 def test_lshift_by_concrete_amount_proves_equivalent_to_multiplication():
     domain = acl.ProofDomain(with_int=True)
     ns = define("""

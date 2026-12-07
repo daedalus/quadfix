@@ -194,6 +194,8 @@ HAND = [
     ("legendre", (2, 5), -1),  # no square is 2 mod 5
     ("prime_factors", (12,), [2, 2, 3]),
     ("pow10", (7, 3), 700),
+    ("tchoukaillon", (4,), 285),  # OEIS A382454: M(9, 4) = 285
+    ("tchoukaillon", (5,), 1717),
     ("max_subarray_ninf", ([-3, -1, -2],), -1),  # non-empty: the best single element
     ("max_product", ([-2, 3, -4],), 24),  # two negatives
     ("closest_pair", ([4, 9, 1, 8],), 1),  # 9 and 8, not neighbours in the list

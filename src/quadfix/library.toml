@@ -5895,3 +5895,76 @@ src = '''
 def pow10_no_guard_decoy(x, p):
     return x * 10 ** (p - 1)
 '''
+
+# ---- tchoukaillon ---------------------------------------------------------
+# OEIS A382454: solutions winning the Tchoukaillon game with n seeds and 2n
+# pits; equivalently the Mahonian number M(2n+1, n). Work hides in C builtins
+# ([0] * k allocation, slice copy), so the spec is timed.
+
+# The OEIS Python code verbatim: triple-nested loop plus a hidden O(n) slice
+# copy `np[:n+1]` every iteration. Cubic static bound, ~n^2.8 measured growth.
+[[impl]]
+name = "tchoukaillon_loop"
+spec = "tchoukaillon"
+decoy = false
+src = '''
+def tchoukaillon_loop(n):
+    if n == 0:
+        return 1
+    p = [1]
+    for j in range(1, (n << 1) + 2):
+        np = [0] * (len(p) + j - 1)
+        for k in range(len(p)):
+            for l in range(j):
+                if (kl := k + l) <= n:
+                    np[kl] += p[k]
+        p = np[:n + 1]
+    return p[n]
+'''
+
+# Prefix sums replace the O(j) inner loop: pre is built once per outer
+# iteration, and each new p[i] is a single O(1) prefix-sum difference. The
+# hidden slice copy is gone (the comprehension already caps length to m).
+# Quadratic static bound, ~n^1.86 measured growth.
+[[impl]]
+name = "tchoukaillon_prefix"
+spec = "tchoukaillon"
+decoy = false
+src = '''
+def tchoukaillon_prefix(n):
+    if n == 0:
+        return 1
+    p = [1]
+    for j in range(1, (n << 1) + 2):
+        m = min(len(p) + j - 1, n + 1)
+        pre = [0]
+        for x in p:
+            pre.append(pre[-1] + x)
+        L = len(p)
+        p = [pre[min(i, L - 1) + 1] - pre[max(0, i - j + 1)]
+             for i in range(m)]
+    return p[n]
+'''
+
+# Drop the +1 on the first prefix index: pre[min(i, L-1)] instead of
+# pre[min(i, L-1) + 1]. Reads pre[0] for i=0 instead of pre[1], so every
+# output is short by p[0]. tchoukaillon_off_by_one_decoy(1) returns 0, not 2.
+[[impl]]
+name = "tchoukaillon_off_by_one_decoy"
+spec = "tchoukaillon"
+decoy = true
+src = '''
+def tchoukaillon_off_by_one_decoy(n):
+    if n == 0:
+        return 1
+    p = [1]
+    for j in range(1, (n << 1) + 2):
+        m = min(len(p) + j - 1, n + 1)
+        pre = [0]
+        for x in p:
+            pre.append(pre[-1] + x)
+        L = len(p)
+        p = [pre[min(i, L - 1)] - pre[max(0, i - j + 1)]
+             for i in range(m)]
+    return p[n]
+'''
