@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 67 model cfgs (45–796k
+> **Status: machine-checked.** TLC finds no error in the 72 model cfgs (45–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -96,6 +96,11 @@ two ways:
 | `Gcd` | `gcd_euclid` / `gcd_early_stop_decoy` (`Gcd_decoy.cfg`) | common divisors of (a, b) = those of (a0, b0) at every step, the remainder is below the divisor after the first step, result = the oracle's largest common divisor, termination |
 | `PrimeFactors` | `prime_factors_sqrt` / `prime_factors_strict_decoy` (`PrimeFactors_decoy.cfg`) | n * product of the factors found = n0, no divisor below i is left in n, i never passes isqrt(n0) + 1, factors = the oracle's ascending list at the end, termination; the scan below 4 is the reference loop and is not modelled |
 | `Legendre` | `legendre_euler` / `legendre_unchecked_decoy` (`Legendre_decoy.cfg`) | the trial loop only passes numbers that do not divide q, Euler's criterion is reached only for a prime q, result = the oracle's 0 / 1 / -1 (scan branch included), termination; `pow` is the repeated product it denotes |
+| `Mult` | `mult_repeat_add` / `mult_short_loop_decoy` (`Mult_decoy.cfg`) | z + x * y = x0 * y0 at every step (each step moves x to the z-side), z = x0 * y0 at the end, termination; the replacement is the builtin `x * y`, so the model checks the reference loop |
+| `Powmod` | `powmod_loop` / `powmod_unreduced_one_decoy` (`Powmod_decoy.cfg`) | c = 1 % m at the start (the unreduced 1 without the mod-1 guard is the decoy), c = b^e mod m at every step, the remainder is below the modulus after the first step, result = oracle, termination; the replacement is three-argument `pow`, so the model checks the reference loop |
+| `SubMod` | `sub_mod_loop` / `sub_mod_strict_decoy` (`SubMod_decoy.cfg`) | the residue of n mod a never changes, n only decreases and is below a at the end, result = oracle, termination; the replacement is the builtin `%`, so the model checks the reference loop |
+| `SubDivmod` | `sub_divmod_loop` / `sub_divmod_strict_decoy` (`SubDivmod_decoy.cfg`) | n0 = n + d * r at every step (each step trades one d for one r), (r, n) = the divmod oracle at the end, termination; the replacement is the builtin `divmod`, so the model checks the reference loop |
+| `Pow10` | `pow10_shift_loop` / `pow10_off_by_one_decoy` (`Pow10_decoy.cfg`) | x = x0 * 10^(i-1) at every step (a shift by 3 plus a shift by 1 is ×10), x = x0 * 10^(p-1) at the end (x for p ≤ 1), termination; the replacement is `x * 10 ** (p - 1)`, so the model checks the reference loop |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -175,6 +180,11 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config BinomSumPos.cfg BinomSum.t
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Gcd.cfg Gcd.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrimeFactors.cfg PrimeFactors.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Legendre.cfg Legendre.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Mult.cfg Mult.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Powmod.cfg Powmod.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SubMod.cfg SubMod.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SubDivmod.cfg SubDivmod.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Pow10.cfg Pow10.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -247,6 +257,11 @@ java -cp tla2tools.jar tlc2.TLC -config BinomSumPos_decoy.cfg BinomSum.tla # Fin
 java -cp tla2tools.jar tlc2.TLC -config Gcd_decoy.cfg Gcd.tla # FinalCorrect, a = 2, b = 1
 java -cp tla2tools.jar tlc2.TLC -config PrimeFactors_decoy.cfg PrimeFactors.tla # FinalCorrect, n = 4
 java -cp tla2tools.jar tlc2.TLC -config Legendre_decoy.cfg Legendre.tla # FinalCorrect, q = 9, p = 2
+java -cp tla2tools.jar tlc2.TLC -config Mult_decoy.cfg Mult.tla # FinalCorrect, x = 1, y = 1
+java -cp tla2tools.jar tlc2.TLC -config Powmod_decoy.cfg Powmod.tla # FinalCorrect, b = 0, e = 0, m = 1
+java -cp tla2tools.jar tlc2.TLC -config SubMod_decoy.cfg SubMod.tla # FinalCorrect, a = 1, n = 1
+java -cp tla2tools.jar tlc2.TLC -config SubDivmod_decoy.cfg SubDivmod.tla # FinalCorrect, d = 1, n = 1
+java -cp tla2tools.jar tlc2.TLC -config Pow10_decoy.cfg Pow10.tla # FinalCorrect, x = 1, p = 1
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -273,9 +288,9 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 `LongestConsecutive` values {0..3} and length ≤ 5; `PrependBuild` ≤ 4 pieces of ≤ 2 characters over {1, 2}.
 `LisLength` values −1..2 and length ≤ 6; `CountInversions` values {0..3} and length ≤ 5; `MinPairDiff` values
 −1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
-strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors; `BinomSum` every n ≤ 12 in each of its three variants. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. `Gcd` 1 ≤ a, b ≤ 40; `PrimeFactors` 4 ≤ n ≤ 120; `Legendre` 1 ≤ q ≤ 40 and 0 ≤ p ≤ 40. The odd/even-centre decoys of `longest_palindrome`,
+strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors; `BinomSum` every n ≤ 12 in each of its three variants. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. `Gcd` 1 ≤ a, b ≤ 40; `PrimeFactors` 4 ≤ n ≤ 120; `Legendre` 1 ≤ q ≤ 40 and 0 ≤ p ≤ 40; `Mult` 0 ≤ x, y ≤ 20; `Powmod` 0 ≤ base ≤ 3, 0 ≤ exponent ≤ 5 and 1 ≤ modulus ≤ 5; `SubMod` 1 ≤ a ≤ 12 and 0 ≤ n ≤ 24; `SubDivmod` as `SubMod`; `Pow10` 0 ≤ x ≤ 3 and 0 ≤ p ≤ 8. The odd/even-centre decoys of `longest_palindrome`,
 the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
-decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, the 0-for-empty decoys of `closest_pair`, the odd-centre decoy of `longest_palindrome_str`, the short-table decoy of `pascal_table`, the `j`-outer decoy of `coprime_pairs`, the equal-values decoy of `congruent_pairs`, the `p < q` decoy of `goldbach_pairs`, the clockwise decoy of `convex_hull`, the unrooted decoy of `distance_matrix`, the strict-capacity decoy of `knapsack`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python.
+decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, the 0-for-empty decoys of `closest_pair`, the odd-centre decoy of `longest_palindrome_str`, the short-table decoy of `pascal_table`, the `j`-outer decoy of `coprime_pairs`, the equal-values decoy of `congruent_pairs`, the `p < q` decoy of `goldbach_pairs`, the clockwise decoy of `convex_hull`, the unrooted decoy of `distance_matrix`, the strict-capacity decoy of `knapsack`, the shift-based decoy of `mult`, the short-exponent decoy of `powmod`, the swapped decoys of `sub_mod` and `sub_divmod`, the no-guard decoy of `pow10`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python. The replacements of `mult`, `powmod`, `sub_mod`, `sub_divmod` and `pow10` are single arithmetic builtins (`x * y`, three-argument `pow`, `%`, `divmod`, `x * 10 ** (p - 1)`) with a guard for non-`int` and out-of-domain arguments, so their models check the reference loops against the oracle instead.
 Float, NaN
 and non-int paths are outside these models. The Python specs exercise them only where their
 random inputs include such values (for example `duplicate`, `unique`,
