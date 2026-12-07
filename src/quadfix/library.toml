@@ -6086,3 +6086,95 @@ def a352881_decoy(n):
             bc, bk = c, k
     return bk
 """
+
+
+# ---- digit_multiply ----------------------------------------------------------
+# Schoolbook digit loop: O(len(a) * len(b)) multiply-add steps plus carries.
+[[impl]]
+name = "digit_multiply_slow"
+spec = "digit_multiply"
+decoy = false
+src = '''
+def digit_multiply_slow(a, b, base):
+    p = len(a)
+    q = len(b)
+    product = [0] * (p + q)
+
+    for b_i in range(q):
+        carry = 0
+        for a_i in range(p):
+            idx = a_i + b_i
+            product[idx] += carry + a[a_i] * b[b_i]
+            carry = product[idx] // base
+            product[idx] = product[idx] % base
+        product[b_i + p] = carry
+
+    return product
+'''
+
+# Convert to native Python ints, multiply with C-backed big-int arithmetic,
+# convert back to base-'base' digits. Exact digit behaviour only when every
+# digit is an int and base >= 2; anything else keeps the schoolbook loop.
+[[impl]]
+name = "digit_multiply_fast"
+spec = "digit_multiply"
+decoy = false
+src = '''
+def digit_multiply_fast(a, b, base):
+    # Exact int path; anything else keeps the schoolbook loop.
+    if type(a) is list and type(b) is list and type(base) is int:
+        if all(type(d) is int for d in (*a, *b)) and base >= 2:
+            val_a = sum(d * (base ** i) for i, d in enumerate(a))
+            val_b = sum(d * (base ** i) for i, d in enumerate(b))
+
+            prod_int = val_a * val_b
+
+            if prod_int == 0:
+                return [0] * (len(a) + len(b))
+            digits = []
+            while prod_int > 0:
+                digits.append(prod_int % base)
+                prod_int //= base
+            while len(digits) < len(a) + len(b):
+                digits.append(0)
+            return digits
+
+    p = len(a)
+    q = len(b)
+    product = [0] * (p + q)
+
+    for b_i in range(q):
+        carry = 0
+        for a_i in range(p):
+            idx = a_i + b_i
+            product[idx] += carry + a[a_i] * b[b_i]
+            carry = product[idx] // base
+            product[idx] = product[idx] % base
+        product[b_i + p] = carry
+
+    return product
+'''
+
+# Wrong length: never pads to len(a) + len(b) and skips indices it drops.
+[[impl]]
+name = "digit_multiply_decoy"
+spec = "digit_multiply"
+decoy = true
+src = '''
+def digit_multiply_decoy(a, b, base):
+    p = len(a)
+    q = len(b)
+    product = [0] * max(p, q)
+
+    for b_i in range(q):
+        carry = 0
+        for a_i in range(min(p, q)):
+            idx = a_i + b_i
+            if idx >= len(product):
+                continue
+            product[idx] += carry + a[a_i] * b[b_i]
+            carry = product[idx] // base
+            product[idx] = product[idx] % base
+
+    return product
+'''

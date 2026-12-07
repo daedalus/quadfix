@@ -1107,6 +1107,22 @@ def oracle_a352881(n):
     return bk
 
 
+def oracle_digit_multiply(a, b, base):
+    """Convert digit arrays to ints, multiply, convert back to base-'base' digits LSD-first."""
+    val_a = sum(d * (base**i) for i, d in enumerate(a))
+    val_b = sum(d * (base**i) for i, d in enumerate(b))
+    product = val_a * val_b
+    if product == 0:
+        return [0] * (len(a) + len(b))
+    digits = []
+    while product > 0:
+        digits.append(product % base)
+        product //= base
+    while len(digits) < len(a) + len(b):
+        digits.append(0)
+    return digits
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -2444,5 +2460,28 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 3),) for _ in range(50)],
         lambda n, rng: [(rng.randint(1, 3),)],
         ProofDomain(with_int=True),
+    ),
+    "digit_multiply": Spec(
+        "digit_multiply",
+        3,
+        "product of two digit arrays (least significant digit at index 0) in base 'base'",
+        oracle_digit_multiply,
+        lambda: (
+            (a, b, base)
+            for a in lists((0, 1), 0, 3)
+            for b in lists((0, 1), 0, 3)
+            for base in [2, 8, 10, 16]
+        ),
+        lambda rng: [
+            (a, b, base)
+            for _ in range(200)
+            for a in lists((0, 1, 2), 0, 5)
+            for b in lists((0, 1, 2), 0, 5)
+            for base in [2, 8, 10, 16]
+        ],
+        lambda n, rng: [
+            (a, b, base) for a in shapes(n, rng) for b in shapes(n, rng) for base in [10]
+        ],
+        ProofDomain(with_int=True, with_funcs=True),
     ),
 }
