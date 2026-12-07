@@ -4,23 +4,69 @@ from __future__ import annotations
 
 import inspect
 import itertools
+import signal
 import sys
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
-from .common import copy_args
+from .common import UNKNOWN, copy_args
 
 TRACKED_FILES: set[str] = set()
 
 
-class BudgetExceeded(Exception):
-    pass
+CALL_SECONDS = 20.0  # wall-clock backstop for one call (POSIX, main thread)
 
 
-def trace_run(fn: Callable, args: tuple, budget: int | None = None):
+class BudgetExceeded(BaseException):
+    """BaseException so that a target's own `except Exception` cannot swallow
+    the abort (the tracer switches itself off after its first raise)."""
+
+
+@contextmanager
+def wall_clock(seconds: float | None = None) -> Iterator[None]:
+    """Abort the block with BudgetExceeded after `seconds` of wall clock. The line
+    tracer only counts tracked code, so this is what stops a runaway in a helper
+    module. Needs SIGALRM and the main thread, otherwise it does nothing; a
+    caller's own alarm is kept, and wins when it is due first. A single call into
+    C (one huge `pow`, `sum(range(10**12))`) is not interrupted until it returns:
+    Python handles signals between bytecodes."""
+    seconds = CALL_SECONDS if seconds is None else seconds
+    on_main = threading.current_thread() is threading.main_thread()
+    if not seconds or not hasattr(signal, "setitimer") or not on_main:
+        yield
+        return
+    outer_delay, outer_interval = signal.getitimer(signal.ITIMER_REAL)
+    if outer_delay and outer_delay <= seconds:
+        yield  # the caller's alarm fires first, with its own handler
+        return
+
+    def on_alarm(_signum, _frame):
+        raise BudgetExceeded(f"more than {seconds:g} s")
+
+    start = time.perf_counter()
+    old_handler = signal.signal(signal.SIGALRM, on_alarm)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        finally:
+            signal.signal(signal.SIGALRM, signal.SIG_DFL if old_handler is None else old_handler)
+            if outer_delay:
+                left = max(0.001, outer_delay - (time.perf_counter() - start))
+                signal.setitimer(signal.ITIMER_REAL, left, outer_interval)
+
+
+def trace_run(fn: Callable, args: tuple, budget: int | None = None, seconds: float | None = None):
     """Run fn under a line tracer that counts lines executed in ACL-compiled or
-    tracked code. Returns (behaviour, line_count); aborts past `budget` lines."""
+    tracked code. Returns (behaviour, line_count); aborts past `budget` lines or
+    `seconds` of wall clock (default CALL_SECONDS) with behaviour
+    ("unknown", "BudgetExceeded"): the abort is no answer, and equals nothing."""
     count = 0
 
     def tracer(frame, event, _arg):
@@ -38,9 +84,10 @@ def trace_run(fn: Callable, args: tuple, budget: int | None = None):
     prev = sys.gettrace()
     sys.settrace(tracer)
     try:
-        result = ("ok", fn(*args))
+        with wall_clock(seconds):
+            result = ("ok", fn(*args))
     except BudgetExceeded:
-        result = ("raise", "BudgetExceeded")
+        result = (UNKNOWN, "BudgetExceeded")
     except Exception as exc:  # noqa: BLE001
         result = ("raise", type(exc).__name__)
     finally:

@@ -68,8 +68,20 @@ def run_safe(fn: Callable, args: tuple):
         return ("raise", type(exc).__name__)
 
 
+UNKNOWN = "unknown"  # behaviour kind of a call stopped over budget: no answer, not a result
+
+
+def is_unknown(behaviour) -> bool:
+    """True for a call that was aborted over budget. Whether a program halts is
+    undecidable, so an abort says nothing about what the call would have done."""
+    return isinstance(behaviour, tuple) and bool(behaviour) and behaviour[0] == UNKNOWN
+
+
 def same_behaviour(got, want) -> bool:
-    """`got == want`, where an ambiguous truth value (numpy array) means 'differs'."""
+    """`got == want`, where an ambiguous truth value (numpy array) means 'differs'
+    and an aborted call (`unknown`) equals nothing, itself included."""
+    if is_unknown(got) or is_unknown(want):
+        return False
     try:
         return bool(got == want)
     except (ValueError, TypeError):

@@ -108,7 +108,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
    on every input, whatever the function is called.
 1. **Growth.** It counts executed lines on five adversarial input shapes and fits
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
-   under a line budget (`--budget`), so a runaway function is stopped.
+   under a line budget (`--budget`) and a wall-clock backstop (20 s per call), so a
+   runaway function is stopped. A call stopped this way is `unknown`, not a result.
    Line counting cannot see work done inside C builtins (`max` over a slice,
    `list.pop(0)`, `in` on a list). When the static estimate is higher than the
    line counts, the function is also timed at larger sizes (`--time-sizes`).
@@ -439,6 +440,12 @@ python -m quadfix demo --quick | --show-source | --mutants 25 --seed 7
 
 ## What is and isn't proven
 
+Whether a program halts is undecidable (Turing, 1936), and Rice's theorem extends
+that to every non-trivial property of what a program computes, "is equivalent to
+this specification" included. So quadfix gives up completeness, never soundness:
+it checks bounded domains, proves up to a bound, rewrites only to implementations
+its library holds, and treats a run it had to stop as *unknown*, never as an answer.
+
 Established for each accepted replacement:
 
 - equal output to an independent oracle on every input of a bounded-exhaustive
@@ -454,6 +461,14 @@ With `--prove`, additionally:
 
 Not established:
 
+- **Calls that do not finish.** A call stopped by the line budget (`--budget`) or the
+  wall-clock limit (20 s) is `unknown`: it equals no result, itself included, so two
+  runs that were both stopped are not "the same behaviour". Identification reports it
+  as inconclusive and a rewrite whose check hit it is withheld. The line budget counts
+  tracked Python only. The wall-clock backstop stops runaway Python anywhere, but it
+  needs `SIGALRM` and the main thread (so not Windows and not worker threads), and it
+  cannot interrupt one long call into C (a huge `pow`, `sum(range(10**12))`) before
+  that call returns.
 - **`--prove` on list-of-lists inputs.** `concat_reversed` takes a list of lists, which the
   integer-list prover cannot reach; `--prove` reports it as not provable rather than
   proving it vacuously.

@@ -23,14 +23,22 @@ from .air import (
     ts_walk,
 )
 from .cegis import SKETCHES, cegis
-from .common import copy_args, load, same_behaviour
+from .common import copy_args, is_unknown, load, same_behaviour
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES
 from .proof import prove_equivalent, require_z3
 from .sarif import to_sarif
 from .specs import SPECS, Counterexample, shapes
-from .targets import discover_functions, load_target, parse_errors, required_arity, trace_run
+from .targets import (
+    BudgetExceeded,
+    discover_functions,
+    load_target,
+    parse_errors,
+    required_arity,
+    trace_run,
+    wall_clock,
+)
 
 # ============================================================================
 # 9. Standalone tool: analyze any Python program
@@ -59,6 +67,10 @@ def identify(fn: Callable, budget: int) -> tuple[str | None, int, str]:
         checked = 0
         for args, expected in itertools.chain(ex, rd):
             got, _ = trace_run(fn, args, budget)
+            if is_unknown(got):
+                over = Counterexample(args, expected, got, "exceeded the budget")
+                notes.append(f"{spec.name}: {over}")
+                break
             if not same_behaviour(got, ("ok", expected)):
                 notes.append(f"not {spec.name}: {Counterexample(args, expected, got)}")
                 break
@@ -89,7 +101,7 @@ def measure_target(fn: Callable, model: Callable, sizes: list[int], budget: int)
         for args in model(n, random.Random(n)):
             got, count = trace_run(fn, args, budget)
             worst = max(worst, count)
-            aborted |= got == ("raise", "BudgetExceeded")
+            aborted |= is_unknown(got)
         if aborted:
             break
         costs.append(worst)
@@ -107,15 +119,21 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 
 
     used, costs = [], []
     for n in sizes:
-        worst = 0.0
+        worst, aborted = 0.0, False
         for args in model(n, random.Random(n)):
             args = copy_args(args)
             start = time.perf_counter()
             try:
-                fn(*args)
+                with wall_clock():
+                    fn(*args)
+            except BudgetExceeded:
+                aborted = True  # the stopped call has no duration: never a data point
+                break
             except Exception:  # noqa: BLE001
                 pass
             worst = max(worst, time.perf_counter() - start)
+        if aborted:
+            return dict(sizes=used, seconds=costs, slope=None, label="over time limit")
         used.append(n)
         costs.append(worst)
         if worst > limit:
@@ -364,12 +382,20 @@ def analyze_fragments(src, t, fn, path, opts, model, state) -> list[dict]:
 
 
 def fragment_difference(old_fn: Callable, new_fn: Callable, model: Callable, budget: int):
-    """(first differing input or None, inputs compared) for two enclosing functions."""
+    """(first differing input or None, inputs compared) for two enclosing functions.
+    A run over budget on either side is inconclusive and returned like a difference."""
     checked = 0
     for n in FRAGMENT_CHECK_SIZES:
         for args in model(n, random.Random(n)):
             old, _ = trace_run(old_fn, args, budget)
             new, _ = trace_run(new_fn, args, budget)
+            if is_unknown(old) or is_unknown(new):
+                # an unfinished run proves nothing either way: withhold, never "equal"
+                over = [
+                    n for n, b in (("the original", old), ("the rewrite", new)) if is_unknown(b)
+                ]
+                note = " and ".join(over) + " exceeded the budget"
+                return Counterexample(args, old[1], new, note), checked
             if not same_behaviour(new, old):
                 return Counterexample(args, old[1], new), checked
             checked += 1

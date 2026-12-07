@@ -22,9 +22,12 @@ class Counterexample:
     args: tuple
     expected: object
     actual: object
+    note: str = ""  # set when the comparison could not finish: inconclusive, not a mismatch
 
     def __str__(self) -> str:
         shown = ", ".join(repr(a) for a in self.args)
+        if self.note:
+            return f"f({shown}) inconclusive: {self.note}"
         return f"f({shown}) expected {self.expected!r}, got {self.actual[1]!r}" + (
             "" if self.actual[0] == "ok" else " (raised)"
         )

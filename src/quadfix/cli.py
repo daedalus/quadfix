@@ -54,7 +54,7 @@ Standalone tool - analyze ANY Python program:
   i<j scans, backward nearest-smaller scans, and a fix for each.
   --run imports the file under __name__ != "__main__" (its top-level code does
   run - use it on code you trust) and executes module-level functions under a
-  line budget. When the static bound exceeds the line counts (work done in C
+  line budget and a 20 s wall-clock backstop (a stopped call is "unknown"). When the static bound exceeds the line counts (work done in C
   builtins), it also times the function at larger sizes.
   --prove (optional, pip install z3-solver) runs the unmodified functions on
   Z3-backed integers and explores every branch: a bounded proof over all

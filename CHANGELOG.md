@@ -113,6 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Fixed
+- a call stopped over budget is `("unknown", "BudgetExceeded")`, no longer `("raise", "BudgetExceeded")`: `same_behaviour` never matches it (before, two stopped runs compared equal and a rewrite was "verified"), `identify` reports it as inconclusive, `fragment_difference` withholds the rewrite, and `BudgetExceeded` is a `BaseException` so a target's `except Exception` cannot swallow it (`tests/test_budget.py`)
+- `trace_run` and `time_growth` stop a runaway that the line tracer cannot see (a helper module, a loop after the tracer switched itself off) with a 20 s wall-clock backstop (`targets.wall_clock`: SIGALRM, main thread, the caller's own alarm is kept); a stopped timing run is `over time limit`, not a flat slope. A single call into C is still not interrupted before it returns (README, "What is and isn't proven")
 - `copy_args` copies the rows of a list of lists too: an in-place matrix routine (Floyd-Warshall) no longer corrupts the shared spec cases (`test_regression_copy_args_nested_rows`)
 - `--run` no longer crashes when an analyzed function returns a numpy array; it is reported as unidentified (`common.same_behaviour`)
 - an O(1) replacement (measured slope 0.0) is no longer "not measurably faster": the slope was read as missing and the rewrite skipped (`analysis.analyze_program`)
