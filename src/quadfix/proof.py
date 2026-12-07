@@ -195,6 +195,41 @@ class SymInt:
     __round__ = _unsupported("round() of a symbolic value")
 
 
+# Shifts: Python defines n << k == n * 2**k and n >> k == n // 2**k for k >= 0
+# (and raises ValueError for k < 0). For a *concrete* non-negative k both lower
+# cleanly to Z3 Int arithmetic: multiplication by a literal, and floor division
+# by a literal (Z3's `/` on Int is SMT-LIB floor division, matching Python's //).
+# A *symbolic* k would need 2**k, which is nonlinear and out of scope, so it
+# stays unsupported. The reflected variants only fire when the left operand is
+# not a SymInt (e.g. `1 << n`); there the shift amount is symbolic, so they stay
+# unsupported too.
+def _lshift(self, other):
+    if isinstance(other, SymInt):
+        raise SymbolicUnsupported("lshift by a symbolic amount (2 ** k is nonlinear)")
+    if not isinstance(other, int):
+        return NotImplemented
+    if other < 0:
+        raise SymbolicUnsupported("lshift by a negative amount (Python raises ValueError)")
+    return SymInt(self.e * z3.IntVal(1 << other))
+
+
+def _rshift(self, other):
+    if isinstance(other, SymInt):
+        raise SymbolicUnsupported("rshift by a symbolic amount (2 ** k is nonlinear)")
+    if not isinstance(other, int):
+        return NotImplemented
+    if other < 0:
+        raise SymbolicUnsupported("rshift by a negative amount (Python raises ValueError)")
+    # Z3's `/` on Int is floor division (rounds toward -inf), matching Python's //.
+    return SymInt(self.e / z3.IntVal(1 << other))
+
+
+SymInt.__lshift__ = _lshift
+SymInt.__rshift__ = _rshift
+del _lshift
+del _rshift
+
+
 for _name in (
     "floordiv",
     "rfloordiv",
@@ -204,9 +239,7 @@ for _name in (
     "rtruediv",
     "pow",
     "rpow",
-    "lshift",
     "rlshift",
-    "rshift",
     "rrshift",
     "and",
     "rand",

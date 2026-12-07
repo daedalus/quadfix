@@ -389,3 +389,75 @@ def test_prime_factors_proof_reports_unsupported_not_vacuous():
         lib("prime_factors_scan"), lib("prime_factors_strict_decoy"), domain, 5
     )
     assert p.status == "unsupported"
+
+
+# -- shift support: lshift/rshift by a concrete amount lower to Z3 Int arithmetic,
+#    symbolic/negative amounts stay unsupported. Closes the lshift blocker that
+#    hid equivalence of the OEIS A382454 Tchoukaillon counter (see test_qme.py).
+def test_lshift_by_concrete_amount_proves_equivalent_to_multiplication():
+    domain = acl.ProofDomain(with_int=True)
+    ns = define("""
+        def doubled(n):
+            return n << 1
+        def times_two(n):
+            return n * 2
+        def shifted(n):
+            return n << 3
+        def times_eight(n):
+            return n * 8
+    """)
+    p = acl.prove_equivalent(ns["doubled"], ns["times_two"], domain, 5)
+    assert p.status == "proved" and "every integer" in p.summary()
+    p = acl.prove_equivalent(ns["shifted"], ns["times_eight"], domain, 5)
+    assert p.status == "proved"
+
+
+def test_rshift_by_concrete_amount_proves_equivalent_to_another_shift():
+    # n >> 1 lowers to z3.Int `/` (floor division by 2). n // 2 itself stays
+    # unsupported (floordiv is on the unsupported list), but two rshifts lower
+    # to the same z3 expression, so the proof goes through. (n >> 1) >> 1
+    # equals n >> 2; n >> 2 vs n >> 1 differs at n = 2 (1 vs 0 in floor
+    # division), so the proof must catch it.
+    domain = acl.ProofDomain(with_int=True)
+    ns = define("""
+        def quartered(n):
+            return n >> 2
+        def halved_twice(n):
+            return (n >> 1) >> 1
+        def halved(n):
+            return n >> 1
+    """)
+    p = acl.prove_equivalent(ns["quartered"], ns["halved_twice"], domain, 5)
+    assert p.status == "proved" and "every integer" in p.summary()
+    p = acl.prove_equivalent(ns["quartered"], ns["halved"], domain, 5)
+    # Z3 finds *a* counterexample, not necessarily the minimum one (its model
+    # completion is order-sensitive); any small positive value where the two
+    # floor-divisions differ is correct. n=2 -> 0 vs 1, n=3 -> 0 vs 1.
+    assert p.status == "counterexample"
+    assert p.counterexample[0] in (2, 3)
+
+
+def test_reflected_lshift_stays_unsupported():
+    # `1 << n` has the symbolic value on the right: __rlshift__ is still on
+    # the unsupported list, because 2 ** n is nonlinear in Z3 Int.
+    domain = acl.ProofDomain(with_int=True)
+    ns = define("""
+        def pow2(n):
+            return 1 << n
+    """)
+    p = acl.prove_equivalent(ns["pow2"], ns["pow2"], domain, 5)
+    assert p.status == "unsupported" and "rlshift" in p.reason
+
+
+def test_lshift_finds_counterexample_to_a_buggy_doubler():
+    # n << 1 lowers to n * 2; an off-by-one (n * 2 + 1) must be caught.
+    domain = acl.ProofDomain(with_int=True)
+    ns = define("""
+        def good(n):
+            return n << 1
+        def bad(n):
+            return n * 2 + 1
+    """)
+    p = acl.prove_equivalent(ns["good"], ns["bad"], domain, 5)
+    assert p.status == "counterexample"
+    assert p.counterexample == [0]
