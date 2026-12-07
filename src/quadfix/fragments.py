@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from bisect import bisect_left
 from dataclasses import dataclass
 
 from .air import (
@@ -103,21 +104,54 @@ def _runs(block):
                 yield stmts[i:j]
 
 
-def _live_after(fn, run) -> set[str]:
-    """Names read after the run, or anywhere in a loop that encloses it."""
-    start, end = run[0].start_byte, run[-1].end_byte
-    live = {ts_text(n) for n in own_walk(fn) if is_variable(n) and n.start_byte >= end}
-    node = run[0].parent
-    while node is not None and node.id != fn.id:
-        if node.type in ("for_statement", "while_statement"):
-            # the next iteration reads what the run leaves, from outside the run
-            live |= {
-                ts_text(n)
-                for n in own_walk(node)
-                if is_variable(n) and not is_store(n) and not start <= n.start_byte < end
-            }
-        node = node.parent
-    return live
+class _Liveness:
+    """Names read after a run, or anywhere in a loop that encloses it.
+
+    The function and each enclosing loop are walked once; each run then costs
+    O(names asked), not a walk of the function (quadratic in the number of runs).
+    Both indexes are built on first use: most functions ask once or never.
+    """
+
+    def __init__(self, fn):
+        self.fn = fn
+        self.last: dict[str, int] | None = None  # name -> offset of its last mention
+        self.loop_reads: dict[int, dict[str, list[int]]] = {}  # loop id -> name -> load offsets
+
+    def _index_last(self) -> None:
+        self.last = {}
+        for n in own_walk(self.fn):  # document order: the last write wins
+            if is_variable(n):
+                self.last[ts_text(n)] = n.start_byte
+
+    def _reads_in(self, loop) -> dict[str, list[int]]:
+        if loop.id in self.loop_reads:
+            return self.loop_reads[loop.id]
+        reads: dict[str, list[int]] = {}
+        for n in own_walk(loop):  # document order: offsets stay sorted
+            if is_variable(n) and not is_store(n):
+                reads.setdefault(ts_text(n), []).append(n.start_byte)
+        self.loop_reads[loop.id] = reads
+        return reads
+
+    def after(self, run, names: set[str]) -> set[str]:
+        if self.last is None:
+            self._index_last()
+        start, end = run[0].start_byte, run[-1].end_byte
+        # mentioned after the run: its last mention lies past the run's end
+        live = {name for name in names if self.last.get(name, -1) >= end}
+        node = run[0].parent
+        while node is not None and node.id != self.fn.id:
+            if node.type in ("for_statement", "while_statement"):
+                reads = self._reads_in(node)
+                # the next iteration reads what the run leaves, from outside the run
+                live |= {name for name in names if _read_outside(reads.get(name, ()), start, end)}
+            node = node.parent
+        return live
+
+
+def _read_outside(reads: list[int], start: int, end: int) -> bool:
+    """A load in the loop (`reads`: its sorted offsets) that is not inside [start, end)."""
+    return len(reads) > bisect_left(reads, end) - bisect_left(reads, start)
 
 
 def _inputs(run, local: set[str]) -> list[str]:
@@ -158,6 +192,7 @@ def discover_fragments(src: str, fn_node) -> list[Fragment]:
     local = set(function_locals(fn_node))
     body = fn_node.child_by_field_name("body")
     found: list[Fragment] = []
+    liveness = _Liveness(fn_node)
     blocks = [n for n in own_walk(body) if n.type in BLOCKS]
     for run in itertools.chain.from_iterable(_runs(b) for b in blocks):
         if len(found) >= MAX_FRAGMENTS:
@@ -168,10 +203,12 @@ def discover_fragments(src: str, fn_node) -> list[Fragment]:
         if whole or not _is_safe(run):
             continue
         inputs = _inputs(run, local)
-        written = set().union(*(_stores(s) for s in run))
-        outputs = written & _live_after(fn_node, run)
         mutated = set().union(*(_mutated(s) for s in run))
-        if not inputs or len(inputs) > MAX_INPUTS or len(outputs) != 1 or mutated & set(inputs):
+        if not inputs or len(inputs) > MAX_INPUTS or mutated & set(inputs):
+            continue
+        written = set().union(*(_stores(s) for s in run))
+        outputs = liveness.after(run, written)
+        if len(outputs) != 1:
             continue
         found.append(
             Fragment(

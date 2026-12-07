@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
+
+import pytest
 
 import quadfix.acl as acl
+import quadfix.fragments as fragments
+from quadfix.air import PARSER, is_store, is_variable, own_walk, ts_text
 
 EMBEDDED = """\
 def report(xs, label):
@@ -119,3 +124,162 @@ def test_fragment_nested_in_branch_inside_loop_is_matched():
     frags, _ = fragments_of(src)
     assert [f["spec"] for f in frags] == ["unique"]
     assert frags[0]["line"] == 5
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CORPUS = [*sorted((ROOT / "samples").glob("*.py")), ROOT / "src" / "quadfix" / "air.py"]
+SMALL, LARGE = 20, 80  # statement counts; 4x apart: linear work grows ~4x, quadratic ~16x
+LINEAR_SLACK = 8  # work ratio above which growth is no longer linear
+
+LIVENESS_EDGES = """\
+def carried(xs):
+    total = 0
+    for x in xs:
+        total += last
+        last = 0
+        for y in xs:
+            last += y
+    return total
+
+
+def rebound(xs):
+    s = 0
+    for x in xs:
+        s += x
+    s = 1
+    return 0
+
+
+def hidden(xs):
+    s = 0
+    for x in xs:
+        s += x
+    f = lambda: s
+    def g():
+        return s
+    return f, g
+
+
+def deep(xs, flag):
+    while flag:
+        if flag:
+            a = 0
+            for x in xs:
+                a += x
+            b = [a for _ in xs]
+        flag = b
+
+
+def tiny(xs):
+    pass
+"""
+
+
+def two_output_loops(k):
+    """k loops that each write two live names: no run is a fragment, so the
+    MAX_FRAGMENTS cap never ends the search early."""
+    lines = ["def f(xs):"]
+    for i in range(k):
+        lines += [f"    a{i} = 0", f"    b{i} = 0", "    for x in xs:"]
+        lines += [f"        a{i} += x", f"        b{i} += x * 2"]
+    lines.append("    return " + " + ".join(f"a{i} + b{i}" for i in range(k)))
+    return "\n".join(lines) + "\n"
+
+
+def nodes_walked(monkeypatch, src):
+    """Tree nodes visited by discover_fragments: counts work without timing it."""
+    count = 0
+
+    def counting(node):
+        nonlocal count
+        for n in own_walk(node):
+            count += 1
+            yield n
+
+    monkeypatch.setattr(fragments, "own_walk", counting)
+    fn = PARSER.parse(src.encode()).root_node.children[0]
+    fragments.discover_fragments(src, fn)
+    return count
+
+
+def test_regression_live_after_rewalks_function(monkeypatch):
+    small = nodes_walked(monkeypatch, two_output_loops(SMALL))
+    large = nodes_walked(monkeypatch, two_output_loops(LARGE))
+    assert large < LINEAR_SLACK * small
+
+
+def naive_live_after(fn, run):
+    """Names read after the run, or anywhere in a loop that encloses it: a full
+    walk per run. The oracle the indexed version must agree with."""
+    start, end = run[0].start_byte, run[-1].end_byte
+    live = {ts_text(n) for n in own_walk(fn) if is_variable(n) and n.start_byte >= end}
+    node = run[0].parent
+    while node is not None and node.id != fn.id:
+        if node.type in ("for_statement", "while_statement"):
+            live |= {
+                ts_text(n)
+                for n in own_walk(node)
+                if is_variable(n) and not is_store(n) and not start <= n.start_byte < end
+            }
+        node = node.parent
+    return live
+
+
+def ignores_loops(fn, run):
+    """A wrong oracle: forgets that the next iteration reads what the run leaves."""
+    end = run[-1].end_byte
+    return {ts_text(n) for n in own_walk(fn) if is_variable(n) and n.start_byte >= end}
+
+
+def functions_in(node):
+    for child in node.children:
+        if child.type == "function_definition":
+            yield child
+        yield from functions_in(child)
+
+
+def disagreements(live_after, src):
+    """Runs where live_after(fn, run) differs from the oracle, over every function."""
+    found = []
+    root = PARSER.parse(src.encode()).root_node
+    for fn in functions_in(root):
+        body = fn.child_by_field_name("body")
+        names = {ts_text(n) for n in own_walk(fn) if is_variable(n)}
+        index = fragments._Liveness(fn)
+        blocks = [n for n in own_walk(body) if n.type in fragments.BLOCKS]
+        runs = [run for block in blocks for run in fragments._runs(block)]
+        found += [
+            (fn, run)
+            for run in runs
+            if live_after(index, fn, run, names) != naive_live_after(fn, run)
+        ]
+    return found
+
+
+def indexed(index, fn, run, names):
+    return index.after(run, names)
+
+
+def oracle(index, fn, run, names):
+    return naive_live_after(fn, run)
+
+
+def wrong(index, fn, run, names):
+    return ignores_loops(fn, run)
+
+
+def test_liveness_control_oracle_agrees_with_itself():
+    assert disagreements(oracle, LIVENESS_EDGES) == []
+
+
+def test_liveness_wrong_oracle_is_caught():
+    assert disagreements(wrong, LIVENESS_EDGES) != []
+
+
+def test_liveness_index_matches_walk_on_edge_cases():
+    assert disagreements(indexed, LIVENESS_EDGES) == []
+
+
+@pytest.mark.parametrize("path", CORPUS, ids=lambda p: p.name)
+def test_liveness_index_matches_walk_on_real_code(path):
+    assert disagreements(indexed, path.read_text(encoding="utf-8")) == []
