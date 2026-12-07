@@ -318,6 +318,14 @@ report gives the largest length that was fully proved.
 | `binom_sum_incl` | sum of `C(i, j)` over `0 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - 1` (library); O(1) lines, O(n) bit work |
 | `binom_sum_excl` | sum of `C(i, j)` over `0 <= j <= i <= n - 1`, `n >= 0` | closed form `2^n - 1` (library); O(1) lines, O(n) bit work |
 | `binom_sum_pos` | sum of `C(i, j)` over `1 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - n - 2` (library); O(1) lines, O(n) bit work |
+| `gcd` | greatest common divisor, integers `>= 1` | Euclid's remainder step (library); O(log) instead of O(max) subtractions |
+| `mult` | `x * y` for `y >= 0`, by repeated addition | `x * y` (library); `y <= 0` gives 0 |
+| `powmod` | `base^exponent mod modulus`, `exponent >= 0`, `modulus >= 1` | three-argument `pow` (library); O(log exponent) |
+| `sub_mod` | `n mod a` by subtraction, `a >= 1`, `n >= 0` | `n % a` (library) |
+| `sub_divmod` | `(n // d, n % d)` by subtraction, `d >= 1`, `n >= 0` | `divmod(n, d)` (library) |
+| `legendre` | 0 if `q` divides `p`, 1 if `p` is a square mod `q`, else -1 | Euler's criterion once trial division proves `q` an odd prime, else the scan (library); O(sqrt q) |
+| `prime_factors` | prime factors of `n >= 2`, ascending, with multiplicity | trial division to `sqrt(n)` (library); O(sqrt n) instead of O(n) |
+| `pow10` | `x * 10^(p - 1)` for `p >= 1`, `x` for `p <= 1` | `x * 10 ** (p - 1)` (library); the shift-and-add loop is O(p) big-int steps |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -384,6 +392,13 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `binom_sum_incl`: diagonal skipped (`n = 0` gives 0, not 1); last `-1` dropped (`n = 0` gives 2, not 1).
 - `binom_sum_excl`: bounds one too long (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).
 - `binom_sum_pos`: `j` from 0 (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).
+- `gcd`: stops while `b` is 1 (`gcd(2, 1)` gives 2); remainder taken the wrong way round (`gcd(1, 2)` gives 2).
+- `mult`: low bit read after the shift (`mult(1, 1)` gives 0); loop one addition short (`mult(2, 1)` gives 0).
+- `powmod`: `1` never reduced (`powmod(2, 0, 1)` gives 1); one multiply short (`powmod(2, 1, 5)` gives 1).
+- `sub_mod`, `sub_divmod`: strict comparison (`(1, 1)` gives 1, and `(0, 1)`); operands or pair swapped.
+- `legendre`: residue `q - 1` not mapped to -1 (`legendre(2, 5)` gives 4); no primality test (`legendre(2, 9)` gives 7).
+- `prime_factors`: leftover prime dropped (`6` gives `[2]`); strict bound (`4` gives `[4]`).
+- `pow10`: one zero too many (`pow10(1, 2)` gives 100); no `p <= 0` guard (`pow10(1, 0)` gives 0.1).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

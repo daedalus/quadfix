@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `gcd`, `mult`, `powmod`, `sub_mod`, `sub_divmod`, `legendre`, `prime_factors`, `pow10` problems, from the loops in daedalus/math. Reference: subtraction gcd,
+  repeated addition, one multiply per exponent unit, subtract-until-smaller (mod and divmod), scan of `x^2 mod q`, trial division by every `i < n`, shift-and-add by ten.
+  Replacement: Euclid's remainder step, `x * y`, three-argument `pow`, `%` and `divmod`, Euler's criterion (after trial division proves `q` prime, else the scan),
+  trial division to `sqrt(n)`, `x * 10 ** (p - 1)`. Each keeps the loop for non-`int` and out-of-domain arguments. Two decoys each. `--prove` reports `unsupported`.
+  No TLA+ model yet
 - `binom_sum_incl`, `binom_sum_excl`, `binom_sum_pos` problems: double sums of `C(i, j)` over a triangle, `j = 0..n`, `0..n-1`, `1..n` with `i = j..n` (`n - 1`, `n`).
   Reference: nested loops with `math.comb` (`binom_*_loop`). Replacement: the closed forms `2^(n+1) - 1`, `2^n - 1`, `2^(n+1) - n - 2` (`binom_*_pow2`), which take the
   loops' bounds from `len(range(...))`. Two decoys each (wrong loop bounds, last `-1` dropped). `--prove` reports `unsupported`. TLA+ model `BinomSum` with three

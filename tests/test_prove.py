@@ -359,3 +359,33 @@ def test_convolution_proof_reports_unsupported_not_vacuous(spec):
     slow = "convolution_folded_decoy" if spec == "convolution" else "convolution_delta_short_decoy"
     p = acl.prove_equivalent(lib(slow), lib(fast), domain, 3)
     assert p.status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("gcd", "gcd_subtract", "gcd_early_stop_decoy"),
+        ("mult", "mult_repeat_add", "mult_short_loop_decoy"),
+        ("powmod", "powmod_loop", "powmod_short_exponent_decoy"),
+        ("sub_mod", "sub_mod_loop", "sub_mod_strict_decoy"),
+        ("sub_divmod", "sub_divmod_loop", "sub_divmod_strict_decoy"),
+        ("legendre", "legendre_scan", "legendre_no_minus_decoy"),
+        ("pow10", "pow10_shift_loop", "pow10_off_by_one_decoy"),
+    ],
+)
+def test_integer_pair_proofs_report_unsupported_not_vacuous(spec, slow, decoy):
+    # several integer arguments fill no integer-list domain: a vacuous equivalence would hide the decoy
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib(slow), lib(decoy), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_prime_factors_proof_reports_unsupported_not_vacuous():
+    # range(2, n) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["prime_factors"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(
+        lib("prime_factors_scan"), lib("prime_factors_strict_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"

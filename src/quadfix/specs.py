@@ -700,6 +700,70 @@ def oracle_matrix_multiply(a, b):
     return [[sum(a[i][k] * b[k][j] for k in range(n)) for j in range(n)] for i in range(n)]
 
 
+def oracle_gcd(a, b):
+    # the largest d dividing both, for a, b >= 1: gcd(12, 18) = 6
+    return max(d for d in range(1, min(a, b) + 1) if a % d == 0 and b % d == 0)
+
+
+def oracle_mult(x, y):
+    # x added y times, for y >= 0: 3 * 4 = 3 + 3 + 3 + 3
+    return sum(x for _ in range(y))
+
+
+def oracle_powmod(base, exponent, modulus):
+    # base multiplied exponent times, reduced at every step, for exponent >= 0 and modulus >= 1:
+    # 3^4 mod 5 = 1; 1 % modulus makes any exponent mod 1 give 0
+    result = 1 % modulus
+    for _ in range(exponent):
+        result = result * base % modulus
+    return result
+
+
+def oracle_sub_mod(a, n):
+    # the r in 0..a-1 with a | (n - r), for a >= 1 and n >= 0: 10 mod 3 = 1
+    return next(r for r in range(a) if (n - r) % a == 0)
+
+
+def oracle_sub_divmod(d, n):
+    # the (q, r) with n == q * d + r and 0 <= r < d, for d >= 1 and n >= 0: (3, 10) -> (3, 1)
+    return next((q, n - q * d) for q in range(n + 1) if 0 <= n - q * d < d)
+
+
+def oracle_legendre(p, q):
+    # 0 when q divides p, 1 when p is a square modulo q, else -1: (2 | 7) = 1 since 3^2 = 9 = 2 mod 7
+    squares = {x * x % q for x in range(q)}
+    return 0 if p % q == 0 else 1 if p % q in squares else -1
+
+
+def oracle_prime_factors(n):
+    # smallest divisor >= 2 taken out repeatedly, for n >= 2: 12 -> [2, 2, 3]
+    out = []
+    while n > 1:
+        d = next(d for d in range(2, n + 1) if n % d == 0)
+        out.append(d)
+        n //= d
+    return out
+
+
+def prime_upto(n):
+    """The largest prime <= n (3 when n < 3)."""
+    return next(
+        q for q in range(max(n, 3), 2, -1) if all(q % d for d in range(2, math.isqrt(q) + 1))
+    )
+
+
+def legendre_worst(n):
+    """(p, q) at size n: q the largest prime <= n, p its smallest non-residue, so a scan of 0..q-1 never stops early."""
+    q = prime_upto(n)
+    squares = {x * x % q for x in range(q)}
+    return next(p for p in range(2, q) if p not in squares), q
+
+
+def oracle_pow10(x, p):
+    # x with p - 1 zeros appended in decimal, for p >= 1; x for p <= 1: (7, 3) -> 700
+    return int(str(x) + "0" * (p - 1))
+
+
 def square_matrices(alphabet: tuple, n: int) -> list[list]:
     """Every n x n matrix over the alphabet."""
     cells = itertools.product(alphabet, repeat=n * n)
@@ -2226,5 +2290,87 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 30),) for _ in range(200)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "gcd": Spec(
+        "gcd",
+        2,
+        "greatest common divisor of two integers >= 1",
+        oracle_gcd,
+        lambda: ((a, b) for a in range(1, 13) for b in range(1, 13)),
+        lambda rng: [(rng.randint(1, 300), rng.randint(1, 300)) for _ in range(200)],
+        lambda n, rng: [(n, 1), (n, n - 1)],  # subtraction takes n steps
+        ProofDomain(nested=True),
+    ),
+    "mult": Spec(
+        "mult",
+        2,
+        "product x * y of an integer x and an integer y >= 0, by repeated addition",
+        oracle_mult,
+        lambda: ((x, y) for x in range(-3, 6) for y in range(0, 8)),
+        lambda rng: [(rng.randint(-50, 50), rng.randint(0, 60)) for _ in range(200)],
+        lambda n, rng: [(3, n)],
+        ProofDomain(nested=True),
+    ),
+    "powmod": Spec(
+        "powmod",
+        3,
+        "base^exponent mod modulus for exponent >= 0 and modulus >= 1",
+        oracle_powmod,
+        lambda: ((b, e, m) for b in range(-3, 6) for e in range(0, 7) for m in range(1, 8)),
+        lambda rng: [
+            (rng.randint(-40, 40), rng.randint(0, 80), rng.randint(1, 500)) for _ in range(200)
+        ],
+        lambda n, rng: [(3, n, 1000003)],
+        ProofDomain(nested=True),
+    ),
+    "sub_mod": Spec(
+        "sub_mod",
+        2,
+        "remainder of n divided by a, for a >= 1 and n >= 0 (arguments a, n)",
+        oracle_sub_mod,
+        lambda: ((a, n) for a in range(1, 9) for n in range(0, 20)),
+        lambda rng: [(rng.randint(1, 40), rng.randint(0, 400)) for _ in range(200)],
+        lambda n, rng: [(1, n)],
+        ProofDomain(nested=True),
+    ),
+    "sub_divmod": Spec(
+        "sub_divmod",
+        2,
+        "(quotient, remainder) of n divided by d, for d >= 1 and n >= 0 (arguments d, n)",
+        oracle_sub_divmod,
+        lambda: ((d, n) for d in range(1, 9) for n in range(0, 20)),
+        lambda rng: [(rng.randint(1, 40), rng.randint(0, 400)) for _ in range(200)],
+        lambda n, rng: [(1, n)],
+        ProofDomain(nested=True),
+    ),
+    "legendre": Spec(
+        "legendre",
+        2,
+        "0 if q divides p, 1 if p is a square modulo q, else -1 (the Legendre symbol for an odd prime q)",
+        oracle_legendre,
+        lambda: ((p, q) for p in range(-4, 31) for q in range(1, 31)),
+        lambda rng: [(rng.randint(-500, 500), rng.randint(1, 400)) for _ in range(200)],
+        lambda n, rng: [legendre_worst(n)],
+        ProofDomain(nested=True),
+    ),
+    "prime_factors": Spec(
+        "prime_factors",
+        1,
+        "prime factors of n >= 2 in ascending order, with multiplicity",
+        oracle_prime_factors,
+        lambda: ((n,) for n in range(2, 80)),
+        lambda rng: [(rng.randint(2, 3000),) for _ in range(150)],
+        lambda n, rng: [(max(n, 2),)],
+        ProofDomain(with_int=True),
+    ),
+    "pow10": Spec(
+        "pow10",
+        2,
+        "x * 10^(p - 1) for p >= 1, x for p <= 1: x with p - 1 zeros appended",
+        oracle_pow10,
+        lambda: ((x, p) for x in range(0, 12) for p in range(-1, 8)),
+        lambda rng: [(rng.randint(0, 10**12), rng.randint(-2, 40)) for _ in range(200)],
+        lambda n, rng: [(7, n)],
+        ProofDomain(nested=True),
     ),
 }

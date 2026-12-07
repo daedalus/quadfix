@@ -185,6 +185,15 @@ HAND = [
     ("transitive_closure", ([[0]],), [[0]]),  # no self loop, no path
     ("floyd_warshall", ([[0, 4, 1], [9, 0, 9], [9, 2, 0]],), [[0, 3, 1], [9, 0, 9], [9, 2, 0]]),
     ("matrix_multiply", ([[1, 2], [3, 4]], [[1, 2], [3, 4]]), [[7, 10], [15, 22]]),
+    ("gcd", (12, 18), 6),
+    ("mult", (3, 4), 12),
+    ("powmod", (3, 4, 5), 1),  # 81 mod 5
+    ("sub_mod", (3, 10), 1),
+    ("sub_divmod", (3, 10), (3, 1)),
+    ("legendre", (2, 7), 1),  # 3^2 = 9 = 2 mod 7
+    ("legendre", (2, 5), -1),  # no square is 2 mod 5
+    ("prime_factors", (12,), [2, 2, 3]),
+    ("pow10", (7, 3), 700),
     ("max_subarray_ninf", ([-3, -1, -2],), -1),  # non-empty: the best single element
     ("max_product", ([-2, 3, -4],), 24),  # two negatives
     ("closest_pair", ([4, 9, 1, 8],), 1),  # 9 and 8, not neighbours in the list

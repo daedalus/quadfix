@@ -5361,3 +5361,537 @@ def binom_pos_no_minus_decoy(n):
     top = len(range(n + 1))
     return (1 << top) - top
 '''
+
+# ---- gcd -----------------------------------------------------------------
+# Subtract the smaller from the larger: O(max(a, b)) steps, e.g. gcd(1000000, 1) loops a million times.
+[[impl]]
+name = "gcd_subtract"
+spec = "gcd"
+decoy = false
+src = '''
+def gcd_subtract(a, b):
+    while a != b:
+        if a > b:
+            a = a - b
+        else:
+            b = b - a
+
+    return a
+'''
+
+# Euclid's remainder step: O(log min(a, b)) steps. Exact ints >= 1 only (a subclass may
+# redefine %, 0 loops forever in the subtraction form); anything else keeps the subtraction.
+[[impl]]
+name = "gcd_euclid"
+spec = "gcd"
+decoy = false
+src = '''
+def gcd_euclid(a, b):
+    if type(a) is int and type(b) is int and a >= 1 and b >= 1:
+        # (12, 18) -> (18, 12) -> (12, 6) -> (6, 0)
+        while b:
+            a, b = b, a % b
+
+        return a
+
+    while a != b:
+        if a > b:
+            a = a - b
+        else:
+            b = b - a
+
+    return a
+'''
+
+# Stops while b is still 1: gcd(2, 1) returns 2, not 1.
+[[impl]]
+name = "gcd_early_stop_decoy"
+spec = "gcd"
+decoy = true
+src = '''
+def gcd_early_stop_decoy(a, b):
+    while b > 1:
+        a, b = b, a % b
+
+    return a
+'''
+
+# Remainder taken the wrong way round: gcd(1, 2) returns 2, not 1.
+[[impl]]
+name = "gcd_swapped_mod_decoy"
+spec = "gcd"
+decoy = true
+src = '''
+def gcd_swapped_mod_decoy(a, b):
+    while b:
+        a, b = b, b % a
+
+    return a
+'''
+
+# ---- mult ----------------------------------------------------------------
+# Repeated addition: y additions, O(y) steps.
+[[impl]]
+name = "mult_repeat_add"
+spec = "mult"
+decoy = false
+src = '''
+def mult_repeat_add(x, y):
+    z = 0
+    while y > 0:
+        z += x
+        y -= 1
+
+    return z
+'''
+
+# Built-in product. Exact ints only; anything else keeps the repeated addition (a string or a
+# subclass may redefine * or +). y <= 0 gives 0, as the loop does.
+[[impl]]
+name = "mult_builtin"
+spec = "mult"
+decoy = false
+src = '''
+def mult_builtin(x, y):
+    if type(x) is int and type(y) is int:
+        return x * y if y > 0 else 0
+
+    z = 0
+    while y > 0:
+        z += x
+        y -= 1
+
+    return z
+'''
+
+# Shift-and-add reads the low bit after shifting: mult(1, 1) returns 0, not 1.
+[[impl]]
+name = "mult_shift_first_decoy"
+spec = "mult"
+decoy = true
+src = '''
+def mult_shift_first_decoy(x, y):
+    z = 0
+    while y > 0:
+        y >>= 1
+        z += x * (y & 1)
+        x <<= 1
+
+    return z
+'''
+
+# Loop stops while one addition is left: mult(2, 1) returns 0, not 2.
+[[impl]]
+name = "mult_short_loop_decoy"
+spec = "mult"
+decoy = true
+src = '''
+def mult_short_loop_decoy(x, y):
+    z = 0
+    while y > 1:
+        z += x
+        y -= 1
+
+    return z
+'''
+
+# ---- powmod --------------------------------------------------------------
+# One multiplication per unit of the exponent: O(exponent) steps.
+[[impl]]
+name = "powmod_loop"
+spec = "powmod"
+decoy = false
+src = '''
+def powmod_loop(base, exponent, modulus):
+    if modulus == 1:
+        return 0
+
+    c = 1
+    e_prime = 0
+    while e_prime < exponent:
+        c = (c * base) % modulus
+        e_prime += 1
+
+    return c
+'''
+
+# Built-in three-argument pow: square-and-multiply, O(log exponent) steps. Exact ints with
+# exponent >= 0 and modulus >= 1 only: a negative exponent inverts, modulus 0 raises.
+[[impl]]
+name = "powmod_builtin"
+spec = "powmod"
+decoy = false
+src = '''
+def powmod_builtin(base, exponent, modulus):
+    if (
+        type(base) is int
+        and type(exponent) is int
+        and type(modulus) is int
+        and exponent >= 0
+        and modulus >= 1
+    ):
+        return pow(base, exponent, modulus)
+
+    if modulus == 1:
+        return 0
+
+    c = 1
+    e_prime = 0
+    while e_prime < exponent:
+        c = (c * base) % modulus
+        e_prime += 1
+
+    return c
+'''
+
+# Square-and-multiply that starts from 1 and never reduces it: powmod(2, 0, 1) returns 1, not 0.
+[[impl]]
+name = "powmod_unreduced_one_decoy"
+spec = "powmod"
+decoy = true
+src = '''
+def powmod_unreduced_one_decoy(base, exponent, modulus):
+    result = 1
+    while exponent:
+        if exponent & 1:
+            result = result * base % modulus
+        base = base * base % modulus
+        exponent >>= 1
+
+    return result
+'''
+
+# One multiplication short: powmod(2, 1, 5) returns 1, not 2.
+[[impl]]
+name = "powmod_short_exponent_decoy"
+spec = "powmod"
+decoy = true
+src = '''
+def powmod_short_exponent_decoy(base, exponent, modulus):
+    return pow(base, max(exponent - 1, 0), modulus)
+'''
+
+# ---- sub_mod -------------------------------------------------------------
+# Subtract a until n < a: O(n / a) steps.
+[[impl]]
+name = "sub_mod_loop"
+spec = "sub_mod"
+decoy = false
+src = '''
+def sub_mod_loop(a, n):
+    while a <= n:
+        n -= a
+
+    return n
+'''
+
+# Remainder operator. Exact ints with a >= 1 and n >= 0 only: n < 0 is returned unchanged by
+# the loop but made non-negative by %, a <= 0 loops forever.
+[[impl]]
+name = "sub_mod_builtin"
+spec = "sub_mod"
+decoy = false
+src = '''
+def sub_mod_builtin(a, n):
+    if type(a) is int and type(n) is int and a >= 1 and n >= 0:
+        return n % a
+
+    while a <= n:
+        n -= a
+
+    return n
+'''
+
+# Strict comparison: sub_mod(1, 1) returns 1, not 0.
+[[impl]]
+name = "sub_mod_strict_decoy"
+spec = "sub_mod"
+decoy = true
+src = '''
+def sub_mod_strict_decoy(a, n):
+    while a < n:
+        n -= a
+
+    return n
+'''
+
+# Operands swapped: sub_mod(2, 5) returns 2, not 1.
+[[impl]]
+name = "sub_mod_swapped_decoy"
+spec = "sub_mod"
+decoy = true
+src = '''
+def sub_mod_swapped_decoy(a, n):
+    return a % n if n else 0
+'''
+
+# ---- sub_divmod ----------------------------------------------------------
+# Subtract d until n < d, counting the subtractions: O(n / d) steps.
+[[impl]]
+name = "sub_divmod_loop"
+spec = "sub_divmod"
+decoy = false
+src = '''
+def sub_divmod_loop(d, n):
+    r = 0
+    while d <= n:
+        n -= d
+        r += 1
+
+    return r, n
+'''
+
+# Built-in divmod. Exact ints with d >= 1 and n >= 0 only (see sub_mod_builtin).
+[[impl]]
+name = "sub_divmod_builtin"
+spec = "sub_divmod"
+decoy = false
+src = '''
+def sub_divmod_builtin(d, n):
+    if type(d) is int and type(n) is int and d >= 1 and n >= 0:
+        return divmod(n, d)
+
+    r = 0
+    while d <= n:
+        n -= d
+        r += 1
+
+    return r, n
+'''
+
+# Pair in the wrong order: sub_divmod(2, 5) returns (1, 2), not (2, 1).
+[[impl]]
+name = "sub_divmod_swapped_decoy"
+spec = "sub_divmod"
+decoy = true
+src = '''
+def sub_divmod_swapped_decoy(d, n):
+    return n % d, n // d
+'''
+
+# Strict comparison: sub_divmod(1, 1) returns (0, 1), not (1, 0).
+[[impl]]
+name = "sub_divmod_strict_decoy"
+spec = "sub_divmod"
+decoy = true
+src = '''
+def sub_divmod_strict_decoy(d, n):
+    r = 0
+    while d < n:
+        n -= d
+        r += 1
+
+    return r, n
+'''
+
+# ---- legendre ------------------------------------------------------------
+# Try every x in 0..q-1 for x^2 = p mod q: O(q) steps, none are skipped for a non-residue.
+[[impl]]
+name = "legendre_scan"
+spec = "legendre"
+decoy = false
+src = '''
+def legendre_scan(p, q):
+    if p % q == 0:
+        return 0
+
+    for x in range(0, q):
+        if (x**2) % q == p % q:
+            return 1
+
+    return -1
+'''
+
+# Euler's criterion p^((q-1)/2) mod q, which equals the scan only for a prime q: an odd q is
+# tested by trial division up to sqrt(q) first, anything else keeps the scan.
+[[impl]]
+name = "legendre_euler"
+spec = "legendre"
+decoy = false
+src = '''
+def legendre_euler(p, q):
+    if type(p) is int and type(q) is int and q > 2 and q % 2 == 1:
+        # trial division by odd i with i * i <= q: 9 -> 3 divides it, so no criterion
+        i = 3
+        while i * i <= q and q % i:
+            i += 2
+
+        if i * i > q:
+            r = pow(p, (q - 1) // 2, q)
+            return -1 if r == q - 1 else r
+
+    if p % q == 0:
+        return 0
+
+    for x in range(0, q):
+        if (x**2) % q == p % q:
+            return 1
+
+    return -1
+'''
+
+# Euler's criterion with the residue q - 1 left as is: legendre(2, 5) returns 4, not -1.
+[[impl]]
+name = "legendre_no_minus_decoy"
+spec = "legendre"
+decoy = true
+src = '''
+def legendre_no_minus_decoy(p, q):
+    return pow(p, (q - 1) // 2, q)
+'''
+
+# Euler's criterion without the primality test: legendre(2, 9) returns 7, not -1.
+[[impl]]
+name = "legendre_unchecked_decoy"
+spec = "legendre"
+decoy = true
+src = '''
+def legendre_unchecked_decoy(p, q):
+    r = pow(p, (q - 1) // 2, q) if q > 1 else 0
+    return -1 if r == q - 1 else r
+'''
+
+# ---- prime_factors -------------------------------------------------------
+# Try every divisor 2..n-1, dividing out each as often as it fits: O(n) steps.
+[[impl]]
+name = "prime_factors_scan"
+spec = "prime_factors"
+decoy = false
+src = '''
+def prime_factors_scan(n):
+    factors = []
+    for i in range(2, n):
+        while n % i == 0:
+            n = n // i
+            factors.append(i)
+
+    if not factors:
+        factors = [n]
+
+    return factors
+'''
+
+# Trial division up to sqrt(n); what is left over above 1 is the last prime. Exact ints >= 4
+# only, anything else keeps the scan.
+[[impl]]
+name = "prime_factors_sqrt"
+spec = "prime_factors"
+decoy = false
+src = '''
+def prime_factors_sqrt(n):
+    if type(n) is int and n >= 4:
+        factors = []
+        i = 2
+        # 12 -> [2, 2], left over 3
+        while i * i <= n:
+            while n % i == 0:
+                n //= i
+                factors.append(i)
+            i += 1
+
+        if n > 1:
+            factors.append(n)
+
+        return factors
+
+    factors = []
+    for i in range(2, n):
+        while n % i == 0:
+            n = n // i
+            factors.append(i)
+
+    if not factors:
+        factors = [n]
+
+    return factors
+'''
+
+# Leftover prime dropped: prime_factors(6) returns [2], not [2, 3].
+[[impl]]
+name = "prime_factors_no_rest_decoy"
+spec = "prime_factors"
+decoy = true
+src = '''
+def prime_factors_no_rest_decoy(n):
+    factors = []
+    i = 2
+    while i * i <= n:
+        while n % i == 0:
+            n //= i
+            factors.append(i)
+        i += 1
+
+    return factors
+'''
+
+# Strict bound: prime_factors(4) returns [4], not [2, 2].
+[[impl]]
+name = "prime_factors_strict_decoy"
+spec = "prime_factors"
+decoy = true
+src = '''
+def prime_factors_strict_decoy(n):
+    factors = []
+    i = 2
+    while i * i < n:
+        while n % i == 0:
+            n //= i
+            factors.append(i)
+        i += 1
+
+    if n > 1:
+        factors.append(n)
+
+    return factors
+'''
+
+# ---- pow10 ---------------------------------------------------------------
+# p - 1 shift-and-add multiplications by ten (x * 10 = 8x + 2x): O(p) steps on a growing big int.
+[[impl]]
+name = "pow10_shift_loop"
+spec = "pow10"
+decoy = false
+src = '''
+def pow10_shift_loop(x, p):
+    for _ in range(1, p):
+        x = (x << 3) + (x << 1)
+
+    return x
+'''
+
+# One power and one product. Exact ints with p > 1 only; anything else keeps the loop (a float
+# raises on <<, p <= 1 returns x).
+[[impl]]
+name = "pow10_pow"
+spec = "pow10"
+decoy = false
+src = '''
+def pow10_pow(x, p):
+    if type(x) is int and type(p) is int and p > 1:
+        return x * 10 ** (p - 1)
+
+    for _ in range(1, p):
+        x = (x << 3) + (x << 1)
+
+    return x
+'''
+
+# One zero too many: pow10(1, 2) returns 100, not 10.
+[[impl]]
+name = "pow10_off_by_one_decoy"
+spec = "pow10"
+decoy = true
+src = '''
+def pow10_off_by_one_decoy(x, p):
+    return x * 10 ** p if p > 0 else x
+'''
+
+# No guard for p <= 0: pow10(1, 0) returns 0.1, not 1.
+[[impl]]
+name = "pow10_no_guard_decoy"
+spec = "pow10"
+decoy = true
+src = '''
+def pow10_no_guard_decoy(x, p):
+    return x * 10 ** (p - 1)
+'''
