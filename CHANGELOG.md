@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `tools/tree_pipeline/`: static analysis of the `[[impl]]` parse trees (census, spec strata, slow→fast playbook, decoy near-miss diffs, clone groups, predictability). `tools/tree_pipeline/run.sh`; output written outside the repo
 - `gcd`, `mult`, `powmod`, `sub_mod`, `sub_divmod`, `legendre`, `prime_factors`, `pow10` problems, from the loops in daedalus/math. Reference: subtraction gcd,
   repeated addition, one multiply per exponent unit, subtract-until-smaller (mod and divmod), scan of `x^2 mod q`, trial division by every `i < n`, shift-and-add by ten.
   Replacement: Euclid's remainder step, `x * y`, three-argument `pow`, `%` and `divmod`, Euler's criterion (after trial division proves `q` prime, else the scan),

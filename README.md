@@ -516,6 +516,7 @@ src/quadfix/        the tool, split by concern
   demo.py           the laboratory experiment
   cli.py            argparse entry point
   acl.py            compatibility facade
+tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 samples/sentinel.py a bug that tests miss and --prove catches
