@@ -93,6 +93,9 @@ two ways:
 | `DistSymmetric` | `dist_symmetric` (the `n >= 16` path) / `dist_upper_decoy` | every cell passed and its mirror = oracle's distance, output = oracle, termination |
 | `KnapRow` | `knap_row` (int path) / `knap_unbounded_decoy` | after k items every cell = the best subset value for that capacity, output = oracle, termination |
 | `BinomSum` | `binom_incl_pow2`, `binom_excl_pow2`, `binom_pos_pow2` / the `*_no_minus_decoy` forms (`BinomSum{Incl,Excl,Pos}_decoy.cfg`) | each row is Pascal's row i, a row sums to 2^i, rows seen so far = the double sum (oracle), closed form = oracle at the end, termination; `First` and `Shift` pick the variant |
+| `Gcd` | `gcd_euclid` / `gcd_early_stop_decoy` (`Gcd_decoy.cfg`) | common divisors of (a, b) = those of (a0, b0) at every step, the remainder is below the divisor after the first step, result = the oracle's largest common divisor, termination |
+| `PrimeFactors` | `prime_factors_sqrt` / `prime_factors_strict_decoy` (`PrimeFactors_decoy.cfg`) | n * product of the factors found = n0, no divisor below i is left in n, i never passes isqrt(n0) + 1, factors = the oracle's ascending list at the end, termination; the scan below 4 is the reference loop and is not modelled |
+| `Legendre` | `legendre_euler` / `legendre_unchecked_decoy` (`Legendre_decoy.cfg`) | the trial loop only passes numbers that do not divide q, Euler's criterion is reached only for a prime q, result = the oracle's 0 / 1 / -1 (scan branch included), termination; `pow` is the repeated product it denotes |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -169,6 +172,9 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config KnapRow.cfg KnapRow.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config BinomSumIncl.cfg BinomSum.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config BinomSumExcl.cfg BinomSum.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config BinomSumPos.cfg BinomSum.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Gcd.cfg Gcd.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PrimeFactors.cfg PrimeFactors.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Legendre.cfg Legendre.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -238,6 +244,9 @@ java -cp tla2tools.jar tlc2.TLC -config KnapRow_decoy.cfg KnapRow.tla # RowIsOra
 java -cp tla2tools.jar tlc2.TLC -config BinomSumIncl_decoy.cfg BinomSum.tla # FinalCorrect, n = 0
 java -cp tla2tools.jar tlc2.TLC -config BinomSumExcl_decoy.cfg BinomSum.tla # FinalCorrect, n = 0
 java -cp tla2tools.jar tlc2.TLC -config BinomSumPos_decoy.cfg BinomSum.tla # FinalCorrect, n = 0
+java -cp tla2tools.jar tlc2.TLC -config Gcd_decoy.cfg Gcd.tla # FinalCorrect, a = 2, b = 1
+java -cp tla2tools.jar tlc2.TLC -config PrimeFactors_decoy.cfg PrimeFactors.tla # FinalCorrect, n = 4
+java -cp tla2tools.jar tlc2.TLC -config Legendre_decoy.cfg Legendre.tla # FinalCorrect, q = 9, p = 2
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -264,7 +273,7 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 `LongestConsecutive` values {0..3} and length ≤ 5; `PrependBuild` ≤ 4 pieces of ≤ 2 characters over {1, 2}.
 `LisLength` values −1..2 and length ≤ 6; `CountInversions` values {0..3} and length ≤ 5; `MinPairDiff` values
 −1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
-strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors; `BinomSum` every n ≤ 12 in each of its three variants. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. The odd/even-centre decoys of `longest_palindrome`,
+strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors; `BinomSum` every n ≤ 12 in each of its three variants. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. `Gcd` 1 ≤ a, b ≤ 40; `PrimeFactors` 4 ≤ n ≤ 120; `Legendre` 1 ≤ q ≤ 40 and 0 ≤ p ≤ 40. The odd/even-centre decoys of `longest_palindrome`,
 the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
 decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, the 0-for-empty decoys of `closest_pair`, the odd-centre decoy of `longest_palindrome_str`, the short-table decoy of `pascal_table`, the `j`-outer decoy of `coprime_pairs`, the equal-values decoy of `congruent_pairs`, the `p < q` decoy of `goldbach_pairs`, the clockwise decoy of `convex_hull`, the unrooted decoy of `distance_matrix`, the strict-capacity decoy of `knapsack`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python.
 Float, NaN
