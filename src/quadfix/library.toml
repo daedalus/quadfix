@@ -7835,3 +7835,147 @@ def alphabeta_badbound_decoy(t, alpha, beta):
         return best
     return rec(t, True, alpha, beta)
 '''
+
+# ---- principal variation search --------------------------------------------
+# Plain PVS in the given child order: the first child is searched with the
+# full window; every later child gets a null window (a, a+1) at a max node
+# (or (b-1, b) at a min node), and only a score strictly inside (a, b)
+# triggers a re-search with the full window — the fail-hard clamp of the
+# clamped minimax value.
+[[impl]]
+name = "pvs_plain"
+spec = "alpha_beta"
+decoy = false
+src = '''
+def pvs_plain(t, alpha, beta):
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        if is_max:
+            first = True
+            for child in node:
+                if first:
+                    v = rec(child, False, a, b)
+                    first = False
+                else:
+                    v = rec(child, False, a, a + 1)
+                    if a < v < b:
+                        v = rec(child, False, a, b)
+                a = max(a, v)
+                if a >= b:
+                    return b
+            return a
+        first = True
+        for child in node:
+            if first:
+                v = rec(child, True, a, b)
+                first = False
+            else:
+                v = rec(child, True, b - 1, b)
+                if a < v < b:
+                    v = rec(child, True, a, b)
+            b = min(b, v)
+            if b <= a:
+                return a
+        return b
+    return max(alpha, min(beta, rec(t, True, alpha, beta)))
+'''
+
+# Same search, but children are tried best-first (scored by their leftmost
+# leaf, as in alphabeta_ordered): null-window cutoffs fire early, so the
+# principal variation is usually the first child tried.
+[[impl]]
+name = "pvs_search"
+spec = "alpha_beta"
+decoy = false
+src = '''
+def pvs_search(t, alpha, beta):
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        kids = node
+        if len(kids) == 2:
+            x = kids[0]
+            while isinstance(x, list):
+                x = x[0]
+            y = kids[1]
+            while isinstance(y, list):
+                y = y[0]
+            if (is_max and y > x) or (not is_max and y < x):
+                kids = [kids[1], kids[0]]
+        elif len(kids) > 2:
+            scored = []
+            for child in kids:
+                x = child
+                while isinstance(x, list):
+                    x = x[0]
+                scored.append((x, child))
+            scored.sort(key=lambda pair: pair[0], reverse=is_max)
+            kids = [child for _score, child in scored]
+        if is_max:
+            first = True
+            for child in kids:
+                if first:
+                    v = rec(child, False, a, b)
+                    first = False
+                else:
+                    v = rec(child, False, a, a + 1)
+                    if a < v < b:
+                        v = rec(child, False, a, b)
+                a = max(a, v)
+                if a >= b:
+                    return b
+            return a
+        first = True
+        for child in kids:
+            if first:
+                v = rec(child, True, a, b)
+                first = False
+            else:
+                v = rec(child, True, b - 1, b)
+                if a < v < b:
+                    v = rec(child, True, a, b)
+            b = min(b, v)
+            if b <= a:
+                return a
+        return b
+    return max(alpha, min(beta, rec(t, True, alpha, beta)))
+'''
+
+# PVS with no re-search: a null-window score is taken at face value, so a
+# child whose value only fails high through the null window is under-scored
+# ([0, [5]] with window (0, 10) gives 1, not 5).
+[[impl]]
+name = "pvs_no_research_decoy"
+spec = "alpha_beta"
+decoy = true
+src = '''
+def pvs_no_research_decoy(t, alpha, beta):
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        if is_max:
+            first = True
+            for child in node:
+                if first:
+                    v = rec(child, False, a, b)
+                    first = False
+                else:
+                    v = rec(child, False, a, a + 1)
+                a = max(a, v)
+                if a >= b:
+                    return b
+            return a
+        first = True
+        for child in node:
+            if first:
+                v = rec(child, True, a, b)
+                first = False
+            else:
+                v = rec(child, True, b - 1, b)
+            b = min(b, v)
+            if b <= a:
+                return a
+        return b
+    return max(alpha, min(beta, rec(t, True, alpha, beta)))
+'''

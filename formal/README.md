@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 103 model cfgs (321–796k
+> **Status: machine-checked.** TLC finds no error in the 97 model cfgs (321–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -122,6 +122,7 @@ two ways:
 | `DistinctSubstrings` | `distinct_sam` / `distinct_sam_nolink_decoy` (`DistinctSubstrings_decoy.cfg`) | running total = distinct-substring count of the prefix read so far, output = oracle, termination; the suffix-counting decoy (`distinct_suffixes_decoy`) is a plain scan, checked in Python |
 | `Minimax` | `minimax_pruned` / `minimax_badprune_decoy` (`Minimax_decoy.cfg`) | pruned value = plain minimax value, termination; the always-max decoy (`minimax_alwaysmax_decoy`) is a plain scan, checked in Python |
 | `Alphabeta` | `alphabeta_plain` / `alphabeta_badbound_decoy` (`Alphabeta_decoy.cfg`) | fail-hard result = clamped value, termination; `alphabeta_ordered` returns the same values (ordering only saves work), checked in Python |
+| `PrincipalVariationSearch` | `pvs_plain` / `pvs_no_research_decoy` (`PrincipalVariationSearch_decoy.cfg`) | PVS result = clamped value, termination; `pvs_search` returns the same values (ordering only saves work), checked in Python |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
@@ -225,6 +226,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config LcsLength.cfg LcsLength.tl
 java -cp tla2tools.jar tlc2.TLC -workers auto -config DistinctSubstrings.cfg DistinctSubstrings.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Minimax.cfg Minimax.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Alphabeta.cfg Alphabeta.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PrincipalVariationSearch.cfg PrincipalVariationSearch.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -326,6 +328,7 @@ java -cp tla2tools.jar tlc2.TLC -config LcsLength_decoy.cfg LcsLength.tla # Part
 java -cp tla2tools.jar tlc2.TLC -config DistinctSubstrings_decoy.cfg DistinctSubstrings.tla # TotalCorrect, s = <<0, 0>>
 java -cp tla2tools.jar tlc2.TLC -config Minimax_decoy.cfg Minimax.tla # FinalCorrect, s = <<0,0,0,0,1,1,1,1>>
 java -cp tla2tools.jar tlc2.TLC -config Alphabeta_decoy.cfg Alphabeta.tla # FinalCorrect, s = <<2>> in window [0, 1]
+java -cp tla2tools.jar tlc2.TLC -config PrincipalVariationSearch_decoy.cfg PrincipalVariationSearch.tla # FinalCorrect, s = <<-1,-1,2,2>> in window [0, 2]
 ```
 
 `tla2tools.jar` is the TLA+ tools release

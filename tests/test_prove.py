@@ -537,6 +537,7 @@ def test_list_problem_proof_finds_the_decoy_and_proves_the_control(spec, slow, d
         ("distinct_substrings", "distinct_substrs", "distinct_suffixes_decoy"),
         ("minimax", "minimax_plain", "minimax_alwaysmax_decoy"),
         ("alpha_beta", "alphabeta_plain", "alphabeta_badbound_decoy"),
+        ("alpha_beta", "pvs_plain", "pvs_no_research_decoy"),
     ],
 )
 def test_nested_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
