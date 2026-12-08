@@ -24,6 +24,7 @@ LAYER = {
     "paths": 0,
     "specs": 1,
     "library": 1,
+    "mechanisms": 1,
     "air": 2,
     "growth": 2,
     "signatures": 2,
