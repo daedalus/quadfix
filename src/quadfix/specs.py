@@ -149,6 +149,16 @@ def oracle_filter_notin(a, b):
     return [x for x in a if not any(y is x or y == x for y in b)]
 
 
+def oracle_unique_intersection(a, b):
+    # first occurrences in a (list `in`: `is` or ==) that also have an equal item in b
+    return [
+        a[i]
+        for i in range(len(a))
+        if not any(a[j] is a[i] or a[j] == a[i] for j in range(i))
+        and any(y is a[i] or y == a[i] for y in b)
+    ]
+
+
 def oracle_concat_reversed(chunks):
     # x_n ++ ... ++ x_2 ++ x_1: chunks last to first, items inside a chunk keep their order
     return [item for chunk in reversed(chunks) for item in chunk]
@@ -3132,5 +3142,34 @@ SPECS: dict[str, Spec] = {
         _random_alpha_beta_cases,
         lambda n, rng: [(_sorted_game_tree(n), -(10**9), 10**9)],
         ProofDomain(nested=True),
+    ),
+    "unique_intersection": Spec(
+        "unique_intersection",
+        2,
+        "distinct items of a also in the list b, in order of first appearance in a, under list membership (`is` or ==)",
+        oracle_unique_intersection,
+        # 1 == True, a shared NaN object, a string and an unhashable list on either side
+        lambda: (
+            (a, b)
+            for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 3)
+            for b in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 2)
+        ),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 8))
+                ],
+                [
+                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 8))
+                ],
+            )
+            for _ in range(300)
+        ],
+        # every item of a is distinct and in b, at its end: every membership test scans all of b
+        lambda n, rng: [(list(range(n)), list(range(n)))],
+        ProofDomain(with_list=True),
+        timed=True,
     ),
 }

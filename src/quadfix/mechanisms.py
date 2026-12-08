@@ -114,6 +114,7 @@ SPEC_MECHANISM = {
     "tri_pairs_incl": ALGEBRAIC_IDENTITY,
     "two_sum": INDEXED_STATE,
     "unique": INDEXED_STATE,
+    "unique_intersection": INDEXED_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
 }

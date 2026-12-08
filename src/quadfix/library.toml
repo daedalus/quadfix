@@ -7979,3 +7979,111 @@ def pvs_no_research_decoy(t, alpha, beta):
         return b
     return max(alpha, min(beta, rec(t, True, alpha, beta)))
 '''
+
+
+# ---- unique_intersection: distinct items of a also in b, first-appearance order ----
+
+# Nested loops over both lists, repeats filtered with a list scan of the output.
+# `is or ==` is what list membership does (a shared NaN matches itself).
+
+[[impl]]
+name = "unique_intersection_nested"
+spec = "unique_intersection"
+decoy = false
+src = '''
+def unique_intersection_nested(xs, ys):
+    out = []
+    for x in xs:
+        for y in ys:
+            if x is y or x == y:
+                if x not in out:
+                    out.append(x)
+    return out
+'''
+
+# One list-membership test against b, then one against the output.
+
+[[impl]]
+name = "unique_intersection_membership"
+spec = "unique_intersection"
+decoy = false
+src = '''
+def unique_intersection_membership(xs, ys):
+    out = []
+    for x in xs:
+        if x in ys and x not in out:
+            out.append(x)
+    return out
+'''
+
+# Raises on unhashable elements in either list.
+
+[[impl]]
+name = "unique_intersection_hash_decoy"
+spec = "unique_intersection"
+decoy = true
+src = '''
+def unique_intersection_hash_decoy(xs, ys):
+    _members = set(ys)
+    _seen = set()
+    out = []
+    for x in xs:
+        if x in _members and x not in _seen:
+            _seen.add(x)
+            out.append(x)
+    return out
+'''
+
+# Set intersection drops the order of a: [1, 0] against [0, 1] comes back [0, 1].
+
+[[impl]]
+name = "unique_intersection_inter_decoy"
+spec = "unique_intersection"
+decoy = true
+src = '''
+def unique_intersection_inter_decoy(xs, ys):
+    return list(set(xs) & set(ys))
+'''
+
+# Filters without removing repeats: [0, 0] against [0] keeps both.
+
+[[impl]]
+name = "unique_intersection_repeats_decoy"
+spec = "unique_intersection"
+decoy = true
+src = '''
+def unique_intersection_repeats_decoy(xs, ys):
+    _members = set(ys)
+    return [x for x in xs if x in _members]
+'''
+
+# Set membership checks `is`, then ==, like list membership. An unhashable
+# element on either side falls back to the list scans. Precondition: hash
+# consistent with ==.
+
+[[impl]]
+name = "unique_intersection_guarded"
+spec = "unique_intersection"
+decoy = false
+src = '''
+def unique_intersection_guarded(xs, ys):
+    if not isinstance(xs, (list, tuple)):
+        xs = list(xs)  # one-shot iterators: the fallback rereads them
+    if not isinstance(ys, (list, tuple)):
+        ys = list(ys)
+    try:
+        _members = set(ys)
+        _seen = set()
+        out = []
+        for x in xs:
+            if x in _members and x not in _seen:
+                _seen.add(x)
+                out.append(x)
+        return out
+    except TypeError:
+        out = []
+        for x in xs:
+            if x in ys and x not in out:
+                out.append(x)
+        return out
+'''

@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 97 model cfgs (321–796k
+> **Status: machine-checked.** TLC finds no error in the 98 model cfgs (321–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -123,6 +123,7 @@ two ways:
 | `Minimax` | `minimax_pruned` / `minimax_badprune_decoy` (`Minimax_decoy.cfg`) | pruned value = plain minimax value, termination; the always-max decoy (`minimax_alwaysmax_decoy`) is a plain scan, checked in Python |
 | `Alphabeta` | `alphabeta_plain` / `alphabeta_badbound_decoy` (`Alphabeta_decoy.cfg`) | fail-hard result = clamped value, termination; `alphabeta_ordered` returns the same values (ordering only saves work), checked in Python |
 | `PrincipalVariationSearch` | `pvs_plain` / `pvs_no_research_decoy` (`PrincipalVariationSearch_decoy.cfg`) | PVS result = clamped value, termination; `pvs_search` returns the same values (ordering only saves work), checked in Python |
+| `UniqueIntersection` | `unique_intersection_guarded` / `unique_intersection_hash_decoy` (`UniqueIntersection_decoy.cfg`) | output = oracle on every prefix, members = range of `b`, seen = range of the output, unhashable `U` in either list takes the list fallback (restarting with an empty output), one step per item of `a`, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
@@ -227,6 +228,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config DistinctSubstrings.cfg Dis
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Minimax.cfg Minimax.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Alphabeta.cfg Alphabeta.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrincipalVariationSearch.cfg PrincipalVariationSearch.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config UniqueIntersection.cfg UniqueIntersection.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -329,6 +331,7 @@ java -cp tla2tools.jar tlc2.TLC -config DistinctSubstrings_decoy.cfg DistinctSub
 java -cp tla2tools.jar tlc2.TLC -config Minimax_decoy.cfg Minimax.tla # FinalCorrect, s = <<0,0,0,0,1,1,1,1>>
 java -cp tla2tools.jar tlc2.TLC -config Alphabeta_decoy.cfg Alphabeta.tla # FinalCorrect, s = <<2>> in window [0, 1]
 java -cp tla2tools.jar tlc2.TLC -config PrincipalVariationSearch_decoy.cfg PrincipalVariationSearch.tla # FinalCorrect, s = <<-1,-1,2,2>> in window [0, 2]
+java -cp tla2tools.jar tlc2.TLC -config UniqueIntersection_decoy.cfg UniqueIntersection.tla # NoRaise, b = <<U>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -347,7 +350,7 @@ windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6
 n ≤ 8 (negative n, where the ranges are empty, is Python-only); `PowerSwap` every n ≤ 9
 (negative n and n = 0, where the ranges are empty, are Python-only); `FallingPathSum`
 rows and cols ≤ 3, values {0, 1, 2}. `PrefixSums`, `SuffixMax`, `PrefixMin`, `Normalized`, `MinShifted` and `MaxScaled`
-use values {0..3} and length ≤ 6; `FilterIn` and `SubsetCheck` the `FilterNotin`
+use values {0..3} and length ≤ 6; `FilterIn`, `SubsetCheck` and `UniqueIntersection` the `FilterNotin`
 bounds; `CountEach` values {0, 1} plus `U`, length ≤ 5; `SingleSum` every
 n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 {0, 1} (negative n and g(k) < 0, where the ranges are empty, is Python-only).
