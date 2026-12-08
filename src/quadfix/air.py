@@ -1716,6 +1716,10 @@ def normalized_hash(src: str) -> str:
     order = oriented_order(fn, set(function_locals(fn)))
     mapping: dict = {name: f"v{i}" for i, name in enumerate(order)}
     mapping[None] = "f"
+    # Canonicalize function definition names: their definition position uses
+    # the None mapping, and their references must normalize the same way.
+    for nm in _function_def_names(tree):
+        mapping[nm] = "f"
     return short_hash(serialize(tree.root_node, mapping, orient=True))
 
 
@@ -1791,6 +1795,22 @@ WORDS = [
 ]
 
 
+def _function_def_names(tree) -> set[str]:
+    """Return the set of identifiers that are the ``name`` field of a
+    ``function_definition`` somewhere in the tree (i.e. every nested ``def``
+    name plus the root function name)."""
+    names: set[str] = set()
+    for n in ts_walk(tree.root_node):
+        if (
+            n.type == "identifier"
+            and n.parent is not None
+            and n.parent.type == "function_definition"
+            and is_field(n, "name")
+        ):
+            names.add(ts_text(n))
+    return names
+
+
 def mutate(src: str, rng: random.Random) -> str:
     """Consistent alpha-renaming of locals (and the function) plus random
     `x < y` <-> `y > x` flips. Sound for side-effect-free comparison operands."""
@@ -1809,6 +1829,11 @@ def mutate(src: str, rng: random.Random) -> str:
                 mapping[name] = new
                 break
     mapping[None] = f"fn_{rng.randrange(10**6)}"
+    # Rename all function definition names so that references to them
+    # (calls like ``rec(...)``) are renamed to the new function name too,
+    # keeping the rename consistent with the definition position.
+    for nm in _function_def_names(tree):
+        mapping[nm] = mapping[None]
     out = render(src.encode(), tree.root_node, mapping, lambda _n: rng.random() < 0.5)
     ts_parse(out)  # the rewrite must still parse cleanly
     return out
