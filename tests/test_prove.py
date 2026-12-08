@@ -532,6 +532,7 @@ def test_list_problem_proof_finds_the_decoy_and_proves_the_control(spec, slow, d
         ("longest_unique", "unique_every_start", "unique_left_back_decoy"),
         ("z_array", "z_naive", "z_nocap_decoy"),
         ("prefix_function", "pi_naive", "pi_onejump_decoy"),
+        ("palindrome_radii", "radii_expand", "radii_odd_only_decoy"),
     ],
 )
 def test_nested_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):

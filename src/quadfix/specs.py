@@ -662,6 +662,27 @@ def oracle_prefix_function(s):
     return out
 
 
+def oracle_palindrome_radii(s):
+    # d1[i] = number of odd palindromes centred at i (radius incl. centre);
+    # d2[i] = number of even palindromes centred between i-1 and i:
+    # "abba" -> ([1, 1, 1, 1], [0, 0, 2, 0]), "aaa" -> ([1, 2, 1], [0, 1, 1])
+    n = len(s)
+    odd = [0] * n
+    even = [0] * n
+    for c in range(n):
+        lo = hi = c
+        while lo >= 0 and hi < n and s[lo] == s[hi]:
+            odd[c] += 1
+            lo -= 1
+            hi += 1
+        lo, hi = c - 1, c
+        while lo >= 0 and hi < n and s[lo] == s[hi]:
+            even[c] += 1
+            lo -= 1
+            hi += 1
+    return (odd, even)
+
+
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
@@ -2907,6 +2928,22 @@ SPECS: dict[str, Spec] = {
         1,
         "for each prefix, the length of its longest proper border (pi[0] = 0)",
         oracle_prefix_function,
+        lambda: (("".join(t),) for n in range(8) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        lambda n, rng: [
+            ("a" * n,),
+            ("ab" * (n // 2),),
+            ("".join(rng.choice("ab") for _ in range(n)),),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "palindrome_radii": Spec(
+        "palindrome_radii",
+        1,
+        "odd/even palindrome radii per centre (Manacher d1/d2, counts)",
+        oracle_palindrome_radii,
         lambda: (("".join(t),) for n in range(8) for t in itertools.product("ab", repeat=n)),
         lambda rng: [
             ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)

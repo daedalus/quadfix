@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 93 model cfgs (45–796k
+> **Status: machine-checked.** TLC finds no error in the 95 model cfgs (1.3k–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -117,6 +117,7 @@ two ways:
 | `FallingPathSum` | `falling_deque` / `falling_deque_decoy` (`FallingPathSum_decoy.cfg`) | the deque holds earlier columns in increasing order with strictly increasing `dp` values, its front is the minimum of the last three columns above, `ndp` holds the best sums ending in the current row, output = oracle, termination |
 | `ZArray` | `z_function` / `z_nocap_decoy` (`ZArray_decoy.cfg`) | every stored z = longest common prefix with the prefix, successful comparisons ≤ n, output = oracle, termination |
 | `PrefixFunction` | `pi_kmp` / `pi_onejump_decoy` (`PrefixFunction_decoy.cfg`) | every stored pi = longest proper border of its prefix, link length ≤ prefix index, comparisons ≤ 3n, output = oracle, termination |
+| `PalindromeRadii` | `radii_manacher` / `radii_odd_only_decoy` (`PalindromeRadii_decoy.cfg`) | every stored d1/d2 = true Manacher radii at its centre, successful comparisons ≤ 2n, output = oracle, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
@@ -215,6 +216,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config LongestUnique.cfg LongestU
 java -cp tla2tools.jar tlc2.TLC -workers auto -config ContainerWater.cfg ContainerWater.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config ZArray.cfg ZArray.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrefixFunction.cfg PrefixFunction.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PalindromeRadii.cfg PalindromeRadii.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -311,6 +313,7 @@ java -cp tla2tools.jar tlc2.TLC -config ContainerWater_decoy.cfg ContainerWater.
 java -cp tla2tools.jar tlc2.TLC -config ContainerWater_width_decoy.cfg ContainerWater.tla # Achieved, a = <<1, 1>>
 java -cp tla2tools.jar tlc2.TLC -config ZArray_decoy.cfg ZArray.tla # ZIsOracle, s = <<0, 0, 0>>
 java -cp tla2tools.jar tlc2.TLC -config PrefixFunction_decoy.cfg PrefixFunction.tla # PiIsOracle, s = <<0, 0, 0, 1>>
+java -cp tla2tools.jar tlc2.TLC -config PalindromeRadii_decoy.cfg PalindromeRadii.tla # FinalCorrect, s = <<0, 0>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release
