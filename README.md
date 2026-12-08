@@ -106,7 +106,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
   `continue`, and neither `i`, the bound nor the step changes in the body. A
   variable step carries "(when `x` > 0)": 0 never ends the `while`, a negative
   step empties the `range`. Aliases and
-  calls that mutate the bound's sequence are not tracked.
+  calls that mutate the bound's sequence are not tracked. Where the library
+  corpus decides a fix direction, the hint carries the evidence
+  (`library corpus: 2/2 rewrites resolved by an indexed set/dict pass`); a
+  pattern whose tagged specs spread over several fix families — the generic
+  pairwise scan — stays silent rather than guess.
 
 ```text
 -- previous_lower  (line 7)  params: prices
@@ -125,7 +129,14 @@ with syntax errors, because tree-sitter recovers and the report says where.
 
 1. **Identification.** The function runs on the full test set of each built-in
    specification with the same number of arguments. A match means equal output
-   on every input, whatever the function is called.
+   on every input, whatever the function is called. The probes are ordered by
+   the function's static patterns and the measured rewrite-mechanism table
+   (`mechanisms.py`): plausible specifications are probed first. Only the cost
+   changes, never the result (specifications are pairwise distinct). A function
+   whose loops are amortized container state over an auxiliary container, with
+   no hidden-cost pattern — never a slow form in the library corpus — skips
+   this stage and growth measurement with a visible `run: skipped` reason; a
+   static finding is never suppressed by it.
 1. **Growth.** It counts executed lines on five adversarial input shapes and fits
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
    under a line budget (`--budget`) and a wall-clock backstop (20 s per call), so a
@@ -180,6 +191,14 @@ on the rewritten enclosing function against the original, on the input model
 (`--input-gen` or the default one); with no model the rewrite is refused. If
 either check fails, all fragment edits for that spec are withheld. `--prove`
 does not cover fragments.
+
+A function that matches no specification can still carry a pattern whose fix
+needs no identification. A counting `while` with a literal step becomes the
+`for`-`range` form, and a list used only as a queue (`append`, `pop(0)`,
+`insert(0, x)` and nothing else — no subscripting, no comparison, not returned
+and not passed anywhere) becomes a `collections.deque`. Each pattern's edits go
+in as one group and are verified against the original on the input model, like a
+fragment; a group that fails is withheld whole.
 
 Exit status: 0 on success, 1 if a rewrite fails re-verification, 2 if the
 file cannot be read.
@@ -478,8 +497,8 @@ results:
    `nearest_stack` is `O(n)`, `window_heap` is `O(n log n)`, and `window_scan`
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
-1. **CEGIS**: two sketches with holes (112 candidates per spec). Each
-   counterexample is kept, and later candidates are tested against them before
+1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
+   index; 253 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
@@ -531,7 +550,7 @@ Not established:
 - **Equivalence for all lengths.** `--prove` is bounded. Unbounded proofs need
   loop invariants; see `formal/` for hand-written models of the built-in
   problems.
-- **General algorithm discovery.** The specifications and the two sketches are
+- **General algorithm discovery.** The specifications and the sketches are
   written by hand; CEGIS fills holes in them but does not invent new skeletons.
 - **Exact static bounds.** The static analysis is a heuristic: `while` trip
   counts are assumed to be about `n`, recursion is not modelled, and only
@@ -582,12 +601,14 @@ src/quadfix/        the tool, split by concern
   specs.py          SAIR: oracles and specifications
   library.py        loads library.toml
   library.toml      reference implementations (slow, fast, decoy)
+  mechanisms.py     rewrite-mechanism metadata (spec -> fix family, pattern affinity)
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth
   cegis.py          sketch synthesis
   signatures.py     behavioural signatures
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function (partial matches)
+  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
   sarif.py          SARIF 2.1.0 export of the report
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
@@ -595,6 +616,7 @@ src/quadfix/        the tool, split by concern
   cli.py            argparse entry point
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
+tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 samples/sentinel.py a bug that tests miss and --prove catches

@@ -140,19 +140,21 @@ src/quadfix/        the tool, split by concern
   specs.py          SAIR: oracles and specifications
   library.py        loads library.toml into LIBRARY_SOURCES
   library.toml      reference implementations (source strings)
+  mechanisms.py     rewrite-mechanism metadata (spec -> fix family, pattern affinity)
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth from executed lines
   cegis.py          sketch synthesis
   signatures.py     behavioural signatures
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function, as callable wrappers
+  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
   sarif.py          SARIF 2.1.0 export of the report
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment
   cli.py            argparse entry point
   acl.py            compatibility facade (re-exports the public API)
-tools/              release.sh; tree_pipeline/ (static analysis of library impl trees)
+tools/              release.sh; tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark)
 samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py
 tests/              test_acl.py, test_prove.py, concern tests (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)
