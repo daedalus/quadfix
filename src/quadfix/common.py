@@ -26,6 +26,8 @@ def section(title: str) -> None:
 
 
 def table(headers: list[str], rows: list[list]) -> None:
+    # quadfix false positive: reports O(n^2) for rows of rows, but the work is one visit per
+    # cell, linear in the number of cells printed.
     rows = [[str(c) for c in r] for r in rows]
     widths = [
         max(len(h), *(len(r[i]) for r in rows)) if rows else len(h) for i, h in enumerate(headers)

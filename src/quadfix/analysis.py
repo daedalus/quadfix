@@ -565,6 +565,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
 def _rewritten_source(src: str, edits: list) -> str:
     data = src.encode()
     ordered = sorted(edits, key=lambda e: e[0], reverse=True)
+    # quadfix false positive: reports O(n^3), but the loops here are never three deep. The
+    # common path is one pass plus one join, linear; only the overlap fallback below is
+    # O(edits * len(src)).
     pieces, pos = [], len(data)  # last piece first: one join instead of a copy per edit
     for start, end, text, *_ in ordered:
         if end > pos:  # overlapping edits: apply one at a time on the shifting buffer

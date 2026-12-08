@@ -1367,6 +1367,9 @@ class AIRExtractor:
         iteration, and whose C-pushes all sit outside it (in an enclosing loop or
         before it) runs at most (#pushes) times over the whole execution, so it
         adds no multiplicative factor to the bound."""
+        # quadfix false positive: reports O(n^3) for loops x names x pushes, but `names` is the set
+        # of identifiers in one while-condition that the body pops, which is tiny and bounded by
+        # the source text, so the work is about O(loops * pushes of that name).
         pushes_by_name: dict[str, list[frozenset]] = {}
         for name, op, loops in self.ops:
             if op == "push":

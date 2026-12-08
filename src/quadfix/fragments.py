@@ -81,6 +81,8 @@ def _mutated(node) -> set[str]:
 
 
 def _is_safe(run) -> bool:
+    # quadfix false positive: reports O(n^2) for the nested loops, but each own_walk covers a
+    # different statement's subtree, so every node is visited once: linear in the run's size.
     for stmt in run:
         if _loop_transfers(stmt):
             return False
@@ -96,6 +98,8 @@ def _runs(block):
     stmts = [c for c in block.named_children if c.type != "comment"]
     # Walk each statement once; a run holds a loop iff one of its statements does.
     has_loop = [any(n.type in LOOPS for n in own_walk(s)) for s in stmts]
+    # quadfix false positive: reports O(n^3), but the inner loop is capped by MAX_RUN,
+    # so this is O(len(stmts) * MAX_RUN), linear in the block.
     for i in range(len(stmts)):
         seen_loop = False
         for j in range(i + 1, min(len(stmts), i + MAX_RUN) + 1):

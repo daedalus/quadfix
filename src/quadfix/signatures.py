@@ -34,6 +34,8 @@ def _f_weight(k, j):
     return (k + 1) * (j + 2)
 
 
+# quadfix false positive: reports O(n^4) for the nested comprehensions below, but every range and
+# tuple is a fixed constant, so building the tables costs O(1) in any input size.
 PROBES = {
     1: [(a,) for a in lists((0, 1, 2), 0, 6)],
     2: [(a, k) for a in lists((0, 1, 2), 0, 5) for k in range(1, len(a) + 2)],
