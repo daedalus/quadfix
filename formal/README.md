@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 72 model cfgs (45–796k
+> **Status: machine-checked.** TLC finds no error in the 87 model cfgs (45–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -102,6 +102,16 @@ two ways:
 | `SubDivmod` | `sub_divmod_loop` / `sub_divmod_strict_decoy` (`SubDivmod_decoy.cfg`) | n0 = n + d * r at every step (each step trades one d for one r), (r, n) = the divmod oracle at the end, termination; the replacement is the builtin `divmod`, so the model checks the reference loop |
 | `Pow10` | `pow10_shift_loop` / `pow10_off_by_one_decoy` (`Pow10_decoy.cfg`) | x = x0 * 10^(i-1) at every step (a shift by 3 plus a shift by 1 is ×10), x = x0 * 10^(p-1) at the end (x for p ≤ 1), termination; the replacement is `x * 10 ** (p - 1)`, so the model checks the reference loop |
 | `Tchoukaillon` | `tchoukaillon_prefix` / `tchoukaillon_off_by_one_decoy` (`Tchoukaillon_decoy.cfg`) | OEIS A382454 = Mahonian M(2n+1, n), output = oracle at the end, list length never exceeds n+1 (the comprehension's `m` cap), termination; n ≤ 7 (TLC integers are 32 bits, a(7) = 66013 is the largest value below 2^31) |
+| `TrappingRain` | `rain_two_pointer` (int path) / `rain_wrong_side_decoy` | maxes = the bars already passed on each side, water of every passed bar is final (= the true water above it), output = oracle, termination |
+| `MinWindow` | `window_sliding` / `window_noshrink_decoy` | need = what `t` still lacks of the window, missing = its positive part, a window left behind no longer covers `t`, the recorded window covers `t`, output = the shortest leftmost covering window, termination; non-empty `t` (the empty `t` returns before the loop) |
+| `ProductExceptSelf` | `product_prefix_suffix` (int path) / `product_prefix_only_decoy` | run and out = prefix products after pass 1, entries right of the cursor final during pass 2, output = oracle, termination |
+| `Candy` | `candy_two_pass` / `candy_one_pass_decoy` | `give` = 1 + rising run from the left after pass 1, entries right of the cursor = 1 + the longer run during pass 2, sum = oracle, termination |
+| `GasStation` | `gas_greedy` (int path) / `gas_no_total_decoy` | tank = the stretch since the last reset and never negative, total = the lap so far, no earlier start is valid, output = first valid start or none, termination |
+| `RotateArray` | `rotate_three_reverses` / `rotate_no_modulo_decoy` | after the whole reverse w = reversed a, output = `a[(i - k) % n]` for every k (negative included), termination |
+| `MergeIntervals` | `intervals_sort_scan` / `intervals_open_decoy` (`MergeIntervals_decoy.cfg`), `intervals_last_end_decoy` (`MergeIntervals_lastend_decoy.cfg`) | after each interval the output is ordered, pairwise disjoint, covers every input and is covered point by point by the inputs (the unique merge), termination; `sorted` modelled as any (start, end) ordering |
+| `JumpGame` | `jump_farthest` (int path) / `jump_no_stall_decoy` | far = best landing of the prefix, every index below the cursor reachable while running, a `False` is a dead end, output = reachability oracle, termination |
+| `LongestUnique` | `unique_sliding` / `unique_left_back_decoy` | last = latest position of each character, the window has no repeat and its left edge is minimal, best = oracle on every prefix, termination |
+| `ContainerWater` | `container_two_pointer` (int path) / `container_move_taller_decoy` (`ContainerWater_decoy.cfg`), `container_width_decoy` (`ContainerWater_width_decoy.cfg`) | every pair with an end outside `[l, r]` is no better than best, best is some pair's area, output = oracle, termination |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -187,6 +197,16 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config SubMod.cfg SubMod.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config SubDivmod.cfg SubDivmod.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Pow10.cfg Pow10.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Tchoukaillon.cfg Tchoukaillon.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config TrappingRain.cfg TrappingRain.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MinWindow.cfg MinWindow.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config ProductExceptSelf.cfg ProductExceptSelf.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Candy.cfg Candy.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config GasStation.cfg GasStation.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config RotateArray.cfg RotateArray.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MergeIntervals.cfg MergeIntervals.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config JumpGame.cfg JumpGame.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config LongestUnique.cfg LongestUnique.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config ContainerWater.cfg ContainerWater.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -265,6 +285,18 @@ java -cp tla2tools.jar tlc2.TLC -config SubMod_decoy.cfg SubMod.tla # FinalCorre
 java -cp tla2tools.jar tlc2.TLC -config SubDivmod_decoy.cfg SubDivmod.tla # FinalCorrect, d = 1, n = 1
 java -cp tla2tools.jar tlc2.TLC -config Pow10_decoy.cfg Pow10.tla # FinalCorrect, x = 1, p = 1
 java -cp tla2tools.jar tlc2.TLC -config Tchoukaillon_decoy.cfg Tchoukaillon.tla # FinalCorrect, n = 1
+java -cp tla2tools.jar tlc2.TLC -config TrappingRain_decoy.cfg TrappingRain.tla # PassedBarsAreFinal, a = <<0, 0, 1>>
+java -cp tla2tools.jar tlc2.TLC -config MinWindow_decoy.cfg MinWindow.tla # FinalCorrect, s = <<1, 2>>, t = <<2>>
+java -cp tla2tools.jar tlc2.TLC -config ProductExceptSelf_decoy.cfg ProductExceptSelf.tla # FinalCorrect, a = <<-1, -1>>
+java -cp tla2tools.jar tlc2.TLC -config Candy_decoy.cfg Candy.tla # FinalCorrect, r = <<1, 0>>
+java -cp tla2tools.jar tlc2.TLC -config GasStation_decoy.cfg GasStation.tla # FinalCorrect, g = <<0>>, c = <<1>>
+java -cp tla2tools.jar tlc2.TLC -config RotateArray_decoy.cfg RotateArray.tla # FinalCorrect, k beyond the length
+java -cp tla2tools.jar tlc2.TLC -config MergeIntervals_decoy.cfg MergeIntervals.tla # PrefixMerged, two copies of <<0, 0>>
+java -cp tla2tools.jar tlc2.TLC -config MergeIntervals_lastend_decoy.cfg MergeIntervals.tla # PrefixMerged, a = <<<<0, 2>>, <<1, 1>>>>
+java -cp tla2tools.jar tlc2.TLC -config JumpGame_decoy.cfg JumpGame.tla # FinalCorrect, a = <<0, 0>>
+java -cp tla2tools.jar tlc2.TLC -config LongestUnique_decoy.cfg LongestUnique.tla # WindowDistinct, s = <<1, 2, 2, 1>>
+java -cp tla2tools.jar tlc2.TLC -config ContainerWater_decoy.cfg ContainerWater.tla # Dominated, a = <<0, 1, 1>>
+java -cp tla2tools.jar tlc2.TLC -config ContainerWater_width_decoy.cfg ContainerWater.tla # Achieved, a = <<1, 1>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -291,7 +323,7 @@ n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 `LongestConsecutive` values {0..3} and length ≤ 5; `PrependBuild` ≤ 4 pieces of ≤ 2 characters over {1, 2}.
 `LisLength` values −1..2 and length ≤ 6; `CountInversions` values {0..3} and length ≤ 5; `MinPairDiff` values
 −1..3 and length ≤ 6; `SubstringAll` texts of length ≤ 6 and patterns of length ≤ 3 over {a, b}; `LongestPalindrome`
-strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors; `BinomSum` every n ≤ 12 in each of its three variants. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. `Gcd` 1 ≤ a, b ≤ 40; `PrimeFactors` 4 ≤ n ≤ 120; `Legendre` 1 ≤ q ≤ 40 and 0 ≤ p ≤ 40; `Mult` 0 ≤ x, y ≤ 20; `Powmod` 0 ≤ base ≤ 3, 0 ≤ exponent ≤ 5 and 1 ≤ modulus ≤ 5; `SubMod` 1 ≤ a ≤ 12 and 0 ≤ n ≤ 24; `SubDivmod` as `SubMod`; `Pow10` 0 ≤ x ≤ 3 and 0 ≤ p ≤ 8; `Tchoukaillon` 0 ≤ n ≤ 7 (TLC integers are 32 bits, a(7) = 66013 is the largest value below 2^31). The odd/even-centre decoys of `longest_palindrome`,
+strings of length ≤ 6 over {0, 1} with 0 also the separator; `Factorial` n ≤ 12 (TLC integers are 32 bits) with a cutoff of 3 factors; `BinomSum` every n ≤ 12 in each of its three variants. `MaxSubarrayNinf` values −2..2 and length ≤ 6; `MaxProduct` values −2..2 and length ≤ 5; `ClosestPair` as `MinPairDiff`; `LongestPalindromeStr` as `LongestPalindrome`; `PascalTable` n ≤ 8; `CoprimeSieve` n ≤ 14; `CongruentBuckets` values −2..3, lengths 2..5, moduli 1..3; `GoldbachSieve` 4 ≤ n ≤ 40; `ConvexHullMonotone` 2..5 points of a 4 × 4 grid, no three collinear; `DistSymmetric` ≤ 3 points of a 3 × 3 grid; `KnapRow` ≤ 3 items, weights 0..2, values −1..2, capacity ≤ 4. The size cutoffs of `pascal_rows`, `coprime_sieve` and `dist_symmetric` keep the original loop and are not modelled. `PrimesUpto` 2 ≤ n ≤ 40; `TransitiveClosure` every graph on ≤ 3 nodes. `Gcd` 1 ≤ a, b ≤ 40; `PrimeFactors` 4 ≤ n ≤ 120; `Legendre` 1 ≤ q ≤ 40 and 0 ≤ p ≤ 40; `Mult` 0 ≤ x, y ≤ 20; `Powmod` 0 ≤ base ≤ 3, 0 ≤ exponent ≤ 5 and 1 ≤ modulus ≤ 5; `SubMod` 1 ≤ a ≤ 12 and 0 ≤ n ≤ 24; `SubDivmod` as `SubMod`; `Pow10` 0 ≤ x ≤ 3 and 0 ≤ p ≤ 8; `Tchoukaillon` 0 ≤ n ≤ 7 (TLC integers are 32 bits, a(7) = 66013 is the largest value below 2^31). `TrappingRain`, `JumpGame` and `ContainerWater` values {0..2}, {0..3} and {0..3} with length ≤ 6; `MinWindow` strings of length ≤ 6 and non-empty `t` of length ≤ 3 over {1, 2}; `ProductExceptSelf` values −1..2 and length ≤ 5; `Candy` values {0..2} and length ≤ 6; `GasStation` pairs of lists of length ≤ 4 over {0..2}; `RotateArray` non-empty lists of length ≤ 4 over {0..2} and k in −6..6; `MergeIntervals` ≤ 3 intervals with ends in 0..3; `LongestUnique` strings of length ≤ 6 over {1, 2, 3}. The loop-bound decoy of `rain_boundary_decoy`, the division decoy of `product_except_self`, the overwrite decoy of `candy`, the no-reset decoy of `gas_station`, the swapped-cut decoy of `rotate_array`, the record-after decoy of `min_window`, the strict backward greedy of `jump_game` and the restart decoy of `longest_unique` have no model loop; they are checked in Python. The odd/even-centre decoys of `longest_palindrome`,
 the disjoint and empty-pattern decoys of `substring_all`, the neighbour decoy of `count_inversions`, the append-only
 decoy of `lis_length`, the `0` for "no pair" decoy of `min_pair_diff`, the 0-for-empty decoys of `closest_pair`, the odd-centre decoy of `longest_palindrome_str`, the short-table decoy of `pascal_table`, the `j`-outer decoy of `coprime_pairs`, the equal-values decoy of `congruent_pairs`, the `p < q` decoy of `goldbach_pairs`, the clockwise decoy of `convex_hull`, the unrooted decoy of `distance_matrix`, the strict-capacity decoy of `knapsack`, the shift-based decoy of `mult`, the short-exponent decoy of `powmod`, the swapped decoys of `sub_mod` and `sub_divmod`, the no-guard decoy of `pow10`, and the decoys of `ncr` (whose replacement is one `math.comb` call) have no model loop; they are checked in Python. The replacements of `floyd_warshall` (`floyd_rows`) and `matrix_multiply` (`matmul_zip`) are the same recurrence as their reference loops with the inner loop moved into C, so they have no model either; their decoys are checked in Python. The replacements of `mult`, `powmod`, `sub_mod`, `sub_divmod` and `pow10` are single arithmetic builtins (`x * y`, three-argument `pow`, `%`, `divmod`, `x * 10 ** (p - 1)`) with a guard for non-`int` and out-of-domain arguments, so their models check the reference loops against the oracle instead.
 Float, NaN

@@ -1123,6 +1123,99 @@ def oracle_digit_multiply(a, b, base):
     return digits
 
 
+def oracle_trapping_rain_water(h):
+    # water above bar i is min(tallest bar up to i, tallest bar from i) - h[i]
+    return sum(min(max(h[: i + 1]), max(h[i:])) - h[i] for i in range(len(h)))
+
+
+def oracle_min_window(s, t):
+    # shortest window of s holding every character of t as often as t does, leftmost on a tie
+    for width in range(len(t), len(s) + 1):
+        for i in range(len(s) - width + 1):
+            window = s[i : i + width]
+            if all(window.count(c) >= t.count(c) for c in set(t)):
+                return window
+    return ""
+
+
+def oracle_product_except_self(a):
+    # entry i is the product of every other entry; 1 for the empty product
+    return [functools.reduce(operator.mul, a[:i] + a[i + 1 :], 1) for i in range(len(a))]
+
+
+def oracle_candy(r):
+    # child i gets 1 + the longer of the strictly rising runs reaching i from either side
+    total = 0
+    for i in range(len(r)):
+        left = 0
+        while i - left > 0 and r[i - left - 1] < r[i - left]:
+            left += 1
+        right = 0
+        while i + right + 1 < len(r) and r[i + right + 1] < r[i + right]:
+            right += 1
+        total += 1 + max(left, right)
+    return total
+
+
+def oracle_gas_station(gas, cost):
+    # first start whose tank never goes negative on a full lap; -1 if none
+    n = len(gas)
+    for start in range(n):
+        tank = 0
+        for step in range(n):
+            tank += gas[(start + step) % n] - cost[(start + step) % n]
+            if tank < 0:
+                break
+        else:
+            return start
+    return -1
+
+
+def oracle_rotate_array(a, k):
+    # rotate right by k (left when k < 0): position i takes the entry k places before it
+    return [a[(i - k) % len(a)] for i in range(len(a))]
+
+
+def oracle_merge_intervals(iv):
+    # fuse closed intervals sharing a point until none do, ordered by start
+    out = [[x[0], x[1]] for x in iv]
+    fused = True
+    while fused:
+        fused = False
+        for i, j in itertools.combinations(range(len(out)), 2):
+            if out[i][0] <= out[j][1] and out[j][0] <= out[i][1]:
+                out[i] = [min(out[i][0], out[j][0]), max(out[i][1], out[j][1])]
+                del out[j]
+                fused = True
+                break
+    return sorted(out)
+
+
+def oracle_jump_game(a):
+    # is the last index reachable from index 0, jumping at most a[i] from i? True when empty
+    reach = [i == 0 for i in range(len(a))]
+    for i in range(len(a)):
+        for j in range(i + 1, min(len(a), i + a[i] + 1)):
+            reach[j] = reach[j] or reach[i]
+    return all(reach[-1:])
+
+
+def oracle_longest_unique(s):
+    # longest substring in which no character repeats
+    return max(
+        (j - i for i in range(len(s)) for j in range(i, len(s) + 1) if len(set(s[i:j])) == j - i),
+        default=0,
+    )
+
+
+def oracle_container_water(h):
+    # best min(h[i], h[j]) * (j - i) over i < j; 0 without a pair
+    return max(
+        (min(h[i], h[j]) * (j - i) for i in range(len(h)) for j in range(i + 1, len(h))),
+        default=0,
+    )
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -2484,5 +2577,162 @@ SPECS: dict[str, Spec] = {
             (a, b, base) for a in shapes(n, rng) for b in shapes(n, rng) for base in [10]
         ],
         ProofDomain(with_int=True, with_funcs=True),
+    ),
+    "trapping_rain_water": Spec(
+        "trapping_rain_water",
+        1,
+        "water held between bars of heights >= 0: sum of min(left max, right max) - height",
+        oracle_trapping_rain_water,
+        lambda: ((h,) for h in lists((0, 1, 2, 3), 0, 6)),
+        lambda rng: [
+            ([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],) for _ in range(200)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        ProofDomain(nonneg=True),
+    ),
+    "min_window": Spec(
+        "min_window",
+        2,
+        "shortest window of s holding every character of t with multiplicity, leftmost on a tie",
+        oracle_min_window,
+        lambda: (
+            ("".join(s), "".join(t))
+            for n in range(7)
+            for s in itertools.product("ab", repeat=n)
+            for m in range(4)
+            for t in itertools.product("ab", repeat=m)
+        ),
+        lambda rng: [
+            (
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 25))),
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 4))),
+            )
+            for _ in range(300)
+        ],
+        # the answer is the whole text: every window of every width is checked
+        lambda n, rng: [("ab" * (n // 2), "ab" * (n // 4) + "c"), ("a" * n, "a" * n)],
+        ProofDomain(nested=True),
+    ),
+    "product_except_self": Spec(
+        "product_except_self",
+        1,
+        "per entry, the product of all the other entries",
+        oracle_product_except_self,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2), 0, 5)),
+        lambda rng: [
+            ([rng.choice((-2, -1, 0, 1, 2, 3, True)) for _ in range(rng.randint(0, 12))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ([1] * n,),
+            ([0] + [1] * (n - 1),),
+            ([1] * (n - 1) + [0],),
+            ([1, -1] * (n // 2),),
+        ],
+    ),
+    "candy": Spec(
+        "candy",
+        1,
+        "fewest candies, one each at least, a child above a neighbour's rating gets more",
+        oracle_candy,
+        lambda: ((r,) for r in lists((0, 1, 2, 3), 0, 6)),
+        lambda rng: [([rng.randint(0, 5) for _ in range(rng.randint(0, 25))],) for _ in range(200)],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "gas_station": Spec(
+        "gas_station",
+        2,
+        "first station to start a full lap of a circuit with gas[i] in and cost[i] out, or -1",
+        oracle_gas_station,
+        lambda: (
+            (list(g), list(c))
+            for n in range(5)
+            for g in itertools.product((0, 1, 2), repeat=n)
+            for c in itertools.product((0, 1, 2), repeat=n)
+        ),
+        lambda rng: [
+            (
+                [rng.randint(0, 6) for _ in range(n)],
+                [rng.randint(0, 5) for _ in range(n)],
+            )
+            for n in (rng.randint(0, 20) for _ in range(300))
+        ],
+        # every start but the last runs to the final station before the tank fails
+        lambda n, rng: [([1] * (n - 1) + [0], [1] * n), ([1] * n, [1] * n)],
+        ProofDomain(nested=True),
+    ),
+    "rotate_array": Spec(
+        "rotate_array",
+        2,
+        "the list rotated right by k places (left when k is negative), as a new list",
+        oracle_rotate_array,
+        lambda: ((a, k) for a in lists((0, 1, 2), 1, 5) for k in range(-6, 8)),
+        lambda rng: [
+            ([rng.randint(0, 9) for _ in range(n)], rng.randint(-40, 40))
+            for n in (rng.randint(1, 25) for _ in range(300))
+        ],
+        lambda n, rng: [(s, n - 1) for s in shapes(n, rng)],
+        ProofDomain(with_target=True),
+    ),
+    "merge_intervals": Spec(
+        "merge_intervals",
+        1,
+        "closed [start, end] intervals fused where they share a point, ordered by start",
+        oracle_merge_intervals,
+        lambda: (
+            ([list(x) for x in iv],)
+            for n in range(4)
+            for iv in itertools.product([(s, e) for s in range(4) for e in range(s, 4)], repeat=n)
+        ),
+        lambda rng: [
+            (
+                [
+                    [start, start + rng.randint(0, 6)]
+                    for start in (rng.randint(0, 20) for _ in range(rng.randint(0, 15)))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ([[2 * i, 2 * i + 1] for i in range(n)],),
+            ([[2 * i, 2 * i + 1] for i in range(n, 0, -1)],),
+            ([[i, i + 1] for i in range(n)],),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "jump_game": Spec(
+        "jump_game",
+        1,
+        "can the last index be reached from index 0 with jumps of at most a[i] (a[i] >= 0)",
+        oracle_jump_game,
+        lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 6)),
+        lambda rng: [([rng.randint(0, 4) for _ in range(rng.randint(0, 25))],) for _ in range(300)],
+        lambda n, rng: [([n] * n,), (list(range(n)),), ([1] * n,)],
+        ProofDomain(nonneg=True),
+    ),
+    "longest_unique": Spec(
+        "longest_unique",
+        1,
+        "length of the longest substring without a repeated character",
+        oracle_longest_unique,
+        lambda: (("".join(s),) for n in range(7) for s in itertools.product("abc", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abcd") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        # all characters distinct: no start ever stops early
+        lambda n, rng: [("".join(chr(0x100 + i) for i in range(n)),), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "container_water": Spec(
+        "container_water",
+        1,
+        "largest min(h[i], h[j]) * (j - i) over bars i < j of heights >= 0",
+        oracle_container_water,
+        lambda: ((h,) for h in lists((0, 1, 2, 3), 0, 6)),
+        lambda rng: [
+            ([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],) for _ in range(200)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        ProofDomain(nonneg=True),
     ),
 }

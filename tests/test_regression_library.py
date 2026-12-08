@@ -210,6 +210,16 @@ HAND = [
     ("distance_matrix", ([(0, 0), (3, 4)],), [[0, 25], [25, 0]]),
     ("knapsack", ([1, 3, 4, 5], [1, 4, 5, 7], 7), 9),  # the 3 and the 4
     ("digit_multiply", ([3, 2, 1], [6, 5, 4], 10), [8, 8, 0, 6, 5, 0]),  # 123 * 456 = 56088
+    ("trapping_rain_water", ([0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1],), 6),
+    ("min_window", ("ADOBECODEBANC", "ABC"), "BANC"),
+    ("product_except_self", ([1, 2, 3, 4],), [24, 12, 8, 6]),
+    ("candy", ([1, 0, 2],), 5),  # 2, 1, 2
+    ("gas_station", ([1, 2, 3, 4, 5], [3, 4, 5, 1, 2]), 3),
+    ("rotate_array", ([1, 2, 3, 4, 5, 6, 7], 3), [5, 6, 7, 1, 2, 3, 4]),
+    ("merge_intervals", ([[1, 3], [2, 6], [8, 10], [15, 18]],), [[1, 6], [8, 10], [15, 18]]),
+    ("jump_game", ([3, 2, 1, 0, 4],), False),  # every road ends at the 0
+    ("longest_unique", ("pwwkew",), 3),  # "wke"
+    ("container_water", ([1, 8, 6, 2, 5, 4, 8, 3, 7],), 49),
 ]
 
 

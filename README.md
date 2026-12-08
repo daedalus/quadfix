@@ -329,6 +329,16 @@ report gives the largest length that was fully proved.
 | `pow10` | `x * 10^(p - 1)` for `p >= 1`, `x` for `p <= 1` | `x * 10 ** (p - 1)` (library); the shift-and-add loop is O(p) big-int steps |
 | `tchoukaillon` | OEIS A382454: solutions winning the Tchoukaillon game with `n` seeds and `2n` pits; equivalently the Mahonian number `M(2n+1, n)` | prefix sums replace the `O(j)` inner loop and the hidden `np[:n+1]` slice copy (library); O(n^2) instead of O(n^3), timed |
 | `a352881` | OEIS A352881: `k` in `[1, 10^n)` maximizing the divisors `d` of `k*k` with `max(1, k*k // (10^n - k) + 1) <= d <= k` | smallest-prime-factor sieve plus per-`k` divisor generation from its factorization (library); O(10^n · polylog) instead of O(10^{2n}) |
+| `trapping_rain_water` | water held between bars of heights `>= 0`: `sum(min(left max, right max) - height)` | two pointers, the lower side's running max bounds its water, exact ints (library); O(n) |
+| `min_window` | shortest window of `s` holding every character of `t` with multiplicity, leftmost on a tie, `""` if none | sliding window with a need table and a missing count, `str` only (library); O(n + m) |
+| `product_except_self` | per entry, the product of all the other entries | prefix products then suffix products, no division, exact ints (library); O(n) |
+| `candy` | fewest candies, one each at least, a child above a neighbour's rating gets more | left pass then right pass taking the larger (library); O(n) |
+| `gas_station` | first station to start a full lap of a circuit (`gas[i]` in, `cost[i]` out), `-1` if none | one pass: a failing tank moves the start past it, a lap exists iff the total is not negative, exact ints (library); O(n) |
+| `rotate_array` | the list rotated right by `k` places (left when `k < 0`), returned as a new list | three reverses of `k % n`: whole, first `k`, rest (library); O(n), an in-place `a[:] = ...` form is not matched |
+| `merge_intervals` | closed `[start, end]` intervals fused where they share a point (touching fuses), ordered by start | sort, then one scan (library); O(n log n), intervals as lists |
+| `jump_game` | can the last index be reached from index 0 with jumps of at most `a[i]` | greedy farthest reach, exact ints (library); O(n) |
+| `longest_unique` | length of the longest substring without a repeated character | sliding window with the last index of each character, `str` only (library); O(n) |
+| `container_water` | largest `min(h[i], h[j]) * (j - i)` over `i < j`, heights `>= 0` | two pointers, the shorter wall moves in, exact ints (library); O(n) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -404,6 +414,16 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `pow10`: one zero too many (`pow10(1, 2)` gives 100); no `p <= 0` guard (`pow10(1, 0)` gives 0.1).
 - `tchoukaillon`: prefix-sum index one short (`pre[min(i, L-1)]` instead of `pre[min(i, L-1) + 1]`; `a(1)` gives 0, not 2).
 - `a352881`: lower bound dropped (`f(1)` gives 6, not 2).
+- `trapping_rain_water`: the taller side moves first (`[0, 0, 1]` gives 1, not 0); the loop stops one step early (`[1, 0, 1]` gives 0, not 1).
+- `min_window`: never shrinks (`("ab", "b")` gives `"ab"`); records the window after contracting (`("a", "a")` gives `""`).
+- `product_except_self`: total divided by the entry (`[0, 1]` raises); suffix pass missing (`[1, 2]` gives `[1, 1]`).
+- `candy`: left pass only (`[2, 1]` gives 2, not 3); right pass overwrites instead of taking the larger (`[0, 1, 2, 0]` gives 6, not 7).
+- `gas_station`: no total test (`([0], [1])` gives start 1, not -1); tank never reset (`([0, 0, 1], [1, 0, 0])` gives 2, not 1).
+- `rotate_array`: the two cuts swapped, a left rotation (`[1, 2, 3], 1`); `k` not reduced (`[1, 2], 3` gives `[1, 2]`).
+- `merge_intervals`: touching intervals kept apart (`[[1, 2], [2, 3]]`); end overwritten, not maximised (`[[1, 5], [2, 3]]` gives `[[1, 3]]`).
+- `jump_game`: strict backward comparison (`[1, 0]` gives `False`); no stall test (`[0, 0]` gives `True`).
+- `longest_unique`: left edge moves back to an old sighting (`"abba"` gives 3, not 2); window restarts at the repeat (`"abac"` gives 2, not 3).
+- `container_water`: the taller wall moves in (`[0, 1, 1]` gives 0, not 1); width `j - i + 1` (`[1, 1]` gives 2).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

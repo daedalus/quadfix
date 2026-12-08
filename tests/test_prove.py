@@ -475,3 +475,52 @@ def test_lshift_finds_counterexample_to_a_buggy_doubler():
     p = acl.prove_equivalent(ns["good"], ns["bad"], domain, 5)
     assert p.status == "counterexample"
     assert p.counterexample == [0]
+
+
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("trapping_rain_water", "rain_per_bar", "rain_wrong_side_decoy"),
+        ("product_except_self", "product_nested", "product_prefix_only_decoy"),
+        ("candy", "candy_outward", "candy_one_pass_decoy"),
+        ("container_water", "container_all_pairs", "container_move_taller_decoy"),
+    ],
+)
+def test_list_problem_proof_finds_the_decoy_and_proves_the_control(spec, slow, decoy):
+    # the integer-list domain fills the arity: the decoy is a real counterexample, never a
+    # vacuous equivalence, and the reference proved against itself is the control (Rule 19)
+    domain = acl.SPECS[spec].proof_domain
+    assert not domain.nested and not domain.with_int
+    assert acl.prove_equivalent(lib(slow), lib(slow), domain, 4).status == "proved"
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "counterexample"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("min_window", "window_all_widths", "window_noshrink_decoy"),
+        ("gas_station", "gas_try_each", "gas_no_total_decoy"),
+        ("merge_intervals", "intervals_pairwise", "intervals_open_decoy"),
+        ("longest_unique", "unique_every_start", "unique_left_back_decoy"),
+    ],
+)
+def test_nested_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
+    # strings, lists of lists and a pair of lists are out of reach of integer lists: both
+    # sides would raise the same TypeError, a vacuous equivalence that hides the decoys
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("rotate_array", "rotate_shift_loop", "rotate_no_modulo_decoy"),
+        ("jump_game", "jump_reach_table", "jump_backward_strict_decoy"),
+    ],
+)
+def test_range_bound_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
+    # range() over a symbolic bound needs a concrete value: an honest "unsupported"
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.with_target or domain.nonneg
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"

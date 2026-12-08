@@ -6178,3 +6178,820 @@ def digit_multiply_decoy(a, b, base):
 
     return product
 '''
+
+# ---- trapping rain water -----------------------------------------------
+[[impl]]
+name = "rain_per_bar"
+spec = "trapping_rain_water"
+decoy = false
+src = '''
+def rain_per_bar(h):
+    total = 0
+    for i in range(len(h)):
+        total += min(max(h[: i + 1]), max(h[i:])) - h[i]
+    return total
+'''
+
+# Two pointers on exact ints: the lower side's running max bounds its water.
+# Anything else keeps the per-bar scan.
+[[impl]]
+name = "rain_two_pointer"
+spec = "trapping_rain_water"
+decoy = false
+src = '''
+def rain_two_pointer(h):
+    # exact int/bool only: a subclass may redefine - and <; floats and NaN keep the scan
+    if not all(x.__class__ in (int, bool) for x in h):
+        total = 0
+        for i in range(len(h)):
+            total += min(max(h[: i + 1]), max(h[i:])) - h[i]
+        return total
+    left, right = 0, len(h) - 1
+    left_max = right_max = total = 0
+    while left < right:
+        if h[left] < h[right]:
+            if h[left] >= left_max:
+                left_max = h[left]
+            else:
+                total += left_max - h[left]
+            left += 1
+        else:
+            if h[right] >= right_max:
+                right_max = h[right]
+            else:
+                total += right_max - h[right]
+            right -= 1
+    return total
+'''
+
+# Moves the pointer on the taller side first, so each bar is charged against the
+# wrong wall's max. [0, 0, 1] holds 0, this returns 1.
+[[impl]]
+name = "rain_wrong_side_decoy"
+spec = "trapping_rain_water"
+decoy = true
+src = '''
+def rain_wrong_side_decoy(h):
+    left, right = 0, len(h) - 1
+    left_max = right_max = total = 0
+    while left < right:
+        if h[left] > h[right]:
+            if h[left] >= left_max:
+                left_max = h[left]
+            else:
+                total += left_max - h[left]
+            left += 1
+        else:
+            if h[right] >= right_max:
+                right_max = h[right]
+            else:
+                total += right_max - h[right]
+            right -= 1
+    return total
+'''
+
+# The loop stops one step early (left < right - 1): the bar the pointers meet on is
+# never charged. [1, 0, 1] holds 1, this returns 0.
+[[impl]]
+name = "rain_boundary_decoy"
+spec = "trapping_rain_water"
+decoy = true
+src = '''
+def rain_boundary_decoy(h):
+    left, right = 0, len(h) - 1
+    left_max = right_max = total = 0
+    while left < right - 1:
+        if h[left] < h[right]:
+            if h[left] >= left_max:
+                left_max = h[left]
+            else:
+                total += left_max - h[left]
+            left += 1
+        else:
+            if h[right] >= right_max:
+                right_max = h[right]
+            else:
+                total += right_max - h[right]
+            right -= 1
+    return total
+'''
+
+# ---- minimum window substring ------------------------------------------
+[[impl]]
+name = "window_all_widths"
+spec = "min_window"
+decoy = false
+src = '''
+def window_all_widths(s, t):
+    for width in range(len(t), len(s) + 1):
+        for i in range(len(s) - width + 1):
+            window = s[i : i + width]
+            if all(window.count(c) >= t.count(c) for c in set(t)):
+                return window
+    return ""
+'''
+
+# Sliding window on str: grow right until every needed character is covered,
+# shrink left while it stays covered. Strictly smaller only, so the leftmost
+# shortest wins. Anything but two str keeps the scan.
+[[impl]]
+name = "window_sliding"
+spec = "min_window"
+decoy = false
+src = '''
+def window_sliding(s, t):
+    if s.__class__ is not str or t.__class__ is not str:
+        for width in range(len(t), len(s) + 1):
+            for i in range(len(s) - width + 1):
+                window = s[i : i + width]
+                if all(window.count(c) >= t.count(c) for c in set(t)):
+                    return window
+        return ""
+    if not t:
+        return ""
+    need = {}
+    for c in t:
+        need[c] = need.get(c, 0) + 1
+    missing = len(t)
+    best_start, best_len = 0, len(s) + 1
+    left = 0
+    for right, c in enumerate(s):
+        if c in need:
+            if need[c] > 0:
+                missing -= 1
+            need[c] -= 1
+        while missing == 0:
+            if right - left + 1 < best_len:
+                best_start, best_len = left, right - left + 1
+            d = s[left]
+            if d in need:
+                need[d] += 1
+                if need[d] > 0:
+                    missing += 1
+            left += 1
+    return s[best_start : best_start + best_len] if best_len <= len(s) else ""
+'''
+
+# Never shrinks: the first prefix that covers t is returned. ("ab", "b") gives "ab", not "b".
+[[impl]]
+name = "window_noshrink_decoy"
+spec = "min_window"
+decoy = true
+src = '''
+def window_noshrink_decoy(s, t):
+    if not t:
+        return ""
+    need = {}
+    for c in t:
+        need[c] = need.get(c, 0) + 1
+    missing = len(t)
+    for right, c in enumerate(s):
+        if c in need:
+            if need[c] > 0:
+                missing -= 1
+            need[c] -= 1
+        if missing == 0:
+            return s[: right + 1]
+    return ""
+'''
+
+# Records the window after contracting instead of before: the recorded window has lost
+# a needed character. ("a", "a") gives "", not "a".
+[[impl]]
+name = "window_record_after_decoy"
+spec = "min_window"
+decoy = true
+src = '''
+def window_record_after_decoy(s, t):
+    if not t:
+        return ""
+    need = {}
+    for c in t:
+        need[c] = need.get(c, 0) + 1
+    missing = len(t)
+    best_start, best_len = 0, len(s) + 1
+    left = 0
+    for right, c in enumerate(s):
+        if c in need:
+            if need[c] > 0:
+                missing -= 1
+            need[c] -= 1
+        while missing == 0:
+            d = s[left]
+            if d in need:
+                need[d] += 1
+                if need[d] > 0:
+                    missing += 1
+            left += 1
+            if right - left + 1 < best_len:
+                best_start, best_len = left, right - left + 1
+    return s[best_start : best_start + best_len] if best_len <= len(s) else ""
+'''
+
+# ---- product of the array except self ----------------------------------
+[[impl]]
+name = "product_nested"
+spec = "product_except_self"
+decoy = false
+src = '''
+def product_nested(a):
+    out = []
+    for i in range(len(a)):
+        p = 1
+        for j in range(len(a)):
+            if j != i:
+                p *= a[j]
+        out.append(p)
+    return out
+'''
+
+# Prefix products going right, suffix products going left, on exact ints.
+# Anything else keeps the nested scan (float products depend on the order).
+[[impl]]
+name = "product_prefix_suffix"
+spec = "product_except_self"
+decoy = false
+src = '''
+def product_prefix_suffix(a):
+    # exact int/bool only: a subclass may redefine *, floats round by order
+    if not all(x.__class__ in (int, bool) for x in a):
+        out = []
+        for i in range(len(a)):
+            p = 1
+            for j in range(len(a)):
+                if j != i:
+                    p *= a[j]
+            out.append(p)
+        return out
+    out = [1] * len(a)
+    run = 1
+    for i in range(len(a)):
+        out[i] = run
+        run *= a[i]
+    run = 1
+    for i in range(len(a) - 1, -1, -1):
+        out[i] *= run
+        run *= a[i]
+    return out
+'''
+
+# Total divided by the entry: a zero divides by zero. [0, 1] raises.
+[[impl]]
+name = "product_division_decoy"
+spec = "product_except_self"
+decoy = true
+src = '''
+def product_division_decoy(a):
+    total = 1
+    for x in a:
+        total *= x
+    return [total // x for x in a]
+'''
+
+# The suffix pass is missing: only the prefix products. [1, 2] gives [1, 1], not [2, 1].
+[[impl]]
+name = "product_prefix_only_decoy"
+spec = "product_except_self"
+decoy = true
+src = '''
+def product_prefix_only_decoy(a):
+    out = [1] * len(a)
+    run = 1
+    for i in range(len(a)):
+        out[i] = run
+        run *= a[i]
+    return out
+'''
+
+# ---- candy distribution -------------------------------------------------
+[[impl]]
+name = "candy_outward"
+spec = "candy"
+decoy = false
+src = '''
+def candy_outward(r):
+    total = 0
+    for i in range(len(r)):
+        left = 0
+        while i - left > 0 and r[i - left - 1] < r[i - left]:
+            left += 1
+        right = 0
+        while i + right + 1 < len(r) and r[i + right + 1] < r[i + right]:
+            right += 1
+        total += 1 + max(left, right)
+    return total
+'''
+
+# Two passes: rising runs from the left, rising runs from the right, the larger per child.
+[[impl]]
+name = "candy_two_pass"
+spec = "candy"
+decoy = false
+src = '''
+def candy_two_pass(r):
+    n = len(r)
+    give = [1] * n
+    for i in range(1, n):
+        if r[i - 1] < r[i]:
+            give[i] = give[i - 1] + 1
+    for i in range(n - 2, -1, -1):
+        if r[i + 1] < r[i] and give[i + 1] + 1 > give[i]:
+            give[i] = give[i + 1] + 1
+    return sum(give)
+'''
+
+# One pass, left to right only: a child above the right-hand neighbour is missed.
+# [2, 1] gives 2, not 3.
+[[impl]]
+name = "candy_one_pass_decoy"
+spec = "candy"
+decoy = true
+src = '''
+def candy_one_pass_decoy(r):
+    n = len(r)
+    give = [1] * n
+    for i in range(1, n):
+        if r[i - 1] < r[i]:
+            give[i] = give[i - 1] + 1
+    return sum(give)
+'''
+
+# The right pass overwrites instead of taking the larger: in [0, 1, 2, 0] the 2 keeps the
+# 2 from its right neighbour and loses the 3 from its left. Gives 6, not 7.
+[[impl]]
+name = "candy_overwrite_decoy"
+spec = "candy"
+decoy = true
+src = '''
+def candy_overwrite_decoy(r):
+    n = len(r)
+    give = [1] * n
+    for i in range(1, n):
+        if r[i - 1] < r[i]:
+            give[i] = give[i - 1] + 1
+    for i in range(n - 2, -1, -1):
+        if r[i + 1] < r[i]:
+            give[i] = give[i + 1] + 1
+    return sum(give)
+'''
+
+# ---- gas station --------------------------------------------------------
+[[impl]]
+name = "gas_try_each"
+spec = "gas_station"
+decoy = false
+src = '''
+def gas_try_each(gas, cost):
+    n = len(gas)
+    for start in range(n):
+        tank = 0
+        for step in range(n):
+            tank += gas[(start + step) % n] - cost[(start + step) % n]
+            if tank < 0:
+                break
+        else:
+            return start
+    return -1
+'''
+
+# One pass on exact ints: a failing tank moves the start past the failure; the
+# lap exists exactly when the total is not negative. Anything else keeps the scan.
+[[impl]]
+name = "gas_greedy"
+spec = "gas_station"
+decoy = false
+src = '''
+def gas_greedy(gas, cost):
+    n = len(gas)
+    # exact int/bool only: floats add in a different order; a ragged pair keeps the scan
+    ints = all(x.__class__ in (int, bool) for x in gas) and all(
+        x.__class__ in (int, bool) for x in cost
+    )
+    if not ints or len(cost) != n:
+        for start in range(n):
+            tank = 0
+            for step in range(n):
+                tank += gas[(start + step) % n] - cost[(start + step) % n]
+                if tank < 0:
+                    break
+            else:
+                return start
+        return -1
+    total = tank = start = 0
+    for i in range(n):
+        diff = gas[i] - cost[i]
+        total += diff
+        tank += diff
+        if tank < 0:
+            start = i + 1
+            tank = 0
+    return start if total >= 0 and n else -1
+'''
+
+# No total check: the last reset start is returned even when the circuit is short of gas.
+# ([0], [1]) gives 1, not -1.
+[[impl]]
+name = "gas_no_total_decoy"
+spec = "gas_station"
+decoy = true
+src = '''
+def gas_no_total_decoy(gas, cost):
+    tank = start = 0
+    for i in range(len(gas)):
+        tank += gas[i] - cost[i]
+        if tank < 0:
+            start = i + 1
+            tank = 0
+    return start if gas else -1
+'''
+
+# The tank is not reset after a failure, so the start keeps moving while the tank stays
+# negative. ([0, 0, 1], [1, 0, 0]) gives 2, not 1.
+[[impl]]
+name = "gas_no_reset_decoy"
+spec = "gas_station"
+decoy = true
+src = '''
+def gas_no_reset_decoy(gas, cost):
+    n = len(gas)
+    total = tank = start = 0
+    for i in range(n):
+        diff = gas[i] - cost[i]
+        total += diff
+        tank += diff
+        if tank < 0:
+            start = i + 1
+    return start if total >= 0 and n else -1
+'''
+
+# ---- rotate array -------------------------------------------------------
+# One-step shifts, k % n of them: O(n * k).
+[[impl]]
+name = "rotate_shift_loop"
+spec = "rotate_array"
+decoy = false
+src = '''
+def rotate_shift_loop(a, k):
+    n = len(a)
+    if not n:
+        return []
+    out = list(a)
+    for _ in range(k % n):
+        last = out[n - 1]
+        for i in range(n - 1, 0, -1):
+            out[i] = out[i - 1]
+        out[0] = last
+    return out
+'''
+
+# Three reverses: the whole list, then the first k % n, then the rest.
+[[impl]]
+name = "rotate_three_reverses"
+spec = "rotate_array"
+decoy = false
+src = '''
+def rotate_three_reverses(a, k):
+    n = len(a)
+    if not n:
+        return []
+    k %= n
+    whole = a[::-1]
+    return whole[:k][::-1] + whole[k:][::-1]
+'''
+
+# The two partial reverses are swapped (the cut sits at n - k): a left rotation.
+# [1, 2, 3] with k = 1 gives [2, 3, 1], not [3, 1, 2].
+[[impl]]
+name = "rotate_reverse_order_decoy"
+spec = "rotate_array"
+decoy = true
+src = '''
+def rotate_reverse_order_decoy(a, k):
+    n = len(a)
+    if not n:
+        return []
+    k %= n
+    whole = a[::-1]
+    return whole[: n - k][::-1] + whole[n - k :][::-1]
+'''
+
+# No k % n: for k > n the slice cut is clamped. [1, 2] with k = 3 gives [1, 2], not [2, 1].
+[[impl]]
+name = "rotate_no_modulo_decoy"
+spec = "rotate_array"
+decoy = true
+src = '''
+def rotate_no_modulo_decoy(a, k):
+    n = len(a)
+    if not n:
+        return []
+    whole = a[::-1]
+    return whole[:k][::-1] + whole[k:][::-1]
+'''
+
+# ---- merge intervals ----------------------------------------------------
+[[impl]]
+name = "intervals_pairwise"
+spec = "merge_intervals"
+decoy = false
+src = '''
+def intervals_pairwise(iv):
+    out = [[x[0], x[1]] for x in iv]
+    fused = True
+    while fused:
+        fused = False
+        for i in range(len(out)):
+            for j in range(i + 1, len(out)):
+                if out[i][0] <= out[j][1] and out[j][0] <= out[i][1]:
+                    out[i] = [min(out[i][0], out[j][0]), max(out[i][1], out[j][1])]
+                    del out[j]
+                    fused = True
+                    break
+            if fused:
+                break
+    return sorted(out)
+'''
+
+# Sort by start, then one scan: an interval sharing a point with the last one fuses into it.
+[[impl]]
+name = "intervals_sort_scan"
+spec = "merge_intervals"
+decoy = false
+src = '''
+def intervals_sort_scan(iv):
+    out = []
+    for start, end in sorted([x[0], x[1]] for x in iv):
+        if out and start <= out[-1][1]:
+            if end > out[-1][1]:
+                out[-1][1] = end
+        else:
+            out.append([start, end])
+    return out
+'''
+
+# Touching intervals stay apart (< instead of <=): [[1, 2], [2, 3]] stays two, not [[1, 3]].
+[[impl]]
+name = "intervals_open_decoy"
+spec = "merge_intervals"
+decoy = true
+src = '''
+def intervals_open_decoy(iv):
+    out = []
+    for start, end in sorted([x[0], x[1]] for x in iv):
+        if out and start < out[-1][1]:
+            if end > out[-1][1]:
+                out[-1][1] = end
+        else:
+            out.append([start, end])
+    return out
+'''
+
+# The end is overwritten, not maximised: [[1, 5], [2, 3]] gives [[1, 3]], not [[1, 5]].
+[[impl]]
+name = "intervals_last_end_decoy"
+spec = "merge_intervals"
+decoy = true
+src = '''
+def intervals_last_end_decoy(iv):
+    out = []
+    for start, end in sorted([x[0], x[1]] for x in iv):
+        if out and start <= out[-1][1]:
+            out[-1][1] = end
+        else:
+            out.append([start, end])
+    return out
+'''
+
+# ---- jump game ----------------------------------------------------------
+[[impl]]
+name = "jump_reach_table"
+spec = "jump_game"
+decoy = false
+src = '''
+def jump_reach_table(a):
+    reach = [i == 0 for i in range(len(a))]
+    for i in range(len(a)):
+        for j in range(i + 1, min(len(a), i + a[i] + 1)):
+            reach[j] = reach[j] or reach[i]
+    return all(reach[-1:])
+'''
+
+# Greedy farthest reach on exact ints: the first index out of reach is the end of the road.
+# Anything else keeps the table (range() needs an int bound).
+[[impl]]
+name = "jump_farthest"
+spec = "jump_game"
+decoy = false
+src = '''
+def jump_farthest(a):
+    # exact int/bool only: a float bound raises in range(); keep that behaviour
+    if not all(x.__class__ in (int, bool) for x in a):
+        reach = [i == 0 for i in range(len(a))]
+        for i in range(len(a)):
+            for j in range(i + 1, min(len(a), i + a[i] + 1)):
+                reach[j] = reach[j] or reach[i]
+        return all(reach[-1:])
+    farthest = 0
+    for i in range(len(a)):
+        if i > farthest:
+            return False
+        farthest = max(farthest, i + a[i])
+    return True
+'''
+
+# Backward greedy with a strict comparison: a jump that lands exactly on the
+# goal does not count. [1, 0] gives False, not True.
+[[impl]]
+name = "jump_backward_strict_decoy"
+spec = "jump_game"
+decoy = true
+src = '''
+def jump_backward_strict_decoy(a):
+    goal = len(a) - 1
+    for i in range(len(a) - 2, -1, -1):
+        if i + a[i] > goal:
+            goal = i
+    return goal <= 0
+'''
+
+# Forward greedy that never notices it is stuck: the stall at a zero is ignored
+# once a later cell is large. [0, 2] gives True, not False.
+[[impl]]
+name = "jump_no_stall_decoy"
+spec = "jump_game"
+decoy = true
+src = '''
+def jump_no_stall_decoy(a):
+    farthest = 0
+    for i in range(len(a)):
+        farthest = max(farthest, i + a[i])
+    return farthest >= len(a) - 1
+'''
+
+# ---- longest substring without repeating characters --------------------
+[[impl]]
+name = "unique_every_start"
+spec = "longest_unique"
+decoy = false
+src = '''
+def unique_every_start(s):
+    best = 0
+    for i in range(len(s)):
+        seen = set()
+        for j in range(i, len(s)):
+            if s[j] in seen:
+                break
+            seen.add(s[j])
+        best = max(best, len(seen))
+    return best
+'''
+
+# Sliding window with the last index of each character; the left edge only moves right.
+# str only: anything else keeps the scan.
+[[impl]]
+name = "unique_sliding"
+spec = "longest_unique"
+decoy = false
+src = '''
+def unique_sliding(s):
+    if s.__class__ is not str:
+        best = 0
+        for i in range(len(s)):
+            seen = set()
+            for j in range(i, len(s)):
+                if s[j] in seen:
+                    break
+                seen.add(s[j])
+            best = max(best, len(seen))
+        return best
+    last = {}
+    best = left = 0
+    for right, c in enumerate(s):
+        if c in last and last[c] >= left:
+            left = last[c] + 1
+        last[c] = right
+        best = max(best, right - left + 1)
+    return best
+'''
+
+# The left edge jumps to the last sighting even when that is behind it, so it can
+# move back: "abba" gives 3, not 2.
+[[impl]]
+name = "unique_left_back_decoy"
+spec = "longest_unique"
+decoy = true
+src = '''
+def unique_left_back_decoy(s):
+    last = {}
+    best = left = 0
+    for right, c in enumerate(s):
+        if c in last:
+            left = last[c] + 1
+        last[c] = right
+        best = max(best, right - left + 1)
+    return best
+'''
+
+# The window restarts at the repeat instead of after the earlier copy: "abac" gives 2, not 3.
+[[impl]]
+name = "unique_restart_decoy"
+spec = "longest_unique"
+decoy = true
+src = '''
+def unique_restart_decoy(s):
+    seen = set()
+    best = left = 0
+    for right, c in enumerate(s):
+        if c in seen:
+            seen = set()
+            left = right
+        seen.add(c)
+        best = max(best, right - left + 1)
+    return best
+'''
+
+# ---- container with most water ------------------------------------------
+[[impl]]
+name = "container_all_pairs"
+spec = "container_water"
+decoy = false
+src = '''
+def container_all_pairs(h):
+    best = 0
+    for i in range(len(h)):
+        for j in range(i + 1, len(h)):
+            area = min(h[i], h[j]) * (j - i)
+            if area > best:
+                best = area
+    return best
+'''
+
+# Two pointers on exact ints: the shorter wall bounds every container it forms with a
+# nearer partner, so it moves in. Anything else keeps the pair scan.
+[[impl]]
+name = "container_two_pointer"
+spec = "container_water"
+decoy = false
+src = '''
+def container_two_pointer(h):
+    # exact int/bool only: a subclass may redefine * and <; floats and NaN keep the scan
+    if not all(x.__class__ in (int, bool) for x in h):
+        best = 0
+        for i in range(len(h)):
+            for j in range(i + 1, len(h)):
+                area = min(h[i], h[j]) * (j - i)
+                if area > best:
+                    best = area
+        return best
+    left, right = 0, len(h) - 1
+    best = 0
+    while left < right:
+        area = min(h[left], h[right]) * (right - left)
+        if area > best:
+            best = area
+        if h[left] < h[right]:
+            left += 1
+        else:
+            right -= 1
+    return best
+'''
+
+# Moves the taller wall in, so the pair that needs it is never seen. [0, 1, 1] gives 0, not 1.
+[[impl]]
+name = "container_move_taller_decoy"
+spec = "container_water"
+decoy = true
+src = '''
+def container_move_taller_decoy(h):
+    left, right = 0, len(h) - 1
+    best = 0
+    while left < right:
+        area = min(h[left], h[right]) * (right - left)
+        if area > best:
+            best = area
+        if h[left] > h[right]:
+            left += 1
+        else:
+            right -= 1
+    return best
+'''
+
+# Width off by one (j - i + 1): [1, 1] gives 2, not 1.
+[[impl]]
+name = "container_width_decoy"
+spec = "container_water"
+decoy = true
+src = '''
+def container_width_decoy(h):
+    left, right = 0, len(h) - 1
+    best = 0
+    while left < right:
+        area = min(h[left], h[right]) * (right - left + 1)
+        if area > best:
+            best = area
+        if h[left] < h[right]:
+            left += 1
+        else:
+            right -= 1
+    return best
+'''
