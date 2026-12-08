@@ -15,6 +15,7 @@ from collections.abc import Callable
 from .air import (
     AIRExtractor,
     extract_air,
+    fast_form_certificate,
     function_locals,
     is_variable,
     param_names,
@@ -29,6 +30,7 @@ from .common import copy_args, is_unknown, load, same_behaviour
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES
+from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
 from .sarif import to_sarif_many
@@ -59,17 +61,30 @@ from .targets import (
 # --run is opt-in. Every call into the target is line-budgeted to stop runaways.
 
 
-def identify(fn: Callable, budget: int) -> tuple[str | None, int, str]:
+def _routed_candidates(n_args: int, patterns) -> list:
+    """Specs of this arity, the plausible ones first: affinity from the
+    mechanism matrix. Only the order; ties and unmeasured specs keep registry
+    order (stable sort), so worst case equals the plain scan."""
+    candidates = [spec for spec in SPECS.values() if spec.arity == n_args]
+    if patterns:
+        candidates.sort(key=lambda spec: -affinity(spec.name, patterns))
+    return candidates
+
+
+def identify(
+    fn: Callable, budget: int, patterns: list[str] | None = None
+) -> tuple[str | None, int, str]:
     """Which built-in specification does fn compute? Checked by running it on the
-    spec's full bounded-exhaustive + random case set (line-budgeted)."""
+    spec's full bounded-exhaustive + random case set (line-budgeted). `patterns`
+    (the function's static AIR tags) probes specs whose measured mechanism
+    matches first; only the order changes, never the result (specs are pairwise
+    distinct, see test_regression_no_two_specs_compute_the_same_function)."""
     # quadfix false positive: reports O(n^2) for the nested loops, but they run over the fixed SPECS
     # registry and each spec's fixed case set, not over the analysed program's size; each run is
     # line-budgeted.
     n_args = required_arity(fn)
     notes = []
-    for spec in SPECS.values():
-        if spec.arity != n_args:
-            continue
+    for spec in _routed_candidates(n_args, patterns):
         ex, rd = spec.cases()
         checked = 0
         for args, expected in itertools.chain(ex, rd):
@@ -505,7 +520,18 @@ def analyze_program(path: str, src: str, opts) -> dict:
         ):
             dyn["skipped"] = "async functions and generators are not executed"
             continue
-        spec_name, checked, note = identify(fn, opts.budget // 10)
+        if fast_form_certificate(air):
+            # measured over the library corpus: 0 of 98 slow implementations
+            # carry this certificate. It skips dynamic work only; hidden
+            # costs and hints still report above, because it never
+            # suppresses a static finding by itself.
+            dyn["skipped"] = (
+                "amortized container state, no hidden-cost pattern: the "
+                "fast-form certificate (never a slow implementation in the "
+                "library corpus)"
+            )
+            continue
+        spec_name, checked, note = identify(fn, opts.budget // 10, air.tags)
         dyn["identified_as"] = spec_name
         dyn["identification"] = (
             f"matches the `{spec_name}` oracle on {checked} inputs"
