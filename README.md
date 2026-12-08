@@ -351,6 +351,7 @@ report gives the largest length that was fully proved.
 | `substring_all` | every start of a pattern in a text, overlapping matches, the empty pattern at every position | Z-function over `pat + sentinel + text`, `str` only, timed (library); O(n + m), see the note below |
 | `longest_palindrome` | length of the longest palindromic substring | Manacher (library); O(n) |
 | `z_array` | for each position, the length of the longest prefix of the text matching there, 0 at position 0 | Z-function with a capped mirror seed (library); O(n) |
+| `prefix_function` | for each prefix, the length of its longest proper border (pi[0] = 0) | KMP border automaton (library); O(n) |
 | `ncr` | binomial coefficient `C(n, r)` for `0 <= r <= n` | `math.comb` on exact ints (library); constant factor over the factorial form, rewrite withheld when only that gain is measured |
 | `factorial` | `n!` for integers `n >= 0` | binary splitting: pairwise product tree, the running product below 512 factors, timed (library); subquadratic big-int work, rewrite withheld when the gain is not measured |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
@@ -441,6 +442,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `substring_all`: resuming after each match, like `str.count`, loses overlaps (`"aaa"`, `"aa"` gives `[0]`); the empty pattern matching nowhere (`"ab"`, `""`).
 - `longest_palindrome`: odd centres only (`"aa"` gives 1, not 2); even centres only (`"a"` gives 0, not 1).
 - `z_array`: the mirrored seed copied without the box-end cap (`"aaa"` gives `[0, 2, 2]`, not `[0, 2, 1]`).
+- `prefix_function`: a single fallback step instead of following the link chain (`"aaab"` gives `[0, 1, 2, 1]`, not `[0, 1, 2, 0]`).
 - `ncr`: division truncated before the next factor (`C(4, 2)` gives 4, not 6); numerator one factor too long (`C(2, 0)` gives 2, not 1).
 - `factorial`: an odd leftover factor dropped when pairing (`4!` gives 6, not 24); range one short (`2!` gives 1, not 2).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).

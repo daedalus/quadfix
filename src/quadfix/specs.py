@@ -649,6 +649,19 @@ def oracle_z_array(s):
     return out
 
 
+def oracle_prefix_function(s):
+    # pi[i] = length of the longest proper border of s[:i+1] (equal proper prefix
+    # and suffix): "ababaca" -> [0, 0, 1, 2, 3, 0, 1]
+    out = []
+    for i in range(len(s)):
+        best = 0
+        for k in range(1, i + 1):
+            if s[:k] == s[i + 1 - k : i + 1]:
+                best = k
+        out.append(best)
+    return out
+
+
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
@@ -2878,6 +2891,22 @@ SPECS: dict[str, Spec] = {
         1,
         "for each position, the length of the longest prefix of the text matching there (0 at 0)",
         oracle_z_array,
+        lambda: (("".join(t),) for n in range(8) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        lambda n, rng: [
+            ("a" * n,),
+            ("ab" * (n // 2),),
+            ("".join(rng.choice("ab") for _ in range(n)),),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "prefix_function": Spec(
+        "prefix_function",
+        1,
+        "for each prefix, the length of its longest proper border (pi[0] = 0)",
+        oracle_prefix_function,
         lambda: (("".join(t),) for n in range(8) for t in itertools.product("ab", repeat=n)),
         lambda rng: [
             ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)

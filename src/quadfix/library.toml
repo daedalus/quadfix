@@ -7325,3 +7325,59 @@ def z_nocap_decoy(s):
             lo, hi = i, i + z[i]
     return z
 '''
+
+# ---- prefix function (KMP borders) -----------------------------------------
+# Every border length of every prefix, longest last: O(n^3) slice compares in C.
+[[impl]]
+name = "pi_naive"
+spec = "prefix_function"
+decoy = false
+src = '''
+def pi_naive(s):
+    result = []
+    for i in range(len(s)):
+        best = 0
+        for k in range(1, i + 1):
+            if s[:k] == s[i + 1 - k : i + 1]:
+                best = k
+        result.append(best)
+    return result
+'''
+
+# KMP automaton: on a mismatch, fall back along border links pi[k - 1] until
+# the next character can extend. Each index is visited once. O(n).
+[[impl]]
+name = "pi_kmp"
+spec = "prefix_function"
+decoy = false
+src = '''
+def pi_kmp(s):
+    pi = [0] * len(s)
+    k = 0
+    for i in range(1, len(s)):
+        while k > 0 and s[k] != s[i]:
+            k = pi[k - 1]
+        if s[k] == s[i]:
+            k += 1
+        pi[i] = k
+    return pi
+'''
+
+# A single fallback step instead of following the link chain: "aaab" gives
+# [0, 1, 2, 1], not [0, 1, 2, 0].
+[[impl]]
+name = "pi_onejump_decoy"
+spec = "prefix_function"
+decoy = true
+src = '''
+def pi_onejump_decoy(s):
+    pi = [0] * len(s)
+    k = 0
+    for i in range(1, len(s)):
+        if k > 0 and s[k] != s[i]:
+            k = pi[k - 1]
+        if s[k] == s[i]:
+            k += 1
+        pi[i] = k
+    return pi
+'''
