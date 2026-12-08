@@ -30,6 +30,7 @@ from .common import copy_args, is_unknown, load, same_behaviour
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES
+from .mechanical import mechanical_edits
 from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
@@ -458,6 +459,58 @@ def surviving_edits(edits: list, failed: set[str]) -> list:
     return [e for e in kept if not e[3].startswith(HELPER_PREFIX) or e[4] in called]
 
 
+MECHANICAL_ORIGINS = {
+    "counting_while": "mechanical: counting while -> for range",
+    "queue_list": "mechanical: list-as-queue -> collections.deque",
+}
+
+
+def _queue_mechanical(t, fn, group, model, state) -> dict:
+    """Queue one mechanical pattern's byte edits as a single edit group (a
+    partial application would be broken) and return its report row."""
+    edits, originals, models, _helpers = state
+    pattern = group[0].pattern
+    key = f"{t.qualname}{FRAGMENT_MARK}mechanical:{pattern}"
+    for e in group:
+        edits.append((e.start, e.end, e.text, key, key, MECHANICAL_ORIGINS[pattern], e.rep_src))
+    originals[key] = fn
+    models[key] = model
+    return dict(
+        pattern=pattern,
+        lines=sorted({e.line for e in group}),
+        note=group[0].note,
+        rewrite="queued",
+    )
+
+
+def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
+    """Mechanical pattern rewrites for an unidentified function: counting
+    whiles -> for-range, list-as-queue -> deque. Each pattern's edits are
+    queued as one group (a partial application would be broken), and
+    write_rewrite verifies the rewritten function against the original on the
+    input model; a failed group is withheld whole."""
+    if not opts.rewrite:
+        return []  # the static hints already report the patterns themselves
+    found = mechanical_edits(t.node)
+    if not found:
+        return []
+    if model is None:
+        return [
+            dict(
+                pattern=pattern,
+                lines=sorted({e.line for e in found if e.pattern == pattern}),
+                note=next(e.note for e in found if e.pattern == pattern),
+                rewrite="refused: no input model to verify the enclosing function",
+            )
+            for pattern in sorted({e.pattern for e in found})
+        ]
+    patterns = sorted({e.pattern for e in found})
+    return [
+        _queue_mechanical(t, fn, [e for e in found if e.pattern == pattern], model, state)
+        for pattern in patterns
+    ]
+
+
 def analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
@@ -546,6 +599,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
             found = analyze_fragments(src, t, fn, path, opts, frag_model, state)
             if found:
                 dyn["fragments"] = found
+            mech = analyze_mechanical(t, fn, opts, frag_model, state)
+            if mech:
+                dyn["mechanical"] = mech
         model = SPECS[spec_name].worst if spec_name else user_model or guess_inputs(fn)
         if user_model is not None:
             model = user_model
@@ -657,7 +713,11 @@ def write_rewrite(
         fh.write(new_src)
     results = []
     namespace = load_target(opts.rewrite, new_src)
+    seen_keys = set()  # one edit group (several byte edits) verifies once
     for _s, _e, _t, qualname, spec_name, origin, _r in edits:
+        if qualname in seen_keys:
+            continue
+        seen_keys.add(qualname)
         if FRAGMENT_MARK in qualname:
             results.append(
                 verify_fragment_edit(
@@ -778,6 +838,9 @@ def print_report(report: dict) -> None:
             )
             if fr["rewrite"] and fr["rewrite"] != "queued":
                 print(f"   fragment rewrite {fr['rewrite']}")
+        for m in d.get("mechanical", []):
+            lines = ", ".join(map(str, m["lines"])) or "-"
+            print(f"   mechanical: lines {lines}: {m['note']}; rewrite {m['rewrite']}")
         if "rewrite_skipped" in d:
             print(f"   rewrite skipped: {d['rewrite_skipped']}")
         if "rewrite_refused" in d:

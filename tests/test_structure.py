@@ -30,6 +30,7 @@ LAYER = {
     "signatures": 2,
     "cegis": 3,
     "targets": 3,
+    "mechanical": 3,
     "fragments": 3,
     "sarif": 3,
     "proof": 4,
