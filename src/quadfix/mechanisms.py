@@ -47,6 +47,7 @@ SPEC_MECHANISM = {
     "drain": RUNNING_STATE,
     "duplicate": INDEXED_STATE,
     "edge_components": MONOTONIC,
+    "euler_quadratic_primes": INDEXED_STATE,
     "factorial": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,

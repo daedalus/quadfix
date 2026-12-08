@@ -8087,3 +8087,197 @@ def unique_intersection_guarded(xs, ys):
                 out.append(x)
         return out
 '''
+
+
+# ---- euler_quadratic_primes: coefficients of n^2 + a*n + b with the longest run of primes ----
+
+# Trial division for every value of every (a, b) pair: the double loop as
+# written first, updating the best pair at every step of the run.
+
+[[impl]]
+name = "euler_quadratic_primes_walk"
+spec = "euler_quadratic_primes"
+decoy = false
+src = '''
+def euler_quadratic_primes_walk(l):
+    def is_prime(x):
+        if x < 2:
+            return False
+        d = 2
+        while d * d <= x:
+            if x % d == 0:
+                return False
+            d += 1
+        return True
+
+    max_n = 0
+    max_a = 0
+    max_b = 0
+    for a in range(-l, l):
+        for b in range(-l, l):
+            c = True
+            n = -1
+            while c:
+                n += 1
+                c = is_prime(n * n + a * n + b)
+                if n > max_n:
+                    max_n = n
+                    max_a = a
+                    max_b = b
+    return max_n, max_a, max_b
+'''
+
+# The same search comparing once per pair, after the run ends.
+
+[[impl]]
+name = "euler_quadratic_primes_trial"
+spec = "euler_quadratic_primes"
+decoy = false
+src = '''
+def euler_quadratic_primes_trial(l):
+    def is_prime(x):
+        if x < 2:
+            return False
+        d = 2
+        while d * d <= x:
+            if x % d == 0:
+                return False
+            d += 1
+        return True
+
+    best = (0, 0, 0)
+    for a in range(-l, l):
+        for b in range(-l, l):
+            n = 0
+            while is_prime(n * n + a * n + b):
+                n += 1
+            if n > best[0]:
+                best = (n, a, b)
+    return best
+'''
+
+# n = 0 gives b, so only prime b can start a run: walk the primes below l, and
+# test values against a sieve. A run is shorter than 2b (n = 2b gives a
+# multiple of b above b), so the values stay below 6 l^2 + 2 l. Exact int l
+# only: anything else takes the plain loops (and raises where they raise).
+
+[[impl]]
+name = "euler_quadratic_primes_guarded"
+spec = "euler_quadratic_primes"
+decoy = false
+src = '''
+def euler_quadratic_primes_guarded(l):
+    if type(l) is not int:
+        best = (0, 0, 0)
+        for a in range(-l, l):
+            for b in range(-l, l):
+                n = 0
+                while True:
+                    x = n * n + a * n + b
+                    if x < 2 or any(x % d == 0 for d in range(2, int(x**0.5) + 1)):
+                        break
+                    n += 1
+                if n > best[0]:
+                    best = (n, a, b)
+        return best
+    limit = 6 * l * l + 2 * l + 2
+    sieve = bytearray([1]) * (limit + 1)
+    sieve[0] = sieve[1] = 0
+    for p in range(2, int(limit**0.5) + 1):
+        if sieve[p]:
+            sieve[p * p :: p] = bytes(len(range(p * p, limit + 1, p)))
+    primes_b = [b for b in range(2, l) if sieve[b]]
+    best = (0, 0, 0)
+    for a in range(-l, l):
+        for b in primes_b:
+            n = 1
+            while True:
+                x = n * n + a * n + b
+                if x < 2 or x > limit or not sieve[x]:
+                    break
+                n += 1
+            if n > best[0]:
+                best = (n, a, b)
+    return best
+'''
+
+# Upper bound of the ranges one too high: l = 2 finds b = 2.
+
+[[impl]]
+name = "euler_quadratic_primes_inclusive_decoy"
+spec = "euler_quadratic_primes"
+decoy = true
+src = '''
+def euler_quadratic_primes_inclusive_decoy(l):
+    limit = 6 * l * l + 2 * l + 10
+    sieve = bytearray([1]) * (limit + 1)
+    sieve[0] = sieve[1] = 0
+    for p in range(2, int(limit**0.5) + 1):
+        if sieve[p]:
+            sieve[p * p :: p] = bytes(len(range(p * p, limit + 1, p)))
+    best = (0, 0, 0)
+    for a in range(-l, l + 1):
+        for b in range(2, l + 1):
+            if not sieve[b]:
+                continue
+            n = 1
+            while 0 <= n * n + a * n + b <= limit and sieve[n * n + a * n + b]:
+                n += 1
+            if n > best[0]:
+                best = (n, a, b)
+    return best
+'''
+
+# Takes the last pair of a tie instead of the first.
+
+[[impl]]
+name = "euler_quadratic_primes_last_tie_decoy"
+spec = "euler_quadratic_primes"
+decoy = true
+src = '''
+def euler_quadratic_primes_last_tie_decoy(l):
+    limit = 6 * l * l + 2 * l + 10
+    sieve = bytearray([1]) * (limit + 1)
+    sieve[0] = sieve[1] = 0
+    for p in range(2, int(limit**0.5) + 1):
+        if sieve[p]:
+            sieve[p * p :: p] = bytes(len(range(p * p, limit + 1, p)))
+    best = (0, 0, 0)
+    for a in range(-l, l):
+        for b in range(2, l):
+            if not sieve[b]:
+                continue
+            n = 1
+            while 0 <= n * n + a * n + b <= limit and sieve[n * n + a * n + b]:
+                n += 1
+            if n >= best[0]:
+                best = (n, a, b)
+    return best
+'''
+
+# Counts 1 as prime: b = 1 starts a run whenever 1 + a + 1 is prime.
+
+[[impl]]
+name = "euler_quadratic_primes_one_decoy"
+spec = "euler_quadratic_primes"
+decoy = true
+src = '''
+def euler_quadratic_primes_one_decoy(l):
+    limit = 6 * l * l + 2 * l + 10
+    sieve = bytearray([1]) * (limit + 1)
+    sieve[0] = 0
+    for p in range(2, int(limit**0.5) + 1):
+        if sieve[p]:
+            sieve[p * p :: p] = bytes(len(range(p * p, limit + 1, p)))
+    best = (0, 0, 0)
+    for a in range(-l, l):
+        for b in range(1, l):
+            if not sieve[b]:
+                continue
+            n = 1
+            while 0 <= n * n + a * n + b <= limit and sieve[n * n + a * n + b]:
+                n += 1
+            if n > best[0]:
+                best = (n, a, b)
+    return best
+'''

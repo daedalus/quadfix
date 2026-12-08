@@ -841,6 +841,23 @@ def oracle_primes_upto(n):
     return [p for p in range(2, n + 1) if sum(p % d == 0 for d in range(1, p + 1)) == 2]
 
 
+def oracle_euler_quadratic_primes(m):
+    # over a, b in [-l, l): the pair whose n^2 + a*n + b is prime for n = 0..k-1 with k largest
+    # (first pair in a-major order on ties); (0, 0, 0) when no pair gives even one prime
+    def prime(x):
+        return x >= 2 and all(x % d for d in range(2, math.isqrt(x) + 1))
+
+    best = (0, 0, 0)
+    for a in range(-m, m):
+        for b in range(-m, m):
+            k = 0
+            while prime(k * k + a * k + b):
+                k += 1
+            if k > best[0]:
+                best = (k, a, b)
+    return best
+
+
 def oracle_transitive_closure(graph):
     # reach[i][j] = 1 iff a path of >= 1 edges leads i -> j: a lone node without a self loop reaches nothing
     n = len(graph)
@@ -3171,5 +3188,18 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)), list(range(n)))],
         ProofDomain(with_list=True),
         timed=True,
+    ),
+    "euler_quadratic_primes": Spec(
+        "euler_quadratic_primes",
+        1,
+        "(k, a, b) for a, b in [-l, l) maximising the run of primes n^2 + a*n + b for n = 0..k-1 (first pair on ties)",
+        oracle_euler_quadratic_primes,
+        lambda: ((m,) for m in range(-2, 16)),
+        lambda rng: [(rng.randint(0, 45),) for _ in range(120)],
+        # l grows with the size; the pair loop is quadratic in l, so keep the timed sizes tractable
+        lambda n, rng: [(n // 10 + 1,)],
+        ProofDomain(with_int=True),
+        timed=True,
+        guarded=True,
     ),
 }
