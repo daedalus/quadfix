@@ -36,6 +36,7 @@ from .targets import (
     load_target,
     parse_errors,
     required_arity,
+    suppression_reason,
     trace_run,
     wall_clock,
 )
@@ -260,6 +261,7 @@ FRAGMENT_MARK = "@"  # edit key `func@line`: a call site that replaces a fragmen
 HELPER_PREFIX = "_quadfix_"  # module-level function a call site delegates to
 FRAGMENT_CHECK_SIZES = [1, 2, 3, 5, 8, 13, 21, 34, 55]
 SLOPE_MARGIN = 0.3  # a replacement must beat the original by this much
+NO_REASON = "no reason given"  # a false-positive tag with no text after it
 
 
 def fragment_function(frag: Fragment, params: tuple[str, ...], namespace: dict, tag: str):
@@ -464,6 +466,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             amortized_loops=sum(l["amortized"] for l in air.loops),
             nested_loop_bound=air.naive_bound,
             estimated_bound=air.bound,
+            suppression=suppression_reason(t.node),
             amortization=air.evidence,
             hidden_costs=air.hidden,
             hints=air.hints,
@@ -656,6 +659,12 @@ def write_rewrite(
     return results
 
 
+def _print_suppression(f: dict) -> None:
+    if f["suppression"] is None:
+        return
+    print(f"   suppressed: {f['suppression'] or NO_REASON}")
+
+
 def print_report(report: dict) -> None:
     print(f"ACL analysis of {report['file']}")
     if report["parse_errors"]:
@@ -674,6 +683,7 @@ def print_report(report: dict) -> None:
             f"nested-loop bound: {f['nested_loop_bound']}   "
             f"estimated bound: {f['estimated_bound']}"
         )
+        _print_suppression(f)
         for e in f["amortization"]:
             print(f"   amortized: {e}")
         for h in f["hidden_costs"]:

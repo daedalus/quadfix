@@ -9,6 +9,7 @@ SARIF_VERSION = "2.1.0"
 INFORMATION_URI = "https://github.com/daedalus/quadfix"
 STDIN_URI = "stdin"
 QUADRATIC_DEGREE = 2
+SUPPRESSION_KIND = "inSource"  # a `# quadfix false positive:` comment
 
 RULE_QUADRATIC = "quadfix.quadratic"
 RULE_HIDDEN = "quadfix.hidden-cost"
@@ -46,6 +47,13 @@ def _result(rule_id: str, uri: str, line: int, text: str) -> dict:
     )
 
 
+def _suppressions(reason: str) -> list[dict]:
+    suppression = dict(kind=SUPPRESSION_KIND)
+    if reason:
+        suppression["justification"] = reason
+    return [suppression]
+
+
 def _quadratic_text(fn: dict) -> str:
     # e.g. "`f` is O(n^2) (nested-loop bound O(n^2)). hint; hint"
     parts = [f"`{fn['name']}` is {fn['estimated_bound']}"]
@@ -66,7 +74,10 @@ def to_sarif(report: dict) -> dict:
     results = []
     for fn in report["functions"]:
         if degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE:
-            results.append(_result(RULE_QUADRATIC, uri, fn["line"], _quadratic_text(fn)))
+            result = _result(RULE_QUADRATIC, uri, fn["line"], _quadratic_text(fn))
+            if fn.get("suppression") is not None:
+                result["suppressions"] = _suppressions(fn["suppression"])
+            results.append(result)
         for hidden in fn["hidden_costs"]:
             text = f"`{hidden['code']}`: {hidden['why']}"
             results.append(_result(RULE_HIDDEN, uri, hidden["line"], text))

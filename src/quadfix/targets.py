@@ -17,6 +17,8 @@ from .common import UNKNOWN, copy_args
 
 TRACKED_FILES: set[str] = set()
 
+SUPPRESS_TAG = "quadfix false positive:"  # `# quadfix false positive: REASON` inside a function
+
 
 CALL_SECONDS = 20.0  # wall-clock backstop for one call (POSIX, main thread)
 
@@ -101,6 +103,31 @@ class TargetFunction:
     node: object
     in_class: bool
     module_level: bool
+
+
+def _comment_text(node) -> str:
+    return ts_text(node).lstrip("#").strip()
+
+
+def suppression_reason(node) -> str | None:
+    """The reason given by a `# quadfix false positive: REASON` comment in the
+    node's own body (nested defs excluded), or None when there is no such comment.
+    The reason runs on through the comment lines that directly follow the tag;
+    it is empty when the tag has no text."""
+    comments = [n for n in own_walk(node) if n.type == "comment"]
+    for i, tagged in enumerate(comments):
+        text = _comment_text(tagged)
+        if not text.startswith(SUPPRESS_TAG):
+            continue
+        reason = [text[len(SUPPRESS_TAG) :].strip()]
+        last = tagged
+        for follow in comments[i + 1 :]:
+            if follow.start_point[0] != last.end_point[0] + 1:
+                break
+            reason.append(_comment_text(follow))
+            last = follow
+        return " ".join(part for part in reason if part)
+    return None
 
 
 def discover_functions(tree) -> list[TargetFunction]:

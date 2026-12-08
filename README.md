@@ -172,6 +172,18 @@ definition line (with the hints and any verified replacement), and one
 `quadfix.hidden-cost` note per hidden linear-work line. Upload with
 `github/codeql-action/upload-sarif`. Not schema-validated in tests.
 
+### `# quadfix false positive: REASON`: known false positives
+
+A comment starting with `quadfix false positive:` inside a function body (or at the top level,
+for the `<module>` entry) marks that function's bound as a known false positive. The reason
+runs on through the comment lines that directly follow. The comment must be inside the
+function: one above the `def`, in a nested function, or inside a string is ignored.
+
+The static finding itself is unchanged: the bound is still reported, with `suppressed: REASON`
+under it (`suppression` in `--json`). Under `--sarif` the `quadfix.quadratic` result gets an
+`inSource` suppression carrying the reason. Hidden-cost notes, rewrites and exit codes are not
+affected. The annotation is a human claim that quadfix does not verify.
+
 ### `--prove [N]`: bounded equivalence proofs (Z3)
 
 Testing checks a few thousand inputs drawn from small value sets. `--prove`
