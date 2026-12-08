@@ -530,6 +530,7 @@ def test_list_problem_proof_finds_the_decoy_and_proves_the_control(spec, slow, d
         ("gas_station", "gas_try_each", "gas_no_total_decoy"),
         ("merge_intervals", "intervals_pairwise", "intervals_open_decoy"),
         ("longest_unique", "unique_every_start", "unique_left_back_decoy"),
+        ("z_array", "z_naive", "z_nocap_decoy"),
     ],
 )
 def test_nested_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):

@@ -7267,3 +7267,61 @@ def falling_deque_decoy(c):
         dp = ndp
     return min(dp)
 '''
+
+# ---- z-array ---------------------------------------------------------------
+# Compare the prefix with the text at every start: O(n^2).
+[[impl]]
+name = "z_naive"
+spec = "z_array"
+decoy = false
+src = '''
+def z_naive(s):
+    result = [0] * len(s)
+    for i in range(1, len(s)):
+        k = 0
+        while i + k < len(s) and s[k] == s[i + k]:
+            k += 1
+        result[i] = k
+    return result
+'''
+
+# Z-box: a seed copied from the mirrored position is capped by the box end,
+# then extended; every successful comparison moves the box right. O(n).
+[[impl]]
+name = "z_function"
+spec = "z_array"
+decoy = false
+src = '''
+def z_function(s):
+    n = len(s)
+    z = [0] * n
+    lo = hi = 0
+    for i in range(1, n):
+        if i < hi:
+            z[i] = min(hi - i, z[i - lo])
+        while i + z[i] < n and s[z[i]] == s[i + z[i]]:
+            z[i] += 1
+        if i + z[i] > hi:
+            lo, hi = i, i + z[i]
+    return z
+'''
+
+# The mirrored seed is not capped by the box end: "aaa" gives [0, 2, 2], not [0, 2, 1].
+[[impl]]
+name = "z_nocap_decoy"
+spec = "z_array"
+decoy = true
+src = '''
+def z_nocap_decoy(s):
+    n = len(s)
+    z = [0] * n
+    lo = hi = 0
+    for i in range(1, n):
+        if i < hi:
+            z[i] = z[i - lo]
+        while i + z[i] < n and s[z[i]] == s[i + z[i]]:
+            z[i] += 1
+        if i + z[i] > hi:
+            lo, hi = i, i + z[i]
+    return z
+'''

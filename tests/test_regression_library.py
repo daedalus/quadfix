@@ -224,6 +224,7 @@ HAND = [
     ("container_water", ([1, 8, 6, 2, 5, 4, 8, 3, 7],), 49),
     ("falling_path_sum", ([[1, 2, 3], [4, 5, 6]],), 5),  # 1 then 4
     ("falling_path_sum", ([[-4, -3], [-3, -5]],), -9),  # -4 then -5; -3 -> -5 takes two steps
+    ("z_array", ("aabcaabxaa",), [0, 1, 0, 0, 3, 1, 0, 0, 2, 1]),  # prefix matches per start
 ]
 
 

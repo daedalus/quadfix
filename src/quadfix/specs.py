@@ -637,6 +637,18 @@ def oracle_min_pair_diff(a):
     )
 
 
+def oracle_z_array(s):
+    # z[i] = longest prefix of s matching s[i:], the whole of s at i = 0 by convention 0:
+    # "aabcaabxaa" -> [0, 1, 0, 0, 3, 1, 0, 0, 2, 1]
+    out = [0] * len(s)
+    for i in range(1, len(s)):
+        k = 0
+        while i + k < len(s) and s[k] == s[i + k]:
+            k += 1
+        out[i] = k
+    return out
+
+
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
@@ -2860,5 +2872,21 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
         timed=True,
+    ),
+    "z_array": Spec(
+        "z_array",
+        1,
+        "for each position, the length of the longest prefix of the text matching there (0 at 0)",
+        oracle_z_array,
+        lambda: (("".join(t),) for n in range(8) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        lambda n, rng: [
+            ("a" * n,),
+            ("ab" * (n // 2),),
+            ("".join(rng.choice("ab") for _ in range(n)),),
+        ],
+        ProofDomain(nested=True),
     ),
 }
