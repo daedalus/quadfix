@@ -46,6 +46,26 @@ python -m quadfix prog.py --json             # machine-readable report
 python -m quadfix prog.py --sarif out.sarif  # + SARIF 2.1.0 log for code scanning
 ```
 
+Every mode that reads files (`analyze`, the `quadfix FILE` shorthand and `prove`)
+expands its file arguments itself, so quoted patterns work in shells and CI
+runners that do not glob:
+
+```bash
+python -m quadfix "src/**/*.py" --json       # glob; ** recurses; matches are sorted, .py only
+python -m quadfix src/ tests/unit/           # a directory is searched recursively
+python -m quadfix a.py "lib/*.py" --sarif out.sarif   # one SARIF run for all files
+python -m quadfix "src/**/*.py" --rewrite fast/       # --rewrite takes a directory: fast/<relative path>
+python -m quadfix prove "src/**/*.py" f g -n 6        # files without both f and g are skipped
+```
+
+A single file behaves as before. With a glob, a directory or several arguments,
+`--json` prints a list with one report per file, the text report repeats per
+file, and the exit status is the worst of the files (`analyze`: 2 if a pattern
+matches nothing or a file cannot be read, else 1 if a rewrite fails; `prove`:
+2, then 1, then 3, then 0). Hidden directories and `__pycache__` are skipped,
+duplicates are dropped, and `-` (stdin) cannot be combined with other files.
+`demo` reads no files.
+
 ### Static analysis (default)
 
 Every function, method, nested function, async function, and top-level code that

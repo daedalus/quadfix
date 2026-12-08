@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .common import run_safe
+from .paths import expand_paths
 from .specs import SPECS, ProofDomain
 from .targets import load_target, required_arity
 
@@ -518,15 +519,66 @@ def domain_for(spec_name: str | None, fn: Callable, nonneg: bool = False) -> Pro
     return ProofDomain(with_k=required_arity(fn) == 2, nonneg=nonneg)
 
 
+PROVE_EXIT = {"proved": 0, "counterexample": 1}
+EXIT_INCONCLUSIVE = 3
+EXIT_USAGE = 2
+EXIT_PRIORITY = (EXIT_USAGE, 1, EXIT_INCONCLUSIVE, 0)  # the worst status wins across files
+
+
+def _prove_file(path: str, opts, many: bool) -> tuple[int | None, dict | None]:
+    """(exit status, report) for one file; (None, None) when a file of several lacks the
+    functions, which is skipped rather than an error."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+    except OSError as exc:
+        print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
+        return EXIT_USAGE, None
+    namespace = load_target(path, src)
+    fns = []
+    for name in (opts.first, opts.second):
+        fn = namespace.get(name)
+        if inspect.isfunction(fn):
+            fns.append(fn)
+            continue
+        if many:
+            print(f"{path}: skipped ({name} is not a module-level function)", file=sys.stderr)
+            return None, None
+        print(f"acl: {name} is not a module-level function in {path}", file=sys.stderr)
+        return EXIT_USAGE, None
+    arities = [required_arity(f) for f in fns]
+    if arities[0] != arities[1] or arities[0] not in (1, 2):
+        print(
+            f"acl: both functions must take (list) or (list, k) as required "
+            f"parameters; found {arities[0]} and {arities[1]}",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE, None
+    proof = prove_equivalent(
+        fns[0], fns[1], domain_for(None, fns[0], opts.nonneg), opts.max_len, opts.timeout
+    )
+    if not opts.json:
+        label = f"{path}: " if many else ""
+        print(f"{label}{opts.first} vs {opts.second}: {proof.summary()}")
+    return PROVE_EXIT.get(proof.status, EXIT_INCONCLUSIVE), dict(file=path, **proof.as_dict())
+
+
 def run_prove(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quadfix prove",
         description="Prove two functions of a Python file equivalent on every "
         "integer list up to a length bound (Z3), or find the "
         "smallest counterexample. A second parameter is treated as "
-        "a window size k and enumerated over 1..n+1.",
+        "a window size k and enumerated over 1..n+1. Several files "
+        "(globs, directories) are proved one by one; files without "
+        "both functions are skipped.",
     )
-    parser.add_argument("file", help="Python file (its top-level code is executed)")
+    parser.add_argument(
+        "files",
+        nargs="+",
+        metavar="FILE",
+        help="Python file, glob (quoted, ** recurses) or directory (its top-level code is executed)",
+    )
     parser.add_argument("first", help="module-level function name")
     parser.add_argument("second", help="module-level function name")
     parser.add_argument(
@@ -541,35 +593,23 @@ def run_prove(argv: list[str]) -> int:
     parser.add_argument("--json", action="store_true")
     opts = parser.parse_args(argv)
     require_z3()
-    try:
-        with open(opts.file, encoding="utf-8") as fh:
-            src = fh.read()
-    except OSError as exc:
-        print(f"acl: cannot read {opts.file}: {exc}", file=sys.stderr)
-        return 2
-    namespace = load_target(opts.file, src)
-    fns = []
-    for name in (opts.first, opts.second):
-        fn = namespace.get(name)
-        if not inspect.isfunction(fn):
-            print(f"acl: {name} is not a module-level function in {opts.file}", file=sys.stderr)
-            return 2
-        fns.append(fn)
-    arities = [required_arity(f) for f in fns]
-    if arities[0] != arities[1] or arities[0] not in (1, 2):
-        print(
-            f"acl: both functions must take (list) or (list, k) as required "
-            f"parameters; found {arities[0]} and {arities[1]}",
-            file=sys.stderr,
-        )
-        return 2
-    proof = prove_equivalent(
-        fns[0], fns[1], domain_for(None, fns[0], opts.nonneg), opts.max_len, opts.timeout
-    )
-    if opts.json:
+    expansion = expand_paths(opts.files)
+    for pattern in expansion.unmatched:
+        print(f"acl: no files match {pattern}", file=sys.stderr)
+    many = len(opts.files) > 1 or expansion.paths != opts.files
+    statuses = [EXIT_USAGE] if expansion.unmatched or not expansion.paths else []
+    reports = []
+    for path in expansion.paths:
+        status, report = _prove_file(path, opts, many)
+        if status is not None:
+            statuses.append(status)
+        if report:
+            reports.append(report)
+    if not statuses:  # every file was skipped: nothing was proved
+        print("acl: no file defines both functions", file=sys.stderr)
+        return EXIT_USAGE
+    if opts.json and reports:
         import json
 
-        print(json.dumps(proof.as_dict(), indent=2))
-    else:
-        print(f"{opts.first} vs {opts.second}: {proof.summary()}")
-    return {"proved": 0, "counterexample": 1}.get(proof.status, 3)
+        print(json.dumps(reports if many else reports[0], indent=2))
+    return next(code for code in EXIT_PRIORITY if code in statuses)

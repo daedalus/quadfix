@@ -41,6 +41,9 @@ Standalone tool - analyze ANY Python program:
     python -m quadfix prog.py --run -f two_sum --input-gen \
         'lambda n, rng: [(list(range(n)), -1)]'   # custom input model
     python -m quadfix prog.py --json            # machine-readable report
+    python -m quadfix "src/**/*.py" pkg/ --json # globs and directories expand here, so a
+                                             # quoted pattern works without shell globbing;
+                                             # --rewrite then takes a directory
     python -m quadfix prog.py --rewrite fast.py --prove [N]
                                              # + Z3 proof that each rewritten
                                              #   function equals the original for
@@ -82,9 +85,10 @@ from .demo import run_demo
 from .proof import run_prove
 
 USAGE = """usage:
-  quadfix analyze FILE [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json] ...
-  quadfix FILE ...            (shorthand for analyze)
-  quadfix prove FILE F G [-n N] [--nonneg]   (Z3 bounded equivalence proof)
+  quadfix analyze FILE... [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json] ...
+  quadfix FILE...             (shorthand for analyze)
+  quadfix prove FILE... F G [-n N] [--nonneg]   (Z3 bounded equivalence proof)
+  FILE is a file, a glob ("src/**/*.py", quote it), a directory, or - (analyze only).
   quadfix demo [--quick] [--mutants N] [--seed S] [--show-source]
   quadfix                     (same as demo)
 Run `quadfix analyze -h` or `quadfix demo -h` for all options."""

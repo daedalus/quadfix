@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import inspect
 import itertools
+import os
 import random
 import sys
 import time
@@ -27,8 +29,9 @@ from .common import copy_args, is_unknown, load, same_behaviour
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES
+from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
-from .sarif import to_sarif
+from .sarif import to_sarif_many
 from .specs import SPECS, Counterexample, shapes
 from .targets import (
     BudgetExceeded,
@@ -616,6 +619,7 @@ def write_rewrite(
     withheld: the file is written again without them."""
     if not edits:
         return []
+    os.makedirs(os.path.dirname(opts.rewrite) or ".", exist_ok=True)
     prove_n = getattr(opts, "prove", None)
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
     new_src = _rewritten_source(src, edits)
@@ -768,9 +772,76 @@ def print_report(report: dict) -> None:
             print("     NOT APPLIED: the output file keeps the original function")
 
 
-def run_analyze(argv: list[str]) -> int:
+def _input_error(paths: list[str], rewrite: str | None) -> str | None:
+    if STDIN_ARG in paths and len(paths) > 1:
+        return "- (stdin) cannot be combined with other files"
+    if rewrite and len(paths) > 1 and os.path.exists(rewrite) and not os.path.isdir(rewrite):
+        return f"--rewrite needs a directory for more than one file: {rewrite}"
+    return None
+
+
+def _read_source(path: str) -> tuple[str, str] | None:
+    if path == STDIN_ARG:
+        return "<stdin>", sys.stdin.read()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return path, fh.read()
+    except OSError as exc:
+        print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
+        return None
+
+
+def _rewrite_targets(paths: list[str], out: str | None) -> list[str | None]:
+    """OUT itself for one file; for several, OUT/<path relative to their common directory>."""
+    if not out or len(paths) == 1:
+        return [out] * len(paths)
+    absolute = [os.path.abspath(p) for p in paths]
+    root = os.path.commonpath([os.path.dirname(p) for p in absolute])
+    return [os.path.join(out, os.path.relpath(p, root)) for p in absolute]
+
+
+def _analyze_files(paths: list[str], opts) -> tuple[list[dict], bool]:
+    """(reports, whether any file could not be read), in argument order."""
+    reports, unreadable = [], False
+    for path, target in zip(paths, _rewrite_targets(paths, opts.rewrite)):
+        loaded = _read_source(path)
+        if loaded is None:
+            unreadable = True
+            continue
+        file_opts = copy.copy(opts)
+        file_opts.rewrite = target
+        reports.append(analyze_program(*loaded, file_opts))
+    return reports, unreadable
+
+
+def _write_sarif(out: str, reports: list[dict]) -> bool:
     import json
 
+    try:
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(to_sarif_many(reports), fh, indent=2)
+            fh.write("\n")
+    except OSError as exc:
+        print(f"acl: cannot write {out}: {exc}", file=sys.stderr)
+        return False
+    return True
+
+
+def _print_reports(reports: list[dict], as_json: bool, many: bool) -> None:
+    import json
+
+    if not reports:
+        return
+    if as_json:
+        print(json.dumps(reports if many else reports[0], indent=2, default=str))
+        return
+    for i, report in enumerate(reports):
+        if i:
+            print()
+        print_report(report)
+
+
+def run_analyze(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quadfix analyze",
         description="Analyze any Python program: loop structure and complexity "
@@ -778,7 +849,13 @@ def run_analyze(argv: list[str]) -> int:
         "hints; with --run also behavioural identification, measured "
         "growth and verified rewrites.",
     )
-    parser.add_argument("file", help="Python file to analyze, or - for stdin")
+    parser.add_argument(
+        "files",
+        nargs="+",
+        metavar="FILE",
+        help="Python files, globs (quoted, ** recurses), directories (recursive), or - for "
+        "stdin; --rewrite then takes a directory",
+    )
     parser.add_argument(
         "-f",
         "--function",
@@ -796,7 +873,7 @@ def run_analyze(argv: list[str]) -> int:
         "--rewrite",
         metavar="OUT",
         help="write a copy with identified functions replaced by "
-        "verified faster versions (implies --run)",
+        "verified faster versions (implies --run); a directory for several files",
     )
     parser.add_argument(
         "--input-gen",
@@ -847,28 +924,19 @@ def run_analyze(argv: list[str]) -> int:
     opts.run = opts.run or bool(opts.rewrite) or opts.prove is not None
     if opts.prove is not None:
         require_z3()
-    if opts.file == "-":
-        path, src = "<stdin>", sys.stdin.read()
-    else:
-        path = opts.file
-        try:
-            with open(path, encoding="utf-8") as fh:
-                src = fh.read()
-        except OSError as exc:
-            print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
-            return 2
-    report = analyze_program(path, src, opts)
-    if opts.sarif:
-        try:
-            with open(opts.sarif, "w", encoding="utf-8") as fh:
-                json.dump(to_sarif(report), fh, indent=2)
-                fh.write("\n")
-        except OSError as exc:
-            print(f"acl: cannot write {opts.sarif}: {exc}", file=sys.stderr)
-            return 2
-    if opts.json:
-        print(json.dumps(report, indent=2, default=str))
-    else:
-        print_report(report)
-    failed = any(not r["verified"] for r in report["rewrites"])
+    expansion = expand_paths(opts.files)
+    for pattern in expansion.unmatched:
+        print(f"acl: no files match {pattern}", file=sys.stderr)
+    usage_error = _input_error(expansion.paths, opts.rewrite)
+    if usage_error:
+        print(f"acl: {usage_error}", file=sys.stderr)
+        return 2
+    reports, unreadable = _analyze_files(expansion.paths, opts)
+    many = len(opts.files) > 1 or expansion.paths != opts.files
+    if opts.sarif and reports and not _write_sarif(opts.sarif, reports):
+        return 2
+    _print_reports(reports, opts.json, many)
+    failed = any(not r["verified"] for report in reports for r in report["rewrites"])
+    if unreadable or expansion.unmatched or not reports:
+        return 2
     return 1 if failed else 0

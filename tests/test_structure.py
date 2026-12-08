@@ -21,6 +21,7 @@ PKG = Path(__file__).resolve().parents[1] / "src" / "quadfix"
 # A module may import only modules with a strictly lower layer.
 LAYER = {
     "common": 0,
+    "paths": 0,
     "specs": 1,
     "library": 1,
     "air": 2,

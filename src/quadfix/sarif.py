@@ -64,11 +64,7 @@ def _quadratic_text(fn: dict) -> str:
     return " ".join([text, *fn["hints"]])
 
 
-def to_sarif(report: dict) -> dict:
-    """Map an `analyze_program` report to a SARIF log: one result per quadratic
-    function (at its definition) and one per hidden-cost line."""
-    from . import __version__  # deferred: the package defines it after its imports
-
+def _report_results(report: dict) -> list[dict]:
     path = report["file"].replace("\\", "/")
     uri = STDIN_URI if path == "<stdin>" else path
     results = []
@@ -81,9 +77,23 @@ def to_sarif(report: dict) -> dict:
         for hidden in fn["hidden_costs"]:
             text = f"`{hidden['code']}`: {hidden['why']}"
             results.append(_result(RULE_HIDDEN, uri, hidden["line"], text))
+    return results
+
+
+def to_sarif_many(reports: list[dict]) -> dict:
+    """One SARIF log, one run, for several `analyze_program` reports: one result per
+    quadratic function (at its definition) and one per hidden-cost line, per file."""
+    from . import __version__  # deferred: the package defines it after its imports
+
+    results = [result for report in reports for result in _report_results(report)]
     driver = dict(name="quadfix", version=__version__, informationUri=INFORMATION_URI, rules=RULES)
     return {
         "$schema": SARIF_SCHEMA,
         "version": SARIF_VERSION,
         "runs": [dict(tool=dict(driver=driver), results=results)],
     }
+
+
+def to_sarif(report: dict) -> dict:
+    """Map an `analyze_program` report to a SARIF log."""
+    return to_sarif_many([report])
