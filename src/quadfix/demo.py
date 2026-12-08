@@ -154,7 +154,7 @@ def run_demo(argv: list[str]) -> int:
         check(growth[name].label == "~n", f"{name} should measure ~n")
 
     # ------------------------------------------------------------------ 5
-    section("5. CEGIS - synthesis from the specification over two sketches")
+    section("5. CEGIS - synthesis from the specification over program sketches")
     space = sum(1 for s in SKETCHES for _ in s.space())
     print(f"  Sketches: {', '.join(s.name for s in SKETCHES)}  ({space} candidates per spec)")
     synthesized: dict[str, Impl] = {}
@@ -206,9 +206,22 @@ def run_demo(argv: list[str]) -> int:
                 print("       | " + line)
     check(
         set(synthesized)
-        == {"nearest", "window", "histogram", "sliding_window_min", "prefix_max", "prefix_min"},
-        "CEGIS should solve nearest, window, histogram, sliding_window_min, prefix_max, "
-        "and prefix_min",
+        == {
+            # the frontier/resolve pair since the beginning
+            "nearest",
+            "window",
+            "histogram",
+            "sliding_window_min",
+            "prefix_max",
+            "prefix_min",
+            # the running, best and index families (tools/cegis_bench.py)
+            "suffix_max",
+            "max_profit",
+            "max_subarray_ninf",
+            "pair_count_diff",
+        },
+        "CEGIS should solve the specs the sketches were measured to cover "
+        "(tools/cegis_bench.py)",
     )
 
     # ------------------------------------------------------------------ 6

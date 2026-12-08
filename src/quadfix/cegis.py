@@ -80,6 +80,77 @@ def resolve_template(h: dict) -> str:
     )
 
 
+def running_template(h: dict) -> str:
+    """Running-aggregate sketch: one scalar state folded over the input,
+    emitted per step; the reversed direction covers suffix aggregates."""
+    body = [
+        "def synth(a):",
+        f"    acc = {h['init']}",
+        "    out = []",
+        f"    for x in {'reversed(a)' if h['reverse'] else 'a'}:",
+        f"        acc = {h['combine']}",
+        "        out.append(acc)",
+    ]
+    if h["reverse"]:
+        body.append("    out.reverse()")
+    body.append("    return out")
+    return "\n".join(body) + "\n"
+
+
+def best_template(h: dict) -> str:
+    """Best-so-far sketch: fold one scalar state, keep the best value seen,
+    return it. Covers the Kadane / max-profit family."""
+    return (
+        "\n".join(
+            [
+                "def synth(a):",
+                f"    acc = {h['init']}",
+                f"    best = {h['start']}",
+                "    for x in a:",
+                f"        acc = {h['combine']}",
+                f"        best = {h['keep']}",
+                "    return best",
+            ]
+        )
+        + "\n"
+    )
+
+
+def index_template(h: dict) -> str:
+    """Index-state sketch: a set/dict of seen values, probed (and possibly
+    answered from) before each record. Covers the seen-set / complement-dict
+    family; the guarded library forms stay, because specs whose case sets
+    include NaN, floats or unhashable values reject the unguarded filling."""
+    probe, result = {
+        "none": ("pass", "out"),
+        "first_value": ("if x in seen: return x", "None"),
+        "first_index": ("if x in seen: return i", "None"),
+        "positions": ("if x in seen: out.append(seen[x])", "out"),
+        "pairs_at_k": ("total += seen.get(x - k, 0)", "total"),
+        "complement": ("if k - x in seen: return (seen[k - x], x)", "None"),
+    }[h["probe"]]
+    record, container = {
+        "add": ("seen.add(x)", "set()"),
+        "index": ("seen[x] = i", "{}"),
+        "count": ("seen[x] = seen.get(x, 0) + 1", "{}"),
+    }[h["record"]]
+    return (
+        "\n".join(
+            [
+                f"def synth({'a, k' if h['target'] else 'a'}):",
+                f"    seen = {container}",
+                "    total = 0",
+                "    out = []",
+                "    for i, x in enumerate(a):",
+                f"        {probe}",
+                f"        {record}",
+                f"    return {result}",
+            ]
+        )
+        + "\n"
+    )
+
+
 SKETCHES = [
     Sketch(
         "frontier",
@@ -99,6 +170,41 @@ SKETCHES = [
             "width": ["i - left - 1", "i - left", "i - j", "j - left"],
         },
         resolve_template,
+    ),
+    Sketch(
+        "running",
+        {
+            "init": ["0", "float('-inf')", "float('inf')"],
+            "combine": ["acc + x", "max(acc, x)", "min(acc, x)", "max(x, acc + x)"],
+            "reverse": [False, True],
+        },
+        running_template,
+    ),
+    Sketch(
+        "best",
+        {
+            "init": ["0", "float('-inf')", "float('inf')"],
+            "start": ["0", "float('-inf')", "float('inf')"],
+            "combine": ["acc + x", "max(x, acc + x)", "min(acc, x)"],
+            "keep": ["max(best, acc)", "min(best, acc)", "max(best, x - acc)"],
+        },
+        best_template,
+    ),
+    Sketch(
+        "index",
+        {
+            "probe": [
+                "none",
+                "first_value",
+                "first_index",
+                "positions",
+                "pairs_at_k",
+                "complement",
+            ],
+            "record": ["add", "index", "count"],
+            "target": [False, True],
+        },
+        index_template,
     ),
 ]
 

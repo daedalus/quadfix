@@ -30,7 +30,7 @@ WIRING = {
     ),
     "suffix_max": (
         "def tail_max(a):\n    return [max(a[i:]) for i in range(len(a))]\n",
-        "library smax_running",
+        "synthesized by CEGIS",  # the running sketch solves it, reversed prefix max
     ),
     "prefix_min": (
         "def head_min(a):\n    return [min(a[: i + 1]) for i in range(len(a))]\n",

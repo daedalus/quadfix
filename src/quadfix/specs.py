@@ -60,6 +60,7 @@ class Spec:
         worst,
         proof_domain=ProofDomain(),
         timed=False,
+        guarded=False,
     ):
         self.name = name
         self.arity = arity_
@@ -72,6 +73,13 @@ class Spec:
         # work hides in C builtins on a container the static pass cannot type (a
         # parameter): always time the worst case, not only when the bound exceeds it
         self.timed = timed
+        # the linear mechanisms for this problem assume exact int/bool
+        # arithmetic: an int subclass may redefine + or -, so the linear form
+        # is only valid behind the exact-type guard (with the naive scan as
+        # fallback) that every guarded library impl carries. Synthesized
+        # (unguarded) replacements must not take over: replacement_for keeps
+        # the library form for these specs.
+        self.guarded = guarded
         self._cases = None
 
     def cases(self):
@@ -1393,6 +1401,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
         ProofDomain(with_k=True),
+        guarded=True,
     ),
     "interleave": Spec(
         "interleave",
@@ -1803,6 +1812,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "suffix_max": Spec(
         "suffix_max",
@@ -1983,6 +1993,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "max_subarray": Spec(
         "max_subarray",
@@ -1994,6 +2005,7 @@ SPECS: dict[str, Spec] = {
             ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],) for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "subarray_sum_k": Spec(
         "subarray_sum_k",
@@ -2007,6 +2019,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
         ProofDomain(with_target=True),
+        guarded=True,
     ),
     "pair_count_diff": Spec(
         "pair_count_diff",
@@ -2020,6 +2033,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
         ProofDomain(with_target=True),
+        guarded=True,
     ),
     "longest_consecutive": Spec(
         "longest_consecutive",
@@ -2031,6 +2045,7 @@ SPECS: dict[str, Spec] = {
             ([rng.randint(-6, 6) for _ in range(rng.randint(0, 20))],) for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "prepend_build": Spec(
         "prepend_build",
@@ -2123,6 +2138,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "substring_all": Spec(
         "substring_all",
@@ -2179,6 +2195,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, n // 2), (n, n), (n, 1), (2 * n, n)],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "factorial": Spec(
         "factorial",
@@ -2263,6 +2280,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "max_product": Spec(
         "max_product",
@@ -2280,6 +2298,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "closest_pair": Spec(
         "closest_pair",
@@ -2292,6 +2311,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "longest_palindrome_str": Spec(
         "longest_palindrome_str",
@@ -2589,6 +2609,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
         ProofDomain(nonneg=True),
+        guarded=True,
     ),
     "min_window": Spec(
         "min_window",
@@ -2629,6 +2650,7 @@ SPECS: dict[str, Spec] = {
             ([1] * (n - 1) + [0],),
             ([1, -1] * (n // 2),),
         ],
+        guarded=True,
     ),
     "candy": Spec(
         "candy",
@@ -2660,6 +2682,7 @@ SPECS: dict[str, Spec] = {
         # every start but the last runs to the final station before the tank fails
         lambda n, rng: [([1] * (n - 1) + [0], [1] * n), ([1] * n, [1] * n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "rotate_array": Spec(
         "rotate_array",
@@ -2709,6 +2732,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [([rng.randint(0, 4) for _ in range(rng.randint(0, 25))],) for _ in range(300)],
         lambda n, rng: [([n] * n,), (list(range(n)),), ([1] * n,)],
         ProofDomain(nonneg=True),
+        guarded=True,
     ),
     "longest_unique": Spec(
         "longest_unique",
@@ -2734,5 +2758,6 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
         ProofDomain(nonneg=True),
+        guarded=True,
     ),
 }

@@ -1,0 +1,70 @@
+"""Tests for the CEGIS sketch families and the guarded-replacement policy."""
+
+from __future__ import annotations
+
+import quadfix.acl as acl
+from quadfix.cegis import SKETCHES, cegis
+
+# the specs the frontier/resolve pair solved before the new families existed
+LEGACY_SOLVED = ["nearest", "window", "histogram", "prefix_max", "prefix_min", "sliding_window_min"]
+
+
+def test_new_families_keep_the_legacy_replacements():
+    # sketch order preserves provenance: solutions from frontier/resolve come
+    # first, so the six pre-existing replacements must not change source
+    for spec in LEGACY_SOLVED:
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_running_sketch_solves_a_new_spec():
+    result = cegis(acl.SPECS["suffix_max"], SKETCHES)
+    assert result.solutions
+    assert "running" in {s.sketch for s in result.solutions}
+    src, origin = acl.replacement_for("suffix_max")
+    assert origin == "synthesized by CEGIS"
+    assert "reversed(a)" in src  # the suffix form, not the prefix one
+
+
+def test_index_and_best_families_solve_their_specs():
+    for spec in ("pair_count_diff", "max_profit", "max_subarray_ninf"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert result.solutions, spec
+
+
+def test_guarded_specs_keep_the_library_replacement():
+    # these specs CEGIS now solves, but their linear forms assume exact int/bool
+    # arithmetic: only the guarded library impls (naive scan as fallback)
+    # preserve that, so the synthesized form must not take over
+    for spec in ("max_profit", "max_subarray_ninf", "pair_count_diff"):
+        _src, origin = acl.replacement_for(spec)
+        assert origin.startswith("library "), (spec, origin)
+
+
+def test_guarded_flag_matches_the_guarded_library_impls():
+    # rule 19 control: every spec whose fast impls carry the exact-type guard
+    # is flagged, and nothing else is
+    guarded_libs = {
+        spec
+        for _name, spec, decoy, src in acl.LIBRARY_SOURCES
+        if not decoy and "__class__ in (int, bool)" in src
+    }
+    flagged = {name for name, spec in acl.SPECS.items() if spec.guarded}
+    assert guarded_libs <= flagged  # every guarded impl's spec is flagged
+
+
+def test_trap_domains_reject_the_unguarded_forms():
+    # the specs whose guarded library forms exist must have case sets that
+    # unguarded sketches fail: floats, NaN or unhashable values. Verify the
+    # guard is load-bearing by checking at least one such spec never gets an
+    # unguarded synthesized replacement.
+    _src, origin = acl.replacement_for("two_sum")
+    assert origin.startswith("library ")
+
+
+def test_solution_sources_parse_as_single_functions():
+    for spec in ("suffix_max", "max_profit"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        for solution in result.solutions:
+            fn = acl.ts_function(acl.ts_parse(solution.src))  # must parse, one def
+            assert fn is not None

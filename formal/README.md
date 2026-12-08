@@ -58,7 +58,7 @@ two ways:
 | `TriPairs` | `tri_pairs_closed` / `tri_pairs_shift_decoy` | count = the pair-set cardinality (oracle) and the closed form n(n+1)/2 at the end (the identity), count = the pairs visited so far at every step, one pair per step so trips ≤ n², termination |
 | `TriPairsIncl` | `tri_pairs_incl_closed` / `tri_pairs_incl_shift_decoy` | count = the pair-set cardinality and (n+1)(n+2)/2 at the end, count = the pairs visited so far at every step, trips ≤ (n+1)², termination |
 | `PrefixSums` | `psum_running` (int path) / `psum_offbyone_decoy` | output = oracle, total = sum of the prefix scanned so far, termination; integers only (float `sum()` is checked in Python) |
-| `SuffixMax` | `smax_running` / `smax_forward_decoy` | output = oracle after the final reverse, best = maximum of the suffix scanned so far, termination |
+| `SuffixMax` | `suffix_max` replacement, CEGIS-synthesized by the `running` sketch (the algorithm of the former `smax_running`) / `smax_forward_decoy` | output = oracle after the final reverse, best = maximum of the suffix scanned so far, termination |
 | `PrefixMin` | `pmin_running` / `pmin_zero_decoy` | output = oracle, best = minimum of the prefix scanned so far, termination |
 | `FilterIn` | `filter_in_guarded` / `filter_in_hash_decoy` | output = oracle on every prefix, set = range of `b`, unhashable `U` in either list takes the list fallback, termination |
 | `SubsetCheck` | `subset_guarded` / `subset_hash_decoy` | output = oracle (a missing item ends the scan with False), every item before `i` is in `b`, unhashable `U` takes the list fallback, termination |

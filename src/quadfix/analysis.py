@@ -178,10 +178,12 @@ RANK_TIME_SIZES = [250, 500, 1000, 2000]  # wall clock: sees work inside C built
 
 def replacement_for(spec_name: str) -> tuple[str, str] | None:
     """(source, origin) of a verified linear replacement: CEGIS first, otherwise
-    the best non-decoy library implementation."""
+    the best non-decoy library implementation. Guarded specs keep the library
+    form: their linear mechanisms assume exact int/bool arithmetic, and only the
+    library's guarded impls (naive scan as fallback) preserve that."""
     if spec_name not in _REPLACEMENTS:
         result = cegis(SPECS[spec_name], SKETCHES)
-        if result.solutions:
+        if result.solutions and not SPECS[spec_name].guarded:
             _REPLACEMENTS[spec_name] = (result.solutions[0].src, "synthesized by CEGIS")
         else:
             # Rank by growth. Where the static bound exceeds the line counts,
