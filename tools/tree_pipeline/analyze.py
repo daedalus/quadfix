@@ -12,6 +12,7 @@ library.toml (impl sources, for token diffs) and produces <out>/analysis.json:
   nearmiss       decoy token-diff analysis (names masked): edit sizes, mutation
                  categories, minimal mutants, closest-sibling classes
   clones         impls sharing an identical normalized tree
+  mechanisms     the SPEC_MECHANISM join: pattern tags x rewrite mechanism, table drift
   predictability LOO-CV decision-tree experiments (A: complexity, B/B2: decoys,
                  C: family slow-vs-fast)
   hidden         hidden-cost quadratics vs amortized fast impls
@@ -496,6 +497,57 @@ for k, v in predictability.items():
     if v["acc"] is not None:
         print(f"  {k}) {v['desc']}: acc {v['acc']:.3f} vs baseline {v['base']:.3f} (n={v['n']})")
 
+# ---- mechanisms: the rewrite-mechanism matrix (mechanisms.py) -------------------
+# Joins the repo's SPEC_MECHANISM table with the slow impls' AIR pattern tags:
+# which pattern resolves to which rewrite family, and whether the table still
+# matches the library (every entry needs a linear non-decoy fast impl).
+from quadfix.mechanisms import SPEC_MECHANISM  # noqa: E402
+
+linear_fast = defaultdict(set)  # spec -> names of its subquadratic-or-better non-decoys
+for r in ROWS:
+    if not r["decoy"] and r["cls"] in FAST_STRA:
+        linear_fast[r["spec"]].add(r["name"])
+# a guarded fast impl keeps its quadratic fallback, so its static class is
+# quadratic: this list is information, not a validity check
+no_linear_fast = sorted(s for s in SPEC_MECHANISM if not linear_fast.get(s))
+missing_specs = sorted(s for s in SPEC_MECHANISM if s not in by_spec)
+unmeasured_linear = sorted(s for s in linear_fast if s not in SPEC_MECHANISM)
+
+# one row per spec: the union of its slow impls' tags -> its mechanism
+spec_tags = defaultdict(set)
+for r in ROWS:
+    if not r["decoy"] and r["cls"] in SLOW_CLS:
+        spec_tags[r["spec"]].update(r.get("air_tags", []))
+tag_matrix = defaultdict(lambda: Counter())
+for spec, tags in spec_tags.items():
+    mech = SPEC_MECHANISM.get(spec)
+    if mech is None:
+        continue
+    for tag in tags:
+        tag_matrix[tag][mech] += 1
+mechanisms = {
+    "n_table": len(SPEC_MECHANISM),
+    "missing_specs": missing_specs,
+    "no_linear_fast": no_linear_fast,
+    "unmeasured_linear": unmeasured_linear,
+    "tag_matrix": {
+        tag: {m: c for m, c in sorted(cnt.items(), key=lambda kv: -kv[1])}
+        for tag, cnt in sorted(tag_matrix.items())
+    },
+}
+print(f"\n== mechanisms: {len(SPEC_MECHANISM)} specs in the table, {len(spec_tags)} with tags ==")
+for tag, cnt in sorted(tag_matrix.items()):
+    dom, k = cnt.most_common(1)[0]
+    total = sum(cnt.values())
+    print(f"  {tag:16s} n={total:<3} dominant {dom} {k}/{total}")
+if missing_specs:
+    print(f"  WARNING: table specs not in the library: {missing_specs}")
+if no_linear_fast:
+    print(
+        f"  note: {len(no_linear_fast)} table specs have no subquadratic static class"
+        " (guarded fallbacks classify as quadratic)"
+    )
+
 # ---- dump ----------------------------------------------------------------------
 result = {
     "corpus": {
@@ -522,6 +574,7 @@ result = {
     "family": fam_stats,
     "nearmiss": nearmiss,
     "clones": clones,
+    "mechanisms": mechanisms,
     "predictability": predictability,
 }
 (OUT_DIR := Path(A.out)).mkdir(parents=True, exist_ok=True)

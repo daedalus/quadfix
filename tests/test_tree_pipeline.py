@@ -113,3 +113,27 @@ def test_regression_default_out_is_outside_repo(tmp_path):
     assert (tmp_path / "quadfix-tree-pipeline" / "features.json").exists()
     assert not (cwd / "out").exists()
     assert not (ROOT / "out").exists()
+
+
+def test_mechanism_matrix_joins_the_table_with_tags(out):
+    """The mechanisms stage: the SPEC_MECHANISM join over slow-impl tags."""
+    an = json.loads((out / "analysis.json").read_text())
+    me = an["mechanisms"]
+    assert me["n_table"] >= len(an["strata"]["optimizable"])
+    assert me["missing_specs"] == []  # no table entry dangles
+    assert me["tag_matrix"], "the matrix must not be empty"
+    # membership is the strongest signal in the corpus: it resolves to the
+    # indexed set/dict family
+    assert me["tag_matrix"]["membership"]["an indexed set/dict pass"] >= 1
+
+
+def test_selfcheck_fails_on_dangling_table_entry(out, tmp_path):
+    """Falsification: a table spec absent from the library must trip the gate."""
+    for name in ("features.json", "analysis.json", "report.md"):
+        (tmp_path / name).write_text((out / name).read_text())
+    an = json.loads((tmp_path / "analysis.json").read_text())
+    an["mechanisms"]["missing_specs"] = ["no_such_spec"]
+    (tmp_path / "analysis.json").write_text(json.dumps(an))
+    r = run("selfcheck.py", "--out", str(tmp_path))
+    assert r.returncode != 0
+    assert "missing from the library" in r.stdout

@@ -201,6 +201,7 @@ def features(src: str) -> dict:
         "air_loops": len(air.loops),
         "air_amortized": sum(1 for lp in air.loops if lp["amortized"]),
         "air_evidence": air.evidence,
+        "air_tags": air.tags,
         "raw_hash": raw_hash(src),
         "norm_hash": normalized_hash(src),
     }

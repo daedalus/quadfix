@@ -374,8 +374,34 @@ w(
 )
 w("")
 
+# ---- mechanisms ---------------------------------------------------------------------
+M = AN["mechanisms"]
+w("## 9. The rewrite-mechanism matrix")
+w("")
+w(
+    f"Joining the repo's `SPEC_MECHANISM` table ({M['n_table']} specs) with the slow impls' "
+    "static pattern tags (`air.AIR.tags`): which fix family each pattern resolved to across "
+    "the library corpus."
+)
+w("")
+w("| pattern tag | n | dominant mechanism | share |")
+w("|---|---:|---|---:|")
+for tag, cnt in M["tag_matrix"].items():
+    dom, k = max(cnt.items(), key=lambda kv: kv[1])
+    total = sum(cnt.values())
+    w(f"| `{tag}` | {total} | {dom} | {k}/{total} ({k / total:.0%}) |")
+w("")
+if M["unmeasured_linear"]:
+    specs = ", ".join(f"`{s}`" for s in M["unmeasured_linear"])
+    w(
+        f"Specs with a linear fast impl but no measured rewrite "
+        f"({len(M['unmeasured_linear'])}): {specs} — the boundary, value-parameter and "
+        "subquadratic strata, where no mechanism is recorded."
+    )
+    w("")
+
 # ---- method/limits --------------------------------------------------------------------
-w("## 9. Scope and limitations")
+w("## 10. Scope and limitations")
 w("")
 w(
     "Ground-truth labels come from quadfix's *static* AIR bound and the library's own decoy "

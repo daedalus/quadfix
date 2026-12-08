@@ -100,6 +100,15 @@ for k in ["A", "B"]:
     v = AN["predictability"][k]
     check(v["acc"] is not None and 0 <= v["acc"] <= 1, f"analysis.json: experiment {k} invalid")
 
+# ---- mechanisms (the SPEC_MECHANISM join) ------------------------------------------
+me = AN["mechanisms"]
+check(
+    me["n_table"] > 0 and not me["missing_specs"],
+    f"analysis.json: mechanism table specs missing from the library: {me['missing_specs']}",
+)
+tag_total = sum(sum(c.values()) for c in me["tag_matrix"].values())
+check(tag_total > 0, "analysis.json: mechanism tag matrix is empty")
+
 # ---- report.md ---------------------------------------------------------------------
 rpath = OUT / "report.md"
 if not check(rpath.exists(), f"missing {rpath}"):
@@ -109,7 +118,18 @@ R = rpath.read_text()
 check(len(R) > 2000, "report.md: suspiciously short")
 for pat in ["TODO", "XXX", "待补充", "【", "None |", "| None"]:
     check(pat not in R, f"report.md: leftover placeholder '{pat}'")
-for sec in ["## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "## 7.", "## 8.", "## 9."]:
+for sec in [
+    "## 1.",
+    "## 2.",
+    "## 3.",
+    "## 4.",
+    "## 5.",
+    "## 6.",
+    "## 7.",
+    "## 8.",
+    "## 9.",
+    "## 10.",
+]:
     if sec.replace("## 5.", "## 5.") == "## 5." and not AN["family"]["n_specs"]:
         continue  # family section is conditional
     check(sec in R, f"report.md: missing section '{sec}'")
