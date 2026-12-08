@@ -708,6 +708,50 @@ def oracle_distinct_substrings(s):
     return len(seen)
 
 
+def oracle_minimax(t, is_max=True):
+    # game-tree value under optimal play: [[1, 9], [2, 3]] -> max(min(1,9), min(2,3)) = 2
+    if isinstance(t, int):
+        return t
+    values = [oracle_minimax(child, not is_max) for child in t]
+    return max(values) if is_max else min(values)
+
+
+def _game_trees(max_depth, values):
+    # every tree of depth <= max_depth with 1-2 children per node: depth 2 over
+    # 4 leaves is 624 trees, the bounded-exhaustive set for the tree specs
+    trees = list(values)
+    for _ in range(max_depth):
+        built = []
+        for k in (1, 2):
+            for combo in itertools.product(trees, repeat=k):
+                built.append(list(combo))
+        trees += built
+    return trees
+
+
+def _random_game_tree(rng, depth):
+    if depth == 0 or rng.random() < 0.35:
+        return rng.randint(-2, 3)
+    return [_random_game_tree(rng, depth - 1) for _ in range(rng.randint(1, 3))]
+
+
+def _ordered_game_tree(leaves, rng, best_first):
+    # balanced binary tree with `leaves` leaves; the better child comes first
+    # (or last) at every node, so pruning either bites or never does
+    def rec(count, is_max):
+        if count <= 1:
+            return rng.randint(-3, 3)
+        left = count // 2
+        a = rec(left, not is_max)
+        b = rec(count - left, not is_max)
+        av = oracle_minimax(a, not is_max)
+        bv = oracle_minimax(b, not is_max)
+        kids = ([a, b] if av >= bv else [b, a]) if is_max else [a, b] if av <= bv else [b, a]
+        return kids if best_first else kids[::-1]
+
+    return rec(leaves, True)
+
+
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
@@ -3023,6 +3067,16 @@ SPECS: dict[str, Spec] = {
             ("ab" * (n // 2),),
             ("".join(rng.choice("ab") for _ in range(n)),),
         ],
+        ProofDomain(nested=True),
+    ),
+    "minimax": Spec(
+        "minimax",
+        1,
+        "value of a game tree under optimal play (root maximises, levels alternate, leaves hold scores)",
+        oracle_minimax,
+        lambda: ((t,) for t in _game_trees(2, (-1, 0, 1, 2))),
+        lambda rng: [(_random_game_tree(rng, 5),) for _ in range(300)],
+        lambda n, rng: [(_ordered_game_tree(n, rng, True),)],
         ProofDomain(nested=True),
     ),
 }

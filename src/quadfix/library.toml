@@ -7655,3 +7655,86 @@ def distinct_sam_nolink_decoy(s):
         last = cur
     return sum(length[1:])
 '''
+
+# ---- minimax ---------------------------------------------------------------
+# Plain minimax: visit every node, keep the max at max levels, min at min levels.
+[[impl]]
+name = "minimax_plain"
+spec = "minimax"
+decoy = false
+src = '''
+def minimax_plain(t):
+    def rec(node, is_max):
+        if isinstance(node, int):
+            return node
+        values = [rec(child, not is_max) for child in node]
+        return max(values) if is_max else min(values)
+    return rec(t, True)
+'''
+
+# Alpha-beta pruning: a max node stops once best reaches beta, a min node once
+# best reaches alpha; subtrees past a cutoff cannot change the value.
+[[impl]]
+name = "minimax_pruned"
+spec = "minimax"
+decoy = false
+src = '''
+def minimax_pruned(t):
+    def rec(node, is_max, alpha, beta):
+        if isinstance(node, int):
+            return node
+        if is_max:
+            best = alpha
+            for child in node:
+                best = max(best, rec(child, False, best, beta))
+                if best >= beta:
+                    return best
+            return best
+        best = beta
+        for child in node:
+            best = min(best, rec(child, True, alpha, best))
+            if best <= alpha:
+                return best
+        return best
+    return rec(t, True, float("-inf"), float("inf"))
+'''
+
+# Every node treated as max: [[-1, 0]] gives 0, not -1.
+[[impl]]
+name = "minimax_alwaysmax_decoy"
+spec = "minimax"
+decoy = true
+src = '''
+def minimax_alwaysmax_decoy(t):
+    if isinstance(t, int):
+        return t
+    return max(minimax_alwaysmax_decoy(child) for child in t)
+'''
+
+# Pruning on the first improvement instead of on a cutoff: [-1, 0] gives -1, not 0.
+[[impl]]
+name = "minimax_badprune_decoy"
+spec = "minimax"
+decoy = true
+src = '''
+def minimax_badprune_decoy(t):
+    def rec(node, is_max, alpha, beta):
+        if isinstance(node, int):
+            return node
+        if is_max:
+            best = alpha
+            for child in node:
+                value = rec(child, False, best, beta)
+                if value > best:
+                    return value
+            return best
+        best = beta
+        for child in node:
+            value = rec(child, True, alpha, best)
+            if value < best:
+                return value
+            if best <= alpha:
+                return best
+        return best
+    return rec(t, True, float("-inf"), float("inf"))
+'''

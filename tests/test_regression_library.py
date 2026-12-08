@@ -229,6 +229,7 @@ HAND = [
     ("palindrome_radii", ("abba",), ([1, 1, 1, 1], [0, 0, 2, 0])),  # Manacher d1/d2 counts
     ("lcs_length", ("abcde", "ace"), 3),  # "ace", a subsequence not a substring of it
     ("distinct_substrings", ("aba",), 5),  # a, b, ab, ba, aba
+    ("minimax", ([[1, 9], [2, 3]],), 2),  # max(min(1,9), min(2,3))
 ]
 
 
