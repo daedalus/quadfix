@@ -189,6 +189,9 @@ def _annotation_kind(text: str) -> str | None:
     `Union[a, b]` or `a | b` is classified by its outermost name, so a mixed
     union such as `list | dict` claims no kind.
     """
+    # quadfix false positive: reports O(n^2) for the nested loops, but each alternative is a
+    # disjoint piece of the annotation text, so the identifiers scanned in total are linear in its
+    # length.
     body = text.strip()
     union = re.fullmatch(r"(?:typing\.)?Union\[(.*)\]", body, re.S)
     alternatives = _split_top(union.group(1), ",") if union else _split_top(body, "|")
@@ -697,6 +700,10 @@ def _loop_vars(loop) -> set[str]:
 
 def _rebinds(loop, name: str) -> bool:
     """Whether the loop body rebinds `name` (then it is no longer the element)."""
+    # quadfix false positive: reports hidden set() copies, but each set holds the names of one
+    # assignment target and the loop visits every node of the body once, so the work is linear in
+    # the body. Replacing `name in set(...)` with a generator was measured slower when the name is
+    # found.
     if loop.kind != "for":
         return False  # a comprehension variable cannot be assigned
     body = loop.node.child_by_field_name("body")
@@ -802,6 +809,9 @@ def positional_args(call) -> list:
 
 def own_walk(node):
     """Pre-order traversal that does not enter nested defs, classes or lambdas."""
+    # quadfix false positive: reports O(n^2) for the list comprehension inside the while loop, but
+    # every node is pushed once, so the comprehensions together touch each node's children once:
+    # linear in the tree.
     stack = [node]
     while stack:
         n = stack.pop()
@@ -1644,6 +1654,9 @@ def render(src: bytes, node, rename: dict, flip: Callable[[object], bool]) -> st
 def _render_into(src: bytes, node, rename: dict, flip: Callable[[object], bool], out: list) -> None:
     """Append the rendering of `node` to `out`. One shared list, so every byte
     is copied once instead of once per tree level."""
+    # quadfix false positive: reports O(n^2) for a slice copy inside the child loop, but the slices
+    # are the disjoint gaps between siblings, so every source byte is copied at most once over the
+    # whole recursion.
     if node.type == "identifier":
         name = ts_text(node)
         if (
@@ -1702,6 +1715,9 @@ WORDS = [
 def mutate(src: str, rng: random.Random) -> str:
     """Consistent alpha-renaming of locals (and the function) plus random
     `x < y` <-> `y > x` flips. Sound for side-effect-free comparison operands."""
+    # quadfix false positive: reports O(n^2) for the while loop under the for loop, but the while is
+    # rejection sampling that retries only on a name collision in a space of len(WORDS) * 1000
+    # names: O(1) expected per local.
     tree = ts_parse(src)
     fn = ts_function(tree)
     used: set[str] = set()

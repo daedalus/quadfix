@@ -79,6 +79,9 @@ class Growth:
 
 
 def measure_growth(fn: Callable, spec: Spec, sizes: list[int]) -> Growth:
+    # quadfix false positive: reports O(n^2) for the nested comprehensions, but they run over the
+    # measurement sizes and the worst-case inputs each size yields, both small fixed lists, not over
+    # the analysed program's input.
     costs = [max(line_cost(fn, args) for args in spec.worst(n, random.Random(n))) for n in sizes]
     return Growth(costs, fit_slope(sizes, costs))
 

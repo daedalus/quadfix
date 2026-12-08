@@ -138,6 +138,10 @@ class _Liveness:
         return reads
 
     def after(self, run, names: set[str]) -> set[str]:
+        # quadfix false positive: reports O(n^2) for the ancestor walk times the comprehension, but
+        # the walk is bounded by the nesting depth (CPython allows at most 100 indentation levels)
+        # and the comprehension by the names asked, so the cost does not grow quadratically with the
+        # function's size.
         if self.last is None:
             self._index_last()
         start, end = run[0].start_byte, run[-1].end_byte

@@ -135,6 +135,9 @@ def suppression_reason(node) -> str | None:
 def discover_functions(tree) -> list[TargetFunction]:
     """Every function/method, with a qualified name, plus <module> if the
     top-level code itself contains loops."""
+    # quadfix false positive: reports O(n^2) for the nested loops, but the recursion visits each
+    # child once and the final any() walks each top-level statement's own subtree once, so the work
+    # is linear in the tree.
     found = []
 
     def visit(node, prefix, in_class, top):

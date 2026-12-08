@@ -59,6 +59,9 @@ from .targets import (
 def identify(fn: Callable, budget: int) -> tuple[str | None, int, str]:
     """Which built-in specification does fn compute? Checked by running it on the
     spec's full bounded-exhaustive + random case set (line-budgeted)."""
+    # quadfix false positive: reports O(n^2) for the nested loops, but they run over the fixed SPECS
+    # registry and each spec's fixed case set, not over the analysed program's size; each run is
+    # line-budgeted.
     n_args = required_arity(fn)
     notes = []
     for spec in SPECS.values():
@@ -386,6 +389,9 @@ def analyze_fragments(src, t, fn, path, opts, model, state) -> list[dict]:
 def fragment_difference(old_fn: Callable, new_fn: Callable, model: Callable, budget: int):
     """(first differing input or None, inputs compared) for two enclosing functions.
     A run over budget on either side is inconclusive and returned like a difference."""
+    # quadfix false positive: reports O(n^2*model) for the nested loops, but they run over the fixed
+    # FRAGMENT_CHECK_SIZES and the cases the input model returns for each size, not over the
+    # analysed program's size; each run is line-budgeted.
     checked = 0
     for n in FRAGMENT_CHECK_SIZES:
         for args in model(n, random.Random(n)):
@@ -433,6 +439,9 @@ def surviving_edits(edits: list, failed: set[str]) -> list:
 
 
 def analyze_program(path: str, src: str, opts) -> dict:
+    # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
+    # sum over one target's air.loops, so over all targets it visits each loop once. The line-
+    # budgeted runs it triggers are separate costs.
     tree = ts_parse(src, strict=False)
     report = dict(
         file=path, parse_errors=parse_errors(tree), functions=[], rewrites=[], import_error=None
@@ -666,6 +675,9 @@ def _print_suppression(f: dict) -> None:
 
 
 def print_report(report: dict) -> None:
+    # quadfix false positive: reports O(n^2) for the nested loops, but each inner loop prints one
+    # function's own lists, so over the report every entry is printed once: linear in the report
+    # size.
     print(f"ACL analysis of {report['file']}")
     if report["parse_errors"]:
         print("  tree-sitter recovered from parse errors (analysis continues):")
