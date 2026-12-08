@@ -264,6 +264,25 @@ def test_factorial_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_power_swap_pairs_proof_reports_unsupported_not_vacuous():
+    # range(1, n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["power_swap_pairs"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(
+        lib("power_swap_pairs_rolling"), lib("power_swap_pairs_diagonal_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
+def test_power_swap_ordered_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["power_swap_ordered"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(
+        lib("power_swap_ordered_rolling"), lib("power_swap_ordered_once_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_primes_upto_proof_reports_unsupported_not_vacuous():
     # range(2, n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
     domain = acl.SPECS["primes_upto"].proof_domain

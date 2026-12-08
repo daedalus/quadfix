@@ -1224,6 +1224,18 @@ def oracle_container_water(h):
     )
 
 
+def oracle_power_swap_pairs(n):
+    # pairs 1 <= x < y <= n with x ** y == y ** x (mod n), by exact integer powers: n = 4 gives
+    # only (2, 4)
+    return sum(x**y % n == y**x % n for x in range(1, n + 1) for y in range(x + 1, n + 1))
+
+
+def oracle_power_swap_ordered(n):
+    # ordered pairs 1 <= x, y <= n with x ** y == y ** x (mod n), the diagonal included: n = 4
+    # gives the four (x, x) and the two orders of (2, 4)
+    return sum(x**y % n == y**x % n for x in range(1, n + 1) for y in range(1, n + 1))
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -2759,5 +2771,27 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(s,) for s in shapes(n, rng)],
         ProofDomain(nonneg=True),
         guarded=True,
+    ),
+    "power_swap_pairs": Spec(
+        "power_swap_pairs",
+        1,
+        "number of pairs 1 <= x < y <= n with x ** y congruent to y ** x modulo n",
+        oracle_power_swap_pairs,
+        lambda: ((n,) for n in range(-2, 18)),
+        lambda rng: [(rng.randint(0, 40),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
+    ),
+    "power_swap_ordered": Spec(
+        "power_swap_ordered",
+        1,
+        "number of ordered pairs 1 <= x, y <= n with x ** y congruent to y ** x modulo n",
+        oracle_power_swap_ordered,
+        lambda: ((n,) for n in range(-2, 18)),
+        lambda rng: [(rng.randint(0, 40),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
     ),
 }

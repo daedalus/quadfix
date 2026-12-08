@@ -206,6 +206,8 @@ HAND = [
     ("coprime_pairs", (4,), [(1, 2), (1, 3), (1, 4), (2, 3), (3, 4)]),  # (2, 4) shares 2
     ("congruent_pairs", ([5, 1, 9, 2], 4), [(0, 1), (0, 2), (1, 2)]),
     ("goldbach_pairs", (10,), [(3, 7), (5, 5)]),
+    ("power_swap_pairs", (4,), 1),  # only (2, 4): 2 ** 4 and 4 ** 2 are both 0 mod 4
+    ("power_swap_ordered", (4,), 6),  # the four (x, x) and both orders of (2, 4)
     ("convex_hull", ([(0, 0), (4, 0), (4, 4), (0, 4), (1, 2)],), [(0, 0), (4, 0), (4, 4), (0, 4)]),
     ("distance_matrix", ([(0, 0), (3, 4)],), [[0, 25], [25, 0]]),
     ("knapsack", ([1, 3, 4, 5], [1, 4, 5, 7], 7), 9),  # the 3 and the 4

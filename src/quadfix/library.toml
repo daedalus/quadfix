@@ -6995,3 +6995,140 @@ def container_width_decoy(h):
             right -= 1
     return best
 '''
+
+# ---- power swap pairs ---------------------------------------------------------
+# Counting x ** y == y ** x (mod n) over every pair is O(n^2) pow calls of O(log n)
+# each. Keeping y ** x for the y above x in a list that advances one exponent per x,
+# and walking x ** y along the row by one multiplication, is O(n^2) cheap steps and
+# O(n) memory: ~3-4x faster from n = 32, slower below ~28, so small n keeps the pair
+# scan. Exact ints only; anything else keeps the scan.
+[[impl]]
+name = "power_swap_pairs_rolling"
+spec = "power_swap_pairs"
+decoy = false
+src = '''
+def power_swap_pairs_rolling(n):
+    if n.__class__ not in (int, bool) or n < 32:
+        count = 0
+        for x in range(1, n + 1):
+            for y in range(x + 1, n + 1):
+                if pow(x, y, n) == pow(y, x, n):
+                    count += 1
+        return count
+    from itertools import accumulate, repeat
+    from operator import eq
+
+    count = 0
+    above = [1] * n
+    for x in range(1, n):
+        above = [p * y % n for p, y in zip(above[1:], range(x + 1, n + 1))]
+        row = accumulate(repeat(x, n - x), lambda c, b: c * b % n, initial=pow(x, x, n))
+        next(row)
+        count += sum(map(eq, row, above))
+    return count
+'''
+
+# The exponent lags one step, x ** y against y ** (x - 1): n = 2 returns 1, not 0.
+[[impl]]
+name = "power_swap_pairs_stale_decoy"
+spec = "power_swap_pairs"
+decoy = true
+src = '''
+def power_swap_pairs_stale_decoy(n):
+    from itertools import accumulate, repeat
+    from operator import eq
+
+    count = 0
+    above = [1] * n
+    for x in range(1, n):
+        row = accumulate(repeat(x, n - x), lambda c, b: c * b % n, initial=pow(x, x, n))
+        next(row)
+        count += sum(map(eq, row, above[x:]))
+        above = [p * y % n for p, y in zip(above, range(1, n + 1))]
+    return count
+'''
+
+# The diagonal y = x is counted too: n = 1 returns 1, not 0.
+[[impl]]
+name = "power_swap_pairs_diagonal_decoy"
+spec = "power_swap_pairs"
+decoy = true
+src = '''
+def power_swap_pairs_diagonal_decoy(n):
+    count = 0
+    for x in range(1, n + 1):
+        for y in range(x, n + 1):
+            if pow(x, y, n) == pow(y, x, n):
+                count += 1
+    return count
+'''
+
+# ---- power swap ordered pairs -------------------------------------------------
+# The ordered count is the diagonal (x ** x == x ** x, n pairs) plus every pair
+# x < y twice, so the rolling count of the unordered problem gives it. Same cutoff
+# and fallback as power_swap_pairs_rolling.
+[[impl]]
+name = "power_swap_ordered_rolling"
+spec = "power_swap_ordered"
+decoy = false
+src = '''
+def power_swap_ordered_rolling(n):
+    if n.__class__ not in (int, bool) or n < 32:
+        count = 0
+        for x in range(1, n + 1):
+            for y in range(1, n + 1):
+                if pow(x, y, n) == pow(y, x, n):
+                    count += 1
+        return count
+    from itertools import accumulate, repeat
+    from operator import eq
+
+    count = 0
+    above = [1] * n
+    for x in range(1, n):
+        above = [p * y % n for p, y in zip(above[1:], range(x + 1, n + 1))]
+        row = accumulate(repeat(x, n - x), lambda c, b: c * b % n, initial=pow(x, x, n))
+        next(row)
+        count += sum(map(eq, row, above))
+    return n + 2 * count
+'''
+
+# The diagonal is forgotten: n = 1 returns 0, not 1.
+[[impl]]
+name = "power_swap_ordered_no_diagonal_decoy"
+spec = "power_swap_ordered"
+decoy = true
+src = '''
+def power_swap_ordered_no_diagonal_decoy(n):
+    from itertools import accumulate, repeat
+    from operator import eq
+
+    count = 0
+    above = [1] * n
+    for x in range(1, n):
+        above = [p * y % n for p, y in zip(above[1:], range(x + 1, n + 1))]
+        row = accumulate(repeat(x, n - x), lambda c, b: c * b % n, initial=pow(x, x, n))
+        next(row)
+        count += sum(map(eq, row, above))
+    return 2 * count
+'''
+
+# Each unordered pair is counted once: n = 4 returns 5, not 6.
+[[impl]]
+name = "power_swap_ordered_once_decoy"
+spec = "power_swap_ordered"
+decoy = true
+src = '''
+def power_swap_ordered_once_decoy(n):
+    from itertools import accumulate, repeat
+    from operator import eq
+
+    count = 0
+    above = [1] * n
+    for x in range(1, n):
+        above = [p * y % n for p, y in zip(above[1:], range(x + 1, n + 1))]
+        row = accumulate(repeat(x, n - x), lambda c, b: c * b % n, initial=pow(x, x, n))
+        next(row)
+        count += sum(map(eq, row, above))
+    return n + count
+'''

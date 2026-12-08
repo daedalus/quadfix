@@ -390,6 +390,8 @@ report gives the largest length that was fully proved.
 | `jump_game` | can the last index be reached from index 0 with jumps of at most `a[i]` | greedy farthest reach, exact ints (library); O(n) |
 | `longest_unique` | length of the longest substring without a repeated character | sliding window with the last index of each character, `str` only (library); O(n) |
 | `container_water` | largest `min(h[i], h[j]) * (j - i)` over `i < j`, heights `>= 0` | two pointers, the shorter wall moves in, exact ints (library); O(n) |
+| `power_swap_pairs` | the number of pairs `1 <= x < y <= n` with `x ** y` congruent to `y ** x` modulo `n` | the list `y ** x` for the `y` above `x` advances one exponent per `x` and the row `x ** y` is walked by one multiplication, `n >= 32` only, exact ints, timed (library); still O(n^2) steps, a constant factor (3-4x) with O(n) memory; `--run` rewrites only when the measured growth differs, which it usually does not |
+| `power_swap_ordered` | the number of ordered pairs `1 <= x, y <= n` with `x ** y` congruent to `y ** x` modulo `n`, the diagonal included | `n` diagonal pairs plus twice the rolling count of `power_swap_pairs`, same cutoff, exact ints, timed (library); a constant factor (3-6x), same rewrite rule |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -475,6 +477,8 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `jump_game`: strict backward comparison (`[1, 0]` gives `False`); no stall test (`[0, 0]` gives `True`).
 - `longest_unique`: left edge moves back to an old sighting (`"abba"` gives 3, not 2); window restarts at the repeat (`"abac"` gives 2, not 3).
 - `container_water`: the taller wall moves in (`[0, 1, 1]` gives 0, not 1); width `j - i + 1` (`[1, 1]` gives 2).
+- `power_swap_pairs`: the exponent one step behind (`n = 2` gives 1, not 0); the diagonal `y = x` counted (`n = 1` gives 1, not 0).
+- `power_swap_ordered`: the diagonal forgotten (`n = 1` gives 0, not 1); each unordered pair counted once (`n = 4` gives 5, not 6).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

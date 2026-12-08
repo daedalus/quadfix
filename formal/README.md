@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 87 model cfgs (45–796k
+> **Status: machine-checked.** TLC finds no error in the 88 model cfgs (45–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -113,6 +113,7 @@ two ways:
 | `LongestUnique` | `unique_sliding` / `unique_left_back_decoy` | last = latest position of each character, the window has no repeat and its left edge is minimal, best = oracle on every prefix, termination |
 | `ContainerWater` | `container_two_pointer` (int path) / `container_move_taller_decoy` (`ContainerWater_decoy.cfg`), `container_width_decoy` (`ContainerWater_width_decoy.cfg`) | every pair with an end outside `[l, r]` is no better than best, best is some pair's area, output = oracle, termination |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
+| `PowerSwap` | `power_swap_pairs_rolling`, `power_swap_ordered_rolling` / `power_swap_pairs_stale_decoy` (`PowerSwap_decoy.cfg`), `power_swap_ordered_no_diagonal_decoy` (`PowerSwap_diagonal_decoy.cfg`), `power_swap_ordered_once_decoy` (`PowerSwap_once_decoy.cfg`) | the list holds `k ** x` for every `k` above `x` while a row is walked, the running product = `x ** y`, count = the swapping pairs visited so far, count = the pair oracle and `n + 2 * count` = the ordered oracle at the end, termination; one step per list advance, per row entry and per `x`; the diagonal decoy of `power_swap_pairs` (`y` from `x`) is a plain scan, checked in Python |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
@@ -150,6 +151,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config SubtreeShapes.cfg SubtreeS
 java -cp tla2tools.jar tlc2.TLC -workers auto -config RevDist.cfg RevDist.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TriPairs.cfg TriPairs.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TriPairsIncl.cfg TriPairsIncl.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config PowerSwap.cfg PowerSwap.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrefixSums.cfg PrefixSums.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config SuffixMax.cfg SuffixMax.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrefixMin.cfg PrefixMin.tla
@@ -238,6 +240,9 @@ java -cp tla2tools.jar tlc2.TLC -config SubtreeShapes_decoy.cfg SubtreeShapes.tl
 java -cp tla2tools.jar tlc2.TLC -config RevDist_decoy.cfg RevDist.tla          # q = <<2, 1>>
 java -cp tla2tools.jar tlc2.TLC -config TriPairs_decoy.cfg TriPairs.tla    # e.g. n = 0
 java -cp tla2tools.jar tlc2.TLC -config TriPairsIncl_decoy.cfg TriPairsIncl.tla # e.g. n = 0
+java -cp tla2tools.jar tlc2.TLC -config PowerSwap_decoy.cfg PowerSwap.tla # e.g. n = 2
+java -cp tla2tools.jar tlc2.TLC -config PowerSwap_diagonal_decoy.cfg PowerSwap.tla # e.g. n = 1
+java -cp tla2tools.jar tlc2.TLC -config PowerSwap_once_decoy.cfg PowerSwap.tla # e.g. n = 4
 java -cp tla2tools.jar tlc2.TLC -config PrefixSums_decoy.cfg PrefixSums.tla # e.g. a = <<1>>
 java -cp tla2tools.jar tlc2.TLC -config SuffixMax_decoy.cfg SuffixMax.tla # e.g. a = <<1, 2>>
 java -cp tla2tools.jar tlc2.TLC -config PrefixMin_decoy.cfg PrefixMin.tla # e.g. a = <<2>>
@@ -312,7 +317,8 @@ windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6
 `TreeDist` ≤ 6 nodes; `EdgeComponents` ≤ 4 seeds holding ≤ 2 of edges {1, 2};
 `Pareto` ≤ 4 points over {0, 1, 2}²; `SubtreeShapes` ≤ 7 nodes, labels {0, 1};
 `RevDist` every signed permutation with n ≤ 4; `TriPairs`/`TriPairsIncl` every
-n ≤ 8 (negative n, where the ranges are empty, is Python-only). `PrefixSums`, `SuffixMax`, `PrefixMin`, `Normalized`, `MinShifted` and `MaxScaled`
+n ≤ 8 (negative n, where the ranges are empty, is Python-only); `PowerSwap` every n ≤ 9
+(negative n and n = 0, where the ranges are empty, are Python-only). `PrefixSums`, `SuffixMax`, `PrefixMin`, `Normalized`, `MinShifted` and `MaxScaled`
 use values {0..3} and length ≤ 6; `FilterIn` and `SubsetCheck` the `FilterNotin`
 bounds; `CountEach` values {0, 1} plus `U`, length ≤ 5; `SingleSum` every
 n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
