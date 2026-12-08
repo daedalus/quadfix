@@ -483,6 +483,24 @@ def _queue_mechanical(t, fn, group, model, state) -> dict:
     )
 
 
+def _mechanical_groups(found) -> dict[str, list]:
+    """The found edits grouped by pattern, in one pass over them."""
+    groups: dict[str, list] = {}
+    for e in found:
+        groups.setdefault(e.pattern, []).append(e)
+    return groups
+
+
+def _refused_mechanical(pattern, group) -> dict:
+    """The refused row for one pattern: nothing to verify the rewrite against."""
+    return dict(
+        pattern=pattern,
+        lines=sorted({e.line for e in group}),
+        note=group[0].note,
+        rewrite="refused: no input model to verify the enclosing function",
+    )
+
+
 def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     """Mechanical pattern rewrites for an unidentified function: counting
     whiles -> for-range, list-as-queue -> deque. Each pattern's edits are
@@ -491,24 +509,12 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     input model; a failed group is withheld whole."""
     if not opts.rewrite:
         return []  # the static hints already report the patterns themselves
-    found = mechanical_edits(t.node)
-    if not found:
+    groups = _mechanical_groups(mechanical_edits(t.node))
+    if not groups:
         return []
     if model is None:
-        return [
-            dict(
-                pattern=pattern,
-                lines=sorted({e.line for e in found if e.pattern == pattern}),
-                note=next(e.note for e in found if e.pattern == pattern),
-                rewrite="refused: no input model to verify the enclosing function",
-            )
-            for pattern in sorted({e.pattern for e in found})
-        ]
-    patterns = sorted({e.pattern for e in found})
-    return [
-        _queue_mechanical(t, fn, [e for e in found if e.pattern == pattern], model, state)
-        for pattern in patterns
-    ]
+        return [_refused_mechanical(p, g) for p, g in sorted(groups.items())]
+    return [_queue_mechanical(t, fn, groups[p], model, state) for p in sorted(groups)]
 
 
 def analyze_program(path: str, src: str, opts) -> dict:

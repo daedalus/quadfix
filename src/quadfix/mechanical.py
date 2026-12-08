@@ -28,6 +28,9 @@ def _counting_edits(fn_node) -> list[MechanicalEdit]:
     header swap the hint prints, plus dropping the increment. Only a literal
     positive step is mechanical: a variable step is only equivalent when
     positive, which is a fact about values, not syntax."""
+    # quadfix false positive: reports O(n^2) for the walk x counting_while, but each
+    # counting_while scans only its own while's subtree (the same call the AIR extractor
+    # makes per while), so over the walk each node is reached a bounded number of times.
     edits = []
     for node in own_walk(fn_node):
         if node.type != "while_statement":

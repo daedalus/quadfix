@@ -39,6 +39,9 @@ if unknown:
 
 rows = []
 start = time.perf_counter()
+# quadfix false positive: reports O(n^2) for the per-spec loop x the solution
+# comprehensions, but a spec's solutions are bounded by the number of sketch
+# families (5), so the loop is linear in the specs benched.
 for name in names:
     t0 = time.perf_counter()
     result = cegis(SPECS[name], SKETCHES)

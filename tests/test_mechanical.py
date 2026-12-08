@@ -129,3 +129,19 @@ def test_end_to_end_rewrite_verifies_and_applies(tmp_path):
     rewritten = out.read_text()
     assert "deque()" in rewritten and "popleft()" in rewritten
     assert "NOT APPLIED" not in r.stdout
+
+
+def test_mechanical_refused_without_input_model():
+    # an int-parameter function has no default model, so the pattern is
+    # reported but its rewrite is refused rather than queued blind
+    import argparse
+
+    src = "def count_to(n):\n    total = 0\n    i = 0\n    while i < n:\n        total += i\n        i += 1\n    return total\n"
+    opts = argparse.Namespace(
+        function=None, run=True, rewrite="/tmp/never.py", input_gen=None,
+        sizes=[50, 100, 200], budget=100_000, sarif=None, prove=0,
+    )
+    report = acl.analyze_program("t.py", src, opts)
+    mech = report["functions"][0]["dynamic"]["mechanical"]
+    assert mech and mech[0]["pattern"] == "counting_while"
+    assert mech[0]["rewrite"].startswith("refused: no input model")
