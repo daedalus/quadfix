@@ -1,6 +1,6 @@
 # Handover: library candidates (2026-12-05, updated 2026-12-08)
 
-Baseline: 100 specs in `SPECS`; `python -m quadfix demo --quick` ends with "All self-checks passed." Gaps come from the README "Built-in problems" table. Tiers 1–3 below are now implemented; the string tables are the remaining candidates. Slow/fast/decoy behaviour for the Tier-4 items is untested.
+Baseline: 105 specs in `SPECS`; `python -m quadfix demo` ends with "All self-checks passed." Gaps come from the README "Built-in problems" table. Tiers 1–3 below are now implemented, plus the first Tier-4 batch (`z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`); the remaining string tables are the candidates. Slow/fast/decoy behaviour for the remaining Tier-4 items is untested.
 
 ## Rules for every item (AGENTS.md)
 
@@ -52,8 +52,8 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 
 | spec | slow | fast | decoy |
 |---|---|---|---|
-| `z_array` | O(n²) prefix compare per position | Z-function O(n) | off-by-one at sentinel, cap > remaining length |
-| `prefix_function` | O(n²) per prefix | KMP automaton O(n) | wrong fallback `pi[k-1]` vs `pi[i-1]` |
+| `z_array` — done | O(n²) prefix compare per position | Z-function O(n) | off-by-one at sentinel, cap > remaining length |
+| `prefix_function` — done | O(n²) per prefix | KMP automaton O(n) | wrong fallback `pi[k-1]` vs `pi[i-1]` |
 | `multi_pattern_search` | O(Σ n·m) per pattern | Aho-Corasick O(n + Σm + hits) | non-overlapping resumption |
 | `rabin_karp` | O(nm) compare slices | rolling hash O(n+m) expected | hash collision treated as match without verify |
 
@@ -63,7 +63,7 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 |---|---|---|---|
 | `suffix_array` | sort suffixes O(n² log n) compare | SA construction O(n log n) | lexicographic tie-break wrong |
 | `lcp_array` | per-adjacent expand O(n²) | Kasai O(n) | using SA index as LCP position |
-| `distinct_substrings` | set of all substrings O(n²) memory | suffix automaton / SA+LCP O(n) | counting suffixes, missing `- lcp` |
+| `distinct_substrings` — done | set of all substrings O(n²) memory | suffix automaton / SA+LCP O(n) | counting suffixes, missing `- lcp` |
 | `longest_repeating_substring` | all substrings × count O(n³) | suffix automaton / SA+LCP max O(n) | requiring non-overlapping (wrong) |
 | `longest_common_substring` | O(n·m) DP | suffix automaton of one string O(n+m) | subsequence instead of substring |
 
@@ -71,7 +71,7 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 
 | spec | slow | fast | decoy |
 |---|---|---|---|
-| `palindrome_radii` | expand around every centre O(n²) | Manacher radii array O(n) | odd-only, off-by-one radius |
+| `palindrome_radii` — done | expand around every centre O(n²) | Manacher radii array O(n) | odd-only, off-by-one radius |
 | `count_palindromes` | expand + count O(n²) | Manacher sum of radii O(n) | distinct vs occurrent count |
 | `shortest_palindrome` | try all prefixes O(n²) | KMP on `s + '#' + reverse(s)` O(n) | wrong sentinel, append vs prepend |
 
@@ -79,7 +79,7 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 
 | spec | slow | fast | decoy |
 |---|---|---|---|
-| `lcs_length` | O(n·m) DP table | bitset LCS O((n/64)·m) | substring instead of subsequence |
+| `lcs_length` — done | O(n·m) DP table | bitset LCS O((n/64)·m) | substring instead of subsequence |
 | `levenshtein_align` | DP + traceback O(n·m) | Myers O(ND) + backtrack | greedy snake unwind truncates D>1 scripts |
 | `wildcard_match` | O(n·m) DP with `*`/`?` | greedy two-pointer backtrack | `*` matching empty incorrectly |
 | `regex_match` (`.`/`*`) | recursion + memo O(n·m) | DP O(n·m) space-optimised | wrong empty-repeat handling |
@@ -109,6 +109,6 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 
 ## Pending
 
-- Tier 4 string items, cheapest first: `z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`.
+- Tier 4 string items remaining (first batch done 2026-12-08: `z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`): `multi_pattern_search`, `rabin_karp`, `suffix_array`, `lcp_array`, `longest_repeating_substring`, `longest_common_substring`, `count_palindromes`, `shortest_palindrome`, `levenshtein_align`, `wildcard_match`, `regex_match`, `min_rotation`, `burrows_wheeler_transform`.
 - Build test-first, one commit per problem; run only affected tests.
 - Formal models per item (TLC pass + decoy violation).
