@@ -114,6 +114,8 @@ def suppression_reason(node) -> str | None:
     node's own body (nested defs excluded), or None when there is no such comment.
     The reason runs on through the comment lines that directly follow the tag;
     it is empty when the tag has no text."""
+    # quadfix false positive: reports O(n^2) for the nested loops, but the inner loop only runs
+    # for the first tagged comment, which then returns: one linear pass over the comments.
     comments = [n for n in own_walk(node) if n.type == "comment"]
     for i, tagged in enumerate(comments):
         text = _comment_text(tagged)
@@ -121,7 +123,7 @@ def suppression_reason(node) -> str | None:
             continue
         reason = [text[len(SUPPRESS_TAG) :].strip()]
         last = tagged
-        for follow in comments[i + 1 :]:
+        for follow in itertools.islice(comments, i + 1, None):
             if follow.start_point[0] != last.end_point[0] + 1:
                 break
             reason.append(_comment_text(follow))
