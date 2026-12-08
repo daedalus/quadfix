@@ -683,6 +683,21 @@ def oracle_palindrome_radii(s):
     return (odd, even)
 
 
+def oracle_lcs_length(a, b):
+    # longest common subsequence length, by the two-row DP definition (row i
+    # over b's prefix, column per a): ("abcde", "ace") -> 3 ("ac" in "abc" -> 2)
+    prev = [0] * (len(a) + 1)
+    for j in range(1, len(b) + 1):
+        cur = [0] * (len(a) + 1)
+        for i in range(1, len(a) + 1):
+            if a[i - 1] == b[j - 1]:
+                cur[i] = prev[i - 1] + 1
+            else:
+                cur[i] = max(prev[i], cur[i - 1])
+        prev = cur
+    return prev[len(a)]
+
+
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
@@ -2952,6 +2967,35 @@ SPECS: dict[str, Spec] = {
             ("a" * n,),
             ("ab" * (n // 2),),
             ("".join(rng.choice("ab") for _ in range(n)),),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "lcs_length": Spec(
+        "lcs_length",
+        2,
+        "length of the longest common subsequence of two texts",
+        oracle_lcs_length,
+        lambda: (
+            ("".join(s), "".join(t))
+            for n in range(4)
+            for s in itertools.product("ab", repeat=n)
+            for m in range(4)
+            for t in itertools.product("ab", repeat=m)
+        ),
+        lambda rng: [
+            (
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 20))),
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 20))),
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ("a" * n, "a" * n),
+            ("ab" * (n // 2), "ba" * (n // 2)),
+            (
+                "".join(rng.choice("ab") for _ in range(n)),
+                "".join(rng.choice("ab") for _ in range(n)),
+            ),
         ],
         ProofDomain(nested=True),
     ),
