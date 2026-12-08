@@ -138,10 +138,30 @@ def test_mechanical_refused_without_input_model():
 
     src = "def count_to(n):\n    total = 0\n    i = 0\n    while i < n:\n        total += i\n        i += 1\n    return total\n"
     opts = argparse.Namespace(
-        function=None, run=True, rewrite="/tmp/never.py", input_gen=None,
-        sizes=[50, 100, 200], budget=100_000, sarif=None, prove=0,
+        function=None,
+        run=True,
+        rewrite="/tmp/never.py",
+        input_gen=None,
+        sizes=[50, 100, 200],
+        budget=100_000,
+        sarif=None,
+        prove=0,
     )
     report = acl.analyze_program("t.py", src, opts)
     mech = report["functions"][0]["dynamic"]["mechanical"]
     assert mech and mech[0]["pattern"] == "counting_while"
     assert mech[0]["rewrite"].startswith("refused: no input model")
+
+
+ATTR_READ = (
+    "def g(a):\n    q = []\n    for x in a:\n        q.append(x)\n"
+    "    rest = q.copy\n    return rest\n"
+)
+
+
+def test_regression_queue_attr_read_is_not_a_call():
+    # `q.copy` is an attribute read, not a call: queue analysis must refuse
+    # the container, not crash dereferencing a missing call function node
+    # (control: QUEUE above still rewrites, so refusal here is the read's doing)
+    assert edits_of(ATTR_READ, "queue_list") == []
+    assert edits_of(QUEUE, "queue_list") != []

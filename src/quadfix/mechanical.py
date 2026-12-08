@@ -81,6 +81,8 @@ def _front_method(name: str) -> str | None:
 def _queue_call_ok(node) -> bool:
     """Is this `q.method(...)` call queue-safe (or itself the front-op)?"""
     func = node.child_by_field_name("function")
+    if func is None:
+        return False
     name = ts_text(func.child_by_field_name("attribute"))
     if name in QUEUE_KEEP_METHODS and name != "pop":
         return True
@@ -104,7 +106,9 @@ def _queue_use_ok(node) -> bool:
     if parent is None:
         return False
     if parent.type == "attribute" and is_field(node, "object"):
-        return parent.parent is not None and _queue_call_ok(parent.parent)
+        if parent.parent is None or parent.parent.type != "call":
+            return False
+        return _queue_call_ok(parent.parent)
     if parent.type == "argument_list":
         call = parent.parent
         return (
