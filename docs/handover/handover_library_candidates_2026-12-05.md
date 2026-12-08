@@ -1,6 +1,6 @@
 # Handover: library candidates (2026-12-05, updated 2026-12-08)
 
-Baseline: 105 specs in `SPECS`; `python -m quadfix demo` ends with "All self-checks passed." Gaps come from the README "Built-in problems" table. Tiers 1–3 below are now implemented, plus the first Tier-4 batch (`z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`); the remaining string tables are the candidates. Slow/fast/decoy behaviour for the remaining Tier-4 items is untested.
+Baseline: 107 specs in `SPECS`; `python -m quadfix demo` ends with "All self-checks passed." Gaps come from the README "Built-in problems" table. Tiers 1–3 below are now implemented, plus the first Tier-4 batch (`z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`) and the game-tree pair (`minimax`, `alpha_beta`); the remaining string tables are the candidates. Slow/fast/decoy behaviour for the remaining Tier-4 items is untested.
 
 ## Rules for every item (AGENTS.md)
 
@@ -106,6 +106,7 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 
 - 2026-12-02: `sliding_window_min`, `merge_two_sorted_lists`, `prefix_max`, `majority_vote`, `cycle_detection`, `counting_sort`, `next_greater_element`.
 - 2026-12-07: `levenshtein_dp`, `levenshtein_myers`, `levenshtein_numpy`, `levenshtein_coarse`, `hamming_distance`, `levenshtein_similarity` (consolidated as `levenshtein` / `levenshtein_coarse` / `levenshtein_similarity` in current `SPECS`).
+- 2026-12-08: `minimax` (alpha-beta pruning of a game tree; `minimax_pruned`, decoys `minimax_alwaysmax_decoy` / `minimax_badprune_decoy`, TLA+ `Minimax`) and `alpha_beta` (fail-hard alpha-beta value clamped to `[alpha, beta]`; `alphabeta_ordered` with best-first ordering, decoy `alphabeta_badbound_decoy`, TLA+ `Alphabeta`). Both are nested-input specs, so `--prove` reports `unsupported`. The mutator (`air.mutate`) was also fixed to alpha-rename nested function definitions consistently, which these recursive impls exposed.
 
 ## Pending
 
