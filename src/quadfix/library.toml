@@ -7132,3 +7132,138 @@ def power_swap_ordered_once_decoy(n):
         count += sum(map(eq, row, above))
     return n + count
 '''
+
+# ---- falling path sum --------------------------------------------------------
+# One cell per row, each row's column one step from the row above at most. The
+# top-down recursion is the definition; the memo keeps it linear in cells.
+[[impl]]
+name = "falling_recursive"
+spec = "falling_path_sum"
+decoy = false
+src = '''
+def falling_recursive(c):
+    import math
+
+    rows, cols = len(c), len(c[0])
+    memo = {}
+
+    def best(i, j):
+        if j < 0 or j >= cols:
+            return math.inf
+        if i == 0:
+            return c[0][j]
+        key = (i, j)
+        if key not in memo:
+            memo[key] = c[i][j] + min(best(i - 1, j - 1), best(i - 1, j), best(i - 1, j + 1))
+        return memo[key]
+
+    return min(best(rows - 1, j) for j in range(cols))
+'''
+
+# Two rows: prev holds the best sums ending in row i - 1, cur the ones for row i.
+[[impl]]
+name = "falling_rows"
+spec = "falling_path_sum"
+decoy = false
+src = '''
+def falling_rows(c):
+    rows, cols = len(c), len(c[0])
+    prev = c[0][:]
+    for i in range(1, rows):
+        cur = [0] * cols
+        for j in range(cols):
+            best = prev[j]
+            if j > 0 and prev[j - 1] < best:
+                best = prev[j - 1]
+            if j + 1 < cols and prev[j + 1] < best:
+                best = prev[j + 1]
+            cur[j] = c[i][j] + best
+        prev = cur
+    return min(prev)
+'''
+
+# One row: left/here/right save the old neighbours before dp[j] is overwritten.
+[[impl]]
+name = "falling_rolling"
+spec = "falling_path_sum"
+decoy = false
+src = '''
+def falling_rolling(c):
+    import math
+
+    rows, cols = len(c), len(c[0])
+    dp = c[0][:]
+    for i in range(1, rows):
+        left = math.inf
+        here = dp[0]
+        for j in range(cols):
+            right = dp[j + 1] if j + 1 < cols else math.inf
+            best = left
+            if here < best:
+                best = here
+            if right < best:
+                best = right
+            dp[j] = c[i][j] + best
+            left = here
+            here = right
+    return min(dp)
+'''
+
+# Monotonic deque of the last three columns: the front is their minimum, and each
+# index enters and leaves once per row.
+[[impl]]
+name = "falling_deque"
+spec = "falling_path_sum"
+decoy = false
+src = '''
+def falling_deque(c):
+    from collections import deque
+
+    rows, cols = len(c), len(c[0])
+    dp = c[0][:]
+    for i in range(1, rows):
+        q = deque()
+        ndp = [0] * cols
+        for j in range(cols):
+            while q and dp[q[-1]] >= dp[j]:
+                q.pop()
+            q.append(j)
+            while q[0] < j - 2:
+                q.popleft()
+            if j > 0:
+                ndp[j - 1] = c[i][j - 1] + dp[q[0]]
+        while q and q[0] < cols - 2:
+            q.popleft()
+        ndp[cols - 1] = c[i][cols - 1] + dp[q[0]]
+        dp = ndp
+    return min(dp)
+'''
+
+# The supplied deque drops one column too many: [[-1, 0], [0, -1]] gives -1, not -2.
+[[impl]]
+name = "falling_deque_decoy"
+spec = "falling_path_sum"
+decoy = true
+src = '''
+def falling_deque_decoy(c):
+    from collections import deque
+
+    rows, cols = len(c), len(c[0])
+    dp = c[0][:]
+    for i in range(1, rows):
+        q = deque()
+        ndp = [0] * cols
+        for j in range(cols):
+            while q and dp[q[-1]] >= dp[j]:
+                q.pop()
+            q.append(j)
+            while q[0] < j - 1:
+                q.popleft()
+            if j > 0:
+                ndp[j - 1] = c[i][j - 1] + dp[q[0]]
+        while q and q[0] < cols - 1:
+            q.popleft()
+        ndp[cols - 1] = c[i][cols - 1] + dp[q[0]]
+        dp = ndp
+    return min(dp)
+'''

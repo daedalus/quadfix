@@ -844,6 +844,19 @@ def random_matrix(n, rng):
     return [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
 
 
+def rect_matrices(alphabet: tuple, rows: int, cols: int) -> list[list]:
+    """Every rows x cols matrix over the alphabet."""
+    cells = itertools.product(alphabet, repeat=rows * cols)
+    return [[list(c[r * cols : (r + 1) * cols]) for r in range(rows)] for c in cells]
+
+
+def random_rect_grid(rng):
+    """A non-empty rows x cols grid of ints, bools and a few floats."""
+    rows, cols = rng.randint(1, 5), rng.randint(1, 5)
+    values = (-9, -2, -1, 0, 1, 2, 9, True, 0.5, -1.5)
+    return [[rng.choice(values) for _ in range(cols)] for _ in range(rows)]
+
+
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
     return [
@@ -1234,6 +1247,23 @@ def oracle_power_swap_ordered(n):
     # ordered pairs 1 <= x, y <= n with x ** y == y ** x (mod n), the diagonal included: n = 4
     # gives the four (x, x) and the two orders of (2, 4)
     return sum(x**y % n == y**x % n for x in range(1, n + 1) for y in range(1, n + 1))
+
+
+def oracle_falling_path_sum(c):
+    # one column per row, neighbouring rows in the same or a next column: the smallest
+    # c[0][col0] + (c[1][col1] + (... + c[m-1][colm-1])). Right fold, so floats keep the
+    # recursive form's rounding.
+    rows, cols = len(c), len(c[0])
+    best = math.inf
+    for path in itertools.product(range(cols), repeat=rows):
+        if any(abs(path[i + 1] - path[i]) > 1 for i in range(rows - 1)):
+            continue
+        total = 0
+        for r in range(rows - 1, -1, -1):
+            total = c[r][path[r]] + total
+        if total < best:
+            best = total
+    return best
 
 
 SPECS: dict[str, Spec] = {
@@ -2792,6 +2822,43 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 40),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        timed=True,
+    ),
+    "falling_path_sum": Spec(
+        "falling_path_sum",
+        1,
+        "smallest falling-path sum: one cell per row, a column one step from the row above at most",
+        oracle_falling_path_sum,
+        # every grid up to 3 x 3 over a 2- or 3-value alphabet, all dimensions included
+        lambda: (
+            (g,)
+            for rows, cols, alphabet in (
+                (1, 1, (-1, 0, 2)),
+                (1, 2, (-1, 0, 2)),
+                (2, 1, (-1, 0, 2)),
+                (2, 2, (-1, 0, 2)),
+                (1, 3, (-1, 0, 2)),
+                (3, 1, (-1, 0, 2)),
+                (2, 3, (-1, 0, 2)),
+                (3, 2, (-1, 0, 2)),
+                (3, 3, (-1, 1)),
+            )
+            for g in rect_matrices(alphabet, rows, cols)
+        ),
+        lambda rng: [(random_rect_grid(rng),) for _ in range(300)],
+        # n cells: a square grid (side isqrt(n)) is the awkward shape for both directions
+        lambda n, rng: [
+            (
+                [
+                    [
+                        rng.randint(-9, 9) if rng.random() < 0.5 else (r + c) % 7 - 3
+                        for c in range(max(1, math.isqrt(n)))
+                    ]
+                    for r in range(max(1, math.isqrt(n)))
+                ],
+            )
+        ],
+        ProofDomain(nested=True),
         timed=True,
     ),
 }

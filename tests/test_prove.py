@@ -307,6 +307,15 @@ def test_floyd_warshall_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_falling_path_sum_proof_reports_unsupported_not_vacuous():
+    # a matrix is a list of lists: integer lists cannot reach it, so both sides would raise the
+    # same TypeError, a vacuous equivalence that hides the decoy
+    domain = acl.SPECS["falling_path_sum"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("falling_rows"), lib("falling_deque_decoy"), domain, 3)
+    assert p.status == "unsupported"
+
+
 def test_matrix_multiply_proof_reports_unsupported_not_vacuous():
     domain = acl.SPECS["matrix_multiply"].proof_domain
     assert domain.nested

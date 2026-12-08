@@ -222,6 +222,8 @@ HAND = [
     ("jump_game", ([3, 2, 1, 0, 4],), False),  # every road ends at the 0
     ("longest_unique", ("pwwkew",), 3),  # "wke"
     ("container_water", ([1, 8, 6, 2, 5, 4, 8, 3, 7],), 49),
+    ("falling_path_sum", ([[1, 2, 3], [4, 5, 6]],), 5),  # 1 then 4
+    ("falling_path_sum", ([[-4, -3], [-3, -5]],), -9),  # -4 then -5; -3 -> -5 takes two steps
 ]
 
 

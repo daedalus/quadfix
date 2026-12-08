@@ -392,6 +392,7 @@ report gives the largest length that was fully proved.
 | `container_water` | largest `min(h[i], h[j]) * (j - i)` over `i < j`, heights `>= 0` | two pointers, the shorter wall moves in, exact ints (library); O(n) |
 | `power_swap_pairs` | the number of pairs `1 <= x < y <= n` with `x ** y` congruent to `y ** x` modulo `n` | the list `y ** x` for the `y` above `x` advances one exponent per `x` and the row `x ** y` is walked by one multiplication, `n >= 32` only, exact ints, timed (library); still O(n^2) steps, a constant factor (3-4x) with O(n) memory; `--run` rewrites only when the measured growth differs, which it usually does not |
 | `power_swap_ordered` | the number of ordered pairs `1 <= x, y <= n` with `x ** y` congruent to `y ** x` modulo `n`, the diagonal included | `n` diagonal pairs plus twice the rolling count of `power_swap_pairs`, same cutoff, exact ints, timed (library); a constant factor (3-6x), same rewrite rule |
+| `falling_path_sum` | the smallest falling-path sum of a grid: one cell per row, neighbouring rows in the same or an adjacent column | two rows (`falling_rows`), one row reused in place (`falling_rolling`), a monotonic deque over the last three columns (`falling_deque`), or the top-down recursion with a memo (`falling_recursive`); O(rows) per implementation, timed (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -479,6 +480,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `container_water`: the taller wall moves in (`[0, 1, 1]` gives 0, not 1); width `j - i + 1` (`[1, 1]` gives 2).
 - `power_swap_pairs`: the exponent one step behind (`n = 2` gives 1, not 0); the diagonal `y = x` counted (`n = 1` gives 1, not 0).
 - `power_swap_ordered`: the diagonal forgotten (`n = 1` gives 0, not 1); each unordered pair counted once (`n = 4` gives 5, not 6).
+- `falling_path_sum`: the deque drops one column too many from the three-column window (`[[0, 2], [2, 0]]` gives 2, not 0).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
