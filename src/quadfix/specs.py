@@ -752,6 +752,50 @@ def _ordered_game_tree(leaves, rng, best_first):
     return rec(leaves, True)
 
 
+def _sorted_game_tree(leaves):
+    # balanced binary tree whose leaves ascend left to right (0..leaves-1),
+    # children ordered worst-first at every node: plain alpha-beta visits
+    # (nearly) every node, while ordering children by their first leaf is
+    # exact here (first leaves are subtree minima, ranges are disjoint)
+    values = iter(range(leaves))
+
+    def rec(count, is_max):
+        if count <= 1:
+            return next(values, 0)
+        left = count // 2
+        a = rec(left, not is_max)
+        b = rec(count - left, not is_max)
+        av = oracle_minimax(a, not is_max)
+        bv = oracle_minimax(b, not is_max)
+        kids = ([a, b] if av >= bv else [b, a]) if is_max else [a, b] if av <= bv else [b, a]
+        return kids[::-1]
+
+    return rec(leaves, True)
+
+
+def oracle_alpha_beta(t, alpha, beta):
+    # fail-hard alpha-beta contract: the game-tree value clamped to [alpha, beta]:
+    # ([5, [1, 2], 3], 0, 3) -> clamp(5, 0, 3) = 3
+    return max(alpha, min(beta, oracle_minimax(t)))
+
+
+def _alpha_beta_cases():
+    # bounded-exhaustive: every small tree crossed with windows that cut below,
+    # inside and above the value (alpha <= beta throughout)
+    windows = [(-2, -1), (-1, 0), (-1, 2), (0, 0), (0, 1), (0, 3), (1, 2), (2, 2)]
+    for t in _game_trees(2, (-1, 0, 1)):
+        for alpha, beta in windows:
+            yield (t, alpha, beta)
+
+
+def _random_alpha_beta_cases(rng):
+    cases = []
+    for _ in range(300):
+        alpha = rng.randint(-3, 2)
+        cases.append((_random_game_tree(rng, 5), alpha, alpha + rng.randint(0, 5)))
+    return cases
+
+
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
@@ -3077,6 +3121,16 @@ SPECS: dict[str, Spec] = {
         lambda: ((t,) for t in _game_trees(2, (-1, 0, 1, 2))),
         lambda rng: [(_random_game_tree(rng, 5),) for _ in range(300)],
         lambda n, rng: [(_ordered_game_tree(n, rng, True),)],
+        ProofDomain(nested=True),
+    ),
+    "alpha_beta": Spec(
+        "alpha_beta",
+        3,
+        "alpha-beta return value within [alpha, beta] (the game-tree value clamped to the window)",
+        oracle_alpha_beta,
+        _alpha_beta_cases,
+        _random_alpha_beta_cases,
+        lambda n, rng: [(_sorted_game_tree(n), -(10**9), 10**9)],
         ProofDomain(nested=True),
     ),
 }

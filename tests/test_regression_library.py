@@ -230,6 +230,7 @@ HAND = [
     ("lcs_length", ("abcde", "ace"), 3),  # "ace", a subsequence not a substring of it
     ("distinct_substrings", ("aba",), 5),  # a, b, ab, ba, aba
     ("minimax", ([[1, 9], [2, 3]],), 2),  # max(min(1,9), min(2,3))
+    ("alpha_beta", ([5, [1, 2], 3], 0, 3), 3),  # value 5 clamped to beta
 ]
 
 

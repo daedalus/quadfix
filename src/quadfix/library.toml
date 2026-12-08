@@ -7738,3 +7738,100 @@ def minimax_badprune_decoy(t):
         return best
     return rec(t, True, float("-inf"), float("inf"))
 '''
+
+# ---- alpha-beta -------------------------------------------------------------
+# Fail-hard alpha-beta in the given child order: a cutoff returns the bound
+# (beta at a max node, alpha at a min node), never a value outside [alpha, beta].
+[[impl]]
+name = "alphabeta_plain"
+spec = "alpha_beta"
+decoy = false
+src = '''
+def alphabeta_plain(t, alpha, beta):
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        if is_max:
+            for child in node:
+                a = max(a, rec(child, False, a, b))
+                if a >= b:
+                    return b
+            return a
+        for child in node:
+            b = min(b, rec(child, True, a, b))
+            if b <= a:
+                return a
+        return b
+    return max(alpha, min(beta, rec(t, True, alpha, beta)))
+'''
+
+# Same search, but children are tried best-first: each child is scored by its
+# leftmost leaf (a cheap proxy for its value), descending at max nodes and
+# ascending at min nodes, so cutoffs fire early. Two-child nodes swap inline.
+[[impl]]
+name = "alphabeta_ordered"
+spec = "alpha_beta"
+decoy = false
+src = '''
+def alphabeta_ordered(t, alpha, beta):
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        kids = node
+        if len(kids) == 2:
+            x = kids[0]
+            while isinstance(x, list):
+                x = x[0]
+            y = kids[1]
+            while isinstance(y, list):
+                y = y[0]
+            if (is_max and y > x) or (not is_max and y < x):
+                kids = [kids[1], kids[0]]
+        elif len(kids) > 2:
+            scored = []
+            for child in kids:
+                x = child
+                while isinstance(x, list):
+                    x = x[0]
+                scored.append((x, child))
+            scored.sort(key=lambda pair: pair[0], reverse=is_max)
+            kids = [child for _score, child in scored]
+        if is_max:
+            for child in kids:
+                a = max(a, rec(child, False, a, b))
+                if a >= b:
+                    return b
+            return a
+        for child in kids:
+            b = min(b, rec(child, True, a, b))
+            if b <= a:
+                return a
+        return b
+    return max(alpha, min(beta, rec(t, True, alpha, beta)))
+'''
+
+# Fail-soft returns inside a fail-hard contract: values escape the window.
+[[impl]]
+name = "alphabeta_badbound_decoy"
+spec = "alpha_beta"
+decoy = true
+src = '''
+def alphabeta_badbound_decoy(t, alpha, beta):
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        if is_max:
+            best = a
+            for child in node:
+                best = max(best, rec(child, False, best, b))
+                if best >= b:
+                    return best
+            return best
+        best = b
+        for child in node:
+            best = min(best, rec(child, True, a, best))
+            if best <= a:
+                return best
+        return best
+    return rec(t, True, alpha, beta)
+'''
