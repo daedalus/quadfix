@@ -140,6 +140,7 @@ HAND = [
     ("filter_notin", ([3, 1, 3, 2], [1]), [3, 3, 2]),
     ("unique_intersection", ([3, 1, 3, 2], [2, 3]), [3, 2]),  # first appearance in a, no repeats
     ("euler_quadratic_primes", (4,), (3, -2, 3)),  # b = 3, a = -2: 3, 2, 3, then 6
+    ("integer_period", ([1, 2, 1, 2, 1],), 2),  # partial last cycle allowed
     ("concat_reversed", ([[1, 2], [3], [4, 5]],), [4, 5, 3, 1, 2]),
     ("next_greater_element", ([2, 1, 3],), [3, 3, -1]),
     ("tri_pairs", (10,), 55),  # 1 + 2 + ... + 10

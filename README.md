@@ -359,6 +359,7 @@ report gives the largest length that was fully proved.
 | `minimax` | value of a game tree under optimal play (root max, alternating levels) | alpha-beta pruning (library); far fewer nodes than the full scan |
 | `alpha_beta` | alpha-beta return value within [alpha, beta] (game-tree value clamped to the window) | fail-hard alpha-beta with best-first child ordering and principal variation search (library); far fewer nodes on ordered trees |
 | `unique_intersection` | distinct items of `a` also in the list `b`, in order of first appearance in `a`, under list membership | guarded hash sets of `b` and of the output (library) |
+| `integer_period` | smallest period `p < n` of a sequence (`xs[j] == xs[j + p]` everywhere, a partial last cycle allowed), else `None` | KMP failure function, `n - fail[n - 1]`, for exact int/str items, timed (library); O(n) |
 | `euler_quadratic_primes` | `(k, a, b)` for `a, b` in `[-l, l)` with the longest run of primes `n^2 + a*n + b` for `n = 0..k-1` (first pair on ties) | only prime `b` can start a run (`n = 0` gives `b`), values tested against a sieve below `6 l^2 + 2 l + 2`, timed (library); exact int `l` only |
 | `ncr` | binomial coefficient `C(n, r)` for `0 <= r <= n` | `math.comb` on exact ints (library); constant factor over the factorial form, rewrite withheld when only that gain is measured |
 | `factorial` | `n!` for integers `n >= 0` | binary splitting: pairwise product tree, the running product below 512 factors, timed (library); subquadratic big-int work, rewrite withheld when the gain is not measured |
@@ -480,6 +481,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `minimax`: every node treated as max (`[[-1, 0]]` gives 0, not -1); pruning on the first improvement instead of a cutoff (`[-1, 0]` gives -1, not 0).
 - `alpha_beta`: fail-soft returns escaping the window (`-1` in window `[0, 0]` gives -1, not 0); PVS without the re-search pass (`[0, [5]]` in window [0, 10] gives 1, not 5).
 - `unique_intersection`: hash-only version raises on unhashable elements (`[[0]]`); `list(set(a) & set(b))` drops the order of `a` (`[1, 0]` in `[0, 1]`); filtering without dropping repeats keeps both of `[0, 0]` in `[0]`; the nested-loop spelling with `==` alone ignores identity, so a shared NaN is dropped and `--run` does not rewrite it.
+- `integer_period`: comparing only the first half of the blocks (`[0, 0, 1]` gives 1, not `None`); whole repetitions only (`[0, 1, 0]` gives `None`, not 2); the length returned when nothing repeats (`[0, 1]` gives 2, not `None`).
 - `euler_quadratic_primes`: ranges one too high (`l = 2` reaches `b = 2` and gives a run); taking the last pair of a tie instead of the first (`l = 3`); counting 1 as prime (`l = 2`: `b = 1` starts a run).
 - `expectiminimax`: chance nodes treated as max (`[((1, 0), (1, 2))]` gives 2, not 1); weights never normalised (`((1, 3), (1, 3))` gives 6, not 3).
 - `ncr`: division truncated before the next factor (`C(4, 2)` gives 4, not 6); numerator one factor too long (`C(2, 0)` gives 2, not 1).

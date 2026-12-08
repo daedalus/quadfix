@@ -10037,3 +10037,150 @@ def sudoku_nobox_decoy(grid):
 
     return g if dfs() else None
 '''
+
+# ---- integer_period: smallest period of a sequence ----
+
+# Cut the list into blocks of every candidate size and compare each block with
+# the matching prefix (the last block may be partial): the block-slicing loop
+# as written first, with every block checked instead of the first half.
+
+[[impl]]
+name = "integer_period_blocks"
+spec = "integer_period"
+decoy = false
+src = '''
+def integer_period_blocks(xs):
+    n = len(xs)
+    for size in range(1, n):
+        blocks = [xs[j : j + size] for j in range(0, n, size)]
+        for block in blocks[1:]:
+            if block != xs[: len(block)]:
+                break
+        else:
+            return size
+    return None
+'''
+
+# The same search comparing item against the item one period back.
+
+[[impl]]
+name = "integer_period_compare"
+spec = "integer_period"
+decoy = false
+src = '''
+def integer_period_compare(xs):
+    n = len(xs)
+    for p in range(1, n):
+        ok = True
+        for j in range(n - p):
+            if xs[j] != xs[j + p]:
+                ok = False
+                break
+        if ok:
+            return p
+    return None
+'''
+
+# A sequence has period p exactly when its longest proper border has length
+# n - p, so the smallest period is n - fail[n - 1] (KMP failure function), valid
+# when it is below n. Only items that compare reflexively and transitively (exact
+# int or str) take the linear form; anything else (NaN, custom __eq__) takes the
+# plain scan, which compares item against item like the loops do.
+
+[[impl]]
+name = "integer_period_guarded"
+spec = "integer_period"
+decoy = false
+src = '''
+def integer_period_guarded(xs):
+    n = len(xs)
+    if all(type(x) is int or type(x) is str for x in xs):
+        if n < 2:
+            return None
+        fail = [0] * n
+        k = 0
+        for i in range(1, n):
+            while k and xs[i] != xs[k]:
+                k = fail[k - 1]
+            if xs[i] == xs[k]:
+                k += 1
+            fail[i] = k
+        p = n - fail[n - 1]
+        return p if p < n else None
+    for p in range(1, n):
+        ok = True
+        for j in range(n - p):
+            if xs[j] != xs[j + p]:
+                ok = False
+                break
+        if ok:
+            return p
+    return None
+'''
+
+# Decoy: only the first half of the blocks is compared with the first one, so a
+# mismatch in the second half goes unseen ([0, 0, 1] reports period 1).
+
+[[impl]]
+name = "integer_period_half_blocks_decoy"
+spec = "integer_period"
+decoy = true
+src = '''
+def integer_period_half_blocks_decoy(xs):
+    n = len(xs)
+    for size in range(1, n):
+        blocks = [xs[j : j + size] for j in range(0, n, size)]
+        for k in range(1, (len(blocks) >> 1) + 1):
+            if blocks[k] != blocks[0]:
+                break
+        else:
+            return size
+    return None
+'''
+
+# Decoy: only whole repetitions count, so a partial last cycle is rejected
+# ([0, 1, 0] has period 2 but 3 is not a multiple of it).
+
+[[impl]]
+name = "integer_period_whole_cycles_decoy"
+spec = "integer_period"
+decoy = true
+src = '''
+def integer_period_whole_cycles_decoy(xs):
+    n = len(xs)
+    if n < 2:
+        return None
+    fail = [0] * n
+    k = 0
+    for i in range(1, n):
+        while k and xs[i] != xs[k]:
+            k = fail[k - 1]
+        if xs[i] == xs[k]:
+            k += 1
+        fail[i] = k
+    p = n - fail[n - 1]
+    return p if p < n and n % p == 0 else None
+'''
+
+# Decoy: the full length is returned when nothing repeats, instead of None
+# ([0, 1] reports 2).
+
+[[impl]]
+name = "integer_period_length_fallback_decoy"
+spec = "integer_period"
+decoy = true
+src = '''
+def integer_period_length_fallback_decoy(xs):
+    n = len(xs)
+    if n < 2:
+        return None
+    fail = [0] * n
+    k = 0
+    for i in range(1, n):
+        while k and xs[i] != xs[k]:
+            k = fail[k - 1]
+        if xs[i] == xs[k]:
+            k += 1
+        fail[i] = k
+    return n - fail[n - 1]
+'''

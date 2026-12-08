@@ -80,6 +80,7 @@ SPEC_MECHANISM = {
     "levenshtein": INDEXED_STATE,
     "levenshtein_coarse": RUNNING_STATE,
     "levenshtein_similarity": INDEXED_STATE,
+    "integer_period": RUNNING_STATE,
     "lis_length": REORDER,
     "longest_consecutive": INDEXED_STATE,
     "longest_palindrome": RUNNING_STATE,

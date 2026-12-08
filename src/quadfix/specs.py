@@ -940,6 +940,16 @@ def oracle_euler_quadratic_primes(m):
     return best
 
 
+def oracle_integer_period(xs):
+    # smallest p in 1..n-1 with xs[j] == xs[j + p] for every valid j (a partial last cycle is allowed);
+    # None when no such p exists (including lists shorter than 2)
+    n = len(xs)
+    for p in range(1, n):
+        if all(xs[j] == xs[j + p] for j in range(n - p)):
+            return p
+    return None
+
+
 def oracle_transitive_closure(graph):
     # reach[i][j] = 1 iff a path of >= 1 edges leads i -> j: a lone node without a self loop reaches nothing
     n = len(graph)
@@ -4218,5 +4228,37 @@ SPECS: dict[str, Spec] = {
         sudoku_cases,
         sudoku_worst,
         ProofDomain(nested=True),
+    ),
+    "integer_period": Spec(
+        "integer_period",
+        1,
+        "smallest period p < n of a sequence (xs[j] == xs[j + p] everywhere, partial last cycle allowed), else None",
+        oracle_integer_period,
+        lambda: itertools.chain(
+            ((list(t),) for n in range(9) for t in itertools.product((0, 1), repeat=n)),
+            ((list(t),) for n in range(6) for t in itertools.product((0, 1, 2), repeat=n)),
+        ),
+        lambda rng: (
+            [
+                (
+                    (lambda base, reps, cut: (base * reps)[: len(base) * reps - cut])(
+                        [rng.randint(0, 3) for _ in range(rng.randint(1, 5))],
+                        rng.randint(1, 6),
+                        rng.randint(0, 2),
+                    ),
+                )
+                for _ in range(200)
+            ]
+            + [([rng.randint(0, 2) for _ in range(rng.randint(0, 20))],) for _ in range(100)]
+        ),
+        # a long run of equal items ending in a different one: every candidate period scans far before failing
+        lambda n, rng: [
+            ([0] * (n - 1) + [1],),
+            ([0, 1] * (n // 2),),
+            ([rng.randint(0, 1) for _ in range(n)],),
+        ],
+        ProofDomain(nested=True),
+        timed=True,
+        guarded=True,
     ),
 }
