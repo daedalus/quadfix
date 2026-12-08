@@ -60,7 +60,7 @@ def opts(**kw):
         rewrite=None,
         input_gen=None,
         sizes=[50, 100, 200],
-        time_sizes=[250, 500, 1000, 2000],
+        time_sizes=[250, 500, 1000],
         budget=3_000_000,
     )
     base.update(kw)

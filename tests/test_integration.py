@@ -82,9 +82,9 @@ def test_demo_quick():
     assert "All self-checks passed" in out.stdout
 
 
-@pytest.mark.timeout(300)  # full sizes take ~1 min; the global 15 s is too tight
+@pytest.mark.timeout(180)  # --quick: the full-size demo already runs in test_pipeline
 def test_demo_show_source():
-    out = _run("demo", "--show-source", timeout=300)
+    out = _run("demo", "--quick", "--show-source", timeout=170)
     assert out.returncode == 0
 
 

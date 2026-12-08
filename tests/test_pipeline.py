@@ -38,6 +38,7 @@ def _run(fn, *args, **kw):
     return rc, out.getvalue()
 
 
+@pytest.mark.slow
 @pytest.mark.timeout(300)  # full sizes take ~1 min; the global 15 s is too tight
 def test_full_demo_in_process():
     rc, out = _run(acl.run_demo, [])

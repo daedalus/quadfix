@@ -95,6 +95,7 @@ mccabe = true
 testpaths = ["tests"]
 addopts = "-v --tb=short --cov=src --cov-fail-under=80"
 filterwarnings = ["ignore::DeprecationWarning"]
+markers = ["slow: full-size demo runs (about a minute each); skip with -m \"not slow\""]
 
 [tool.coverage.run]
 source = ["src"]
