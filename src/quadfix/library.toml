@@ -7547,3 +7547,111 @@ def lcs_bitset_noshift_decoy(a, b):
         dp = x & ~(x - dp)
     return bin(dp).count("1")
 '''
+
+# ---- distinct substrings ---------------------------------------------------
+# Enumerate every substring into a set: O(n^2) memory.
+[[impl]]
+name = "distinct_substrs"
+spec = "distinct_substrings"
+decoy = false
+src = '''
+def distinct_substrs(s):
+    seen = set()
+    for i in range(len(s)):
+        for j in range(i + 1, len(s) + 1):
+            seen.add(s[i:j])
+    return len(seen)
+'''
+
+# Suffix automaton: each state accounts for length[v] - length[link[v]]
+# distinct substrings (those whose longest occurrence ends in v). Building
+# the automaton is O(n); clones copy a transition table and steal the
+# transitions that pointed at the cloned state.
+[[impl]]
+name = "distinct_sam"
+spec = "distinct_substrings"
+decoy = false
+src = '''
+def distinct_sam(s):
+    link = [-1]
+    length = [0]
+    nxt = [{}]
+    last = 0
+    for c in s:
+        cur = len(length)
+        length.append(length[last] + 1)
+        link.append(0)
+        nxt.append({})
+        p = last
+        while p != -1 and c not in nxt[p]:
+            nxt[p][c] = cur
+            p = link[p]
+        if p == -1:
+            link[cur] = 0
+        else:
+            q = nxt[p][c]
+            if length[p] + 1 == length[q]:
+                link[cur] = q
+            else:
+                clone = len(length)
+                length.append(length[p] + 1)
+                nxt.append(dict(nxt[q]))
+                link.append(link[q])
+                while p != -1 and nxt[p].get(c) == q:
+                    nxt[p][c] = clone
+                    p = link[p]
+                link[q] = link[cur] = clone
+        last = cur
+    return sum(length[v] - length[link[v]] for v in range(1, len(length)))
+'''
+
+# Counting suffixes without subtracting prefixes shared with the previous
+# suffix: "aa" gives 3, not 2.
+[[impl]]
+name = "distinct_suffixes_decoy"
+spec = "distinct_substrings"
+decoy = true
+src = '''
+def distinct_suffixes_decoy(s):
+    return sum(len(s) - i for i in range(len(s)))
+'''
+
+# The automaton is right but the lengths are summed without subtracting the
+# suffix-link lengths: "aa" gives 3, not 2.
+[[impl]]
+name = "distinct_sam_nolink_decoy"
+spec = "distinct_substrings"
+decoy = true
+src = '''
+def distinct_sam_nolink_decoy(s):
+    link = [-1]
+    length = [0]
+    nxt = [{}]
+    last = 0
+    for c in s:
+        cur = len(length)
+        length.append(length[last] + 1)
+        link.append(0)
+        nxt.append({})
+        p = last
+        while p != -1 and c not in nxt[p]:
+            nxt[p][c] = cur
+            p = link[p]
+        if p == -1:
+            link[cur] = 0
+        else:
+            q = nxt[p][c]
+            if length[p] + 1 == length[q]:
+                link[cur] = q
+            else:
+                clone = len(length)
+                length.append(length[p] + 1)
+                nxt.append(dict(nxt[q]))
+                link.append(link[q])
+                while p != -1 and nxt[p].get(c) == q:
+                    nxt[p][c] = clone
+                    p = link[p]
+                link[q] = link[cur] = clone
+        last = cur
+    return sum(length[1:])
+'''

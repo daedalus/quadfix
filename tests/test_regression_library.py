@@ -228,6 +228,7 @@ HAND = [
     ("prefix_function", ("ababaca",), [0, 0, 1, 2, 3, 0, 1]),  # longest proper borders
     ("palindrome_radii", ("abba",), ([1, 1, 1, 1], [0, 0, 2, 0])),  # Manacher d1/d2 counts
     ("lcs_length", ("abcde", "ace"), 3),  # "ace", a subsequence not a substring of it
+    ("distinct_substrings", ("aba",), 5),  # a, b, ab, ba, aba
 ]
 
 

@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 97 model cfgs (1.3k–796k
+> **Status: machine-checked.** TLC finds no error in the 99 model cfgs (321–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -119,6 +119,7 @@ two ways:
 | `PrefixFunction` | `pi_kmp` / `pi_onejump_decoy` (`PrefixFunction_decoy.cfg`) | every stored pi = longest proper border of its prefix, link length ≤ prefix index, comparisons ≤ 3n, output = oracle, termination |
 | `PalindromeRadii` | `radii_manacher` / `radii_odd_only_decoy` (`PalindromeRadii_decoy.cfg`) | every stored d1/d2 = true Manacher radii at its centre, successful comparisons ≤ 2n, output = oracle, termination |
 | `LcsLength` | `lcs_bitset` / `lcs_bitset_noshift_decoy` (`LcsLength_decoy.cfg`) | popcount = LCS length against the b-prefix read so far, output = oracle, termination; the substring decoy (`lcs_substring_decoy`) is a plain scan, checked in Python |
+| `DistinctSubstrings` | `distinct_sam` / `distinct_sam_nolink_decoy` (`DistinctSubstrings_decoy.cfg`) | running total = distinct-substring count of the prefix read so far, output = oracle, termination; the suffix-counting decoy (`distinct_suffixes_decoy`) is a plain scan, checked in Python |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
@@ -219,6 +220,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config ZArray.cfg ZArray.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrefixFunction.cfg PrefixFunction.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PalindromeRadii.cfg PalindromeRadii.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config LcsLength.cfg LcsLength.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config DistinctSubstrings.cfg DistinctSubstrings.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -317,6 +319,7 @@ java -cp tla2tools.jar tlc2.TLC -config ZArray_decoy.cfg ZArray.tla # ZIsOracle,
 java -cp tla2tools.jar tlc2.TLC -config PrefixFunction_decoy.cfg PrefixFunction.tla # PiIsOracle, s = <<0, 0, 0, 1>>
 java -cp tla2tools.jar tlc2.TLC -config PalindromeRadii_decoy.cfg PalindromeRadii.tla # FinalCorrect, s = <<0, 0>>
 java -cp tla2tools.jar tlc2.TLC -config LcsLength_decoy.cfg LcsLength.tla # PartialCorrect, a = b = <<0>>
+java -cp tla2tools.jar tlc2.TLC -config DistinctSubstrings_decoy.cfg DistinctSubstrings.tla # TotalCorrect, s = <<0, 0>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release

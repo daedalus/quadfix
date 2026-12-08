@@ -698,6 +698,16 @@ def oracle_lcs_length(a, b):
     return prev[len(a)]
 
 
+def oracle_distinct_substrings(s):
+    # number of distinct non-empty substrings, by enumeration of the set:
+    # "aba" -> 5 ("a", "b", "ab", "ba", "aba")
+    seen = set()
+    for i in range(len(s)):
+        for j in range(i + 1, len(s) + 1):
+            seen.add(s[i:j])
+    return len(seen)
+
+
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
@@ -2996,6 +3006,22 @@ SPECS: dict[str, Spec] = {
                 "".join(rng.choice("ab") for _ in range(n)),
                 "".join(rng.choice("ab") for _ in range(n)),
             ),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "distinct_substrings": Spec(
+        "distinct_substrings",
+        1,
+        "number of distinct non-empty substrings of a text",
+        oracle_distinct_substrings,
+        lambda: (("".join(t),) for n in range(8) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        lambda n, rng: [
+            ("a" * n,),
+            ("ab" * (n // 2),),
+            ("".join(rng.choice("ab") for _ in range(n)),),
         ],
         ProofDomain(nested=True),
     ),
