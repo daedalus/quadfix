@@ -17,6 +17,7 @@ except ImportError:  # pragma: no cover
     sys.exit("ACL needs tree-sitter: pip install tree-sitter tree-sitter-python")
 
 from .common import short_hash  # noqa: E402
+from .mechanisms import pattern_confidence  # noqa: E402
 
 PY_LANGUAGE = Language(tree_sitter_python.language())
 
@@ -652,7 +653,6 @@ def _scan_body(loop) -> str:
     return " ".join(ts_text(c) for c in stmts[:-1])
 
 
-
 # Wrappers that keep "a part of v" a part of v: enumerate(v), range(len(v)), ...
 PART_WRAPPERS = {"enumerate", "reversed", "sorted", "list", "tuple", "set", "iter", "len", "range"}
 # Methods whose result is made of v's own elements (not something larger).
@@ -675,7 +675,10 @@ def part_root(node) -> str | None:
             node = node.named_children[0]
         elif kind == "call":
             func, args = node.child_by_field_name("function"), positional_args(node)
-            if func.type == "attribute" and ts_text(func.child_by_field_name("attribute")) in PART_METHODS:
+            if (
+                func.type == "attribute"
+                and ts_text(func.child_by_field_name("attribute")) in PART_METHODS
+            ):
                 node = func.child_by_field_name("object")
             elif func.type == "identifier" and ts_text(func) in PART_WRAPPERS and args:
                 if ts_text(func) == "range" and not (
@@ -769,6 +772,8 @@ class AIR:
     hidden: list = field(default_factory=list)
     hints: list = field(default_factory=list)
     uncertainties: list = field(default_factory=list)
+    # canonical pattern tags (mechanisms.py keys), for probe routing
+    tags: list = field(default_factory=list)
 
 
 def format_bound(factors: list[str], log: bool) -> str:
@@ -831,6 +836,61 @@ MASK_HINT = (
     "`{x} % {m}` with a power-of-two modulus -> `{x} & ((1 << {y}) - 1)`; "
     "same result for ints, negatives included, and no division"
 )
+
+# Canonical pattern tags (mechanisms.py PATTERN_AFFINITY keys) and the fix
+# hint each carries. One classification serves the hint text, the library
+# evidence suffix and AIR.tags, so they can never disagree.
+PAIRWISE_HINTS = {
+    "pair_sum": (
+        "pair-sum test: a dict of complements finds it in one pass "
+        "(mind pair order and floats, see two_sum_guarded)"
+    ),
+    "pair_eq": (
+        "pairwise equality: a set/dict finds it in one pass (mind "
+        "hashability and NaN, see dup_guarded)"
+    ),
+    "pair_generic": (
+        "pairwise scan: consider sorting + two pointers, hashing, or a monotonic stack/deque"
+    ),
+}
+HIDDEN_FIXES = {
+    "membership": "keep a set alongside (or instead of) the list",
+    "shift": "use collections.deque (popleft/appendleft)",
+    "aggregate": (
+        "maintain the aggregate incrementally (running total, prefix "
+        "sums, or a monotonic deque for max/min)"
+    ),
+    "copy": (
+        "hoist the copy out of the loop if its input does not change, "
+        "or iterate over the original (indices, itertools.islice) "
+        "instead of copying"
+    ),
+    "scan": "keep a dict of positions/counts",
+}
+HIDDEN_FALLBACK_FIX = "avoid repeating it inside the loop"
+
+
+def hidden_pattern(h: dict) -> str | None:
+    """The canonical pattern tag of a hidden cost, or None when the matrix
+    has no measured affinity for it."""
+    if "membership" in h["why"]:
+        return "membership"
+    if "shifts" in h["why"]:
+        return "shift"
+    if AGGREGATE_RE.match(h["code"]):
+        return "aggregate"
+    if "slice" in h["why"] or "walks" in h["why"]:
+        return "copy"
+    if "scans" in h["why"]:
+        return "scan"
+    return None
+
+
+def pattern_evidence(pattern: str | None) -> str:
+    """' (library corpus: ...)' suffix for a hint, from the mechanism matrix;
+    empty when the library evidence is too spread to name a direction."""
+    confidence = pattern_confidence(pattern) if pattern else None
+    return f" ({confidence})" if confidence else ""
 
 
 def _strip_parens(node):
@@ -1428,13 +1488,10 @@ class AIRExtractor:
             for node, x, m, y in pow2_mods(self.body)
         ]
 
-    def _hints(self) -> list[str]:
-        hints = [
-            f"line {l.line}: {COUNTING_NAME} over `{l.counting.var}` -> "
-            f"`for {l.counting.var} in {l.counting.range_text()}`{l.counting.step_condition()}"
-            for l in self.loops
-            if l.counting is not None
-        ]
+    def _pairwise_patterns(self) -> list[tuple[int, str]]:
+        """(line, pattern) for pairwise i < j loop nests: pair_sum, pair_eq
+        or pair_generic, from what the inner scan compares."""
+        out = []
         for inner in self.loops:
             outer = inner.parent
             outer_var = _loop_var(outer)
@@ -1447,21 +1504,18 @@ class AIRExtractor:
                 continue
             body = _scan_body(inner)
             if "==" in body and "+" in body:
-                what = (
-                    "pair-sum test: a dict of complements finds it in one pass "
-                    "(mind pair order and floats, see two_sum_guarded)"
-                )
+                pattern = "pair_sum"
             elif "==" in body:
-                what = (
-                    "pairwise equality: a set/dict finds it in one pass (mind "
-                    "hashability and NaN, see dup_guarded)"
-                )
+                pattern = "pair_eq"
             else:
-                what = (
-                    "pairwise scan: consider sorting + two pointers, hashing, "
-                    "or a monotonic stack/deque"
-                )
-            hints.append(f"line {outer.line}: pairwise loops over i < j -> {what}")
+                pattern = "pair_generic"
+            out.append((outer.line, pattern))
+        return out
+
+    def _backward_scan_lines(self) -> list[int]:
+        """Lines of non-amortized while loops that scan backwards for the
+        nearest smaller/greater element."""
+        lines = []
         for w in self.loops:
             if w.kind != "while" or w.amortized:
                 continue
@@ -1475,11 +1529,37 @@ class AIRExtractor:
                 and ts_text(n.child_by_field_name("operator")) == "-="
             }
             if decremented & identifiers_in(cond):
-                hints.append(
-                    f"line {w.line}: backward scan for the nearest "
-                    f"smaller/greater element -> a monotonic stack makes "
-                    f"it O(n) overall"
-                )
+                lines.append(w.line)
+        return lines
+
+    def _pattern_tags(self) -> list[str]:
+        """The canonical pattern tags of this function (mechanisms.py keys):
+        what its hidden costs and loop shapes say, machine-readable."""
+        tags = {p for p in (hidden_pattern(h) for h in self.hidden) if p is not None}
+        tags.update(p for _line, p in self._pairwise_patterns())
+        tags.update("counting_while" for l in self.loops if l.counting is not None)
+        if self._backward_scan_lines():
+            tags.add("backward_scan")
+        return sorted(tags)
+
+    def _hints(self) -> list[str]:
+        hints = [
+            f"line {l.line}: {COUNTING_NAME} over `{l.counting.var}` -> "
+            f"`for {l.counting.var} in {l.counting.range_text()}`{l.counting.step_condition()}"
+            for l in self.loops
+            if l.counting is not None
+        ]
+        for line, pattern in self._pairwise_patterns():
+            hints.append(
+                f"line {line}: pairwise loops over i < j -> "
+                f"{PAIRWISE_HINTS[pattern]}{pattern_evidence(pattern)}"
+            )
+        for line in self._backward_scan_lines():
+            hints.append(
+                f"line {line}: backward scan for the nearest "
+                f"smaller/greater element -> a monotonic stack makes "
+                f"it O(n) overall{pattern_evidence('backward_scan')}"
+            )
         seen_fixes: set = set()
         aggregates = [h for h in self.hidden if AGGREGATE_RE.match(h["code"])]
         for h in self.hidden:
@@ -1487,29 +1567,15 @@ class AIRExtractor:
                 a["line"] == h["line"] and h["code"] in a["code"] for a in aggregates
             ):
                 continue  # max(a[i:j]): one hint covers both
-            if "membership" in h["why"]:
-                fix = "keep a set alongside (or instead of) the list"
-            elif "shifts" in h["why"]:
-                fix = "use collections.deque (popleft/appendleft)"
-            elif AGGREGATE_RE.match(h["code"]):
-                fix = (
-                    "maintain the aggregate incrementally (running total, prefix "
-                    "sums, or a monotonic deque for max/min)"
-                )
-            elif "slice" in h["why"] or "walks" in h["why"]:
-                fix = (
-                    "hoist the copy out of the loop if its input does not change, "
-                    "or iterate over the original (indices, itertools.islice) "
-                    "instead of copying"
-                )
-            elif "scans" in h["why"]:
-                fix = "keep a dict of positions/counts"
-            else:
-                fix = "avoid repeating it inside the loop"
+            pattern = hidden_pattern(h)
+            fix = HIDDEN_FIXES.get(pattern, HIDDEN_FALLBACK_FIX)
             key = (h["line"], fix)
             if key not in seen_fixes:
                 seen_fixes.add(key)
-                hints.append(f"line {h['line']}: `{h['code']}` inside a loop -> {fix}")
+                hints.append(
+                    f"line {h['line']}: `{h['code']}` inside a loop -> "
+                    f"{fix}{pattern_evidence(pattern)}"
+                )
         hints.extend(self._swap_hints())
         hints.extend(self._mask_hints())
         return list(dict.fromkeys(hints))
@@ -1571,11 +1637,24 @@ class AIRExtractor:
             hidden=[{k: v for k, v in h.items() if k != "loops"} for h in self.hidden],
             hints=self._hints(),
             uncertainties=uncertain,
+            tags=self._pattern_tags(),
         )
 
 
 def extract_air(src: str) -> AIR:
     return AIRExtractor(ts_function(ts_parse(src))).run()
+
+
+def fast_form_certificate(air: AIR) -> bool:
+    """Amortized pop-guarded state over an auxiliary container, with no
+    hidden-cost pattern: never a rewrite target in the library corpus (0 of
+    98 slow implementations carry it, 9 of 107 fast ones do). Used to skip
+    dynamic work only; it must never suppress a static finding by itself."""
+    return (
+        any(l["amortized"] for l in air.loops)
+        and (air.heap or any("push" in ops and "pop" in ops for ops in air.containers.values()))
+        and not air.hidden
+    )
 
 
 # ---- canonical serialization (for convergence counting) ----------------------
