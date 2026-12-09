@@ -141,3 +141,31 @@ def test_growth_slow_quadratic_fast_linear():
     assert growth_label(timed["slope"]) == "~n^2"
     fast = measure_growth(lib("josephus_recurrence"), spec, [50, 100, 200, 400])
     assert fast.label == "~n"
+
+
+def test_regression_preferred_impl_wins_a_measured_tie():
+    # Both measure ~n at ranking sizes (pop's memmove hides in C); pop can edge ahead.
+    from quadfix.analysis import _pick_ranked
+
+    pop = (0.98, 0, "josephus_pop", SOURCE_POP)
+    rec = (1.0, 0, "josephus_recurrence", SOURCE_RECUR)
+    assert _pick_ranked([pop, pop]) == pop  # control: no preference, plain minimum
+    assert _pick_ranked([pop, rec]) == rec
+
+
+def test_regression_preference_never_beats_a_clear_slope():
+    # Falsification: a preferred impl clearly steeper than the best does not win.
+    from quadfix.analysis import SLOPE_MARGIN, _pick_ranked
+
+    rec = (1.0 + SLOPE_MARGIN, 0, "josephus_recurrence", SOURCE_RECUR)
+    pop = (1.0, 0, "josephus_pop", SOURCE_POP)
+    assert _pick_ranked([pop, rec]) == pop
+
+
+def test_regression_only_real_impls_are_preferred():
+    # Adversarial: a decoy or unknown name marked `prefer` would be ranked as a fix.
+    from quadfix.library import PREFERRED_IMPLS
+
+    real = {n for n, _s, decoy, _src in acl.LIBRARY_SOURCES if not decoy}
+    assert "josephus_recurrence" in PREFERRED_IMPLS
+    assert PREFERRED_IMPLS.issubset(real)

@@ -166,6 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `oracle_tree_distance_sums` raises `ValueError` on a parent cycle (`[0]`) instead of looping until memory runs out; this killed CI runners. CI test job: 45 min limit, 60 s per test
+- Library ranking: `prefer = true` settles ties the timings can't (josephus recurrence over `list.pop`, whose memmove hides in C)
 - Python 3.11: `psum_unguarded_decoy` is exact there (`sum()` compensates floats only since 3.12), so it loads only on 3.12+ (new `min_python` key in `library.toml`); the demo expects CEGIS to solve `prefix_sums` on 3.11
 - Rewrite decisions and library ranking no longer flip run to run: timing takes the fastest of 5 calls with the GC paused (3.11 CI ranked `coprime_sieve` over `coprime_gcd` on single-shot timings). CI measures coverage on 3.13 only: on 3.11/3.12 its `sys.settrace` tracer skews the wall-clock timings tests assert on
 - `AIRExtractor` scans each loop body for exits once, not once per hidden call (O(k^2) on k calls)

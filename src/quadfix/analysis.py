@@ -30,7 +30,7 @@ from .cegis import SKETCHES, cegis
 from .common import copy_args, is_unknown, load, same_behaviour
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
-from .library import LIBRARY_SOURCES
+from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
 from .mechanical import mechanical_edits
 from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
@@ -226,9 +226,17 @@ def replacement_for(spec_name: str) -> tuple[str, str] | None:
                     timed = time_growth(fn, SPECS[spec].worst, RANK_TIME_SIZES)["slope"]
                     slope = max(slope, timed or 0)
                 library.append((slope, bound_rank(bound), name, src))
-            _slope, _rank, name, src = min(library)
+            _slope, _rank, name, src = _pick_ranked(library)
             _REPLACEMENTS[spec_name] = (src.strip("\n") + "\n", f"library {name}")
     return _REPLACEMENTS[spec_name]
+
+
+def _pick_ranked(library: list[tuple]) -> tuple:
+    """Lowest (slope, bound rank) entry, unless a `prefer = true` entry is within
+    SLOPE_MARGIN of it: below the margin the measurement can't tell them apart."""
+    best = min(library)
+    tied = [e for e in library if e[2] in PREFERRED_IMPLS and e[0] < best[0] + SLOPE_MARGIN]
+    return min(tied, default=best)
 
 
 def splice_function(src: str, fn_node, replacement_src: str) -> str:

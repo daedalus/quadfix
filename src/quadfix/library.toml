@@ -9859,6 +9859,7 @@ def josephus_pop(n, k):
 name = "josephus_recurrence"
 spec = "josephus"
 decoy = false
+prefer = true
 src = '''
 def josephus_recurrence(n, k):
     j = 1
