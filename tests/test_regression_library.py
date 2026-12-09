@@ -219,6 +219,8 @@ HAND = [
     ),  # box dup; no-box decoy completes it
     ("remove_digit", (152,), 52),  # delete-last decoy gives 15
     ("remove_digit", (112,), 12),  # decoy gives 11
+    ("largest_divisible_chain_length", ([2, 3, 4, 8, 9],), 3),  # greedy decoy gives 2
+    ("largest_divisible_chain_length", ([6, 10, 15],), 1),
     ("optimal_merge_cost", ([1, 2, 3, 4],), 19),  # in-order pairwise gives 20
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True

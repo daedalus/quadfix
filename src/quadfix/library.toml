@@ -10226,3 +10226,61 @@ src = '''
 def remove_digit_last_decoy(n):
     return int(str(abs(n))[:-1])
 '''
+
+# ---- largest_divisible_chain_length ------------------------------------------
+# Visit every chain: extend the current chain by each later element that the
+# chain's last element divides, rescanning the tail at every chain.
+[[impl]]
+name = "largest_divisible_enum"
+spec = "largest_divisible_chain_length"
+decoy = false
+src = '''
+def largest_divisible_enum(a):
+    b = sorted(a)
+    best = 0
+
+    def rec(start, last, length):
+        nonlocal best
+        if length > best:
+            best = length
+        for j in range(start, len(b)):
+            if b[j] % last == 0:
+                rec(j + 1, b[j], length + 1)
+
+    rec(0, 1, 0)
+    return best
+'''
+
+# Sorted DP: dp[i] is the longest chain ending at b[i], one comparison per pair.
+[[impl]]
+name = "largest_divisible_dp"
+spec = "largest_divisible_chain_length"
+decoy = false
+src = '''
+def largest_divisible_dp(a):
+    b = sorted(a)
+    dp = [1] * len(b)
+    for i in range(len(b)):
+        for j in range(i):
+            if b[i] % b[j] == 0 and dp[j] + 1 > dp[i]:
+                dp[i] = dp[j] + 1
+    return max(dp, default=0)
+'''
+
+# Greedy chain from the maximum: repeatedly take the largest remaining
+# divisor of the last pick; [2, 3, 4, 8, 9] gives 9 -> 3, length 2, not 3.
+[[impl]]
+name = "largest_divisible_greedy_decoy"
+spec = "largest_divisible_chain_length"
+decoy = true
+src = '''
+def largest_divisible_greedy_decoy(a):
+    b = sorted(a, reverse=True)
+    length = 0
+    last = None
+    for x in b:
+        if last is None or last % x == 0:
+            last = x
+            length += 1
+    return length
+'''

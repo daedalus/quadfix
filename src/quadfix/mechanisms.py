@@ -59,6 +59,7 @@ SPEC_MECHANISM = {
     "max_non_adjacent_sum": RUNNING_STATE,
     "word_break": INDEXED_STATE,
     "search_sorted_matrix": RUNNING_STATE,
+    "largest_divisible_chain_length": REORDER,
     "remove_digit": RUNNING_STATE,
     "sudoku": INDEXED_STATE,
     "subset_sum": INDEXED_STATE,

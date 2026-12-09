@@ -373,6 +373,15 @@ def test_remove_digit_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_largest_divisible_chain_proof_reports_unsupported_not_vacuous():
+    # % on symbolic list elements is outside the prover: never a vacuous proof
+    domain = acl.SPECS["largest_divisible_chain_length"].proof_domain
+    p = acl.prove_equivalent(
+        lib("largest_divisible_dp"), lib("largest_divisible_greedy_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain

@@ -1585,6 +1585,18 @@ def oracle_remove_digit(n):
     return max(int(s[:i] + s[i + 1 :]) for i in range(len(s)))
 
 
+def oracle_largest_divisible_chain_length(a):
+    # length of the longest subset in which every two elements divide or are
+    # divided by each other (domain: positive ints)
+    best = 0
+    for r in range(len(a) + 1):
+        for sub in itertools.combinations(a, r):
+            s = sorted(sub)
+            if all(s[i + 1] % s[i] == 0 for i in range(len(s) - 1)):
+                best = max(best, r)
+    return best
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -1949,6 +1961,26 @@ def remove_digit_worst(n: int, rng: random.Random) -> list[tuple]:
     # n candidates of n - 1 digits (quadratic on the clock), while the
     # descent scan walks all n digits before deleting the last
     return [(int("9" * n),)]
+
+
+def largest_divisible_chain_exhaustive() -> list[tuple]:
+    # every subset of 1..6, plus duplicate-heavy lists (equal values divide)
+    cases = []
+    for r in range(7):
+        for sub in itertools.combinations(range(1, 7), r):
+            cases.append((list(sub),))
+    cases.append(([1, 1, 1],))
+    cases.append(([2, 2, 4],))
+    return cases
+
+
+def largest_divisible_chain_cases(rng: random.Random) -> list[tuple]:
+    return [([rng.randint(1, 30) for _ in range(rng.randint(0, 12))],) for _ in range(300)]
+
+
+def largest_divisible_chain_worst(n: int, rng: random.Random) -> list[tuple]:
+    # 1..n: the densest divisibility structure (the most chains to visit)
+    return [(list(range(1, n + 1)),)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4262,6 +4294,15 @@ SPECS: dict[str, Spec] = {
         remove_digit_worst,
         ProofDomain(with_int=True),
         timed=True,
+    ),
+    "largest_divisible_chain_length": Spec(
+        "largest_divisible_chain_length",
+        1,
+        "length of the longest subset whose elements pairwise divide or are divided (positive ints)",
+        oracle_largest_divisible_chain_length,
+        largest_divisible_chain_exhaustive,
+        largest_divisible_chain_cases,
+        largest_divisible_chain_worst,
     ),
     "integer_period": Spec(
         "integer_period",
