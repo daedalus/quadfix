@@ -9069,3 +9069,48 @@ def knap_branch_bound_decoy(weights, values, capacity):
     search(0, base, capacity)
     return best
 '''
+
+# ---- fibonacci -----------------------------------------------------------
+# Every prefix recomputed from scratch, like sum(a[:i+1]) per i: O(n^2).
+# (The naive recursion is a surface form, not a library impl: unbounded at
+# the ranking sizes.)
+[[impl]]
+name = "fibonacci_recompute"
+spec = "fibonacci"
+decoy = false
+src = '''
+def fibonacci_recompute(n):
+    result = 0
+    for k in range(n + 1):
+        a, b = 0, 1
+        for _ in range(k):
+            a, b = b, a + b
+        result = a
+    return result
+'''
+
+# The running pair: (a, b) = (F(i), F(i + 1)) after i steps, O(n).
+[[impl]]
+name = "fibonacci_loop"
+spec = "fibonacci"
+decoy = false
+src = '''
+def fibonacci_loop(n):
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
+'''
+
+# Seeds (1, 1) instead of (0, 1): f(0) returns 1, not 0.
+[[impl]]
+name = "fibonacci_seeds_decoy"
+spec = "fibonacci"
+decoy = true
+src = '''
+def fibonacci_seeds_decoy(n):
+    a, b = 1, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
+'''

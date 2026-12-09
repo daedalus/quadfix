@@ -362,6 +362,7 @@ report gives the largest length that was fully proved.
 | `euler_quadratic_primes` | `(k, a, b)` for `a, b` in `[-l, l)` with the longest run of primes `n^2 + a*n + b` for `n = 0..k-1` (first pair on ties) | only prime `b` can start a run (`n = 0` gives `b`), values tested against a sieve below `6 l^2 + 2 l + 2`, timed (library); exact int `l` only |
 | `ncr` | binomial coefficient `C(n, r)` for `0 <= r <= n` | `math.comb` on exact ints (library); constant factor over the factorial form, rewrite withheld when only that gain is measured |
 | `factorial` | `n!` for integers `n >= 0` | binary splitting: pairwise product tree, the running product below 512 factors, timed (library); subquadratic big-int work, rewrite withheld when the gain is not measured |
+| `fibonacci` | `F(n)` for integers `n >= 0` (`F(0) = 0`, `F(1) = 1`) | running pair `(a, b) = (F(i), F(i + 1))` (library); O(n) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -468,6 +469,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `expectiminimax`: chance nodes treated as max (`[((1, 0), (1, 2))]` gives 2, not 1); weights never normalised (`((1, 3), (1, 3))` gives 6, not 3).
 - `ncr`: division truncated before the next factor (`C(4, 2)` gives 4, not 6); numerator one factor too long (`C(2, 0)` gives 2, not 1).
 - `factorial`: an odd leftover factor dropped when pairing (`4!` gives 6, not 24); range one short (`2!` gives 1, not 2).
+- `fibonacci`: seeds `(1, 1)` instead of `(0, 1)` (`f(0)` gives 1, not 0).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

@@ -50,6 +50,7 @@ SPEC_MECHANISM = {
     "edge_components": MONOTONIC,
     "euler_quadratic_primes": INDEXED_STATE,
     "factorial": RUNNING_STATE,
+    "fibonacci": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

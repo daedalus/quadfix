@@ -264,6 +264,14 @@ def test_factorial_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_fibonacci_proof_reports_unsupported_not_vacuous():
+    # range(n) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["fibonacci"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("fibonacci_loop"), lib("fibonacci_seeds_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_power_swap_pairs_proof_reports_unsupported_not_vacuous():
     # range(1, n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
     domain = acl.SPECS["power_swap_pairs"].proof_domain

@@ -910,6 +910,14 @@ def oracle_factorial(n):
     return table[n]
 
 
+def oracle_fibonacci(n):
+    # F(0) = 0, F(1) = 1, F(k) = F(k-1) + F(k-2): the table built from the recurrence
+    table = [0, 1]
+    for k in range(2, n + 1):
+        table.append(table[k - 1] + table[k - 2])
+    return table[n]
+
+
 def oracle_primes_upto(n):
     # p is prime iff it has exactly two divisors in 1..p: primes up to 10 are [2, 3, 5, 7]
     return [p for p in range(2, n + 1) if sum(p % d == 0 for d in range(1, p + 1)) == 2]
@@ -3462,5 +3470,16 @@ SPECS: dict[str, Spec] = {
         ProofDomain(),
         timed=True,
         guarded=True,
+    ),
+    "fibonacci": Spec(
+        "fibonacci",
+        1,
+        "fibonacci numbers F(n) for integers n >= 0, F(0) = 0, F(1) = 1",
+        oracle_fibonacci,
+        lambda: ((n,) for n in range(20)),
+        # small n: naive-recursive surface forms are verified against these cases
+        lambda rng: [(rng.randint(0, 22),) for _ in range(300)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }
