@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import pytest
 
 import quadfix.acl as acl
@@ -240,6 +242,7 @@ HAND = [
     ("move_zeroes", ([0, 1, 0, 3, 12],), [1, 3, 12, 0, 0]),
     ("min_subarray_len", ([2, 3, 1, 2, 4, 3], 7), 2),  # [4, 3]
     ("first_unique", ([2, 3, 2, 1, 3],), 3),
+    ("expectiminimax", ([((1, [3, 0]), (1, [1, 2]))],), Fraction(1, 2)),  # max(avg(min, min))
 ]
 
 

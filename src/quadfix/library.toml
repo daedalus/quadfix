@@ -8806,3 +8806,119 @@ def unique_first_hash_decoy(a):
             return i
     return -1
 '''
+
+# ---- expectiminimax ---------------------------------------------------------
+# Plain expectiminimax: visit every node; max/min nodes keep the max/min
+# child value, chance nodes take the weight-normalised average. Exact
+# (Fraction) arithmetic: chance values are rarely integers.
+[[impl]]
+name = "expectiminimax_plain"
+spec = "expectiminimax"
+decoy = false
+src = '''
+def expectiminimax_plain(t):
+    from fractions import Fraction
+
+    def rec(node, is_max):
+        if isinstance(node, int):
+            return node
+        if isinstance(node, tuple):
+            total = sum(w for w, _c in node)
+            return sum(Fraction(w) * rec(c, is_max) for w, c in node) / total
+        values = [rec(c, not is_max) for c in node]
+        return max(values) if is_max else min(values)
+
+    return rec(t, True)
+'''
+
+# *-minimax: Ballard's bound pruning (Wikipedia, "Expectiminimax"). Every leaf
+# lies in [LO, HI] = [-3, 3] (the spec's leaf domain), so at a chance node the
+# unsearched children contribute at most HI (or at least LO) each: child i with
+# weight w gets the window [ai, bi] solving
+#   ai = (W*a - total - HI*rest)/w,  bi = (W*b - total - LO*rest)/w,
+# and a fail-low/high on that child decides the chance node outright. Max/min
+# nodes fail-hard alpha-beta as usual. Leaves outside [-3, 3] are outside the
+# spec, hence outside what this impl must handle.
+[[impl]]
+name = "expectiminimax_pruned"
+spec = "expectiminimax"
+decoy = false
+src = '''
+def expectiminimax_pruned(t):
+    from fractions import Fraction
+
+    LO, HI = -3, 3
+
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        if isinstance(node, tuple):
+            W = sum(w for w, _c in node)
+            total = Fraction(0)
+            done_w = 0
+            for w, c in node:
+                rest = W - done_w - w
+                ai = Fraction(W * a - total - HI * rest, w)
+                bi = Fraction(W * b - total - LO * rest, w)
+                v = rec(c, is_max, max(ai, LO), min(bi, HI))
+                if v <= ai:
+                    return a
+                if v >= bi:
+                    return b
+                total += w * v
+                done_w += w
+            return total / W
+        if is_max:
+            best = a
+            for c in node:
+                best = max(best, rec(c, False, best, b))
+                if best >= b:
+                    return b
+            return best
+        best = b
+        for c in node:
+            best = min(best, rec(c, True, a, best))
+            if best <= a:
+                return a
+        return best
+
+    return rec(t, True, LO, HI)
+'''
+
+# Chance nodes treated as max nodes: avg(0, 2) is 1, the decoy takes 2.
+[[impl]]
+name = "expectiminimax_chancemax_decoy"
+spec = "expectiminimax"
+decoy = true
+src = '''
+def expectiminimax_chancemax_decoy(t):
+    def rec(node, is_max):
+        if isinstance(node, int):
+            return node
+        if isinstance(node, tuple):
+            return max(rec(c, is_max) for _w, c in node)
+        values = [rec(c, not is_max) for c in node]
+        return max(values) if is_max else min(values)
+
+    return rec(t, True)
+'''
+
+# Weights never normalised: sum(1*3, 1*3) is 6, the expectation is 3.
+[[impl]]
+name = "expectiminimax_unnormalized_decoy"
+spec = "expectiminimax"
+decoy = true
+src = '''
+def expectiminimax_unnormalized_decoy(t):
+    from fractions import Fraction
+
+    def rec(node, is_max):
+        if isinstance(node, int):
+            return node
+        if isinstance(node, tuple):
+            return sum(Fraction(w) * rec(c, is_max) for w, c in node)
+        values = [rec(c, not is_max) for c in node]
+        return max(values) if is_max else min(values)
+
+    return rec(t, True)
+'''

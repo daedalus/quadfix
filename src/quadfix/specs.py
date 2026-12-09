@@ -9,6 +9,7 @@ import operator
 import random
 from collections.abc import Iterable
 from dataclasses import dataclass
+from fractions import Fraction
 
 from .common import copy_args, lists, run_safe, same_behaviour
 
@@ -787,6 +788,79 @@ def oracle_alpha_beta(t, alpha, beta):
     # fail-hard alpha-beta contract: the game-tree value clamped to [alpha, beta]:
     # ([5, [1, 2], 3], 0, 3) -> clamp(5, 0, 3) = 3
     return max(alpha, min(beta, oracle_minimax(t)))
+
+
+def oracle_expectiminimax(t, is_max=True):
+    # expectiminimax value: chance nodes take the probability-weighted average
+    # of their children; integer weights are normalized by the sum of all weights.
+    # root maximises, levels alternate min/max/chance, chance nodes pass the
+    # is_max parity through unchanged.
+    if isinstance(t, int):
+        return t
+    if isinstance(t, tuple):
+        total = sum(w for w, _ in t)
+        return sum(Fraction(w) * oracle_expectiminimax(c, is_max) for w, c in t) / total
+    values = [oracle_expectiminimax(c, not is_max) for c in t]
+    return max(values) if is_max else min(values)
+
+
+def _exp_trees(max_depth, leaves):
+    # every expectiminimax tree of depth <= max_depth from the leaf values:
+    # an int leaf, a list of 1-2 children (max/min layer), or a chance tuple
+    # ((w1, c1), (w2, c2)) with weights 1..2. Depth 2 over 4 leaves is a few
+    # hundred trees, the bounded-exhaustive set for the spec.
+    trees = list(leaves)
+    for _ in range(max_depth):
+        built = []
+        for k in (1, 2):
+            for combo in itertools.product(trees, repeat=k):
+                built.append(list(combo))
+                for wcombo in itertools.product((1, 2), repeat=k):
+                    built.append(tuple(zip(wcombo, combo, strict=True)))
+        trees += built
+    return trees
+
+
+def _random_exp_tree(rng, depth):
+    # small random expectiminimax tree: leaves in [-3, 3], list/chance nodes
+    # with 1-2 children (chance weights 1..3)
+    if depth == 0 or rng.random() < 0.35:
+        return rng.randint(-3, 3)
+    if rng.random() < 0.45:
+        return tuple(
+            (rng.randint(1, 3), _random_exp_tree(rng, depth - 1)) for _ in range(rng.randint(1, 2))
+        )
+    return [_random_exp_tree(rng, depth - 1) for _ in range(rng.randint(1, 2))]
+
+
+def _worst_exp_tree(leaves, rng):
+    # balanced binary tree with `leaves` leaves; chance nodes only in the
+    # deepest 2 levels; list children ordered best-first by expectiminimax
+    # value, so *-minimax bound pruning bites at every level
+    depth = max(1, round(math.log2(max(2, leaves))))
+
+    def rec_list(count, is_max, d):
+        if count <= 1:
+            return rng.randint(-3, 3)
+        left = count // 2
+        a = rec_chance(left, not is_max, d + 1)
+        b = rec_chance(count - left, not is_max, d + 1)
+        av = oracle_expectiminimax(a, not is_max)
+        bv = oracle_expectiminimax(b, not is_max)
+        kids = ([a, b] if av >= bv else [b, a]) if is_max else [a, b] if av <= bv else [b, a]
+        return kids
+
+    def rec_chance(count, is_max, d):
+        if count <= 1:
+            return rng.randint(-3, 3)
+        if depth - d > 2:
+            return rec_list(count, is_max, d)
+        if (count + d) % 3 == 0:
+            return rec_list(count, is_max, d)
+        parts = [count // 2, count - count // 2]
+        return tuple((1 + (i % 2), rec_list(p, is_max, d + 1)) for i, p in enumerate(parts))
+
+    return rec_list(leaves, True, 0)
 
 
 def _alpha_beta_cases():
@@ -3204,6 +3278,16 @@ SPECS: dict[str, Spec] = {
             ("ab" * (n // 2),),
             ("".join(rng.choice("ab") for _ in range(n)),),
         ],
+        ProofDomain(nested=True),
+    ),
+    "expectiminimax": Spec(
+        "expectiminimax",
+        1,
+        "expectiminimax value of a game tree with chance nodes under optimal play (root maximises, levels alternate, chance nodes take the weighted average of their children by integer weights)",
+        oracle_expectiminimax,
+        lambda: ((t,) for t in _exp_trees(2, (0, 1))),
+        lambda rng: [(_random_exp_tree(rng, 5),) for _ in range(300)],
+        lambda n, rng: [(_worst_exp_tree(n, rng),)],
         ProofDomain(nested=True),
     ),
     "minimax": Spec(

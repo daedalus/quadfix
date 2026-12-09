@@ -50,13 +50,15 @@ def test_every_library_entry_names_a_spec():
 
 
 def test_regression_no_two_specs_compute_the_same_function():
-    # identify() returns the first match: a duplicate spec can never be chosen
+    # identify() returns the first match: the later spec's oracle must fail the
+    # earlier spec somewhere on the earlier spec's cases, else a correct impl
+    # of the later spec is claimed by the earlier one and it can never be chosen
     for a, b in itertools.combinations(acl.SPECS.values(), 2):
         if a.arity != b.arity:
             continue
-        ex, rd = b.cases()
-        same = all(acl.run_safe(a.oracle, args) == ("ok", out) for args, out in ex + rd)
-        assert not same, f"{a.name} and {b.name} are the same problem"
+        ex, rd = a.cases()
+        same = all(acl.run_safe(b.oracle, args) == ("ok", out) for args, out in ex + rd)
+        assert not same, f"{b.name} agrees with {a.name} on {a.name} cases"
 
 
 # -- numpy is not a dependency (Rule 10) -------------------------------------

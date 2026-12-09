@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 105 model cfgs (321–796k
+> **Status: machine-checked.** TLC finds no error in the 106 model cfgs (321–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -123,6 +123,7 @@ two ways:
 | `Minimax` | `minimax_pruned` / `minimax_badprune_decoy` (`Minimax_decoy.cfg`) | pruned value = plain minimax value, termination; the always-max decoy (`minimax_alwaysmax_decoy`) is a plain scan, checked in Python |
 | `Alphabeta` | `alphabeta_plain` / `alphabeta_badbound_decoy` (`Alphabeta_decoy.cfg`) | fail-hard result = clamped value, termination; `alphabeta_ordered` returns the same values (ordering only saves work), checked in Python |
 | `PrincipalVariationSearch` | `pvs_plain` / `pvs_no_research_decoy` (`PrincipalVariationSearch_decoy.cfg`) | PVS result = clamped value, termination; `pvs_search` returns the same values (ordering only saves work), checked in Python |
+| `Expectiminimax` | `expectiminimax_pruned` / `expectiminimax_chancemax_decoy` (`Expectiminimax_decoy.cfg`) | *-minimax result = plain expectiminimax value (doubled integers, leaves in -3..3), termination; `expectiminimax_unnormalized_decoy` is a plain scan, checked in Python |
 | `Mulmod` | `mulmod_double_add` / `mulmod_unreduced_sum_decoy` (`Mulmod_decoy.cfg`) | product kept: (sum + a * remaining bits) = a * b mod m, sum below the modulus, result = oracle, termination; the ranked replacement is `a * b % m`, so the model checks the double-and-add form; the shift-first decoy (`mulmod_shift_first_decoy`) is checked in Python |
 | `DailyTemperatures` | `daily_stack` / `daily_equal_decoy` (`DailyTemperatures_decoy.cfg`) | stack values strictly rise from the top down, every position right of `i` already answered, output = oracle, termination; the left-looking decoy is checked in Python |
 | `ValidParentheses` | `paren_stack` / `paren_no_final_decoy` (`ValidParentheses_decoy.cfg`) | only openers on the stack, a `False` answer is a real mismatch, result = pair-deletion oracle, termination; the count decoy is checked in Python |
@@ -235,6 +236,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config DistinctSubstrings.cfg Dis
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Minimax.cfg Minimax.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Alphabeta.cfg Alphabeta.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrincipalVariationSearch.cfg PrincipalVariationSearch.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Expectiminimax.cfg Expectiminimax.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config UniqueIntersection.cfg UniqueIntersection.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Mulmod.cfg Mulmod.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config DailyTemperatures.cfg DailyTemperatures.tla
@@ -345,6 +347,7 @@ java -cp tla2tools.jar tlc2.TLC -config DistinctSubstrings_decoy.cfg DistinctSub
 java -cp tla2tools.jar tlc2.TLC -config Minimax_decoy.cfg Minimax.tla # FinalCorrect, s = <<0,0,0,0,1,1,1,1>>
 java -cp tla2tools.jar tlc2.TLC -config Alphabeta_decoy.cfg Alphabeta.tla # FinalCorrect, s = <<2>> in window [0, 1]
 java -cp tla2tools.jar tlc2.TLC -config PrincipalVariationSearch_decoy.cfg PrincipalVariationSearch.tla # FinalCorrect, s = <<-1,-1,2,2>> in window [0, 2]
+java -cp tla2tools.jar tlc2.TLC -config Expectiminimax_decoy.cfg Expectiminimax.tla # FinalCorrect, a=0,b=2,c=0,d=0
 java -cp tla2tools.jar tlc2.TLC -config UniqueIntersection_decoy.cfg UniqueIntersection.tla # NoRaise, b = <<U>>
 java -cp tla2tools.jar tlc2.TLC -config Mulmod_decoy.cfg Mulmod.tla # FinalCorrect, a = 1, b = 3, m = 3
 java -cp tla2tools.jar tlc2.TLC -config DailyTemperatures_decoy.cfg DailyTemperatures.tla # FinalCorrect, a = <<0, 0>>
