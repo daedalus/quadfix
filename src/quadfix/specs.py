@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import functools
 import itertools
 import math
@@ -109,6 +110,7 @@ COARSE_BLOCK = 64  # block size of the coarse diff
 ASCII_LIMIT = 0x80  # first byte value that is not ASCII
 NAN = float("nan")  # one shared object: identity matters for set()
 UNHASHABLE = [0]
+OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
 
 
 def oracle_nearest(a):
@@ -1703,14 +1705,22 @@ def oracle_optimal_merge_cost(files):
     # (1+2=3, 3+3=6, 6+4=10); sizes >= 0
     @functools.cache
     def best(state):
-        if len(state) <= 1:
+        n = len(state)
+        if n <= 1:
             return 0
+
+        # equal sizes give the same first merge: [3, 3, 7] tries (3, 3) and (3, 7) once each
         ans = None
-        for i in range(len(state)):
-            for j in range(i + 1, len(state)):
+        for i in range(n):
+            if i and state[i] == state[i - 1]:
+                continue
+            for j in range(i + 1, n):
+                if j > i + 1 and state[j] == state[j - 1]:
+                    continue
                 merged = state[i] + state[j]
-                rest = tuple(sorted(state[:i] + state[i + 1 : j] + state[j + 1 :] + (merged,)))
-                c = merged + best(rest)
+                rest = list(state[:i] + state[i + 1 : j] + state[j + 1 :])
+                bisect.insort(rest, merged)
+                c = merged + best(tuple(rest))
                 if ans is None or c < ans:
                     ans = c
         return ans
@@ -2191,7 +2201,10 @@ def h_index_cases(rng: random.Random) -> list[tuple]:
 
 
 def optimal_merge_cost_cases(rng: random.Random) -> list[tuple]:
-    return [([rng.randint(0, 20) for _ in range(rng.randint(0, 12))],) for _ in range(300)]
+    return [
+        ([rng.randint(0, 20) for _ in range(rng.randint(0, OPTIMAL_MERGE_MAX_FILES))],)
+        for _ in range(300)
+    ]
 
 
 def is_prime_cases(rng: random.Random) -> list[tuple]:

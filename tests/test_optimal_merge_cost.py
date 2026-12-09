@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import itertools
+import random
 
 import pytest
 
 import quadfix.acl as acl
+from quadfix.common import lists
 from quadfix.growth import measure_growth
+from quadfix.specs import OPTIMAL_MERGE_MAX_FILES, optimal_merge_cost_cases
 
 SPEC = "optimal_merge_cost"
 SOURCE_SCAN = (
@@ -116,6 +120,38 @@ def test_library_passes_and_decoys_fail():
 )
 def test_oracle_values_by_hand(files, expected):
     assert acl.oracle_optimal_merge_cost(files) == expected
+
+
+# -- oracle vs every-pair brute force, written here (Rule 27) -----------------
+def _brute_merge_cost(files):
+    # tries every index pair as the first merge, duplicates included
+    if len(files) <= 1:
+        return 0
+    costs = []
+    for i, j in itertools.combinations(range(len(files)), 2):
+        rest = [x for k, x in enumerate(files) if k not in (i, j)]
+        costs.append(files[i] + files[j] + _brute_merge_cost([*rest, files[i] + files[j]]))
+    return min(costs)
+
+
+def test_brute_force_control_agrees_with_itself():
+    # control first (Rule 19): the reference must agree with itself
+    for files in lists((0, 1, 2), 0, 5):
+        assert _brute_merge_cost(list(files)) == _brute_merge_cost(list(files))
+
+
+@pytest.mark.parametrize("alphabet", [(0, 1, 2), (3, 3, 7), (True, 1, 2)])
+def test_oracle_matches_brute_force_on_duplicates(alphabet):
+    # adversarial: repeated sizes, zeros, True == 1 stress the equal-pair skip
+    for files in lists(alphabet, 0, 5):
+        assert acl.oracle_optimal_merge_cost(list(files)) == _brute_merge_cost(list(files)), files
+
+
+def test_random_cases_stay_tractable():
+    # falsification: the exhaustive oracle explodes past the cap (12 files: ~1.3 s each)
+    cases = optimal_merge_cost_cases(random.Random(1234))
+    assert max(len(files) for (files,) in cases) <= OPTIMAL_MERGE_MAX_FILES
+    assert any(len(files) == OPTIMAL_MERGE_MAX_FILES for (files,) in cases)
 
 
 # -- edge cases (Rule 29): empty, singleton, all equal, bools, no mutation ---
