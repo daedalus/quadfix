@@ -1457,6 +1457,11 @@ def oracle_optimal_merge_cost(files):
     return best(tuple(sorted(files)))
 
 
+def oracle_is_prime(n):
+    # exactly two divisors (1 and itself): 49 has divisors 1, 7, 49; n < 2 has fewer
+    return sum(1 for d in range(1, n + 1) if n % d == 0) == 2
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1666,6 +1671,28 @@ def h_index_cases(rng: random.Random) -> list[tuple]:
 
 def optimal_merge_cost_cases(rng: random.Random) -> list[tuple]:
     return [([rng.randint(0, 20) for _ in range(rng.randint(0, 12))],) for _ in range(300)]
+
+
+def is_prime_cases(rng: random.Random) -> list[tuple]:
+    return [(rng.randint(0, 1000),) for _ in range(300)]
+
+
+def is_prime_worst(n: int, rng: random.Random) -> list[tuple]:
+    # the largest prime below n*n: trial division to value-1 pays ~n^2 steps
+    # on it, trial division to sqrt(value) pays ~n
+    v = n * n - 1
+    while v > 1:
+        d = 2
+        prime = True
+        while d * d <= v:
+            if v % d == 0:
+                prime = False
+                break
+            d += 1
+        if prime:
+            break
+        v -= 1
+    return [(v,)]
 
 
 def oracle_a352881(n):
@@ -3871,5 +3898,15 @@ SPECS: dict[str, Spec] = {
         # two minima, O(n^2); the heap stays linear on the same shape
         lambda n, rng: [([1] * n,)],
         ProofDomain(nonneg=True),
+    ),
+    "is_prime": Spec(
+        "is_prime",
+        1,
+        "whether n is prime (exactly two divisors, 1 and itself; n >= 0)",
+        oracle_is_prime,
+        lambda: ((n,) for n in range(60)),
+        is_prime_cases,
+        is_prime_worst,
+        ProofDomain(with_int=True),
     ),
 }

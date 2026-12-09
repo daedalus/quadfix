@@ -319,6 +319,14 @@ def test_optimal_merge_cost_proof_finds_the_decoy_counterexample():
     assert p.outputs[0] != p.outputs[1]
 
 
+def test_is_prime_proof_reports_unsupported_not_vacuous():
+    # mod on the symbolic integer is outside the prover: never a vacuous proof
+    domain = acl.SPECS["is_prime"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("is_prime_sqrt"), lib("is_prime_small_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain

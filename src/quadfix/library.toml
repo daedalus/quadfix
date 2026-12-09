@@ -9688,3 +9688,53 @@ def optimal_merge_cost_in_order_decoy(files):
         sizes = nxt
     return total
 '''
+
+# ---- is_prime ------------------------------------------------------------
+# Trial division by every d up to n - 1.
+[[impl]]
+name = "is_prime_trial"
+spec = "is_prime"
+decoy = false
+src = '''
+def is_prime_trial(n):
+    if n < 2:
+        return False
+    d = 2
+    while d < n:
+        if n % d == 0:
+            return False
+        d += 1
+    return True
+'''
+
+# A divisor past sqrt(n) would pair with one below it: stop at sqrt(n).
+[[impl]]
+name = "is_prime_sqrt"
+spec = "is_prime"
+decoy = false
+src = '''
+def is_prime_sqrt(n):
+    if n < 2:
+        return False
+    d = 2
+    while d * d <= n:
+        if n % d == 0:
+            return False
+        d += 1
+    return True
+'''
+
+# Only 2, 3, 5 trial divisors: 49 = 7^2 slips through as prime.
+[[impl]]
+name = "is_prime_small_decoy"
+spec = "is_prime"
+decoy = true
+src = '''
+def is_prime_small_decoy(n):
+    if n < 2:
+        return False
+    for d in (2, 3, 5):
+        if n % d == 0:
+            return n == d
+    return True
+'''
