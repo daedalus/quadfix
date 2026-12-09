@@ -234,6 +234,8 @@ HAND = [
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True
     ("is_prime", (97,), True),
+    ("discrete_log", (3, 13, 17), 4),  # 81 = 4 * 17 + 13
+    ("discrete_log", (1, 1, 2), 0),  # x from 1 and overwritten baby steps give 1
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

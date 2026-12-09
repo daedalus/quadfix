@@ -388,6 +388,7 @@ report gives the largest length that was fully proved.
 | `min_palindrome_cuts` | minimum cuts partitioning the string into palindromes (empty string needs none) | palindrome table by increasing length + cut DP (library); O(n²) |
 | `partition_count` | number of partitions of `n` into positive parts, order irrelevant (`n` ≥ 0) | coin-change DP, one part size at a time (library); O(n²) |
 | `longest_palindromic_subsequence_length` | length of the longest palindromic subsequence of the string (empty string gives 0) | interval DP by increasing length (library); O(n²) |
+| `discrete_log` | smallest `x` in `[0, p)` with `g^x mod p == h`, `None` if none (`p >= 2`) | baby-step giant-step: a table of `g^j` for `j < m = isqrt(p - 1) + 1`, then `h · g^(-i m)` for `i <= m`; exact ints with `g` a unit mod `p` and `0 <= h < p` (library); O(√p) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -518,6 +519,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `min_palindrome_cuts`: cut between every pair of unequal neighbours ("abba" gives 2, not 0).
 - `partition_count`: part sizes from 2 up, forgetting the 1s (5 gives 2, not 7).
 - `longest_palindromic_subsequence_length`: longest palindromic substring instead ("bbbab" gives 3, not 4).
+- `discrete_log`: `x` from 1 (`(1, 1, 2)` gives 1, not 0); baby steps overwriting the table, keeping the largest `j` (`(1, 1, 2)` gives 1, not 0).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
