@@ -1445,6 +1445,16 @@ def oracle_mode(a):
     return sorted({x for x in a if a.count(x) == top})
 
 
+def oracle_search_sorted_matrix(mat, t):
+    # (row, col) of t, 0-based, or (-1, -1) if absent; rows and columns are
+    # non-decreasing with distinct entries: [[1, 3], [2, 4]] gives (1, 0) for 2
+    for r in range(len(mat)):
+        for c in range(len(mat[r])):
+            if mat[r][c] == t:
+                return (r, c)
+    return (-1, -1)
+
+
 def oracle_optimal_merge_cost(files):
     # least total cost of merging all files pairwise (a merge costs the sum
     # of the two sizes), by trying every first merge: [1, 2, 3, 4] costs 19
@@ -1672,6 +1682,46 @@ def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
             t = "".join(rng.choice("abcxyz") for _ in range(rng.randint(0, 10)))
         cases.append((s, t))
     return cases
+
+
+def search_sorted_matrix_exhaustive() -> list[tuple]:
+    # two fillings per shape: row-major (flattening sorted) and column-major
+    # (rows and columns sorted, flattening not: [[0, 2], [1, 3]])
+    cases = [([], 0), ([[]], 0)]
+    for total in range(1, 7):
+        vals = list(range(total))
+        for rows in range(1, total + 1):
+            if total % rows:
+                continue
+            cols = total // rows
+            mats = [
+                [vals[r * cols : (r + 1) * cols] for r in range(rows)],
+                [[vals[c * rows + r] for c in range(cols)] for r in range(rows)],
+            ]
+            for mat in mats:
+                cases.extend((mat, t) for t in range(total + 1))
+    return cases
+
+
+def search_sorted_matrix_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        rows = rng.randint(1, 5)
+        cols = rng.randint(1, 5)
+        vals = sorted(rng.sample(range(60), rows * cols))
+        if rng.random() < 0.5:
+            mat = [[vals[c * rows + r] for c in range(cols)] for r in range(rows)]
+        else:
+            mat = [vals[r * cols : (r + 1) * cols] for r in range(rows)]
+        t = rng.choice(vals) if rng.random() < 0.7 else rng.randint(0, 60)
+        cases.append((mat, t))
+    return cases
+
+
+def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
+    # n x n with increasing entries, target in the last cell: the scan visits
+    # all n^2 cells, the staircase walks one row and one column, O(n)
+    return [([[r * n + c for c in range(n)] for r in range(n)], n * n - 1)]
 
 
 def mode_cases(rng: random.Random) -> list[tuple]:
@@ -3934,5 +3984,15 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)),)],
         ProofDomain(),
         timed=True,
+    ),
+    "search_sorted_matrix": Spec(
+        "search_sorted_matrix",
+        2,
+        "0-based (row, col) of t in a matrix with non-decreasing rows and columns (distinct entries), or (-1, -1) if absent",
+        oracle_search_sorted_matrix,
+        search_sorted_matrix_exhaustive,
+        search_sorted_matrix_cases,
+        search_sorted_matrix_worst,
+        ProofDomain(nested=True),
     ),
 }

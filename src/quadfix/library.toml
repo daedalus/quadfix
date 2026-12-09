@@ -9781,3 +9781,58 @@ def mode_median_decoy(a):
         return []
     return [sorted(a)[len(a) // 2]]
 '''
+
+# ---- search_sorted_matrix --------------------------------------------------
+# Row-major scan of every cell.
+[[impl]]
+name = "search_sorted_matrix_scan"
+spec = "search_sorted_matrix"
+decoy = false
+src = '''
+def search_sorted_matrix_scan(mat, t):
+    for r in range(len(mat)):
+        for c in range(len(mat[r])):
+            if mat[r][c] == t:
+                return (r, c)
+    return (-1, -1)
+'''
+
+# Staircase from the top-right corner: smaller goes down, larger goes left.
+[[impl]]
+name = "search_sorted_matrix_staircase"
+spec = "search_sorted_matrix"
+decoy = false
+src = '''
+def search_sorted_matrix_staircase(mat, t):
+    if not mat or not mat[0]:
+        return (-1, -1)
+    r = 0
+    c = len(mat[0]) - 1
+    while r < len(mat) and c >= 0:
+        if mat[r][c] == t:
+            return (r, c)
+        if mat[r][c] < t:
+            r += 1
+        else:
+            c -= 1
+    return (-1, -1)
+'''
+
+# Binary search over the flattened matrix: the flattening is not sorted, so
+# [[1, 3], [2, 4]] misses 2, at (1, 0).
+[[impl]]
+name = "search_sorted_matrix_flat_decoy"
+spec = "search_sorted_matrix"
+decoy = true
+src = '''
+def search_sorted_matrix_flat_decoy(mat, t):
+    from bisect import bisect_left
+
+    if not mat or not mat[0]:
+        return (-1, -1)
+    flat = [x for row in mat for x in row]
+    i = bisect_left(flat, t)
+    if i < len(flat) and flat[i] == t:
+        return (i // len(mat[0]), i % len(mat[0]))
+    return (-1, -1)
+'''

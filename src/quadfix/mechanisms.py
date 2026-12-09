@@ -58,6 +58,7 @@ SPEC_MECHANISM = {
     "binary_search": RUNNING_STATE,
     "max_non_adjacent_sum": RUNNING_STATE,
     "word_break": INDEXED_STATE,
+    "search_sorted_matrix": RUNNING_STATE,
     "subset_sum": INDEXED_STATE,
     "is_isomorphic": INDEXED_STATE,
     "h_index": REORDER,

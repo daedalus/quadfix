@@ -202,6 +202,8 @@ HAND = [
     ("h_index", ([1, 1],), 1),  # strict scan falls through to 2
     ("mode", ([1, 1, 2, 3],), [1]),  # median decoy gives [2]
     ("mode", ([2, 4],), [2, 4]),
+    ("search_sorted_matrix", ([[1, 3], [2, 4]], 2), (1, 0)),  # flat bisect misses
+    ("search_sorted_matrix", ([[1, 3], [2, 4]], 5), (-1, -1)),
     ("optimal_merge_cost", ([1, 2, 3, 4],), 19),  # in-order pairwise gives 20
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True
