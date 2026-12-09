@@ -234,6 +234,12 @@ HAND = [
     ("distinct_substrings", ("aba",), 5),  # a, b, ab, ba, aba
     ("minimax", ([[1, 9], [2, 3]],), 2),  # max(min(1,9), min(2,3))
     ("alpha_beta", ([5, [1, 2], 3], 0, 3), 3),  # value 5 clamped to beta
+    ("daily_temperatures", ([73, 74, 75, 71, 69, 72, 76, 73],), [1, 1, 4, 2, 1, 1, 0, 0]),
+    ("valid_parentheses", ("([)]",), False),  # closed in the wrong order
+    ("first_missing_positive", ([3, 4, -1, 1],), 2),
+    ("move_zeroes", ([0, 1, 0, 3, 12],), [1, 3, 12, 0, 0]),
+    ("min_subarray_len", ([2, 3, 1, 2, 4, 3], 7), 2),  # [4, 3]
+    ("first_unique", ([2, 3, 2, 1, 3],), 3),
 ]
 
 

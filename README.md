@@ -383,6 +383,12 @@ report gives the largest length that was fully proved.
 | `mult` | `x * y` for `y >= 0`, by repeated addition | `x * y` (library); `y <= 0` gives 0. The quarter-square identity `((x + y)^2 - (x - y)^2) / 4` is also verified, but `x * y` stays the ranked replacement |
 | `powmod` | `base^exponent mod modulus`, `exponent >= 0`, `modulus >= 1` | three-argument `pow` (library); O(log exponent) |
 | `mulmod` | `a * b mod m`, `b >= 0`, `m >= 1`, by repeated addition | `a * b % m` (library); double-and-add over the bits of `b` is also verified, O(log b) |
+| `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (library); O(n) |
+| `valid_parentheses` | is a string over `()[]{}` properly nested | stack of openers (library); the repeated-`replace` form is O(n^2) |
+| `first_missing_positive` | smallest integer >= 1 not in the list | hash set on exact ints (library); the `while k in a` form is O(n^2) |
+| `move_zeroes` | non-zero items in order, then the zeros | write-pointer swap on exact ints (library); `pop(i)` per zero is O(n^2) |
+| `min_subarray_len` | shortest run of `a` with sum >= `t`; 0 if none | sliding window for `t >= 1` and items >= 0 (library); O(n) |
+| `first_unique` | index of the first item that occurs exactly once; -1 if none | `Counter` on exact ints and strings (library); `a.count(x)` per item is O(n^2) |
 | `sub_mod` | `n mod a` by subtraction, `a >= 1`, `n >= 0` | `n % a` (library) |
 | `sub_divmod` | `(n // d, n % d)` by subtraction, `d >= 1`, `n >= 0` | `divmod(n, d)` (library) |
 | `legendre` | 0 if `q` divides `p`, 1 if `p` is a square mod `q`, else -1 | Euler's criterion once trial division proves `q` an odd prime, else the scan (library); O(sqrt q) |
@@ -482,6 +488,12 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `mult`: low bit read after the shift (`mult(1, 1)` gives 0); loop one addition short (`mult(2, 1)` gives 0).
 - `powmod`: `1` never reduced (`powmod(2, 0, 1)` gives 1); one multiply short (`powmod(2, 1, 5)` gives 1).
 - `mulmod`: double-and-add with the sum never reduced (`mulmod(2, 3, 3)` gives 3); low bit read after the shift (`mulmod(1, 1, 5)` gives 0).
+- `daily_temperatures`: equal values counted as greater (`[0, 0]` gives `[1, 0]`); looking left instead of right (`[0, 1]` gives `[0, 0]`).
+- `valid_parentheses`: counting each kind and ignoring order (`")("` gives `True`); no emptiness test at the end (`"("` gives `True`).
+- `first_missing_positive`: counting the distinct positive items (`[2]` gives 2, not 1); searching from 0 (`[]` gives 0).
+- `move_zeroes`: popping with the index moving on skips the item that slides in (`[0, 0, 1]` gives `[0, 1, 0]`); swapping with the end reverses the non-zero items (`[0, 1, 2]` gives `[2, 1, 0]`). Swapping on mixed spellings (`False`, `0`) reorders the zeros, so those keep the pop loop.
+- `min_subarray_len`: asking for a sum of exactly `t` (`[2]`, `t = 1` gives 0); shrinking once per step instead of while the sum reaches `t` (`[1, 1, 5]`, `t = 5` gives 3, not 1). Negative items and `t < 1` keep the scan.
+- `first_unique`: looking only at items to the right (`[0, 0]` gives 1, not -1); an unguarded `Counter` raises on an unhashable item (`[[0]]`).
 - `sub_mod`, `sub_divmod`: strict comparison (`(1, 1)` gives 1, and `(0, 1)`); operands or pair swapped.
 - `legendre`: residue `q - 1` not mapped to -1 (`legendre(2, 5)` gives 4); no primality test (`legendre(2, 9)` gives 7).
 - `prime_factors`: leftover prime dropped (`6` gives `[2]`); strict bound (`4` gives `[4]`).

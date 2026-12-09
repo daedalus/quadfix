@@ -924,6 +924,47 @@ def oracle_mulmod(a, b, m):
     return result
 
 
+def oracle_daily_temperatures(a):
+    # for each i, how many days until a strictly greater value; 0 if none: [2, 1, 3] gives [2, 1, 0]
+    n = len(a)
+    return [next((j - i for j in range(i + 1, n) if a[j] > a[i]), 0) for i in range(n)]
+
+
+def oracle_valid_parentheses(s):
+    # delete adjacent matched pairs `()`, `[]`, `{}` until none is left: valid iff nothing remains
+    while True:
+        shorter = s.replace("()", "").replace("[]", "").replace("{}", "")
+        if shorter == s:
+            return s == ""
+        s = shorter
+
+
+def oracle_first_missing_positive(a):
+    # smallest integer >= 1 that is not an item of a (list membership): [3, 1, 2] gives 4
+    k = 1
+    while any(x is k or x == k for x in a):
+        k += 1
+    return k
+
+
+def oracle_first_unique(a):
+    # index of the first item that occurs exactly once in a (list equality); -1 if none
+    return next((i for i, x in enumerate(a) if sum(1 for y in a if y is x or y == x) == 1), -1)
+
+
+def oracle_move_zeroes(a):
+    # items that are not 0 keep their order, then the items equal to 0 (0, False, 0.0) in order
+    return [x for x in a if x != 0] + [x for x in a if x == 0]
+
+
+def oracle_min_subarray_len(a, t):
+    # length of the shortest contiguous non-empty run of a summing to at least t; 0 if none
+    return min(
+        (j - i for i in range(len(a)) for j in range(i + 1, len(a) + 1) if sum(a[i:j]) >= t),
+        default=0,
+    )
+
+
 def oracle_sub_mod(a, n):
     # the r in 0..a-1 with a | (n - r), for a >= 1 and n >= 0: 10 mod 3 = 1
     return next(r for r in range(a) if (n - r) % a == 0)
@@ -1244,6 +1285,23 @@ def oracle_binom_sum_excl(n):
 def oracle_binom_sum_pos(n):
     # sum over j = 1..n, i = j..n of C(i, j): n = 3 gives 6 + 4 + 1 = 11
     return binom_triangle_sum(1, n + 1)
+
+
+def _random_brackets(rng):
+    # half balanced (built with a stack), half corrupted: random strings are almost never valid
+    pairs = ("()", "[]", "{}")
+    out, stack = [], []
+    for _ in range(rng.randint(0, 14)):
+        if stack and rng.random() < 0.5:
+            out.append(stack.pop())
+            continue
+        pair = rng.choice(pairs)
+        out.append(pair[0])
+        stack.append(pair[1])
+    out.extend(reversed(stack))
+    if out and rng.random() < 0.5:
+        out[rng.randrange(len(out))] = rng.choice("()[]{}")
+    return "".join(out)
 
 
 def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
@@ -3221,5 +3279,104 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(3, n, 1000003)],
         ProofDomain(nested=True),
+    ),
+    "daily_temperatures": Spec(
+        "daily_temperatures",
+        1,
+        "for each index, the number of steps to the next strictly greater value; 0 if none",
+        oracle_daily_temperatures,
+        lambda: ((a,) for a in lists((0, 1, 2), 0, 6)),
+        lambda rng: [
+            ([rng.randint(-10, 10) for _ in range(rng.randint(0, 20))],) for _ in range(300)
+        ],
+        # a decreasing run never finds a greater value: the scan walks to the end every time
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+    ),
+    "valid_parentheses": Spec(
+        "valid_parentheses",
+        1,
+        "is a string over ()[]{} properly nested: every bracket closed by its own kind, in order",
+        oracle_valid_parentheses,
+        lambda: (("".join(s),) for n in range(6) for s in itertools.product("()[]{}", repeat=n)),
+        lambda rng: [(_random_brackets(rng),) for _ in range(300)],
+        # fully nested: every replace pass peels one layer; the scan repeats n / 2 times
+        lambda n, rng: [("(" * (n // 2) + ")" * (n // 2),), ("[(" * (n // 4) + ")]" * (n // 4),)],
+        ProofDomain(nested=True),
+        timed=True,
+    ),
+    "first_missing_positive": Spec(
+        "first_missing_positive",
+        1,
+        "smallest integer >= 1 that is not an item of the list",
+        oracle_first_missing_positive,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, 3), 0, 5)),
+        lambda rng: [
+            ([rng.randint(-3, 12) for _ in range(rng.randint(0, 12))],) for _ in range(300)
+        ],
+        # 1..n: every membership test scans the list, and the answer is n + 1
+        lambda n, rng: [(list(range(n, 0, -1)),), (list(range(1, n + 1)),)],
+        ProofDomain(),
+        timed=True,
+        guarded=True,
+    ),
+    "move_zeroes": Spec(
+        "move_zeroes",
+        1,
+        "the items that are not 0 in their order, then the items equal to 0 (0, False, 0.0)",
+        oracle_move_zeroes,
+        # 1 == True, 0 == False == 0.0 and a NaN that is nonzero
+        lambda: ((a,) for a in lists((0, 1, 2, True, False, 0.0, NAN), 0, 4)),
+        lambda rng: [
+            ([rng.choice((0, 0, 1, 2, 3, False, 0.0, NAN)) for _ in range(rng.randint(0, 20))],)
+            for _ in range(300)
+        ],
+        # zeros up front: each one is popped from the front of the list
+        lambda n, rng: [([0] * (n // 2) + [1] * (n - n // 2),), ([0, 1] * (n // 2),)],
+        ProofDomain(),
+        timed=True,
+        guarded=True,
+    ),
+    "min_subarray_len": Spec(
+        "min_subarray_len",
+        2,
+        "length of the shortest non-empty run of a with sum >= t; 0 if no run reaches t (arguments a, t)",
+        oracle_min_subarray_len,
+        lambda: ((a, t) for a in lists((-1, 0, 1, 2, 3), 0, 5) for t in range(-1, 8)),
+        lambda rng: [
+            (
+                [
+                    rng.randint(-1, 9) if rng.random() < 0.1 else rng.randint(0, 9)
+                    for _ in range(rng.randint(0, 14))
+                ],
+                rng.randint(-1, 40),
+            )
+            for _ in range(300)
+        ],
+        # the target is out of reach: every start sums to the end of the list
+        lambda n, rng: [([1] * n, n + 1), ([1] * n, n)],
+        ProofDomain(with_target=True),
+        guarded=True,
+    ),
+    "first_unique": Spec(
+        "first_unique",
+        1,
+        "index of the first item that occurs exactly once in the list (equality); -1 if none",
+        oracle_first_unique,
+        # 1 == True, a NaN object (equal to nothing but itself) and an unhashable list
+        lambda: ((a,) for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 5)),
+        lambda rng: [
+            (
+                [
+                    rng.choice((0, 1, 2, 3, True, NAN, "a", UNHASHABLE, float("nan")))
+                    for _ in range(rng.randint(0, 14))
+                ],
+            )
+            for _ in range(300)
+        ],
+        # every item repeated, the lone one last: each count scans the whole list
+        lambda n, rng: [(list(range(n // 2)) * 2 + [n],), ([0] * n,)],
+        ProofDomain(),
+        timed=True,
+        guarded=True,
     ),
 }

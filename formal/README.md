@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 99 model cfgs (321–796k
+> **Status: machine-checked.** TLC finds no error in the 105 model cfgs (321–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -124,6 +124,12 @@ two ways:
 | `Alphabeta` | `alphabeta_plain` / `alphabeta_badbound_decoy` (`Alphabeta_decoy.cfg`) | fail-hard result = clamped value, termination; `alphabeta_ordered` returns the same values (ordering only saves work), checked in Python |
 | `PrincipalVariationSearch` | `pvs_plain` / `pvs_no_research_decoy` (`PrincipalVariationSearch_decoy.cfg`) | PVS result = clamped value, termination; `pvs_search` returns the same values (ordering only saves work), checked in Python |
 | `Mulmod` | `mulmod_double_add` / `mulmod_unreduced_sum_decoy` (`Mulmod_decoy.cfg`) | product kept: (sum + a * remaining bits) = a * b mod m, sum below the modulus, result = oracle, termination; the ranked replacement is `a * b % m`, so the model checks the double-and-add form; the shift-first decoy (`mulmod_shift_first_decoy`) is checked in Python |
+| `DailyTemperatures` | `daily_stack` / `daily_equal_decoy` (`DailyTemperatures_decoy.cfg`) | stack values strictly rise from the top down, every position right of `i` already answered, output = oracle, termination; the left-looking decoy is checked in Python |
+| `ValidParentheses` | `paren_stack` / `paren_no_final_decoy` (`ValidParentheses_decoy.cfg`) | only openers on the stack, a `False` answer is a real mismatch, result = pair-deletion oracle, termination; the count decoy is checked in Python |
+| `FirstMissingPositive` | `missing_set` / `missing_zero_decoy` (`FirstMissingPositive_decoy.cfg`) | set = items read so far, every value below `k` present, `k` = smallest missing, termination; the count decoy is checked in Python |
+| `MoveZeroes` | `move_two_pointer` / `move_swap_end_decoy` (`MoveZeroes_decoy.cfg`) | prefix before the write pointer = non-zero items read so far in order, output = stable partition, termination; the skip decoy is checked in Python |
+| `MinSubarrayLen` | `minlen_window` / `minlen_shrink_once_decoy` (`MinSubarrayLen_decoy.cfg`) | window sum = total, best = shortest qualifying run, termination; the exact-sum decoy is checked in Python |
+| `FirstUnique` | `unique_first_counter` / `unique_first_later_decoy` (`FirstUnique_decoy.cfg`) | counter = occurrences read so far, result = first position occurring once, termination; the unguarded-hash decoy is Python-only |
 | `UniqueIntersection` | `unique_intersection_guarded` / `unique_intersection_hash_decoy` (`UniqueIntersection_decoy.cfg`) | output = oracle on every prefix, members = range of `b`, seen = range of the output, unhashable `U` in either list takes the list fallback (restarting with an empty output), one step per item of `a`, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -231,6 +237,12 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config Alphabeta.cfg Alphabeta.tl
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrincipalVariationSearch.cfg PrincipalVariationSearch.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config UniqueIntersection.cfg UniqueIntersection.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Mulmod.cfg Mulmod.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config DailyTemperatures.cfg DailyTemperatures.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config ValidParentheses.cfg ValidParentheses.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config FirstMissingPositive.cfg FirstMissingPositive.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MoveZeroes.cfg MoveZeroes.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config MinSubarrayLen.cfg MinSubarrayLen.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config FirstUnique.cfg FirstUnique.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -335,6 +347,12 @@ java -cp tla2tools.jar tlc2.TLC -config Alphabeta_decoy.cfg Alphabeta.tla # Fina
 java -cp tla2tools.jar tlc2.TLC -config PrincipalVariationSearch_decoy.cfg PrincipalVariationSearch.tla # FinalCorrect, s = <<-1,-1,2,2>> in window [0, 2]
 java -cp tla2tools.jar tlc2.TLC -config UniqueIntersection_decoy.cfg UniqueIntersection.tla # NoRaise, b = <<U>>
 java -cp tla2tools.jar tlc2.TLC -config Mulmod_decoy.cfg Mulmod.tla # FinalCorrect, a = 1, b = 3, m = 3
+java -cp tla2tools.jar tlc2.TLC -config DailyTemperatures_decoy.cfg DailyTemperatures.tla # FinalCorrect, a = <<0, 0>>
+java -cp tla2tools.jar tlc2.TLC -config ValidParentheses_decoy.cfg ValidParentheses.tla # FinalCorrect, a = <<1>>
+java -cp tla2tools.jar tlc2.TLC -config FirstMissingPositive_decoy.cfg FirstMissingPositive.tla # FinalCorrect, a = <<>>
+java -cp tla2tools.jar tlc2.TLC -config MoveZeroes_decoy.cfg MoveZeroes.tla # FinalCorrect, a = <<0, 1, 2>>
+java -cp tla2tools.jar tlc2.TLC -config MinSubarrayLen_decoy.cfg MinSubarrayLen.tla # FinalCorrect, a = <<1, 1, 3>>, t = 3
+java -cp tla2tools.jar tlc2.TLC -config FirstUnique_decoy.cfg FirstUnique.tla # FinalCorrect, a = <<0, 0>>
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -354,7 +372,7 @@ n ≤ 8 (negative n, where the ranges are empty, is Python-only); `PowerSwap` ev
 (negative n and n = 0, where the ranges are empty, are Python-only); `FallingPathSum`
 rows and cols ≤ 3, values {0, 1, 2}. `PrefixSums`, `SuffixMax`, `PrefixMin`, `Normalized`, `MinShifted` and `MaxScaled`
 use values {0..3} and length ≤ 6; `FilterIn`, `SubsetCheck` and `UniqueIntersection` the `FilterNotin`
-bounds; `Mulmod` a ≤ 4, b ≤ 9 and m ≤ 6 (negative a, where `%` is floored, is Python-only); `CountEach` values {0, 1} plus `U`, length ≤ 5; `SingleSum` every
+bounds; `DailyTemperatures` values {0..2}, length ≤ 6; `ValidParentheses` six symbols, length ≤ 6; `FirstMissingPositive` values −1..3, length ≤ 5; `MoveZeroes` values {0..2}, length ≤ 6 (mixed zero spellings are Python-only); `MinSubarrayLen` values {0..3}, length ≤ 5, t in 1..6 (negative items and t < 1 are Python-only); `FirstUnique` values {0..2}, length ≤ 6; `Mulmod` a ≤ 4, b ≤ 9 and m ≤ 6 (negative a, where `%` is floored, is Python-only); `CountEach` values {0, 1} plus `U`, length ≤ 5; `SingleSum` every
 n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 {0, 1} (negative n and g(k) < 0, where the ranges are empty, is Python-only).
 `MaxProfit` values −1..2 and length ≤ 6; `MaxSubarray` values −2..2 and length ≤ 6;

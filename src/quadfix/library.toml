@@ -8382,3 +8382,427 @@ def mulmod_shift_first_decoy(a, b, m):
 
     return result
 '''
+
+# ---- daily temperatures --------------------------------------------------
+[[impl]]
+name = "daily_scan"
+spec = "daily_temperatures"
+decoy = false
+src = '''
+def daily_scan(a):
+    out = [0] * len(a)
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[j] > a[i]:
+                out[i] = j - i
+                break
+    return out
+'''
+
+# Backward pass with a stack of indices whose values strictly increase from the top down.
+[[impl]]
+name = "daily_stack"
+spec = "daily_temperatures"
+decoy = false
+src = '''
+def daily_stack(a):
+    out = [0] * len(a)
+    stack = []
+    for i in range(len(a) - 1, -1, -1):
+        while stack and a[stack[-1]] <= a[i]:
+            stack.pop()
+        if stack:
+            out[i] = stack[-1] - i
+        stack.append(i)
+    return out
+'''
+
+# Keeps equal values on the stack, so an equal value counts as greater.
+# [0, 0] gives [1, 0], not [0, 0].
+[[impl]]
+name = "daily_equal_decoy"
+spec = "daily_temperatures"
+decoy = true
+src = '''
+def daily_equal_decoy(a):
+    out = [0] * len(a)
+    stack = []
+    for i in range(len(a) - 1, -1, -1):
+        while stack and a[stack[-1]] < a[i]:
+            stack.pop()
+        if stack:
+            out[i] = stack[-1] - i
+        stack.append(i)
+    return out
+'''
+
+# Looks left instead of right. [0, 1] gives [0, 0], not [1, 0].
+[[impl]]
+name = "daily_left_decoy"
+spec = "daily_temperatures"
+decoy = true
+src = '''
+def daily_left_decoy(a):
+    out = [0] * len(a)
+    stack = []
+    for i in range(len(a)):
+        while stack and a[stack[-1]] <= a[i]:
+            stack.pop()
+        if stack:
+            out[i] = i - stack[-1]
+        stack.append(i)
+    return out
+'''
+
+# ---- valid parentheses ---------------------------------------------------
+[[impl]]
+name = "paren_reduce"
+spec = "valid_parentheses"
+decoy = false
+src = '''
+def paren_reduce(s):
+    while "()" in s or "[]" in s or "{}" in s:
+        s = s.replace("()", "").replace("[]", "").replace("{}", "")
+    return s == ""
+'''
+
+[[impl]]
+name = "paren_stack"
+spec = "valid_parentheses"
+decoy = false
+src = '''
+def paren_stack(s):
+    closing = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    for c in s:
+        if c in closing:
+            if not stack or stack.pop() != closing[c]:
+                return False
+            continue
+        stack.append(c)
+    return not stack
+'''
+
+# Counts each kind separately and ignores the order. ")(" gives True, not False.
+[[impl]]
+name = "paren_count_decoy"
+spec = "valid_parentheses"
+decoy = true
+src = '''
+def paren_count_decoy(s):
+    return (
+        s.count("(") == s.count(")")
+        and s.count("[") == s.count("]")
+        and s.count("{") == s.count("}")
+    )
+'''
+
+# Never checks that the stack is empty at the end. "(" gives True, not False.
+[[impl]]
+name = "paren_no_final_decoy"
+spec = "valid_parentheses"
+decoy = true
+src = '''
+def paren_no_final_decoy(s):
+    closing = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    for c in s:
+        if c in closing:
+            if not stack or stack.pop() != closing[c]:
+                return False
+            continue
+        stack.append(c)
+    return True
+'''
+
+# ---- first missing positive ----------------------------------------------
+[[impl]]
+name = "missing_scan"
+spec = "first_missing_positive"
+decoy = false
+src = '''
+def missing_scan(a):
+    k = 1
+    while k in a:
+        k += 1
+    return k
+'''
+
+# A set of the items; the first k from 1 that is absent. Exact ints only: other items may
+# be unhashable or equal to k without hashing like it.
+[[impl]]
+name = "missing_set"
+spec = "first_missing_positive"
+decoy = false
+src = '''
+def missing_set(a):
+    if not all(x.__class__ in (int, bool) for x in a):
+        k = 1
+        while k in a:
+            k += 1
+        return k
+    present = set(a)
+    k = 1
+    while k in present:
+        k += 1
+    return k
+'''
+
+# Counts the distinct positive items instead of looking for the gap.
+# [2] gives 2, not 1.
+[[impl]]
+name = "missing_count_decoy"
+spec = "first_missing_positive"
+decoy = true
+src = '''
+def missing_count_decoy(a):
+    return len({x for x in a if x > 0}) + 1
+'''
+
+# Starts the search at 0. [] gives 0, not 1.
+[[impl]]
+name = "missing_zero_decoy"
+spec = "first_missing_positive"
+decoy = true
+src = '''
+def missing_zero_decoy(a):
+    present = set(a)
+    k = 0
+    while k in present:
+        k += 1
+    return k
+'''
+
+# ---- move zeroes ---------------------------------------------------------
+[[impl]]
+name = "move_pop_append"
+spec = "move_zeroes"
+decoy = false
+src = '''
+def move_pop_append(a):
+    out = list(a)
+    i = 0
+    for _ in range(len(out)):
+        if out[i] == 0:
+            out.append(out.pop(i))
+            continue
+        i += 1
+    return out
+'''
+
+# Write pointer and swap on exact ints. Swapping reorders zeros of different spellings
+# (0, False, 0.0), so anything else keeps the pop-and-append loop.
+[[impl]]
+name = "move_two_pointer"
+spec = "move_zeroes"
+decoy = false
+src = '''
+def move_two_pointer(a):
+    out = list(a)
+    if not all(x.__class__ is int for x in out):
+        i = 0
+        for _ in range(len(out)):
+            if out[i] == 0:
+                out.append(out.pop(i))
+                continue
+            i += 1
+        return out
+    write = 0
+    for read in range(len(out)):
+        if out[read] != 0:
+            out[write], out[read] = out[read], out[write]
+            write += 1
+    return out
+'''
+
+# Pops with the index moving on: the item that slides into the freed slot is skipped.
+# [0, 0, 1] gives [0, 1, 0], not [1, 0, 0].
+[[impl]]
+name = "move_skip_decoy"
+spec = "move_zeroes"
+decoy = true
+src = '''
+def move_skip_decoy(a):
+    out = list(a)
+    for i in range(len(out)):
+        if out[i] == 0:
+            out.append(out.pop(i))
+    return out
+'''
+
+# Swaps the nonzero item with the end of the list, so nonzero items come out reversed.
+# [0, 1, 2] gives [2, 1, 0], not [1, 2, 0].
+[[impl]]
+name = "move_swap_end_decoy"
+spec = "move_zeroes"
+decoy = true
+src = '''
+def move_swap_end_decoy(a):
+    out = list(a)
+    left, right = 0, len(out) - 1
+    while left < right:
+        if out[left] == 0:
+            out[left], out[right] = out[right], out[left]
+            right -= 1
+            continue
+        left += 1
+    return out
+'''
+
+# ---- shortest subarray with sum at least t -------------------------------
+[[impl]]
+name = "minlen_all_starts"
+spec = "min_subarray_len"
+decoy = false
+src = '''
+def minlen_all_starts(a, t):
+    best = 0
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            if total >= t:
+                if best == 0 or j - i + 1 < best:
+                    best = j - i + 1
+                break
+    return best
+'''
+
+# Sliding window: grow on the right, shrink on the left while the sum still reaches t.
+# Valid for t >= 1 and items >= 0 (shrinking never lowers the sum below t by accident);
+# anything else keeps the scan.
+[[impl]]
+name = "minlen_window"
+spec = "min_subarray_len"
+decoy = false
+src = '''
+def minlen_window(a, t):
+    if t < 1 or not all(x.__class__ in (int, bool) and x >= 0 for x in a):
+        best = 0
+        for i in range(len(a)):
+            total = 0
+            for j in range(i, len(a)):
+                total += a[j]
+                if total >= t:
+                    if best == 0 or j - i + 1 < best:
+                        best = j - i + 1
+                    break
+        return best
+    best = 0
+    total = 0
+    left = 0
+    for right in range(len(a)):
+        total += a[right]
+        while total >= t:
+            if best == 0 or right - left + 1 < best:
+                best = right - left + 1
+            total -= a[left]
+            left += 1
+    return best
+'''
+
+# Asks for a sum of exactly t. [2], t = 1 gives 0, not 1.
+[[impl]]
+name = "minlen_exact_decoy"
+spec = "min_subarray_len"
+decoy = true
+src = '''
+def minlen_exact_decoy(a, t):
+    best = 0
+    total = 0
+    left = 0
+    for right in range(len(a)):
+        total += a[right]
+        while total > t and left <= right:
+            total -= a[left]
+            left += 1
+        if total == t and (best == 0 or right - left + 1 < best):
+            best = right - left + 1
+    return best
+'''
+
+# Shrinks once per step instead of while the sum still reaches t.
+# [1, 1, 5], t = 5 gives 3, not 1.
+[[impl]]
+name = "minlen_shrink_once_decoy"
+spec = "min_subarray_len"
+decoy = true
+src = '''
+def minlen_shrink_once_decoy(a, t):
+    best = 0
+    total = 0
+    left = 0
+    for right in range(len(a)):
+        total += a[right]
+        if total >= t:
+            if best == 0 or right - left + 1 < best:
+                best = right - left + 1
+            total -= a[left]
+            left += 1
+    return best
+'''
+
+# ---- first unique item ---------------------------------------------------
+[[impl]]
+name = "unique_first_count"
+spec = "first_unique"
+decoy = false
+src = '''
+def unique_first_count(a):
+    for i in range(len(a)):
+        if a.count(a[i]) == 1:
+            return i
+    return -1
+'''
+
+# Counter of the items, then the first index whose count is 1. NaN, unhashable items and
+# 1 == True spellings keep the scan: hashing and == disagree on them.
+[[impl]]
+name = "unique_first_counter"
+spec = "first_unique"
+decoy = false
+src = '''
+def unique_first_counter(a):
+    if not all(x.__class__ in (int, str) for x in a):
+        for i in range(len(a)):
+            if a.count(a[i]) == 1:
+                return i
+        return -1
+    from collections import Counter
+
+    counts = Counter(a)
+    for i in range(len(a)):
+        if counts[a[i]] == 1:
+            return i
+    return -1
+'''
+
+# Looks only at the items to the right, so the last copy of a repeated item counts as unique.
+# [0, 0] gives 1, not -1.
+[[impl]]
+name = "unique_first_later_decoy"
+spec = "first_unique"
+decoy = true
+src = '''
+def unique_first_later_decoy(a):
+    for i in range(len(a)):
+        if a[i] not in a[i + 1 :]:
+            return i
+    return -1
+'''
+
+# Counter on every item with no guard: raises on an unhashable item. [[0]] raises.
+[[impl]]
+name = "unique_first_hash_decoy"
+spec = "first_unique"
+decoy = true
+src = '''
+def unique_first_hash_decoy(a):
+    from collections import Counter
+
+    counts = Counter(a)
+    for i in range(len(a)):
+        if counts[a[i]] == 1:
+            return i
+    return -1
+'''

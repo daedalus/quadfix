@@ -561,3 +561,35 @@ def test_range_bound_problem_proof_reports_unsupported_not_vacuous(spec, slow, d
     domain = acl.SPECS[spec].proof_domain
     assert domain.with_target or domain.nonneg
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("daily_temperatures", "daily_scan", "daily_equal_decoy"),
+        ("daily_temperatures", "daily_scan", "daily_left_decoy"),
+        ("first_missing_positive", "missing_scan", "missing_zero_decoy"),
+        ("move_zeroes", "move_pop_append", "move_skip_decoy"),
+        ("move_zeroes", "move_pop_append", "move_swap_end_decoy"),
+        ("min_subarray_len", "minlen_all_starts", "minlen_exact_decoy"),
+        ("min_subarray_len", "minlen_all_starts", "minlen_shrink_once_decoy"),
+        ("first_unique", "unique_first_count", "unique_first_later_decoy"),
+    ],
+)
+def test_interview_classic_proof_finds_the_decoy_counterexample(spec, slow, decoy):
+    domain = acl.SPECS[spec].proof_domain
+    assert acl.prove_equivalent(lib(slow), lib(slow), domain, 3).status == "proved"  # control
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "counterexample"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("valid_parentheses", "paren_reduce", "paren_count_decoy"),
+        ("first_missing_positive", "missing_scan", "missing_count_decoy"),
+    ],
+)
+def test_interview_classic_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
+    # a string, and a `while k in a` membership loop, are out of reach of the symbolic lists
+    domain = acl.SPECS[spec].proof_domain
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
