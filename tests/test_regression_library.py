@@ -221,6 +221,8 @@ HAND = [
     ("remove_digit", (112,), 12),  # decoy gives 11
     ("largest_divisible_chain_length", ([2, 3, 4, 8, 9],), 3),  # greedy decoy gives 2
     ("largest_divisible_chain_length", ([6, 10, 15],), 1),
+    ("minimum_cost_path", ([[1, 1, 1], [2, 2, 3], [1, 1, 1]],), 6),  # greedy decoy gives 7
+    ("minimum_cost_path", ([[2, 1, 4], [2, 1, 3], [3, 2, 1]],), 7),
     ("optimal_merge_cost", ([1, 2, 3, 4],), 19),  # in-order pairwise gives 20
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True

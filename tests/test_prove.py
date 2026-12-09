@@ -382,6 +382,16 @@ def test_largest_divisible_chain_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_minimum_cost_path_proof_reports_unsupported_not_vacuous():
+    # a matrix argument has no prover domain: never a vacuous proof
+    domain = acl.SPECS["minimum_cost_path"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(
+        lib("minimum_cost_path_dp"), lib("minimum_cost_path_greedy_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain

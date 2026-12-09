@@ -1597,6 +1597,23 @@ def oracle_largest_divisible_chain_length(a):
     return best
 
 
+def oracle_minimum_cost_path(m):
+    # cheapest right/down path sum from the top-left to the bottom-right cell
+    # (both endpoints counted); domain: a non-empty matrix of ints
+    rows, cols = len(m), len(m[0])
+
+    def rec(i, j):
+        if i == 0 and j == 0:
+            return m[0][0]
+        if i == 0:
+            return rec(i, j - 1) + m[i][j]
+        if j == 0:
+            return rec(i - 1, j) + m[i][j]
+        return m[i][j] + min(rec(i - 1, j), rec(i, j - 1))
+
+    return rec(rows - 1, cols - 1)
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -1981,6 +1998,39 @@ def largest_divisible_chain_cases(rng: random.Random) -> list[tuple]:
 def largest_divisible_chain_worst(n: int, rng: random.Random) -> list[tuple]:
     # 1..n: the densest divisibility structure (the most chains to visit)
     return [(list(range(1, n + 1)),)]
+
+
+def minimum_cost_path_exhaustive() -> list[tuple]:
+    # small shapes over small values: <= 2x2 over 1..3, <= 3x3 over 1..2
+    cases = []
+    for rows, cols, values in (
+        (1, 1, (1, 2, 3)),
+        (1, 2, (1, 2, 3)),
+        (2, 1, (1, 2, 3)),
+        (2, 2, (1, 2, 3)),
+        (2, 3, (1, 2)),
+        (3, 2, (1, 2)),
+        (3, 3, (1, 2)),
+    ):
+        for flat in itertools.product(values, repeat=rows * cols):
+            cases.append(([list(flat[r * cols : (r + 1) * cols]) for r in range(rows)],))
+    return cases
+
+
+def minimum_cost_path_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        rows = rng.randint(1, 6)
+        cols = rng.randint(1, 6)
+        cases.append(([[rng.randint(-9, 20) for _ in range(cols)] for _ in range(rows)],))
+    return cases
+
+
+def minimum_cost_path_worst(n: int, rng: random.Random) -> list[tuple]:
+    # an n x 2 matrix of 1s: enumeration visits every prefix of every path
+    # (~n^2), the DP touches each cell once (~n); square shapes make the
+    # enumeration unmeasurable (binomially many paths)
+    return [([[1, 1] for _ in range(n)],)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4303,6 +4353,16 @@ SPECS: dict[str, Spec] = {
         largest_divisible_chain_exhaustive,
         largest_divisible_chain_cases,
         largest_divisible_chain_worst,
+    ),
+    "minimum_cost_path": Spec(
+        "minimum_cost_path",
+        1,
+        "cheapest right/down path sum from top-left to bottom-right of a non-empty integer matrix (endpoints counted)",
+        oracle_minimum_cost_path,
+        minimum_cost_path_exhaustive,
+        minimum_cost_path_cases,
+        minimum_cost_path_worst,
+        ProofDomain(nested=True),
     ),
     "integer_period": Spec(
         "integer_period",
