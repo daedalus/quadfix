@@ -194,6 +194,8 @@ HAND = [
     ("max_non_adjacent_sum", ([5, 9, 6],), 11),  # 5 + 6; greedy takes 9
     ("word_break", ("aaaa", ["aaa", "aa"]), True),  # aa + aa; longest-first strands one a
     ("word_break", ("catsandog", ["cats", "dog", "sand", "and", "cat"]), False),
+    ("subset_sum", ([6, 5, 5], 10), True),  # 5 + 5; greedy takes 6
+    ("subset_sum", ([2, 4, 6, 8], 5), False),
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

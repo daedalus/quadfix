@@ -9455,3 +9455,57 @@ def word_break_longest_decoy(s, words):
             return False
     return True
 '''
+
+# ---- subset_sum ----------------------------------------------------------
+# Try every include/skip path, no sharing between positions: on [2] * n with
+# target 3 every position walks the rest at remaining 1, ~n^2/2 calls.
+[[impl]]
+name = "subset_sum_rec"
+spec = "subset_sum"
+decoy = false
+src = '''
+def subset_sum_rec(arr, required_sum):
+    n = len(arr)
+
+    def rec(i, remaining):
+        if remaining == 0:
+            return True
+        if remaining < 0 or i == n:
+            return False
+        return rec(i + 1, remaining) or rec(i + 1, remaining - arr[i])
+
+    return rec(0, required_sum)
+'''
+
+# Achievable sums as bits of one integer, masked to required_sum: bit s set
+# iff some subset sums to s.
+[[impl]]
+name = "subset_sum_dp"
+spec = "subset_sum"
+decoy = false
+src = '''
+def subset_sum_dp(arr, required_sum):
+    if required_sum < 0:
+        return False
+    bits = 1
+    mask = (1 << (required_sum + 1)) - 1
+    for x in arr:
+        if x >= 0:
+            bits = (bits | (bits << x)) & mask
+    return (bits >> required_sum) & 1 == 1
+'''
+
+# Largest-first greedy fit: [6, 5, 5] for 10 takes 6 and strands 4: False,
+# not True (5 + 5).
+[[impl]]
+name = "subset_sum_greedy_decoy"
+spec = "subset_sum"
+decoy = true
+src = '''
+def subset_sum_greedy_decoy(arr, required_sum):
+    remaining = required_sum
+    for x in sorted(arr, reverse=True):
+        if 0 <= x <= remaining:
+            remaining -= x
+    return remaining == 0
+'''

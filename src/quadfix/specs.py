@@ -1414,6 +1414,15 @@ def oracle_word_break(s, words):
     return n > 0 and can(0)
 
 
+def oracle_is_sum_subset(arr, required_sum):
+    # whether some subset of arr sums to required_sum (the empty subset sums to 0):
+    # [2, 4, 6, 8], 14 is True (6 + 8), [6, 5, 5], 10 is True (5 + 5)
+    return any(
+        sum(arr[i] for i in range(len(arr)) if mask >> i & 1) == required_sum
+        for mask in range(1 << len(arr))
+    )
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1585,6 +1594,20 @@ def word_break_cases(rng: random.Random) -> list[tuple]:
         for _ in range(rng.randint(0, 2)):
             words.append("".join(rng.choice("abc") for _ in range(rng.randint(1, 3))))
         cases.append((s, words))
+    return cases
+
+
+def subset_sum_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        arr = [rng.randint(1, 10) for _ in range(rng.randint(0, 12))]
+        # 50% plant a target that is a subset sum so True cases occur
+        if arr and rng.random() < 0.5:
+            mask = rng.getrandbits(len(arr))
+            target = sum(arr[i] for i in range(len(arr)) if mask >> i & 1)
+        else:
+            target = rng.randint(0, 30)
+        cases.append((arr, target))
     return cases
 
 
@@ -3725,5 +3748,23 @@ SPECS: dict[str, Spec] = {
         # reachable DP stays linear
         lambda n, rng: [("a" * n, ["a", "a" * max(1, n // 2)])],
         ProofDomain(nested=True),
+    ),
+    "subset_sum": Spec(
+        "subset_sum",
+        2,
+        "whether some subset of arr sums to required_sum (elements and required_sum >= 0; empty subset sums to 0)",
+        oracle_is_sum_subset,
+        lambda: (
+            (list(a), t)
+            for n in range(5)
+            for a in itertools.product((1, 2, 5, 6), repeat=n)
+            for t in range(13)
+        ),
+        subset_sum_cases,
+        # every element 2, target 3 (unreachable): the try-all recursion pays
+        # ~n^2/2 calls (each position walks the rest at remaining 1); the DP
+        # stays linear because the target is fixed
+        lambda n, rng: [([2] * n, 3)],
+        ProofDomain(nested=True, with_target=True),
     ),
 }

@@ -291,6 +291,14 @@ def test_missing_number_proof_finds_the_decoy_counterexample():
     assert p.outputs[0] != p.outputs[1]
 
 
+def test_subset_sum_proof_reports_unsupported_not_vacuous():
+    # a (list, target) pair is nested for the prover: never a vacuous proof
+    domain = acl.SPECS["subset_sum"].proof_domain
+    assert domain.nested and domain.with_target
+    p = acl.prove_equivalent(lib("subset_sum_dp"), lib("subset_sum_greedy_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_word_break_proof_reports_unsupported_not_vacuous():
     # a (string, word list) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["word_break"].proof_domain
