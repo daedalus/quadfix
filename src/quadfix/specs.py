@@ -1579,6 +1579,12 @@ def oracle_sudoku(grid):
     return g if dfs() else None
 
 
+def oracle_remove_digit(n):
+    # largest value after deleting one digit of |n| (domain: |n| >= 10)
+    s = str(abs(n))
+    return max(int(s[:i] + s[i + 1 :]) for i in range(len(s)))
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -1926,6 +1932,23 @@ def sudoku_worst(n: int, rng: random.Random) -> list[tuple]:
     for idx in range(min(81, n * 81 // 200)):
         puz[idx // 9][idx % 9] = 0
     return [(puz,)]
+
+
+def remove_digit_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        digits = rng.randint(2, 15)
+        s = str(rng.randint(1, 9)) + "".join(str(rng.randint(0, 9)) for _ in range(digits - 1))
+        n = int(s)
+        cases.append((-n if rng.random() < 0.3 else n,))
+    return cases
+
+
+def remove_digit_worst(n: int, rng: random.Random) -> list[tuple]:
+    # the n-digit number of all 9s: trying every deletion builds and parses
+    # n candidates of n - 1 digits (quadratic on the clock), while the
+    # descent scan walks all n digits before deleting the last
+    return [(int("9" * n),)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4228,6 +4251,17 @@ SPECS: dict[str, Spec] = {
         sudoku_cases,
         sudoku_worst,
         ProofDomain(nested=True),
+    ),
+    "remove_digit": Spec(
+        "remove_digit",
+        1,
+        "largest number obtainable by deleting one digit of |n| (|n| >= 10)",
+        oracle_remove_digit,
+        lambda: ((n,) for n in range(-199, 200) if abs(n) >= 10),
+        remove_digit_cases,
+        remove_digit_worst,
+        ProofDomain(with_int=True),
+        timed=True,
     ),
     "integer_period": Spec(
         "integer_period",

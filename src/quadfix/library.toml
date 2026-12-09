@@ -10184,3 +10184,45 @@ def integer_period_length_fallback_decoy(xs):
         fail[i] = k
     return n - fail[n - 1]
 '''
+
+# ---- remove_digit ------------------------------------------------------------
+# Try every deletion, build the remaining digit string and parse it.
+[[impl]]
+name = "remove_digit_try_all"
+spec = "remove_digit"
+decoy = false
+src = '''
+def remove_digit_try_all(n):
+    s = str(abs(n))
+    best = 0
+    for i in range(len(s)):
+        v = int(s[:i] + s[i + 1:])
+        if v > best:
+            best = v
+    return best
+'''
+
+# Delete the first digit followed by a larger one (the last digit when the
+# digits never ascend): an earlier deletion keeps a smaller prefix.
+[[impl]]
+name = "remove_digit_descent"
+spec = "remove_digit"
+decoy = false
+src = '''
+def remove_digit_descent(n):
+    s = str(abs(n))
+    i = 0
+    while i + 1 < len(s) and s[i] >= s[i + 1]:
+        i += 1
+    return int(s[:i] + s[i + 1:])
+'''
+
+# Always delete the last digit.
+[[impl]]
+name = "remove_digit_last_decoy"
+spec = "remove_digit"
+decoy = true
+src = '''
+def remove_digit_last_decoy(n):
+    return int(str(abs(n))[:-1])
+'''

@@ -379,6 +379,7 @@ report gives the largest length that was fully proved.
 | `search_sorted_matrix` | 0-based `(row, col)` of `t` in a matrix with non-decreasing rows and columns (distinct entries), or `(-1, -1)` if absent | staircase from the top-right corner (library); O(rows + cols) |
 | `josephus` | last person standing in a circle of `n` people when every `k`-th is eliminated, counting from person 1 (`n` ≥ 1, `k` ≥ 1) | index recurrence `J(m) = (J(m-1) + k - 1) % m + 1` (library); O(n), `timed` |
 | `sudoku` | completed grid of a uniquely-solvable Sudoku puzzle (`0` = empty; `None` if the givens conflict or no completion exists) | bitmasks per row/column/box plus most-constrained-cell first (library); the scan solver's tries grow superlinearly in the emptied cells |
+| `remove_digit` | largest number obtainable by deleting one digit of `\|n\|` (`\|n\|` ≥ 10) | delete the first digit followed by a larger one (library); O(digits), `timed` |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -502,6 +503,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `search_sorted_matrix`: binary search over the flattened matrix ([[1, 3], [2, 4]] misses 2).
 - `josephus`: off-by-one step in the recurrence (`(J + k) % m`; (2, 1) gives 1, not 2).
 - `sudoku`: candidate check ignores the box (the empty 4x4 completes to a Latin square with digits repeated in boxes, not a Sudoku).
+- `remove_digit`: always delete the last digit (152 gives 15, not 52).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

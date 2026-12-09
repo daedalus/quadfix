@@ -366,6 +366,13 @@ def test_sudoku_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_remove_digit_proof_reports_unsupported_not_vacuous():
+    # str()/int() on a symbolic integer are outside the prover: never vacuous
+    domain = acl.SPECS["remove_digit"].proof_domain
+    p = acl.prove_equivalent(lib("remove_digit_descent"), lib("remove_digit_last_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain
