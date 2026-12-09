@@ -1,6 +1,6 @@
-# Handover: library candidates (2026-12-05, updated 2026-12-08)
+# Handover: library candidates (2026-12-05, updated 2026-12-08, 2026-12-09)
 
-Baseline: 107 specs in `SPECS`; `python -m quadfix demo` ends with "All self-checks passed." Gaps come from the README "Built-in problems" table. Tiers 1–3 below are now implemented, plus the first Tier-4 batch (`z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`) and the game-tree pair (`minimax`, `alpha_beta`); the remaining string tables are the candidates. Slow/fast/decoy behaviour for the remaining Tier-4 items is untested.
+Baseline: 117 specs in `SPECS`; `python -m quadfix demo` ends with "All self-checks passed." Gaps come from the README "Built-in problems" table. Tiers 1–3 below are now implemented, plus the first Tier-4 batch (`z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`) and the game-tree pair (`minimax`, `alpha_beta`); the remaining string tables are the candidates. Slow/fast/decoy behaviour for the remaining Tier-4 items is untested. Tier 5 (2026-12-09) surveys `~/code/the_algorithms_python/` for further candidates; none of its specs exist yet (verified against `SPECS`).
 
 ## Rules for every item (AGENTS.md)
 
@@ -44,7 +44,7 @@ Baseline: 107 specs in `SPECS`; `python -m quadfix demo` ends with "All self-che
 | `substring_all` | naive, overlapping matches | Z-function | non-overlapping (`str.count`) |
 | `longest_palindrome` | expand around center | Manacher | odd length only |
 
-## Tier 4: string algorithms — missing (100 specs, 12 string-shaped)
+## Tier 4: string algorithms — missing (117 specs)
 
 Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, `hamming_distance`, `longest_palindrome`, `longest_palindrome_str`, `longest_unique`, `min_window`, `substring_all`, `prepend_build`, `concat_reversed`, `ascii_valid`.
 
@@ -91,6 +91,91 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 | `min_rotation` | compare all n rotations O(n²) | Booth O(n) | wrong failure link in Booth |
 | `burrows_wheeler_transform` | sort rotations O(n² log n) | suffix array O(n log n) | rotations instead of suffixes (no sentinel) |
 
+## Tier 5: survey of `~/code/the_algorithms_python/` (2026-12-09)
+
+Source only: oracles from the definition, impls written fresh per `docs/LIBRARY_ANATOMY.md`. `longest_common_substring`, `wildcard_match`, `suffix_array` and `burrows_wheeler_transform` below are already Tier-4 pending items — reconcile there, do not duplicate.
+
+Already covered (TAP versions are at most extra impls or `identify()` surface forms, no new spec): sorts → `counting_sort`; naive/KMP/Boyer-Moore/Rabin-Karp search → `substring_all` (KMP remaining as an impl candidate); Manacher → `longest_palindrome_str`; Graham/monotone-chain/Jarvis → `convex_hull`; sieves → `primes_upto`; Strassen → `matrix_multiply` (surface form only: small-n overhead makes the ranking winner non-decisive); Karatsuba → `digit_multiply` (surface form).
+
+### Tier 5a: next, in this order (decisive slope, one-function impls, cheap TLA+)
+
+| spec | TAP source | slow → fast | decoy (minimal failure) |
+|---|---|---|---|
+| `fibonacci` (1, `with_int`) | `dynamic_programming/fibonacci.py` | naive recursion → iterative DP pair | seeds (1,1): `f(0)` = 1 ≠ 0 |
+| `min_coins` (2, `nested`) | `dynamic_programming/minimum_coin_change.py` | recursive try-all → DP over amounts | greedy largest-first: `[1,3,4]`, 6 → 3 ≠ 2 |
+| `activity_selection` (1, `nested`) | `greedy_methods/activity_selection.py` | subset enumeration → sort by finish + scan | earliest-start greedy: `[(0,10),(1,2),(3,4)]` → 1 ≠ 2 |
+| `missing_number` (1, `timed`) | `bit_manipulation/missing_number.py` | `x in a` per x → xor/sum fold | max = `len(a)-1` in sum formula: `[0,2]` → -1 ≠ 1 |
+| `binary_search` first index (2, `nested`) | `searches/binary_search.py` | linear scan → binary search | last-occurrence variant: `[1,1]`, t=1 → 1 ≠ 0 |
+| `max_non_adjacent_sum` (1) | `dynamic_programming/max_non_adjacent_sum.py` | branching recursion → two-variable DP | largest-first greedy: `[2,7,9,3,1]` → 11 ≠ 12 |
+| `word_break` (2, `nested`) | `dynamic_programming/word_break.py` | recursive prefix tries → reachable-set DP | longest-word-first: `"aaaa"`, `[aaa, aa]` → False ≠ True |
+
+`binary_search`: sortedness is a precondition the `ProofDomain`s cannot express, hence `nested=True` (unsupported proof, as `knapsack`). `missing_number` is `timed=True`: the `in` scan hides work in C.
+
+### Tier 5b: good, heavier TLA+/proof/input-shape work
+
+- `dijkstra` — `graphs/dijkstra.py`. Edge list `(n, edges, src)` (arity 3; `PROBES[3]` exists) over matrix input: with a matrix the heap version still scans rows. Repeated relaxation → heap; decoy settle-on-push. TLA+: dist array + settled set.
+- `equal_partition` — `dynamic_programming/minimum_partition.py`. Subset enumeration → bitset DP; decoy assign-to-lighter-bin. Distinct from `knapsack` (arity 1, decision).
+- `weighted_interval_scheduling` — `scheduling/weighted_interval_scheduling.py`. Sort + DP with `p(j)` (bisect); decoy earliest-finish greedy ignoring profit. Same family as `job_sequencing_with_deadline` — add at most one of the two.
+- `is_isomorphic` — `strings/is_isomorphic.py`. Backtracking bijection search → two dicts; decoy one-way dict: `"ab"`/`"aa"` → True ≠ False.
+- `search_sorted_matrix` — `matrix/searching_in_sorted_matrix.py`. Full scan → staircase; decoy binary search over the flattened matrix: `[[1,3],[2,4]]`, t=2 missed. (`count_negative_numbers_in_sorted_matrix` same family — pick one.)
+- `h_index` — `other/h_index.py`. Candidate-h × scan → sort + scan (`timed=True`); decoy strict `>` count: `[1,1]` → 1 ≠ 2.
+- `optimal_merge_cost` — `greedy_methods/optimal_merge_pattern.py` (scalar Huffman cost; avoids code-tree tie ambiguity). Two-min scan → `heapq`; decoy merge in given order: `[1,2,3,4]` → 20 ≠ 19.
+- `is_prime` — `maths/prime_check.py`. Trial division to n−1 → to √n (not Miller–Rabin: TLA+ disproportionate); decoy test only 2,3,5: 49 wrongly prime.
+- `josephus` — `maths/josephus_problem.py`. List-pop simulation (`timed=True`) → index recurrence; decoy off-by-one start index.
+- `closest_pair_points` (2D) — `divide_and_conquer/closest_pair_of_points.py`. Distinct from 1D `closest_pair`; decoy forgets cross-midline pairs. Check nested-helper tolerance in AIR/`ts_function` first, else plane sweep in one function.
+
+### Tier 5 additions: quadfix run over the repo itself (2026-12-09)
+
+Commands: `PYTHONPATH=src python3 -m quadfix analyze ~/code/the_algorithms_python --json` (static, whole repo, ~3 s: 4,738 functions; 278 pure top-level superlinear in the kept dirs). Static bounds overestimate where slices/loops are fixed-size (FWHT already O(n log n), md5/conversions chunk slices) — the `--run` identification pass over 754 files in 22 categories (per-file JSON in `/tmp/opencode/qf-survey/run/`, 45 s/file, 6-way) filters those. Interim aggregate (2026-12-09, run still in progress): 462/754 files, 1,266 functions mined, 69 `identified_as` hits, 17 unidentified measured slopes ≥ 1.5, 76 static-superlinear rows with "no input model". Failures so far: `searches/tabu_search.py` (exit 120), `sorts/odd_even_transposition_parallel.py` and `dynamic_programming/matrix_chain_multiplication.py` (45 s timeouts, `--run` enumeration explosion, not parse failures). Refresh the counts when the pass finishes. Ready-made slow-impl shapes for existing specs found statically: `convex_hull_bf` (`divide_and_conquer/convex_hull.py`, O(n^3)) for `convex_hull`, `count_inversions_bf` for `count_inversions`.
+
+| spec | TAP source | slow → fast | decoy (minimal failure) |
+|---|---|---|---|
+| `mode` (1) | `maths/average_mode.py` | `a.count(x)` per x (`timed`) → `Counter`, max-count values sorted | median: `[1,1,2,3]` → `[2]` ≠ `[1]` |
+| `three_sum` (1) | `maths/three_sum.py` | triple loop O(n^3) → sort + two-pointer (TAP impl) | no dedup: `[0,0,0,0]` → duplicate triplets ≠ `[[0,0,0]]` |
+| `minimum_cost_path` (1, `nested`) | `dynamic_programming/minimum_cost_path.py` | path enumeration → DP (copy input; TAP impl mutates) | greedy min-next-step: `[[2,1,4],[2,1,3],[3,2,1]]` → 9 ≠ 7 |
+| `largest_divisible_chain_length` (1) | `dynamic_programming/largest_divisible_subset.py` | subset enumeration → sorted DP (scalar: no chain tie-break) | greedy chain from max: `[2,3,4,8,9]` → 2 ≠ 3 |
+| `remove_digit` (1=int, `timed`) | `maths/remove_digit.py` | try all deletions + `int()` joins → first-descent deletion | delete last digit: 152 → 15 ≠ 52 |
+| `stable_matching` (2, `nested`) | `graphs/gale_shapley_bigraph.py` | permutations + stability check → Gale–Shapley with rank dicts (TAP impl's `.index()` scans are the flagged hidden cost) | first-fit greedy, no displacement: donor `[[0,1],[0,1]]`, recip `[[1,0],[0,1]]` → `[0,1]` ≠ `[1,0]` |
+| `longest_dag_path` (edges, `nested`) | `graphs/kahns_algorithm_long.py` (TAP prints, returns None; spec returns int) | all-paths DFS → topo DP | BFS levels: `0→1→2`, `0→2` → 1 ≠ 2 |
+| `is_bipartite` (edges, `nested`) | `graphs/check_bipatrite.py` | colouring backtracking → BFS 2-colouring | 2-colour greedy without backtrack: 6-vertex crown (K3,3 minus matching) wrongly rejected |
+
+Notes: `mode` oracle returns sorted distinct values with maximal count; keep mixed-type lists (oracle `sorted` raises) and unhashable elements (oracle `set`) out of the case sets. `largest_divisible_chain_length`: positive ints only (0/negatives out). `remove_digit`: `abs(n) >= 10` (single digit raises in TAP). `three_sum` contradicts the "Out of scope: 3-sum, no linear fix" note below — the fix is O(n^2), Tier-3 precedent (`lis_length` et al.) argues in; decision needed before building. Graph specs (`dijkstra`, `stable_matching`, `longest_dag_path`, `is_bipartite`): settle one edge-list input shape `(n, edges, ...)` before building any of them. `move_to_front` encode/decode (`data_compression/move_to_front.py`, flagged `index`/`insert(pop)` O(n²)) stays deferred: fast decode needs an order-statistic structure in one function.
+
+### Run-derived findings (interim aggregate above)
+
+Identified TAP impls for existing specs (impl/surface candidates only, no new spec; identification ran on probe cases, so Rule 19 control still applies before adding as `[[impl]]`): `counting_sort` ← ~35 sort impls (each file's top sort) + `bead_sort` (measured ~n², slope 2.00 — bead form is a ready slow impl); `substring_all` ← `naive_string_search` (measured ~n², slope 1.94) and `boyer_moore_horspool_search_all`; `min_window` ← `min_window_substring.min_window` (measured ~n: TAP impl already sliding-window, static O(n²) a false positive); `prefix_function`, `z_array` ← TAP `prefix_function`/`z_function` (measured ~n); `levenshtein` ← `levenshtein_distance`, `levenshtein_distance_optimized`, `min_distance_up_bottom`; `hamming_distance`, `max_subarray` ← `max_subarray_sum`, `trapping_rain_water` ← `trapped_rainwater`, `ncr` ← `binomial_coefficient` (measured ~n², slope 1.98: Pascal form, a possible slow impl) and `combinations`, `factorial` ← both `factorial` forms, `mult` ← `binary_multiply` and `karatsuba` (surface form), `mulmod` ← `binary_mod_multiply`, `gcd` ← `modular_division.greatest_common_divisor`, `prime_factors` ← `basic_maths.prime_factors` and `prime_factors.py`, `primes_upto` ← `sieve_of_atkin`, `merge_two_sorted_lists` ← `tim_sort.merge`.
+
+Measured confirmations: `largest_divisible_subset` ~n² (1.98), `three_sum` and `triplet_sum1/2` (`maths/triplet_sum.py`, target variant) ~n² (≈2.0 — TAP impls already sort+two-pointer, i.e. the fast form; slow is an authored triple loop), `minimum_coin_change.dp_count` ~n² (1.97; Tier 5a `min_coins` slow is the recursive form), `longest_increasing_subsequence` variants ~n² (already `lis_length`). `mode` measured ~n by line count (0.98): `.count()` hides in C — confirms `timed=True`, and that line slopes alone miss C-speed scans. `minimum_cost_path` unmeasured: matrix argument fits no current probe ("no input model").
+
+New candidates from measured / no-input-model rows (all Tier 5b unless mergeable into 5a):
+
+| spec | TAP source | slow → fast | decoy (minimal failure) |
+|---|---|---|---|
+| `longest_palindromic_subsequence_length` (1=str) | `dynamic_programming/longest_palindromic_subsequence.py` (measured ~n², 1.98) | subsequence enumeration → DP (TAP: LCS vs reversed string) | longest palindromic *substring* length: `"bbbab"` → 3 ≠ 4 |
+| `subset_sum` (2, `nested`+target) | `dynamic_programming/sum_of_subset.py` (measured ~n², 1.97) | subset enumeration → bitset DP (TAP DP is the fast form) | greedy largest-first fit: `[6,5,5]`, 10 → False ≠ True |
+| `rod_cutting` (`n`, prices) | `dynamic_programming/rod_cutting.py` (`bottom_up_cut_rod` no input model) | TAP file already holds both: `naive_cut_rod_recursive` exponential → O(n²) bottom-up DP | never cut (`prices[n-1]`): `[1,5,8,9]`, n=4 → 9 ≠ 10 |
+| `osa_distance` (2=str) | `strings/damerau_levenshtein_distance.py` (no input model) | naive recursion → DP | plain `levenshtein`: `("ab","ba")` → 2 ≠ 1 |
+| `min_palindrome_cuts` (1=str) | `dynamic_programming/palindrome_partitioning.py` (measured ~n², 1.98) | try-all partitions / substring checks → cut DP (TAP form; fast is still O(n²), hence 5b) | cut between unequal neighbours: `"abba"` → 2 ≠ 0 |
+| `partition_count` (1=int, `with_int`) | `dynamic_programming/integer_partition.py` (no input model; TAP memo DP O(m²) is the fast form, raises for m ≤ 0) | naive recursion → DP | partitions excluding 1s: 5 → 6 ≠ 7 |
+
+Notes: `subset_sum` subsumes Tier 5b `equal_partition` (target = total/2) — build one; `subset_sum` is the general shape, `equal_partition` the arity-1 convenience. `osa_distance`: TAP implements optimal-string-alignment, not true Damerau — name and oracle must pin the OSA recurrence (true-DL differs, e.g. `"CA"`→`"ABC"`: OSA 3, DL 2). `rod_cutting` input shape (int + price list) fits no current `ProofDomain` combo (`with_int` + `with_list` together) — decide with `min_coins` shape work. Divisor batch, low priority (`with_int`, growth in the numeric value like `factorial`/`primes_upto`): `number_of_divisors`, `sum_of_divisors`, `euler_phi` (`maths/basic_maths.py`, scan 1..n → factorisation), `totients_upto` (`maths/eulers_totient.py` `totient` returns the list 1..n per-number → sieve).
+
+False positives measured ~linear despite static superlinear bounds (do not spec from static alone): `radix_sort` (static O(n³), measured 1.12), `msd_radix_sort` (1.12), `all_construct` (0.97, output-sized), `split` (0.98), `create_ngram` (0.97, fixed-size slices). `reversort_cost` measured ~n² (1.95) but stays skipped: no one-function subquadratic form (needs implicit-treap simulation).
+
+Analyzer fallout: 76 static-superlinear rows had no input model under `--run` probes — mostly two-string DP (`longest_common_subsequence`, `longest_common_substring`, `longest_repeating_subsequence`, `abbr`, `wildcard_matching.is_match`, `regex_match.dp_match`, `damerau_levenshtein_distance`), int args (`totient`, divisor functions, `josephus_iterative`, `kth_permutation`, persistence), and matrices (`minimum_cost_path`, `cholesky_decomposition`). Two-string/int input models would let `--run` measure these instead of only flagging them statically — analyzer work, not specs; the string-pair items reconcile with Tier 4 (`wildcard_match`, `regex_match`, `longest_common_substring`). Run hints mostly duplicate existing `air.py` hints; one new shape seen: list `.remove(el)`/`.pop(i)` in a loop → keep a position dict (`kth_lexicographic_permutation`, `ear_clipping_polygon_triangulation`, `josephus_problem`).
+
+### Tier 5c: defer (modelling/impl cost disproportionate)
+
+`tsp` Held–Karp (`graphs/travelling_salesman_problem.py`; greedy decoy excellent, subset-DP TLA+ expensive), `scc` Kosaraju/Tarjan, lexicographically-smallest `topo_sort`, scalar `mst_weight` Kruskal, `kth_smallest` median-of-medians (long one-function impl), `articulation_points`/`bridges` (Tarjan lowlink faithfulness).
+
+### Skip from the_algorithms_python
+
+- Duplicates: `climbing_stairs` (≈ `fibonacci`), `combination_sum_iv` (keep `min_coins` only), `max_difference_pair` (≈ `max_profit`), LIS/LCS/edit-distance/knapsack/sieve/sort variants already specced.
+- Class/helper APIs violating one-function-per-impl: most of `data_structures/`, `blockchain/`, plus numpy/stochastic areas (`machine_learning/`, `neural_network/`, `quantum/`, `computer_vision/`, `digital_image_processing/`).
+- No clean oracle or already O(n): `hashes/`, `conversions/`, `ciphers/` (except primality above), `boolean_algebra/`.
+- Output-sized generation (no superlinear slow/fast gap): `backtracking/all_permutations.py`, `all_subsequences.py`, `generate_parentheses*.py`, `tower_of_hanoi`.
+- `project_euler/`: fixed answers, not reusable functions.
+
 ## Analyzer hints (`air.py`), not specs
 
 - `acc = acc + [x]` in a loop -> `append`.
@@ -111,5 +196,8 @@ Already covered: `levenshtein`, `levenshtein_coarse`, `levenshtein_similarity`, 
 ## Pending
 
 - Tier 4 string items remaining (first batch done 2026-12-08: `z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`): `multi_pattern_search`, `rabin_karp`, `suffix_array`, `lcp_array`, `longest_repeating_substring`, `longest_common_substring`, `count_palindromes`, `shortest_palindrome`, `levenshtein_align`, `wildcard_match`, `regex_match`, `min_rotation`, `burrows_wheeler_transform`.
+- Tier 5 items from the `the_algorithms_python` survey (2026-12-09), in order: `fibonacci`, `min_coins`, `activity_selection`, `missing_number`, `binary_search`, `max_non_adjacent_sum`, `word_break`; then Tier 5b as appetite allows. Tier 5c deferred.
+- Tier 5 additions from the static pass over the repo (2026-12-09): `mode`, `three_sum` (decision needed: contradicts "no linear fix" scope note), `minimum_cost_path`, `largest_divisible_chain_length`, `remove_digit`, `stable_matching`, `longest_dag_path`, `is_bipartite`.
+- Run-derived candidates (interim aggregate, refresh counts when the `--run` pass finishes): `longest_palindromic_subsequence_length`, `subset_sum` (reconcile with `equal_partition` — build one), `rod_cutting`, `osa_distance`, `min_palindrome_cuts`, `partition_count`; divisor batch (`number_of_divisors`, `sum_of_divisors`, `euler_phi`, `totients_upto`) low priority. Identified TAP impls for existing specs listed under "Run-derived findings" — impl candidates only, Rule 19 control before use.
 - Build test-first, one commit per problem; run only affected tests.
 - Formal models per item (TLC pass + decoy violation).
