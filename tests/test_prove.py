@@ -395,6 +395,7 @@ def test_convolution_proof_reports_unsupported_not_vacuous(spec):
         ("gcd", "gcd_subtract", "gcd_early_stop_decoy"),
         ("mult", "mult_repeat_add", "mult_short_loop_decoy"),
         ("powmod", "powmod_loop", "powmod_short_exponent_decoy"),
+        ("mulmod", "mulmod_loop", "mulmod_shift_first_decoy"),
         ("sub_mod", "sub_mod_loop", "sub_mod_strict_decoy"),
         ("sub_divmod", "sub_divmod_loop", "sub_divmod_strict_decoy"),
         ("legendre", "legendre_scan", "legendre_no_minus_decoy"),

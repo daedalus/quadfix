@@ -78,6 +78,7 @@ SPEC_MECHANISM = {
     "min_pair_diff": REORDER,
     "min_shifted": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
+    "mulmod": ALGEBRAIC_IDENTITY,
     "mult": ALGEBRAIC_IDENTITY,
     "ncr": ALGEBRAIC_IDENTITY,
     "nearest": MONOTONIC,

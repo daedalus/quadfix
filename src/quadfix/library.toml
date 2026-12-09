@@ -8281,3 +8281,104 @@ def euler_quadratic_primes_one_decoy(l):
                 best = (n, a, b)
     return best
 '''
+
+# ---- mulmod --------------------------------------------------------------
+# One addition per unit of b, reduced every step: O(b) steps.
+[[impl]]
+name = "mulmod_loop"
+spec = "mulmod"
+decoy = false
+src = '''
+def mulmod_loop(a, b, m):
+    result = 0
+    while b > 0:
+        result = (result + a) % m
+        b -= 1
+
+    return result
+'''
+
+# Double-and-add over the bits of b, O(log b) steps. Exact ints with b >= 0 and m >= 1 only;
+# anything else keeps the addition loop.
+[[impl]]
+name = "mulmod_double_add"
+spec = "mulmod"
+decoy = false
+src = '''
+def mulmod_double_add(a, b, m):
+    if type(a) is int and type(b) is int and type(m) is int and b >= 0 and m >= 1:
+        a %= m
+        result = 0
+        while b:
+            if b & 1:
+                result = (result + a) % m
+
+            a = a * 2 % m
+            b >>= 1
+
+        return result
+
+    result = 0
+    while b > 0:
+        result = (result + a) % m
+        b -= 1
+
+    return result
+'''
+
+# Built-in product, one reduction. Exact ints with b >= 0 and m >= 1 only: m == 0 raises and a
+# subclass may redefine * or %, so anything else keeps the addition loop.
+[[impl]]
+name = "mulmod_builtin"
+spec = "mulmod"
+decoy = false
+src = '''
+def mulmod_builtin(a, b, m):
+    if type(a) is int and type(b) is int and type(m) is int and b >= 0 and m >= 1:
+        return a * b % m
+
+    result = 0
+    while b > 0:
+        result = (result + a) % m
+        b -= 1
+
+    return result
+'''
+
+# Double-and-add that reduces a but never the sum: mulmod(2, 3, 3) returns 3, not 0.
+[[impl]]
+name = "mulmod_unreduced_sum_decoy"
+spec = "mulmod"
+decoy = true
+src = '''
+def mulmod_unreduced_sum_decoy(a, b, m):
+    a %= m
+    result = 0
+    while b:
+        if b & 1:
+            result += a
+
+        a = a * 2 % m
+        b >>= 1
+
+    return result
+'''
+
+# Shifts b before reading its low bit: mulmod(1, 1, 5) returns 0, not 1.
+[[impl]]
+name = "mulmod_shift_first_decoy"
+spec = "mulmod"
+decoy = true
+src = '''
+def mulmod_shift_first_decoy(a, b, m):
+    a %= m
+    result = 0
+    while b > 0:
+        b >>= 1
+        if b & 1:
+            result = (result + a) % m
+
+        a = a * 2 % m
+
+    return result
+'''

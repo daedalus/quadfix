@@ -382,6 +382,7 @@ report gives the largest length that was fully proved.
 | `gcd` | greatest common divisor, integers `>= 1` | Euclid's remainder step (library); O(log) instead of O(max) subtractions |
 | `mult` | `x * y` for `y >= 0`, by repeated addition | `x * y` (library); `y <= 0` gives 0. The quarter-square identity `((x + y)^2 - (x - y)^2) / 4` is also verified, but `x * y` stays the ranked replacement |
 | `powmod` | `base^exponent mod modulus`, `exponent >= 0`, `modulus >= 1` | three-argument `pow` (library); O(log exponent) |
+| `mulmod` | `a * b mod m`, `b >= 0`, `m >= 1`, by repeated addition | `a * b % m` (library); double-and-add over the bits of `b` is also verified, O(log b) |
 | `sub_mod` | `n mod a` by subtraction, `a >= 1`, `n >= 0` | `n % a` (library) |
 | `sub_divmod` | `(n // d, n % d)` by subtraction, `d >= 1`, `n >= 0` | `divmod(n, d)` (library) |
 | `legendre` | 0 if `q` divides `p`, 1 if `p` is a square mod `q`, else -1 | Euler's criterion once trial division proves `q` an odd prime, else the scan (library); O(sqrt q) |
@@ -480,6 +481,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `gcd`: stops while `b` is 1 (`gcd(2, 1)` gives 2); remainder taken the wrong way round (`gcd(1, 2)` gives 2).
 - `mult`: low bit read after the shift (`mult(1, 1)` gives 0); loop one addition short (`mult(2, 1)` gives 0).
 - `powmod`: `1` never reduced (`powmod(2, 0, 1)` gives 1); one multiply short (`powmod(2, 1, 5)` gives 1).
+- `mulmod`: double-and-add with the sum never reduced (`mulmod(2, 3, 3)` gives 3); low bit read after the shift (`mulmod(1, 1, 5)` gives 0).
 - `sub_mod`, `sub_divmod`: strict comparison (`(1, 1)` gives 1, and `(0, 1)`); operands or pair swapped.
 - `legendre`: residue `q - 1` not mapped to -1 (`legendre(2, 5)` gives 4); no primality test (`legendre(2, 9)` gives 7).
 - `prime_factors`: leftover prime dropped (`6` gives `[2]`); strict bound (`4` gives `[4]`).

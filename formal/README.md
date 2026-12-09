@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 98 model cfgs (321–796k
+> **Status: machine-checked.** TLC finds no error in the 99 model cfgs (321–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -123,6 +123,7 @@ two ways:
 | `Minimax` | `minimax_pruned` / `minimax_badprune_decoy` (`Minimax_decoy.cfg`) | pruned value = plain minimax value, termination; the always-max decoy (`minimax_alwaysmax_decoy`) is a plain scan, checked in Python |
 | `Alphabeta` | `alphabeta_plain` / `alphabeta_badbound_decoy` (`Alphabeta_decoy.cfg`) | fail-hard result = clamped value, termination; `alphabeta_ordered` returns the same values (ordering only saves work), checked in Python |
 | `PrincipalVariationSearch` | `pvs_plain` / `pvs_no_research_decoy` (`PrincipalVariationSearch_decoy.cfg`) | PVS result = clamped value, termination; `pvs_search` returns the same values (ordering only saves work), checked in Python |
+| `Mulmod` | `mulmod_double_add` / `mulmod_unreduced_sum_decoy` (`Mulmod_decoy.cfg`) | product kept: (sum + a * remaining bits) = a * b mod m, sum below the modulus, result = oracle, termination; the ranked replacement is `a * b % m`, so the model checks the double-and-add form; the shift-first decoy (`mulmod_shift_first_decoy`) is checked in Python |
 | `UniqueIntersection` | `unique_intersection_guarded` / `unique_intersection_hash_decoy` (`UniqueIntersection_decoy.cfg`) | output = oracle on every prefix, members = range of `b`, seen = range of the output, unhashable `U` in either list takes the list fallback (restarting with an empty output), one step per item of `a`, termination |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
@@ -229,6 +230,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config Minimax.cfg Minimax.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Alphabeta.cfg Alphabeta.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrincipalVariationSearch.cfg PrincipalVariationSearch.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config UniqueIntersection.cfg UniqueIntersection.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Mulmod.cfg Mulmod.tla
 # decoys: each reports an invariant violation (with -workers auto the
 # counterexample found first can vary)
 java -cp tla2tools.jar tlc2.TLC -config NearestStack_decoy.cfg NearestStack.tla    # e.g. a = <<1, 1>>
@@ -332,6 +334,7 @@ java -cp tla2tools.jar tlc2.TLC -config Minimax_decoy.cfg Minimax.tla # FinalCor
 java -cp tla2tools.jar tlc2.TLC -config Alphabeta_decoy.cfg Alphabeta.tla # FinalCorrect, s = <<2>> in window [0, 1]
 java -cp tla2tools.jar tlc2.TLC -config PrincipalVariationSearch_decoy.cfg PrincipalVariationSearch.tla # FinalCorrect, s = <<-1,-1,2,2>> in window [0, 2]
 java -cp tla2tools.jar tlc2.TLC -config UniqueIntersection_decoy.cfg UniqueIntersection.tla # NoRaise, b = <<U>>
+java -cp tla2tools.jar tlc2.TLC -config Mulmod_decoy.cfg Mulmod.tla # FinalCorrect, a = 1, b = 3, m = 3
 ```
 
 `tla2tools.jar` is the TLA+ tools release
@@ -351,7 +354,7 @@ n ≤ 8 (negative n, where the ranges are empty, is Python-only); `PowerSwap` ev
 (negative n and n = 0, where the ranges are empty, are Python-only); `FallingPathSum`
 rows and cols ≤ 3, values {0, 1, 2}. `PrefixSums`, `SuffixMax`, `PrefixMin`, `Normalized`, `MinShifted` and `MaxScaled`
 use values {0..3} and length ≤ 6; `FilterIn`, `SubsetCheck` and `UniqueIntersection` the `FilterNotin`
-bounds; `CountEach` values {0, 1} plus `U`, length ≤ 5; `SingleSum` every
+bounds; `Mulmod` a ≤ 4, b ≤ 9 and m ≤ 6 (negative a, where `%` is floored, is Python-only); `CountEach` values {0, 1} plus `U`, length ≤ 5; `SingleSum` every
 n ≤ 3, every g in [0..2 → 0..3] and every f over the six staircase pairs to
 {0, 1} (negative n and g(k) < 0, where the ranges are empty, is Python-only).
 `MaxProfit` values −1..2 and length ≤ 6; `MaxSubarray` values −2..2 and length ≤ 6;

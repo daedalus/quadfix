@@ -916,6 +916,14 @@ def oracle_powmod(base, exponent, modulus):
     return result
 
 
+def oracle_mulmod(a, b, m):
+    # a added b times, reduced at every step, for b >= 0 and m >= 1: 3 * 4 mod 5 = 2; b = 0 gives 0
+    result = 0
+    for _ in range(b):
+        result = (result + a) % m
+    return result
+
+
 def oracle_sub_mod(a, n):
     # the r in 0..a-1 with a | (n - r), for a >= 1 and n >= 0: 10 mod 3 = 1
     return next(r for r in range(a) if (n - r) % a == 0)
@@ -3201,5 +3209,17 @@ SPECS: dict[str, Spec] = {
         ProofDomain(with_int=True),
         timed=True,
         guarded=True,
+    ),
+    "mulmod": Spec(
+        "mulmod",
+        3,
+        "a * b mod m for an integer a, b >= 0 and m >= 1",
+        oracle_mulmod,
+        lambda: ((a, b, m) for a in range(-3, 6) for b in range(0, 8) for m in range(1, 8)),
+        lambda rng: [
+            (rng.randint(-40, 40), rng.randint(0, 80), rng.randint(1, 500)) for _ in range(200)
+        ],
+        lambda n, rng: [(3, n, 1000003)],
+        ProofDomain(nested=True),
     ),
 }
