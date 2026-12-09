@@ -229,6 +229,7 @@ HAND = [
     ("min_palindrome_cuts", ("aab",), 1),
     ("partition_count", (5,), 7),  # no-ones decoy gives 2
     ("partition_count", (0,), 1),
+    ("longest_palindromic_subsequence_length", ("bbbab",), 4),  # substring decoy gives 3
     ("optimal_merge_cost", ([1, 2, 3, 4],), 19),  # in-order pairwise gives 20
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True

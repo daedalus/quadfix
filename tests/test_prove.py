@@ -392,6 +392,19 @@ def test_minimum_cost_path_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_longest_palindromic_subsequence_proof_reports_unsupported_not_vacuous():
+    # a string argument has no prover domain: never a vacuous proof
+    domain = acl.SPECS["longest_palindromic_subsequence_length"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(
+        lib("longest_palindromic_subsequence_dp"),
+        lib("longest_palindromic_subsequence_substring_decoy"),
+        domain,
+        5,
+    )
+    assert p.status == "unsupported"
+
+
 def test_partition_count_proof_reports_unsupported_not_vacuous():
     # range(n) over a symbolic integer is outside the prover: never vacuous
     domain = acl.SPECS["partition_count"].proof_domain

@@ -10528,3 +10528,66 @@ def partition_count_no_ones_decoy(n):
             dp[s] += dp[s - part]
     return dp[n]
 '''
+
+# ---- longest_palindromic_subsequence_length --------------------------------
+# Unmemoized interval recursion: on mismatched ends both sub-intervals are
+# explored again from scratch (exponential on alternating strings).
+[[impl]]
+name = "longest_palindromic_subsequence_rec"
+spec = "longest_palindromic_subsequence_length"
+decoy = false
+src = '''
+def longest_palindromic_subsequence_rec(s):
+    def rec(i, j):
+        if i > j:
+            return 0
+        if i == j:
+            return 1
+        if s[i] == s[j]:
+            return 2 + rec(i + 1, j - 1)
+        return max(rec(i + 1, j), rec(i, j - 1))
+
+    return rec(0, len(s) - 1)
+'''
+
+# Interval DP by increasing length: matching ends wrap the inner optimum.
+[[impl]]
+name = "longest_palindromic_subsequence_dp"
+spec = "longest_palindromic_subsequence_length"
+decoy = false
+src = '''
+def longest_palindromic_subsequence_dp(s):
+    n = len(s)
+    if n == 0:
+        return 0
+    dp = [[0] * n for _ in range(n)]
+    for i in range(n):
+        dp[i][i] = 1
+    for length in range(2, n + 1):
+        for i in range(n - length + 1):
+            j = i + length - 1
+            if s[i] == s[j]:
+                dp[i][j] = 2 + (dp[i + 1][j - 1] if length > 2 else 0)
+            else:
+                dp[i][j] = max(dp[i + 1][j], dp[i][j - 1])
+    return dp[0][n - 1]
+'''
+
+# Longest palindromic substring instead (contiguous): "bbbab" gives 3,
+# but "bbbb" is a subsequence of length 4.
+[[impl]]
+name = "longest_palindromic_subsequence_substring_decoy"
+spec = "longest_palindromic_subsequence_length"
+decoy = true
+src = '''
+def longest_palindromic_subsequence_substring_decoy(s):
+    best = 0
+    for center in range(len(s)):
+        for lo, hi in ((center, center), (center, center + 1)):
+            a, b = lo, hi
+            while a >= 0 and b < len(s) and s[a] == s[b]:
+                best = max(best, b - a + 1)
+                a -= 1
+                b += 1
+    return best
+'''

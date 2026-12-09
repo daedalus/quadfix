@@ -1675,6 +1675,17 @@ def oracle_partition_count(n):
     return count
 
 
+def oracle_longest_palindromic_subsequence_length(s):
+    # length of the longest palindromic subsequence ("" -> 0): enumerate
+    # every subsequence by mask and keep the longest palindrome
+    best = 0
+    for mask in range(1 << len(s)):
+        sub = "".join(s[i] for i in range(len(s)) if mask & (1 << i))
+        if len(sub) > best and sub == sub[::-1]:
+            best = len(sub)
+    return best
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -2143,6 +2154,26 @@ def partition_count_worst(n: int, rng: random.Random) -> list[tuple]:
     # value n // 8: the unmemoized recursion is exponential in the value, so
     # size n is bent down to keep it measurable at rank sizes
     return [(max(1, n // 8),)]
+
+
+def longest_palindromic_subsequence_length_exhaustive() -> list[tuple]:
+    # every string over {a, b} of length <= 7, plus a few 3-letter shapes
+    cases = [("".join(p),) for length in range(8) for p in itertools.product("ab", repeat=length)]
+    cases += [("bbbab",), ("abc",), ("abca",), ("racecar",)]
+    return cases
+
+
+def longest_palindromic_subsequence_length_cases(rng: random.Random) -> list[tuple]:
+    # lengths <= 9: enumeration and the unmemoized recursion stay cheap
+    return [("".join(rng.choice("abc") for _ in range(rng.randint(0, 9))),) for _ in range(300)]
+
+
+def longest_palindromic_subsequence_length_worst(n: int, rng: random.Random) -> list[tuple]:
+    # all-distinct characters, length capped at 14: every pair of ends
+    # mismatches, so the unmemoized recursion branches exponentially in
+    # length; the length saturates where it stays measurable at rank sizes
+    length = min(14, max(2, n // 8))
+    return [("".join(chr(0x100 + i) for i in range(length)),)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4505,6 +4536,16 @@ SPECS: dict[str, Spec] = {
         partition_count_cases,
         partition_count_worst,
         ProofDomain(with_int=True),
+    ),
+    "longest_palindromic_subsequence_length": Spec(
+        "longest_palindromic_subsequence_length",
+        1,
+        "length of the longest palindromic subsequence of the string (empty string gives 0)",
+        oracle_longest_palindromic_subsequence_length,
+        longest_palindromic_subsequence_length_exhaustive,
+        longest_palindromic_subsequence_length_cases,
+        longest_palindromic_subsequence_length_worst,
+        ProofDomain(nested=True),
     ),
     "integer_period": Spec(
         "integer_period",
