@@ -8,6 +8,7 @@ under a budget and the abort means "don't know". Two guards: a line budget
 from __future__ import annotations
 
 import signal
+import sys
 import threading
 import time
 import types
@@ -246,3 +247,54 @@ def test_regression_time_growth_control_terminating_function_is_timed():
     length = untracked(LENGTH, "f")
     result = acl.time_growth(length, model, [4, 8, 16])
     assert result["sizes"] == [4, 8, 16]
+
+
+# ---- gap 3: the target's own top-level code runs under the same budget --------
+
+TOP_SPIN = "while True:\n    pass\n"
+TOP_SWALLOW = "while True:\n    try:\n        pass\n    except Exception:\n        pass\n"
+TOP_PLAIN = "X = sum(range(10))\n"
+
+
+@pytest.fixture
+def isolated_import(monkeypatch, tmp_path):
+    """load_target registers the file and its directory; undo both after the test."""
+    monkeypatch.setattr(targets, "TRACKED_FILES", set())
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    return str(tmp_path / "target.py")
+
+
+def test_regression_target_import_loop_is_budgeted(isolated_import):
+    start = time.perf_counter()
+    with pytest.raises(targets.BudgetExceeded):
+        acl.load_target(isolated_import, TOP_SPIN, 1000)
+    assert time.perf_counter() - start < 10
+
+
+def test_regression_target_import_control_plain_module_loads(isolated_import):
+    """Control: a terminating module imports under the same budget."""
+    namespace = acl.load_target(isolated_import, TOP_PLAIN, 1000)
+    assert namespace["X"] == sum(range(10))
+
+
+def test_regression_target_import_survives_except_exception(isolated_import):
+    """Adversarial: a top-level `except Exception` cannot swallow the abort."""
+    with pytest.raises(targets.BudgetExceeded):
+        acl.load_target(isolated_import, TOP_SWALLOW, 1000)
+
+
+def test_regression_target_import_wall_clock_stops_untracked_work(isolated_import):
+    """Adversarial: top-level work the tracer cannot count (C code) is still stopped."""
+    src = "import time\n\ntime.sleep(60)\n"
+    start = time.perf_counter()
+    with pytest.raises(targets.BudgetExceeded):
+        acl.load_target(isolated_import, src, 1000, 0.3)
+    assert time.perf_counter() - start < 10
+
+
+def test_regression_analyze_reports_import_over_budget(isolated_import):
+    opts = types.SimpleNamespace(
+        function=None, run=True, rewrite=None, input_gen=None, sizes=[4], budget=1000
+    )
+    report = acl.analyze_program(isolated_import, TOP_SPIN, opts)
+    assert report["import_error"].startswith("BudgetExceeded")

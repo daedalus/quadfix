@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
-from .common import UNKNOWN, copy_args
+from .common import UNKNOWN, copy_args, is_unknown
 
 TRACKED_FILES: set[str] = set()
 
@@ -182,8 +182,9 @@ def parse_errors(tree) -> list[str]:
 _TARGET_IDS = itertools.count()
 
 
-def load_target(path: str, src: str):
-    """Import the program as a module (not as __main__) and return its namespace."""
+def load_target(path: str, src: str, budget: int | None = None, seconds: float | None = None):
+    """Import the program as a module (not as __main__) and return its namespace.
+    Its top-level code runs under trace_run: a runaway raises BudgetExceeded."""
     import os
     import types
 
@@ -203,11 +204,30 @@ def load_target(path: str, src: str):
     if directory not in sys.path:
         sys.path.insert(0, directory)
     try:
-        exec(compile(src, path, "exec"), module.__dict__)  # noqa: S102 - opt-in --run
+        _run_module(compile(src, path, "exec"), module.__dict__, budget, seconds)
     except BaseException:
         del sys.modules[name]
         raise
     return module.__dict__
+
+
+def _run_module(code, namespace: dict, budget: int | None, seconds: float | None) -> None:
+    """Run module code under trace_run, re-raising its own error with message
+    intact; an abort raises BudgetExceeded (e.g. `while True: pass` at top level)."""
+    failure: list[Exception] = []
+
+    def run() -> None:
+        try:
+            exec(code, namespace)  # noqa: S102 - opt-in --run
+        except Exception as exc:
+            failure.append(exc)
+            raise
+
+    behaviour, _ = trace_run(run, (), budget, seconds)
+    if failure:
+        raise failure[0]
+    if is_unknown(behaviour):
+        raise BudgetExceeded(f"top-level code over {budget} lines or the time limit")
 
 
 def required_arity(fn: Callable) -> int | None:

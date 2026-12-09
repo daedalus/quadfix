@@ -220,8 +220,7 @@ def run_demo(argv: list[str]) -> int:
             "max_subarray_ninf",
             "pair_count_diff",
         },
-        "CEGIS should solve the specs the sketches were measured to cover "
-        "(tools/cegis_bench.py)",
+        "CEGIS should solve the specs the sketches were measured to cover (tools/cegis_bench.py)",
     )
 
     # ------------------------------------------------------------------ 6

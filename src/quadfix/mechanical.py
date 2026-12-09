@@ -156,9 +156,8 @@ def _queue_candidates(fn_node) -> tuple[dict[str, object], set[str]]:
                 inits[name] = value
             else:
                 bad.add(name)  # bound to something else: not ours to re-type
-        elif node.type == "identifier" and not is_field(node, "left"):
-            if not _queue_use_ok(node):
-                bad.add(ts_text(node))
+        elif node.type == "identifier" and not is_field(node, "left") and not _queue_use_ok(node):
+            bad.add(ts_text(node))
     return inits, bad
 
 
