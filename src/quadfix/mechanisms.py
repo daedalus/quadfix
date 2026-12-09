@@ -61,6 +61,7 @@ SPEC_MECHANISM = {
     "search_sorted_matrix": RUNNING_STATE,
     "osa_distance": INDEXED_STATE,
     "min_palindrome_cuts": INDEXED_STATE,
+    "partition_count": INDEXED_STATE,
     "minimum_cost_path": INDEXED_STATE,
     "largest_divisible_chain_length": REORDER,
     "remove_digit": RUNNING_STATE,

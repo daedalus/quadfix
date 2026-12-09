@@ -392,6 +392,16 @@ def test_minimum_cost_path_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_partition_count_proof_reports_unsupported_not_vacuous():
+    # range(n) over a symbolic integer is outside the prover: never vacuous
+    domain = acl.SPECS["partition_count"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(
+        lib("partition_count_dp"), lib("partition_count_no_ones_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_min_palindrome_cuts_proof_reports_unsupported_not_vacuous():
     # a string argument has no prover domain: never a vacuous proof
     domain = acl.SPECS["min_palindrome_cuts"].proof_domain

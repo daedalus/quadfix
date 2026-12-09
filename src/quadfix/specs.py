@@ -1658,6 +1658,23 @@ def oracle_min_palindrome_cuts(s):
     return rec(0, len(s) - 1) if s else 0
 
 
+def oracle_partition_count(n):
+    # number of partitions of n into positive parts, order irrelevant
+    # (n >= 0; the empty partition counts once, so p(0) = 1)
+    count = 0
+
+    def rec(remaining, largest):
+        nonlocal count
+        if remaining == 0:
+            count += 1
+            return
+        for part in range(1, min(largest, remaining) + 1):
+            rec(remaining - part, part)
+
+    rec(n, n)
+    return count
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -2112,6 +2129,20 @@ def min_palindrome_cuts_worst(n: int, rng: random.Random) -> list[tuple]:
     # "a" * n: every candidate piece is a palindrome, so the slow form's
     # end-to-end rescans never stop early (~n^3), the DP table is O(1) per pair
     return [("a" * n,)]
+
+
+def partition_count_exhaustive() -> list[tuple]:
+    return [(n,) for n in range(13)]
+
+
+def partition_count_cases(rng: random.Random) -> list[tuple]:
+    return [(rng.randint(0, 15),) for _ in range(300)]
+
+
+def partition_count_worst(n: int, rng: random.Random) -> list[tuple]:
+    # value n // 8: the unmemoized recursion is exponential in the value, so
+    # size n is bent down to keep it measurable at rank sizes
+    return [(max(1, n // 8),)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4464,6 +4495,16 @@ SPECS: dict[str, Spec] = {
         min_palindrome_cuts_cases,
         min_palindrome_cuts_worst,
         ProofDomain(nested=True),
+    ),
+    "partition_count": Spec(
+        "partition_count",
+        1,
+        "number of partitions of n into positive parts, order irrelevant (n >= 0)",
+        oracle_partition_count,
+        partition_count_exhaustive,
+        partition_count_cases,
+        partition_count_worst,
+        ProofDomain(with_int=True),
     ),
     "integer_period": Spec(
         "integer_period",

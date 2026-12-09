@@ -10477,3 +10477,54 @@ src = '''
 def min_palindrome_cuts_split_decoy(s):
     return sum(1 for i in range(len(s) - 1) if s[i] != s[i + 1])
 '''
+
+# ---- partition_count -------------------------------------------------------
+# Unmemoized recursion over the largest part: every sub-partition of every
+# smaller amount is recounted from scratch (exponential in n).
+[[impl]]
+name = "partition_count_rec"
+spec = "partition_count"
+decoy = false
+src = '''
+def partition_count_rec(n):
+    def rec(remaining, largest):
+        if remaining == 0:
+            return 1
+        total = 0
+        for part in range(1, min(largest, remaining) + 1):
+            total += rec(remaining - part, part)
+        return total
+
+    return rec(n, n)
+'''
+
+# Coin-change DP: allow one part size at a time, relax every amount.
+[[impl]]
+name = "partition_count_dp"
+spec = "partition_count"
+decoy = false
+src = '''
+def partition_count_dp(n):
+    dp = [0] * (n + 1)
+    dp[0] = 1
+    for part in range(1, n + 1):
+        for s in range(part, n + 1):
+            dp[s] += dp[s - part]
+    return dp[n]
+'''
+
+# Part sizes from 2 up, forgetting the 1s: of the seven partitions of 5
+# only [5] and [3, 2] survive, so 5 gives 2, not 7.
+[[impl]]
+name = "partition_count_no_ones_decoy"
+spec = "partition_count"
+decoy = true
+src = '''
+def partition_count_no_ones_decoy(n):
+    dp = [0] * (n + 1)
+    dp[0] = 1
+    for part in range(2, n + 1):
+        for s in range(part, n + 1):
+            dp[s] += dp[s - part]
+    return dp[n]
+'''
