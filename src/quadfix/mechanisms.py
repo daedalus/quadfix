@@ -53,6 +53,7 @@ SPEC_MECHANISM = {
     "fibonacci": RUNNING_STATE,
     "min_coins": INDEXED_STATE,
     "activity_selection": REORDER,
+    "missing_number": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

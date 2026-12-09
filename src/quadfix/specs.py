@@ -1373,6 +1373,12 @@ def oracle_activity_selection(activities):
     return best
 
 
+def oracle_missing_number(a):
+    # the one value of 0..len(a) absent from a: [0, 2] gives 1
+    present = set(a)
+    return next(x for x in range(len(a) + 1) if x not in present)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1499,6 +1505,17 @@ def activity_selection_cases(rng: random.Random) -> list[tuple]:
             s = rng.randint(0, 6)
             acts.append([s, s + rng.randint(1, 4)])
         cases.append((acts,))
+    return cases
+
+
+def missing_number_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        n = rng.randint(0, 12)
+        missing = rng.randint(0, n)
+        a = [x for x in range(n + 1) if x != missing]
+        rng.shuffle(a)
+        cases.append((a,))
     return cases
 
 
@@ -3572,5 +3589,23 @@ SPECS: dict[str, Spec] = {
         # skip chain per taken activity, O(n^2); denser shapes are exponential
         lambda n, rng: [([[0, k + 1] for k in range(n)],)],
         ProofDomain(nested=True),
+    ),
+    "missing_number": Spec(
+        "missing_number",
+        1,
+        "the one value of 0..len(a) absent from a (a holds each other value once)",
+        oracle_missing_number,
+        lambda: (
+            (list(p),)
+            for n in range(4)
+            for missing in range(n + 1)
+            for p in itertools.permutations([x for x in range(n + 1) if x != missing])
+        ),
+        missing_number_cases,
+        # missing value last: every candidate pays a growing `in` scan, O(n^2)
+        # on the clock (the scan runs in C, hence timed=True)
+        lambda n, rng: [(list(range(n)),)],
+        ProofDomain(),
+        timed=True,
     ),
 }

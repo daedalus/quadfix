@@ -186,6 +186,8 @@ HAND = [
     ("min_coins", ([2], 3), -1),  # impossible
     ("activity_selection", ([[0, 10], [1, 2], [3, 4]],), 2),  # the two short ones
     ("activity_selection", ([[1, 2], [2, 3]],), 2),  # touching is compatible
+    ("missing_number", ([0, 1, 3, 4],), 2),
+    ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

@@ -9226,3 +9226,42 @@ def activity_selection_earliest_start_decoy(activities):
             last = f
     return total
 '''
+
+# ---- missing_number ------------------------------------------------------
+# Try every candidate in turn: each `in` rescans the whole list (in C, so the
+# line count understates it; the spec is timed).
+[[impl]]
+name = "missing_number_scan"
+spec = "missing_number"
+decoy = false
+src = '''
+def missing_number_scan(a):
+    for x in range(len(a) + 1):
+        if x not in a:
+            return x
+'''
+
+# XOR fold: every present value cancels its index twin, leaving the missing
+# one (result starts at len(a), the index no element has).
+[[impl]]
+name = "missing_number_xor"
+spec = "missing_number"
+decoy = false
+src = '''
+def missing_number_xor(a):
+    result = len(a)
+    for i, v in enumerate(a):
+        result ^= i ^ v
+    return result
+'''
+
+# Top of the range taken as len(a) - 1: [0, 2] gives 1 - 2 = -1, not 1.
+[[impl]]
+name = "missing_number_wrong_max_decoy"
+spec = "missing_number"
+decoy = true
+src = '''
+def missing_number_wrong_max_decoy(a):
+    n = len(a) - 1
+    return n * (n + 1) // 2 - sum(a)
+'''

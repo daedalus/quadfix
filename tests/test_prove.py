@@ -280,6 +280,17 @@ def test_min_coins_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_missing_number_proof_finds_the_decoy_counterexample():
+    # the domain fills the arity (one integer list): the prover reaches both
+    # functions and reports the decoy's counterexample, never a vacuous proof
+    domain = acl.SPECS["missing_number"].proof_domain
+    p = acl.prove_equivalent(
+        lib("missing_number_scan"), lib("missing_number_wrong_max_decoy"), domain, 5
+    )
+    assert p.status == "counterexample"
+    assert p.outputs[0] != p.outputs[1]
+
+
 def test_activity_selection_proof_reports_unsupported_not_vacuous():
     # a list of pairs has no prover domain: never a vacuous equivalence
     domain = acl.SPECS["activity_selection"].proof_domain
@@ -506,7 +517,10 @@ def test_rshift_by_concrete_amount_proves_equivalent_to_another_shift():
     # completion is order-sensitive); any small positive value where the two
     # floor-divisions differ is correct. n=2 -> 0 vs 1, n=3 -> 0 vs 1.
     assert p.status == "counterexample"
-    assert p.counterexample[0] in (2, 3)
+    # verify the counterexample itself: the two shifts really differ there
+    # (Z3's model completion is order-sensitive, so no exact value is pinned)
+    n = p.counterexample[0]
+    assert ns["quartered"](n) != ns["halved"](n)
 
 
 def test_reflected_lshift_stays_unsupported():
