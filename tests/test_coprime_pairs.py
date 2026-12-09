@@ -9,6 +9,7 @@ import time
 import pytest
 
 import quadfix.acl as acl
+from quadfix import analysis
 
 SPEC = "coprime_pairs"
 ORACLE = acl.oracle_coprime_pairs
@@ -151,6 +152,29 @@ def test_identified_but_rewrite_withheld(tmp_path, source, fn, args, expected):
     assert dyn["replacement"]["origin"].startswith("library ")
     assert "rewrite_skipped" in dyn
     assert not out.exists()
+
+
+def test_regression_ranking_times_the_sieve_steeper(tmp_path, monkeypatch):
+    # coprime_sieve slices in C above n = 128: its line slope (~1.2) is below the
+    # gcd loop's (~2), so only its timed slope (~2.3) ranks it. Single-shot timings
+    # let it win on 3.11 CI, and its line counts then claimed a speedup.
+    monkeypatch.setattr(analysis, "_REPLACEMENTS", {})
+    out = tmp_path / "fast.py"
+    report = acl.analyze_program("t.py", SOURCES[0][0], opts(rewrite=str(out)))
+    dyn = report["functions"][0]["dynamic"]
+    assert dyn["replacement"]["origin"] == "library coprime_gcd"
+    assert "rewrite_skipped" in dyn
+    assert not out.exists()
+
+
+def test_regression_sieve_line_counts_alone_would_rank_it_first():
+    # control: without timing the sieve looks linear-ish, so the test above is
+    # decided by timing, not by line counts
+    slopes = {
+        name: acl.measure_growth(lib(name), acl.SPECS[SPEC], analysis.RANK_SIZES).slope
+        for name in ("coprime_sieve", "coprime_gcd")
+    }
+    assert slopes["coprime_sieve"] < slopes["coprime_gcd"] - 0.3
 
 
 def test_replacement_is_faster_on_a_large_input():

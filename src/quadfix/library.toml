@@ -2227,6 +2227,7 @@ def psum_offbyone_decoy(a):
 name = "psum_unguarded_decoy"
 spec = "prefix_sums"
 decoy = true
+min_python = "3.12"  # sum() is a plain running total before: exact there
 src = '''
 def psum_unguarded_decoy(a):
     total = 0

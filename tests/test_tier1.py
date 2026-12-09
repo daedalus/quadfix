@@ -5,10 +5,13 @@ from __future__ import annotations
 import argparse
 import ast
 import math
+import sys
 
 import pytest
 
 import quadfix.acl as acl
+from quadfix.common import COMPENSATED_SUM_SINCE
+from quadfix.library import load_library
 
 NAN = acl.NAN
 SPEC_NAMES = [
@@ -178,6 +181,13 @@ def test_edge_cases_match_oracle(spec, args):
 
 
 # -- adversarial: the guards are what separate the fast version from the decoy ---
+# sum() is a plain running total before 3.12: there the unguarded decoy is exact
+COMPENSATED_SUM = pytest.mark.skipif(
+    sys.version_info < COMPENSATED_SUM_SINCE, reason="sum() compensates floats only since 3.12"
+)
+
+
+@COMPENSATED_SUM
 def test_running_sum_is_not_used_on_floats():
     # float rounding drifts from sum(): [1e16, 1.0, -1e16] -> sum of a prefix differs
     data = [1e16, 1.0, 1.0, -1e16, 0.1, 0.2]
@@ -244,6 +254,7 @@ def test_decoys_fail_on_their_counterexample(name):
     assert acl.run_safe(lib(name), args) != acl.run_safe(acl.SPECS[spec].oracle, args)
 
 
+@COMPENSATED_SUM
 def test_unguarded_float_decoy_is_in_the_library():
     assert "psum_unguarded_decoy" in impls("prefix_sums", True)
 
@@ -282,3 +293,35 @@ def test_run_identifies_and_rewrites(spec, tmp_path):
     fn = ns[ast.parse(source).body[0].name]  # not `deque` etc. imported by the rewrite
     args = acl.SPECS[spec].cases()[1][0][0]
     assert acl.run_safe(fn, args) == acl.run_safe(acl.SPECS[spec].oracle, args)
+
+
+def _library_file(tmp_path, min_python):
+    path = tmp_path / "library.toml"
+    path.write_text(
+        '[[impl]]\nname = "plain"\nspec = "s"\ndecoy = true\nsrc = \'def f(): pass\'\n\n'
+        '[[impl]]\nname = "gated"\nspec = "s"\ndecoy = true\n'
+        f"min_python = \"{min_python}\"\nsrc = 'def g(): pass'\n"
+    )
+    return path
+
+
+def test_regression_decoy_needs_its_interpreter(tmp_path):
+    # a decoy whose defect only exists on a newer Python is no decoy before it:
+    # psum_unguarded_decoy passes prefix_sums on 3.11, where sum() does not compensate
+    newer = f"{sys.version_info[0]}.{sys.version_info[1] + 1}"
+    names = [e[0] for e in load_library(_library_file(tmp_path, newer))]
+    assert names == ["plain"]
+
+
+def test_regression_decoy_kept_on_its_interpreter(tmp_path):
+    # control: the running interpreter meets the floor, so the entry stays
+    here = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    names = [e[0] for e in load_library(_library_file(tmp_path, here))]
+    assert names == ["plain", "gated"]
+
+
+def test_regression_every_library_decoy_is_caught_here():
+    # Rule 19 on this interpreter: every decoy loaded must fail its spec
+    for name, spec, decoy, _src in acl.LIBRARY_SOURCES:
+        if decoy:
+            assert acl.SPECS[spec].verify(lib(name))[0] is not None, name

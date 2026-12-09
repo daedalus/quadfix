@@ -4,6 +4,7 @@ import argparse
 import random
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -444,6 +445,32 @@ def test_regression_exit_scan_walks_each_statement_once(monkeypatch):
 def test_regression_shared_exit_scan_keeps_per_call_verdicts(body, reported):
     found = acl.extract_air(f"def f(a):\n    for x in a:\n{body}    return None\n")
     assert {h["code"] for h in found.hidden} == reported
+
+
+def test_regression_time_growth_keeps_the_fastest_repeat():
+    # one slow call (a cold cache, a scheduler hiccup) must not set the size's time:
+    # single-shot timings at ~30 us flipped ncr's rewrite decision run to run
+    slow_first = 0.05
+    seen = set()
+
+    def fn(xs):
+        if len(xs) not in seen:
+            seen.add(len(xs))
+            time.sleep(slow_first)
+
+    sizes = [10, 20, 40]
+    timing = analysis.time_growth(fn, lambda n, rng: [([0] * n,)], sizes)
+    assert timing["sizes"] == sizes
+    assert max(timing["seconds"]) < slow_first
+
+
+def test_regression_time_growth_control_keeps_steady_cost():
+    # control: a call that always sleeps is timed at its sleep, not below it
+    sleep = 0.002
+    timing = analysis.time_growth(
+        lambda xs: time.sleep(sleep), lambda n, rng: [([0] * n,)], [10, 20, 40]
+    )
+    assert min(timing["seconds"]) >= sleep
 
 
 def test_regression_unrelated_slice_keeps_its_hint(tmp_path):

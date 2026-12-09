@@ -145,7 +145,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
    runaway there is reported as an import error.
    Line counting cannot see work done inside C builtins (`max` over a slice,
    `list.pop(0)`, `in` on a list). When the static estimate is higher than the
-   line counts, the function is also timed at larger sizes (`--time-sizes`).
+   line counts, the function is also timed at larger sizes (`--time-sizes`): the
+   fastest of 5 calls per input, with the cycle collector paused.
 1. **Replacement.** For an identified function: a CEGIS-synthesized program, or
    else the library implementation with the lowest growth, with its own bound
    and growth. Candidates are ranked by line-count slope. When a candidate's

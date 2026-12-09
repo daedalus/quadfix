@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import gc
 import inspect
 import itertools
 import os
@@ -135,6 +136,37 @@ def measure_target(fn: Callable, model: Callable, sizes: list[int], budget: int)
     return dict(sizes=used, costs=costs, slope=round(slope, 2), label=growth_label(slope))
 
 
+TIME_REPEATS = 5  # min-of-N per input: a single ~30 us call is mostly noise
+
+
+def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
+    """Fastest of TIME_REPEATS calls on fresh copies of args; None if one is stopped.
+    Repeats end early once the calls so far took `limit`: long calls are not noisy.
+    The cycle collector is off while a call runs, as in timeit: its pauses land
+    at random and moved pascal_table's slope by 0.3 run to run."""
+    best, spent = float("inf"), 0.0
+    for _ in range(TIME_REPEATS):
+        args_copy = copy_args(args)
+        collecting = gc.isenabled()
+        gc.disable()
+        start = time.perf_counter()
+        try:
+            with wall_clock():
+                fn(*args_copy)
+        except BudgetExceeded:
+            return None
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            took = time.perf_counter() - start
+            if collecting:
+                gc.enable()
+        best, spent = min(best, took), spent + took
+        if spent > limit:
+            break
+    return best
+
+
 def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 0.5) -> dict:
     """Wall-clock growth at larger sizes. Used when line counts may miss work
     done inside C builtins (slices, max over a slice, list.pop(0), `in` on lists).
@@ -144,17 +176,11 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 
     for n in sizes:
         worst, aborted = 0.0, False
         for args in model(n, random.Random(n)):
-            args = copy_args(args)
-            start = time.perf_counter()
-            try:
-                with wall_clock():
-                    fn(*args)
-            except BudgetExceeded:
+            took = _fastest_call(fn, args, limit)
+            if took is None:
                 aborted = True  # the stopped call has no duration: never a data point
                 break
-            except Exception:  # noqa: BLE001
-                pass
-            worst = max(worst, time.perf_counter() - start)
+            worst = max(worst, took)
         if aborted:
             return dict(sizes=used, seconds=costs, slope=None, label="over time limit")
         used.append(n)
@@ -635,12 +661,12 @@ def analyze_program(path: str, src: str, opts) -> dict:
             target_slope = dyn["growth"].get("slope") if isinstance(dyn["growth"], dict) else None
             # slope 0.0 (an O(1) replacement) is a slope, not a missing one
             rep_slope = rep_growth["slope"] if rep_growth["slope"] is not None else 9
-            faster = target_slope is None or rep_slope < target_slope - 0.3
+            faster = target_slope is None or rep_slope < target_slope - SLOPE_MARGIN
             if "timing" in dyn:
                 rep_time = time_growth(rep_fn, SPECS[spec_name].worst, opts.time_sizes)
                 dyn["replacement"]["timing"] = rep_time
                 if dyn["timing"]["slope"] is not None and rep_time["slope"] is not None:
-                    faster |= rep_time["slope"] < dyn["timing"]["slope"] - 0.3
+                    faster |= rep_time["slope"] < dyn["timing"]["slope"] - SLOPE_MARGIN
             if not faster:
                 dyn["rewrite_skipped"] = "replacement is not measurably faster"
             if prove_n is not None and not opts.rewrite:
