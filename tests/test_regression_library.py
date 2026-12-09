@@ -198,6 +198,8 @@ HAND = [
     ("subset_sum", ([2, 4, 6, 8], 5), False),
     ("is_isomorphic", ("egg", "add"), True),
     ("is_isomorphic", ("ab", "aa"), False),  # one-way dict says True
+    ("h_index", ([3, 0, 6, 1, 5],), 3),
+    ("h_index", ([1, 1],), 1),  # strict scan falls through to 2
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

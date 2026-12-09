@@ -9570,3 +9570,56 @@ def is_isomorphic_one_way_decoy(s, t):
             s2t[a] = b
     return True
 '''
+
+# ---- h_index -------------------------------------------------------------
+# Every candidate h pays a full scan of the papers: O(n^2).
+[[impl]]
+name = "h_index_scan"
+spec = "h_index"
+decoy = false
+src = '''
+def h_index_scan(a):
+    n = len(a)
+    best = 0
+    for h in range(n + 1):
+        cnt = 0
+        for c in a:
+            if c >= h:
+                cnt += 1
+        if cnt >= h:
+            best = h
+    return best
+'''
+
+# Sort once, then scan from the largest citation down: at step i the
+# (i+1)-th largest is b[n - 1 - i]; the first i with b[n - 1 - i] <= i
+# is the h-index.
+[[impl]]
+name = "h_index_sorted"
+spec = "h_index"
+decoy = false
+src = '''
+def h_index_sorted(a):
+    b = sorted(a)
+    n = len(b)
+    for i in range(n):
+        if b[n - 1 - i] <= i:
+            return i
+    return n
+'''
+
+# Strict `<` instead of `<=`: [1, 1] never fires and falls through to
+# len(a): 2, not 1.
+[[impl]]
+name = "h_index_strict_decoy"
+spec = "h_index"
+decoy = true
+src = '''
+def h_index_strict_decoy(a):
+    b = sorted(a)
+    n = len(b)
+    for i in range(n):
+        if b[n - 1 - i] < i:
+            return i
+    return n
+'''

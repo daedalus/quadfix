@@ -1430,6 +1430,12 @@ def oracle_is_isomorphic(s, t):
     return all((s[i] == s[j]) == (t[i] == t[j]) for i in range(len(s)) for j in range(len(s)))
 
 
+def oracle_h_index(a):
+    # largest h with at least h papers at >= h citations: [3, 0, 6, 1, 5] gives 3,
+    # [1, 1] gives 1 (domain: citations >= 0)
+    return max(h for h in range(len(a) + 1) if sum(1 for c in a if c >= h) >= h)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1631,6 +1637,10 @@ def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
             t = "".join(rng.choice("abcxyz") for _ in range(rng.randint(0, 10)))
         cases.append((s, t))
     return cases
+
+
+def h_index_cases(rng: random.Random) -> list[tuple]:
+    return [([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],) for _ in range(300)]
 
 
 def oracle_a352881(n):
@@ -3811,5 +3821,18 @@ SPECS: dict[str, Spec] = {
             )
         ],
         ProofDomain(nested=True),
+    ),
+    "h_index": Spec(
+        "h_index",
+        1,
+        "largest h such that at least h papers have >= h citations (citations >= 0)",
+        oracle_h_index,
+        lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 5)),
+        h_index_cases,
+        # every citation = n: each candidate h scans all n papers, O(n^2);
+        # sort + scan stays linear on the same shape
+        lambda n, rng: [([n] * n,)],
+        ProofDomain(nonneg=True),
+        timed=True,
     ),
 }

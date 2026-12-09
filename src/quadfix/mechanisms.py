@@ -59,6 +59,7 @@ SPEC_MECHANISM = {
     "word_break": INDEXED_STATE,
     "subset_sum": INDEXED_STATE,
     "is_isomorphic": INDEXED_STATE,
+    "h_index": REORDER,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,
