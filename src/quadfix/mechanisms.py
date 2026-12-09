@@ -73,6 +73,7 @@ SPEC_MECHANISM = {
     "goldbach_pairs": OUTPUT_BOUND,
     "histogram": MONOTONIC,
     "interleave": MONOTONIC,
+    "josephus": RUNNING_STATE,
     "jump_game": RUNNING_STATE,
     "legendre": ALGEBRAIC_IDENTITY,
     "levenshtein": INDEXED_STATE,

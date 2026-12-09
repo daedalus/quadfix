@@ -1455,6 +1455,17 @@ def oracle_search_sorted_matrix(mat, t):
     return (-1, -1)
 
 
+def oracle_josephus(n, k):
+    # last person standing when, counting from person 1, every k-th person is
+    # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
+    circle = list(range(1, n + 1))
+    i = 0
+    while len(circle) > 1:
+        i = (i + k - 1) % len(circle)
+        circle.pop(i)
+    return circle[0]
+
+
 def oracle_optimal_merge_cost(files):
     # least total cost of merging all files pairwise (a merge costs the sum
     # of the two sizes), by trying every first merge: [1, 2, 3, 4] costs 19
@@ -1716,6 +1727,10 @@ def search_sorted_matrix_cases(rng: random.Random) -> list[tuple]:
         t = rng.choice(vals) if rng.random() < 0.7 else rng.randint(0, 60)
         cases.append((mat, t))
     return cases
+
+
+def josephus_cases(rng: random.Random) -> list[tuple]:
+    return [(rng.randint(1, 60), rng.randint(1, 20)) for _ in range(300)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -3994,5 +4009,19 @@ SPECS: dict[str, Spec] = {
         search_sorted_matrix_cases,
         search_sorted_matrix_worst,
         ProofDomain(nested=True),
+    ),
+    "josephus": Spec(
+        "josephus",
+        2,
+        "last person standing in a circle of n people when every k-th is eliminated, counting from person 1 (n >= 1, k >= 1)",
+        oracle_josephus,
+        lambda: ((n, k) for n in range(1, 11) for k in range(1, 7)),
+        josephus_cases,
+        # k = 1: every pop takes the front element, shifting the whole list
+        # in C each time, O(n^2) on the clock (hence timed=True)
+        lambda n, rng: [(n, 1)],
+        # an (n, k) int pair has no prover domain (with_int only fills one int)
+        ProofDomain(nested=True),
+        timed=True,
     ),
 }
