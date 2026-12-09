@@ -68,7 +68,7 @@ def test_rebinding_by_a_nested_for_is_not_the_element():
         "        for c in row:\n            t += c\n    return t"
     )
     loops = acl.extract_air(src).loops
-    assert [l["amortized"] for l in loops if l["line"] == 6] == [False]
+    assert [loop["amortized"] for loop in loops if loop["line"] == 6] == [False]
 
 
 def test_rule_does_not_change_plain_quadratic_caveats():

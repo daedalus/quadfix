@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import random
 import sys
@@ -31,9 +32,8 @@ def line_cost(fn: Callable, args: tuple) -> int:
     prev = sys.gettrace()
     sys.settrace(tracer)
     try:
-        fn(*args)
-    except Exception:  # noqa: BLE001 - decoys may raise; cost so far still counts
-        pass
+        with contextlib.suppress(Exception):  # decoys may raise; cost so far still counts
+            fn(*args)
     finally:
         sys.settrace(prev)
     return count

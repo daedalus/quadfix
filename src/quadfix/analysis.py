@@ -534,7 +534,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
     namespace = None
     if opts.run:
         try:
-            namespace = load_target(path, src)
+            namespace = load_target(path, src, opts.budget)
+        except KeyboardInterrupt:
+            raise  # Ctrl+C stops quadfix, it is not the program's import error
         except BaseException as exc:  # noqa: BLE001 - report, don't crash
             report["import_error"] = f"{type(exc).__name__}: {exc}"
     user_model = eval(opts.input_gen, {"random": random}) if opts.input_gen else None  # noqa: S307
@@ -718,7 +720,12 @@ def write_rewrite(
     with open(opts.rewrite, "w", encoding="utf-8") as fh:
         fh.write(new_src)
     results = []
-    namespace = load_target(opts.rewrite, new_src)
+    try:
+        namespace = load_target(opts.rewrite, new_src, opts.budget)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:  # noqa: BLE001 - withhold every rewrite, don't crash
+        return _withhold_all(src, edits, opts, f"{type(exc).__name__}: {exc}")
     seen_keys = set()  # one edit group (several byte edits) verifies once
     for _s, _e, _t, qualname, spec_name, origin, _r in edits:
         if qualname in seen_keys:
@@ -764,6 +771,32 @@ def write_rewrite(
         for r in results:
             r["applied"] = r["function"] in kept_keys
     return results
+
+
+def _withhold_all(src: str, edits: list, opts, error: str) -> list[dict]:
+    """The rewritten file failed to import: write the original back and report
+    every edited function as failed and not applied."""
+    with open(opts.rewrite, "w", encoding="utf-8") as fh:
+        fh.write(src)
+
+    # one row per edited function, as the verified path reports them
+    rows = {}
+    for _s, _e, _t, qualname, spec_name, origin, _r in edits:
+        rows.setdefault(qualname, (spec_name, origin))
+    return [
+        dict(
+            function=qualname,
+            spec=spec_name,
+            origin=origin,
+            verified=False,
+            checked=0,
+            counterexample=f"rewritten file failed to import: {error}",
+            growth=dict(sizes=[], costs=[], slope=None, label="not measured"),
+            proof=None,
+            applied=False,
+        )
+        for qualname, (spec_name, origin) in rows.items()
+    ]
 
 
 def _print_suppression(f: dict) -> None:

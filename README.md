@@ -141,6 +141,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
    under a line budget (`--budget`) and a wall-clock backstop (20 s per call), so a
    runaway function is stopped. A call stopped this way is `unknown`, not a result.
+   The program's own top-level code runs under the same guards when imported; a
+   runaway there is reported as an import error.
    Line counting cannot see work done inside C builtins (`max` over a slice,
    `list.pop(0)`, `in` on a list). When the static estimate is higher than the
    line counts, the function is also timed at larger sizes (`--time-sizes`).

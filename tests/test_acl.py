@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import quadfix.acl as acl
+from quadfix import analysis
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "samples" / "sample.py"
@@ -255,6 +256,63 @@ def lowest(a):
     path.write_text(src)
     report = acl.analyze_program(str(path), src, opts(run=True))
     assert report["import_error"] is None, report["import_error"]
+
+
+def test_regression_import_keyboard_interrupt_propagates(tmp_path, monkeypatch):
+    """Ctrl+C during the target's import stops quadfix, not reported as import_error."""
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    with pytest.raises(KeyboardInterrupt):
+        acl.analyze_program(str(tmp_path / "ki.py"), "raise KeyboardInterrupt\n", opts(run=True))
+
+
+def test_regression_import_system_exit_still_reported(tmp_path, monkeypatch):
+    """Control: a script's top-level sys.exit is a reportable import failure."""
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    report = acl.analyze_program(str(tmp_path / "se.py"), "raise SystemExit(3)\n", opts(run=True))
+    assert report["import_error"] == "SystemExit: 3"
+
+
+HAS_REPEAT = (
+    "def has_repeat(a):\n"
+    "    for i in range(len(a)):\n"
+    "        for j in range(i + 1, len(a)):\n"
+    "            if a[i] == a[j]:\n"
+    "                return True\n"
+    "    return False\n"
+)
+
+
+def test_regression_rewrite_import_failure_withholds_rewrites(tmp_path, monkeypatch):
+    """A rewritten file that fails to import keeps the original source, no crash."""
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    out = tmp_path / "fast.py"
+    real = analysis.load_target
+
+    def failing(path, src, *rest):
+        if path == str(out):
+            raise RuntimeError("boom")
+        return real(path, src, *rest)
+
+    monkeypatch.setattr(analysis, "load_target", failing)
+    report = acl.analyze_program(
+        str(tmp_path / "t.py"), HAS_REPEAT, opts(run=True, rewrite=str(out))
+    )
+    assert report["rewrites"], "control: the function must be rewritten"
+    assert all(not r["verified"] and not r["applied"] for r in report["rewrites"])
+    assert "RuntimeError: boom" in report["rewrites"][0]["counterexample"]
+    assert out.read_text() == HAS_REPEAT
+
+
+def test_regression_rewrite_import_control_succeeds(tmp_path, monkeypatch):
+    """Control: the same rewrite with a working import is verified and applied."""
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    out = tmp_path / "fast.py"
+    report = acl.analyze_program(
+        str(tmp_path / "t.py"), HAS_REPEAT, opts(run=True, rewrite=str(out))
+    )
+    assert report["rewrites"]
+    assert all(r["verified"] and r["applied"] for r in report["rewrites"])
+    assert out.read_text() != HAS_REPEAT
 
 
 # ---- Sourcery review of PR #4: analyzer regressions --------------------------
