@@ -291,6 +291,14 @@ def test_missing_number_proof_finds_the_decoy_counterexample():
     assert p.outputs[0] != p.outputs[1]
 
 
+def test_word_break_proof_reports_unsupported_not_vacuous():
+    # a (string, word list) pair has no prover domain: never a vacuous proof
+    domain = acl.SPECS["word_break"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("word_break_dp"), lib("word_break_longest_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_max_non_adjacent_sum_proof_finds_the_decoy_counterexample():
     # the domain fills the arity (one integer list): the prover reaches both
     # functions and reports the decoy's counterexample, never a vacuous proof

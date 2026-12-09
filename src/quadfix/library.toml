@@ -9384,3 +9384,74 @@ def max_non_adjacent_sum_greedy_decoy(a):
         total += a[i]
     return total
 '''
+
+# ---- word_break ----------------------------------------------------------
+# Try every dictionary word at every position, no sharing between positions
+# and no early exit: on "a" * n with words ["a", "a" * (n // 2)] every
+# composition is explored, ~n^2 nodes.
+[[impl]]
+name = "word_break_rec"
+spec = "word_break"
+decoy = false
+src = '''
+def word_break_rec(s, words):
+    n = len(s)
+    if n == 0:
+        return False
+
+    def rec(i):
+        if i == n:
+            return True
+        ok = False
+        for w in words:
+            if s.startswith(w, i) and rec(i + len(w)):
+                ok = True
+        return ok
+
+    return rec(0)
+'''
+
+# Reachable positions only: from each reachable index, jump by every
+# dictionary word that matches there.
+[[impl]]
+name = "word_break_dp"
+spec = "word_break"
+decoy = false
+src = '''
+def word_break_dp(s, words):
+    n = len(s)
+    if n == 0:
+        return False
+    reach = [False] * (n + 1)
+    reach[0] = True
+    for i in range(n):
+        if reach[i]:
+            for w in words:
+                j = i + len(w)
+                if j <= n and s[i:j] == w:
+                    reach[j] = True
+    return reach[n]
+'''
+
+# Longest word first: "aaaa" with ["aaa", "aa"] takes "aaa" and strands
+# the last "a": False, not True (aa + aa).
+[[impl]]
+name = "word_break_longest_decoy"
+spec = "word_break"
+decoy = true
+src = '''
+def word_break_longest_decoy(s, words):
+    n = len(s)
+    if n == 0:
+        return False
+    ordered = sorted(words, key=len, reverse=True)
+    i = 0
+    while i < n:
+        for w in ordered:
+            if s.startswith(w, i):
+                i += len(w)
+                break
+        else:
+            return False
+    return True
+'''

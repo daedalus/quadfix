@@ -1400,6 +1400,20 @@ def oracle_max_non_adjacent_sum(a):
     return best
 
 
+def oracle_word_break(s, words):
+    # s segments into one or more dictionary words (reuse allowed):
+    # "aaaa" with ["aaa", "aa"] is True (aa + aa), "" is False
+    wordset = set(words)
+    n = len(s)
+
+    def can(i):
+        if i == n:
+            return True
+        return any(s[i:j] in wordset and can(j) for j in range(i + 1, n + 1))
+
+    return n > 0 and can(0)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1552,6 +1566,25 @@ def max_non_adjacent_sum_cases(rng: random.Random) -> list[tuple]:
     cases = []
     for _ in range(300):
         cases.append(([rng.randint(-3, 6) for _ in range(rng.randint(0, 10))],))
+    return cases
+
+
+def word_break_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        s = "".join(rng.choice("abc") for _ in range(rng.randint(0, 10)))
+        # plant a few substrings of s so True cases occur, plus noise words
+        words = []
+        for _ in range(rng.randint(0, 3)):
+            if s:
+                i = rng.randint(0, len(s) - 1)
+                j = rng.randint(i + 1, len(s))
+                words.append(s[i:j])
+            else:
+                words.append(rng.choice("abc"))
+        for _ in range(rng.randint(0, 2)):
+            words.append("".join(rng.choice("abc") for _ in range(rng.randint(1, 3))))
+        cases.append((s, words))
     return cases
 
 
@@ -3673,5 +3706,24 @@ SPECS: dict[str, Spec] = {
         # O(n^2); the pair sweep stays linear on the same shape
         lambda n, rng: [(list(range(n)),)],
         ProofDomain(),
+    ),
+    "word_break": Spec(
+        "word_break",
+        2,
+        "whether s segments into one or more dictionary words (reuse allowed; words are non-empty)",
+        oracle_word_break,
+        lambda: (
+            (s, list(words))
+            for n in range(5)
+            for s in ("".join(p) for p in itertools.product("ab", repeat=n))
+            for k in range(4)
+            for words in itertools.combinations(("a", "b", "aa", "ab", "ba", "bb"), k)
+        ),
+        word_break_cases,
+        # words "a" and "a" * (n//2) on "a" * n: the try-all recursion (no
+        # early exit) pays ~n^2/4 nodes, compositions of 1s and n//2s; the
+        # reachable DP stays linear
+        lambda n, rng: [("a" * n, ["a", "a" * max(1, n // 2)])],
+        ProofDomain(nested=True),
     ),
 }
