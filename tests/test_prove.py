@@ -299,6 +299,16 @@ def test_subset_sum_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
+    # a (string, string) pair has no prover domain: never a vacuous proof
+    domain = acl.SPECS["is_isomorphic"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(
+        lib("is_isomorphic_dicts"), lib("is_isomorphic_one_way_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_word_break_proof_reports_unsupported_not_vacuous():
     # a (string, word list) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["word_break"].proof_domain

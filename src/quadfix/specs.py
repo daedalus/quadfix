@@ -1423,6 +1423,13 @@ def oracle_is_sum_subset(arr, required_sum):
     )
 
 
+def oracle_is_isomorphic(s, t):
+    # s and t have the same equality pattern: "egg"/"add" is True, "ab"/"aa" False
+    if len(s) != len(t):
+        return False
+    return all((s[i] == s[j]) == (t[i] == t[j]) for i in range(len(s)) for j in range(len(s)))
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1608,6 +1615,21 @@ def subset_sum_cases(rng: random.Random) -> list[tuple]:
         else:
             target = rng.randint(0, 30)
         cases.append((arr, target))
+    return cases
+
+
+def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        s = "".join(rng.choice("abc") for _ in range(rng.randint(0, 10)))
+        if rng.random() < 0.5:
+            # plant an isomorphic t: one fresh image per distinct character
+            images = rng.sample("xyzpq", len(set(s)))
+            mapping = dict(zip(sorted(set(s)), images, strict=True))
+            t = "".join(mapping[c] for c in s)
+        else:
+            t = "".join(rng.choice("abcxyz") for _ in range(rng.randint(0, 10)))
+        cases.append((s, t))
     return cases
 
 
@@ -3766,5 +3788,28 @@ SPECS: dict[str, Spec] = {
         # stays linear because the target is fixed
         lambda n, rng: [([2] * n, 3)],
         ProofDomain(nested=True, with_target=True),
+    ),
+    "is_isomorphic": Spec(
+        "is_isomorphic",
+        2,
+        "whether s and t have the same pattern of equalities (s[i] == s[j] iff t[i] == t[j])",
+        oracle_is_isomorphic,
+        lambda: (
+            (s, t)
+            for n in range(5)
+            for s in ("".join(p) for p in itertools.product("ab", repeat=n))
+            for m in range(5)
+            for t in ("".join(p) for p in itertools.product("ab", repeat=m))
+        ),
+        is_isomorphic_cases,
+        # all characters distinct on both sides: the pairwise scan checks
+        # every pair, O(n^2); the two dicts stay linear
+        lambda n, rng: [
+            (
+                "".join(chr(0x100 + i) for i in range(n)),
+                "".join(chr(0x300 + i) for i in range(n)),
+            )
+        ],
+        ProofDomain(nested=True),
     ),
 }

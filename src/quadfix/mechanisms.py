@@ -58,6 +58,7 @@ SPEC_MECHANISM = {
     "max_non_adjacent_sum": RUNNING_STATE,
     "word_break": INDEXED_STATE,
     "subset_sum": INDEXED_STATE,
+    "is_isomorphic": INDEXED_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

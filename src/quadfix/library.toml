@@ -9509,3 +9509,64 @@ def subset_sum_greedy_decoy(arr, required_sum):
             remaining -= x
     return remaining == 0
 '''
+
+# ---- is_isomorphic -------------------------------------------------------
+# Every pair of positions compared: O(n^2) equality checks.
+[[impl]]
+name = "is_isomorphic_scan"
+spec = "is_isomorphic"
+decoy = false
+src = '''
+def is_isomorphic_scan(s, t):
+    if len(s) != len(t):
+        return False
+    n = len(s)
+    for i in range(n):
+        for j in range(n):
+            if (s[i] == s[j]) != (t[i] == t[j]):
+                return False
+    return True
+'''
+
+# Two dicts: the forward map and its inverse, checked at each position.
+[[impl]]
+name = "is_isomorphic_dicts"
+spec = "is_isomorphic"
+decoy = false
+src = '''
+def is_isomorphic_dicts(s, t):
+    if len(s) != len(t):
+        return False
+    s2t = {}
+    t2s = {}
+    for a, b in zip(s, t):
+        if a in s2t:
+            if s2t[a] != b:
+                return False
+        elif b in t2s:
+            return False
+        else:
+            s2t[a] = b
+            t2s[b] = a
+    return True
+'''
+
+# One-way dict only: "ab" / "aa" maps a->a and b->a unchecked: True,
+# not False.
+[[impl]]
+name = "is_isomorphic_one_way_decoy"
+spec = "is_isomorphic"
+decoy = true
+src = '''
+def is_isomorphic_one_way_decoy(s, t):
+    if len(s) != len(t):
+        return False
+    s2t = {}
+    for a, b in zip(s, t):
+        if a in s2t:
+            if s2t[a] != b:
+                return False
+        else:
+            s2t[a] = b
+    return True
+'''
