@@ -263,3 +263,14 @@ def test_regression_pareto_sweep_nan_points():
     assert acl.oracle_pareto_front(points) == [0, 2, 3]
     for name in impls("pareto_front", False):
         assert lib(name)(points) == [0, 2, 3], name
+
+
+@pytest.mark.timeout(15)
+@pytest.mark.parametrize("parents", [[0], [1, 0], [-1, 2, 1]])
+def test_regression_tree_distance_oracle_stops_on_cycles(parents):
+    # a parent cycle is no tree: the oracle raised nothing and walked it forever,
+    # filling memory until CI runners died (other specs' cases reach it in
+    # test_regression_no_two_specs_compute_the_same_function)
+    assert acl.oracle_tree_distance_sums([-1, 0, 1]) == [3, 2, 3]  # control: a tree
+    with pytest.raises(ValueError):
+        acl.oracle_tree_distance_sums(parents)

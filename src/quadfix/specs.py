@@ -363,6 +363,8 @@ def oracle_tree_distance_sums(parents):
         out = [i]
         while parents[out[-1]] >= 0:
             out.append(parents[out[-1]])
+            if len(out) > len(parents):  # e.g. [0]: a cycle, not a tree
+                raise ValueError("parent cycle")
         return out
 
     def dist(i, j):
