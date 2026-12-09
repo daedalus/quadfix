@@ -200,6 +200,8 @@ HAND = [
     ("is_isomorphic", ("ab", "aa"), False),  # one-way dict says True
     ("h_index", ([3, 0, 6, 1, 5],), 3),
     ("h_index", ([1, 1],), 1),  # strict scan falls through to 2
+    ("mode", ([1, 1, 2, 3],), [1]),  # median decoy gives [2]
+    ("mode", ([2, 4],), [2, 4]),
     ("optimal_merge_cost", ([1, 2, 3, 4],), 19),  # in-order pairwise gives 20
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True

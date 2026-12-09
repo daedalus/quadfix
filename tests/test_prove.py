@@ -327,6 +327,14 @@ def test_is_prime_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_mode_proof_reports_unsupported_not_vacuous():
+    # hashing a symbolic list element is outside the prover: never a vacuous proof
+    p = acl.prove_equivalent(
+        lib("mode_counter"), lib("mode_median_decoy"), acl.SPECS["mode"].proof_domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain

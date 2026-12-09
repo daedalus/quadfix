@@ -1436,6 +1436,15 @@ def oracle_h_index(a):
     return max(h for h in range(len(a) + 1) if sum(1 for c in a if c >= h) >= h)
 
 
+def oracle_mode(a):
+    # distinct values with maximal frequency, sorted: [2, 3, 4, 2, 2] gives [2];
+    # empty gives [] (domain: orderable, hashable values)
+    if not a:
+        return []
+    top = max(a.count(x) for x in a)
+    return sorted({x for x in a if a.count(x) == top})
+
+
 def oracle_optimal_merge_cost(files):
     # least total cost of merging all files pairwise (a merge costs the sum
     # of the two sizes), by trying every first merge: [1, 2, 3, 4] costs 19
@@ -1663,6 +1672,10 @@ def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
             t = "".join(rng.choice("abcxyz") for _ in range(rng.randint(0, 10)))
         cases.append((s, t))
     return cases
+
+
+def mode_cases(rng: random.Random) -> list[tuple]:
+    return [([rng.randint(-5, 5) for _ in range(rng.randint(0, 25))],) for _ in range(300)]
 
 
 def h_index_cases(rng: random.Random) -> list[tuple]:
@@ -3908,5 +3921,18 @@ SPECS: dict[str, Spec] = {
         is_prime_cases,
         is_prime_worst,
         ProofDomain(with_int=True),
+    ),
+    "mode": Spec(
+        "mode",
+        1,
+        "sorted distinct values with maximal frequency (empty list gives [])",
+        oracle_mode,
+        lambda: ((a,) for a in lists((0, 1, 2), 0, 6)),
+        mode_cases,
+        # all distinct: every a.count(x) scans the whole list, O(n^2) on the
+        # clock (the scan runs in C, hence timed=True); Counter stays linear
+        lambda n, rng: [(list(range(n)),)],
+        ProofDomain(),
+        timed=True,
     ),
 }

@@ -9738,3 +9738,46 @@ def is_prime_small_decoy(n):
             return n == d
     return True
 '''
+
+# ---- mode ----------------------------------------------------------------
+# a.count(x) per element: the scan hides in C, O(n^2) on the clock.
+[[impl]]
+name = "mode_count"
+spec = "mode"
+decoy = false
+src = '''
+def mode_count(a):
+    if not a:
+        return []
+    counts = [a.count(x) for x in a]
+    top = max(counts)
+    return sorted({x for x, c in zip(a, counts) if c == top})
+'''
+
+# One counting pass, then keep the values at the maximal count.
+[[impl]]
+name = "mode_counter"
+spec = "mode"
+decoy = false
+src = '''
+def mode_counter(a):
+    if not a:
+        return []
+    from collections import Counter
+
+    counts = Counter(a)
+    top = max(counts.values())
+    return sorted(x for x, c in counts.items() if c == top)
+'''
+
+# The middle element instead of the most frequent: [1, 1, 2, 3] gives [2], not [1].
+[[impl]]
+name = "mode_median_decoy"
+spec = "mode"
+decoy = true
+src = '''
+def mode_median_decoy(a):
+    if not a:
+        return []
+    return [sorted(a)[len(a) // 2]]
+'''
