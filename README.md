@@ -482,7 +482,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `goldbach_pairs`: `p < q` (`n = 4` loses `(2, 2)`); 1 counted as prime (`n = 2` gives `(1, 1)`).
 - `convex_hull`: the lower hull only (a triangle loses its top vertex); clockwise order.
 - `distance_matrix`: the distance without the square (`[(0, 0), (3, 4)]` gives 5, not 25); the upper triangle only (`D[1][0]` stays 0).
-- `knapsack`: items reusable (`[1]`, `[1]`, capacity 2 gives 2, not 1); weight strictly under the capacity (`[1]`, `[1]`, capacity 1 gives 0).
+- `knapsack`: items reusable (`[1]`, `[1]`, capacity 2 gives 2, not 1); weight strictly under the capacity (`[1]`, `[1]`, capacity 1 gives 0); branch-and-bound bound stopping at the first item that does not fit instead of the fractional fill (`[1, 2]`, `[1, 3]`, capacity 1 gives 0, not 1).
 - `binom_sum_incl`: diagonal skipped (`n = 0` gives 0, not 1); last `-1` dropped (`n = 0` gives 2, not 1).
 - `binom_sum_excl`: bounds one too long (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).
 - `binom_sum_pos`: `j` from 0 (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).

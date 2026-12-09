@@ -8922,3 +8922,150 @@ def expectiminimax_unnormalized_decoy(t):
 
     return rec(t, True)
 '''
+
+# ---- branch-and-bound knapsack (spec "knapsack") ----------------------------
+# Items sorted by value/weight, depth-first include-first; a node is pruned
+# when the fractional-knapsack bound (fill the remaining capacity greedily by
+# ratio, splitting the last item) cannot beat the best value found. Items with
+# value <= 0 are never taken; zero-weight positive items always are. Exact
+# non-negative int weights and int values, capacity >= 0; anything else keeps
+# the table. Example: weights [1, 2], values [1, 3], capacity 1 -> 1.
+[[impl]]
+name = "knap_branch_bound"
+spec = "knapsack"
+decoy = false
+src = '''
+def knap_branch_bound(weights, values, capacity):
+    from fractions import Fraction
+
+    ints = (int, bool)
+    n = len(weights)
+    if (
+        capacity.__class__ not in ints
+        or capacity < 0
+        or len(values) < n
+        or not all(w.__class__ in ints and w >= 0 for w in weights)
+        or not all(v.__class__ in ints for v in values[:n])
+    ):
+        dp = [[0] * (capacity + 1) for _ in range(n + 1)]
+        for i in range(1, n + 1):
+            w, v = weights[i - 1], values[i - 1]
+            for c in range(capacity + 1):
+                dp[i][c] = dp[i - 1][c]
+                if w <= c:
+                    dp[i][c] = max(dp[i][c], dp[i - 1][c - w] + v)
+        return dp[n][capacity]
+    base = 0
+    items = []
+    for w, v in zip(weights, values):
+        if v <= 0:
+            continue
+        if w == 0:
+            base += v
+        else:
+            items.append((w, v))
+    items.sort(key=lambda item: Fraction(item[1], item[0]), reverse=True)
+    best = base
+    m = len(items)
+
+    def bound(start, val, cap):
+        # fractional fill from items[start:]: an upper bound on any completion
+        total = Fraction(val)
+        left = cap
+        for j in range(start, m):
+            w, v = items[j]
+            if w <= left:
+                total += v
+                left -= w
+            elif left:
+                total += Fraction(v * left, w)
+                break
+        return total
+
+    def search(start, val, cap):
+        nonlocal best
+        if val > best:
+            best = val
+        if start == m or cap == 0:
+            return
+        if bound(start, val, cap) <= best:
+            return
+        w, v = items[start]
+        if w <= cap:
+            search(start + 1, val + v, cap - w)
+        search(start + 1, val, cap)
+
+    search(0, base, capacity)
+    return best
+'''
+
+# Bound stops at the first item that does not fit, instead of the fractional
+# fill: not an upper bound. Weights [1, 2], values [1, 3], capacity 1: sorted
+# by ratio the (2, 3) item comes first, the root bound is 0, and the branch
+# holding item 0 (value 1) is pruned, so the decoy returns 0, not 1.
+[[impl]]
+name = "knap_branch_bound_decoy"
+spec = "knapsack"
+decoy = true
+src = '''
+def knap_branch_bound_decoy(weights, values, capacity):
+    from fractions import Fraction
+
+    ints = (int, bool)
+    n = len(weights)
+    if (
+        capacity.__class__ not in ints
+        or capacity < 0
+        or len(values) < n
+        or not all(w.__class__ in ints and w >= 0 for w in weights)
+        or not all(v.__class__ in ints for v in values[:n])
+    ):
+        dp = [[0] * (capacity + 1) for _ in range(n + 1)]
+        for i in range(1, n + 1):
+            w, v = weights[i - 1], values[i - 1]
+            for c in range(capacity + 1):
+                dp[i][c] = dp[i - 1][c]
+                if w <= c:
+                    dp[i][c] = max(dp[i][c], dp[i - 1][c - w] + v)
+        return dp[n][capacity]
+    base = 0
+    items = []
+    for w, v in zip(weights, values):
+        if v <= 0:
+            continue
+        if w == 0:
+            base += v
+        else:
+            items.append((w, v))
+    items.sort(key=lambda item: Fraction(item[1], item[0]), reverse=True)
+    best = base
+    m = len(items)
+
+    def bound(start, val, cap):
+        total = Fraction(val)
+        left = cap
+        for j in range(start, m):
+            w, v = items[j]
+            if w <= left:
+                total += v
+                left -= w
+            else:
+                break
+        return total
+
+    def search(start, val, cap):
+        nonlocal best
+        if val > best:
+            best = val
+        if start == m or cap == 0:
+            return
+        if bound(start, val, cap) <= best:
+            return
+        w, v = items[start]
+        if w <= cap:
+            search(start + 1, val + v, cap - w)
+        search(start + 1, val, cap)
+
+    search(0, base, capacity)
+    return best
+'''
