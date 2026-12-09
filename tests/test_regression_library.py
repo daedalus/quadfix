@@ -225,6 +225,8 @@ HAND = [
     ("minimum_cost_path", ([[2, 1, 4], [2, 1, 3], [3, 2, 1]],), 7),
     ("osa_distance", ("ab", "ba"), 1),  # plain-levenshtein decoy gives 2
     ("osa_distance", ("CA", "ABC"), 3),  # OSA, not true Damerau (would be 2)
+    ("min_palindrome_cuts", ("abba",), 0),  # unequal-neighbour decoy gives 2
+    ("min_palindrome_cuts", ("aab",), 1),
     ("optimal_merge_cost", ([1, 2, 3, 4],), 19),  # in-order pairwise gives 20
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True

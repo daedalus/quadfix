@@ -10413,3 +10413,67 @@ def osa_distance_lev_decoy(a, b):
             d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
     return d[m][n]
 '''
+
+# ---- min_palindrome_cuts ---------------------------------------------------
+# Naive partition DP: for every candidate last piece, rescan it from both
+# ends to test palindromicity (~n^3 char steps on "a" * n).
+[[impl]]
+name = "min_palindrome_cuts_slow"
+spec = "min_palindrome_cuts"
+decoy = false
+src = '''
+def min_palindrome_cuts_slow(s):
+    n = len(s)
+    if n == 0:
+        return 0
+    cut = [0] * n
+    for i in range(n):
+        best = i
+        for j in range(i + 1):
+            a, b = j, i
+            while a < b and s[a] == s[b]:
+                a += 1
+                b -= 1
+            if a >= b:
+                best = min(best, 0 if j == 0 else cut[j - 1] + 1)
+        cut[i] = best
+    return cut[-1]
+'''
+
+# Palindrome table by increasing length, then the cut DP over the table.
+[[impl]]
+name = "min_palindrome_cuts_dp"
+spec = "min_palindrome_cuts"
+decoy = false
+src = '''
+def min_palindrome_cuts_dp(s):
+    n = len(s)
+    if n == 0:
+        return 0
+    pal = [[False] * n for _ in range(n)]
+    for i in range(n):
+        pal[i][i] = True
+    for i in range(n - 1):
+        pal[i][i + 1] = s[i] == s[i + 1]
+    for length in range(3, n + 1):
+        for i in range(n - length + 1):
+            j = i + length - 1
+            pal[i][j] = s[i] == s[j] and pal[i + 1][j - 1]
+    cut = [0] * n
+    for i in range(n):
+        cut[i] = i
+        for j in range(i + 1):
+            if pal[j][i]:
+                cut[i] = min(cut[i], 0 if j == 0 else cut[j - 1] + 1)
+    return cut[-1]
+'''
+
+# Cut between every pair of unequal neighbours: "abba" gives 2, not 0.
+[[impl]]
+name = "min_palindrome_cuts_split_decoy"
+spec = "min_palindrome_cuts"
+decoy = true
+src = '''
+def min_palindrome_cuts_split_decoy(s):
+    return sum(1 for i in range(len(s) - 1) if s[i] != s[i + 1])
+'''

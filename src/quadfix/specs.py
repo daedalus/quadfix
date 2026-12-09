@@ -1642,6 +1642,22 @@ def oracle_osa_distance(a, b):
     return rec(0, 0)
 
 
+def oracle_min_palindrome_cuts(s):
+    # minimum cuts partitioning s into palindromes (pieces - 1); "" needs none
+    memo: dict[tuple[int, int], int] = {}
+
+    def rec(i, j):
+        # cuts for substring s[i:j+1]
+        if (i, j) not in memo:
+            if i >= j or s[i : j + 1] == s[i : j + 1][::-1]:
+                memo[(i, j)] = 0
+            else:
+                memo[(i, j)] = 1 + min(rec(i, k) + rec(k + 1, j) for k in range(i, j))
+        return memo[(i, j)]
+
+    return rec(0, len(s) - 1) if s else 0
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -2079,6 +2095,23 @@ def osa_distance_worst(n: int, rng: random.Random) -> list[tuple]:
     # ("a" * n, "ab"): the unmemoized recursion explores every lattice path
     # (~n^2 calls with a 2-char target), the DP fills n x 2 cells (linear)
     return [("a" * n, "ab")]
+
+
+def min_palindrome_cuts_exhaustive() -> list[tuple]:
+    # every string over {a, b} of length <= 7, plus a few 3-letter shapes
+    cases = [("".join(p),) for length in range(8) for p in itertools.product("ab", repeat=length)]
+    cases += [("abc",), ("abcba",), ("abca",), ("racecar",)]
+    return cases
+
+
+def min_palindrome_cuts_cases(rng: random.Random) -> list[tuple]:
+    return [("".join(rng.choice("abc") for _ in range(rng.randint(0, 10))),) for _ in range(300)]
+
+
+def min_palindrome_cuts_worst(n: int, rng: random.Random) -> list[tuple]:
+    # "a" * n: every candidate piece is a palindrome, so the slow form's
+    # end-to-end rescans never stop early (~n^3), the DP table is O(1) per pair
+    return [("a" * n,)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4420,6 +4453,16 @@ SPECS: dict[str, Spec] = {
         osa_distance_exhaustive,
         osa_distance_cases,
         osa_distance_worst,
+        ProofDomain(nested=True),
+    ),
+    "min_palindrome_cuts": Spec(
+        "min_palindrome_cuts",
+        1,
+        "minimum cuts partitioning the string into palindromes (empty string needs none)",
+        oracle_min_palindrome_cuts,
+        min_palindrome_cuts_exhaustive,
+        min_palindrome_cuts_cases,
+        min_palindrome_cuts_worst,
         ProofDomain(nested=True),
     ),
     "integer_period": Spec(
