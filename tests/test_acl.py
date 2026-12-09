@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import quadfix.acl as acl
+import quadfix.air as air_mod
 from quadfix import analysis
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -404,6 +405,45 @@ def test_regression_work_before_break_runs_once_per_entry(tmp_path):
         "            y = sorted(b)\n            break\n    return None\n",
     )["g"]
     assert "sorted(b)" in " ".join(hidden_codes(g))  # once per outer iteration
+
+
+def test_regression_exit_scan_walks_each_statement_once(monkeypatch):
+    # k hidden calls in one loop body: the later statements are scanned for
+    # break/continue once per block, not once per call (O(k^2) walks)
+    k = 40
+    lines = [f"        y{i} = a.count({i})" for i in range(k)]
+    src = "def f(a):\n    for x in a:\n" + "\n".join(lines) + "\n    return None\n"
+    walked = []
+    real = air_mod._loop_transfers
+    monkeypatch.setattr(air_mod, "_loop_transfers", lambda n: walked.append(n) or real(n))
+    found = acl.extract_air(src)
+    assert len(found.hidden) == k  # control: every call is still reported
+    assert len(walked) <= k
+
+
+@pytest.mark.parametrize(
+    "body, reported",
+    [
+        # a later break lowers the call before it to once per outer iteration;
+        # the call right before the return runs once
+        (
+            "        for z in a:\n            p = a.count(1)\n            if z:\n"
+            "                break\n            q = a.count(2)\n            return p\n",
+            {"a.count(1)"},
+        ),
+        # a later return makes earlier calls run once; a conditional continue repeats
+        (
+            "        p = a.count(1)\n        if x:\n            continue\n"
+            "        q = a.count(2)\n        return p\n",
+            {"a.count(1)"},
+        ),
+        # control: nothing after the calls, every call repeats
+        ("        p = a.count(1)\n        q = a.count(2)\n", {"a.count(1)", "a.count(2)"}),
+    ],
+)
+def test_regression_shared_exit_scan_keeps_per_call_verdicts(body, reported):
+    found = acl.extract_air(f"def f(a):\n    for x in a:\n{body}    return None\n")
+    assert {h["code"] for h in found.hidden} == reported
 
 
 def test_regression_unrelated_slice_keeps_its_hint(tmp_path):
