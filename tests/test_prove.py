@@ -291,6 +291,14 @@ def test_missing_number_proof_finds_the_decoy_counterexample():
     assert p.outputs[0] != p.outputs[1]
 
 
+def test_binary_search_proof_reports_unsupported_not_vacuous():
+    # sortedness is a precondition no prover domain expresses: never vacuous
+    domain = acl.SPECS["binary_search"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("binary_search_log"), lib("binary_search_last_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_activity_selection_proof_reports_unsupported_not_vacuous():
     # a list of pairs has no prover domain: never a vacuous equivalence
     domain = acl.SPECS["activity_selection"].proof_domain

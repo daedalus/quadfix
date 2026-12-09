@@ -1379,6 +1379,14 @@ def oracle_missing_number(a):
     return next(x for x in range(len(a) + 1) if x not in present)
 
 
+def oracle_binary_search(a, t):
+    # first index of t in the sorted list a, or -1 if absent: [1, 1], 1 gives 0
+    for i, v in enumerate(a):
+        if v == t:
+            return i
+    return -1
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1516,6 +1524,14 @@ def missing_number_cases(rng: random.Random) -> list[tuple]:
         a = [x for x in range(n + 1) if x != missing]
         rng.shuffle(a)
         cases.append((a,))
+    return cases
+
+
+def binary_search_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        a = sorted(rng.randint(0, 6) for _ in range(rng.randint(0, 12)))
+        cases.append((a, rng.randint(-1, 7)))
     return cases
 
 
@@ -3607,5 +3623,23 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)),)],
         ProofDomain(),
         timed=True,
+    ),
+    "binary_search": Spec(
+        "binary_search",
+        2,
+        "first index of t in the sorted (non-decreasing) list a, or -1 if absent",
+        oracle_binary_search,
+        lambda: (
+            (list(a), t)
+            for n in range(5)
+            for a in itertools.combinations_with_replacement((0, 1, 2), n)
+            for t in (-1, 0, 1, 2, 3)
+        ),
+        binary_search_cases,
+        # target past the end: the linear scan pays for every element, O(n);
+        # the binary search still takes O(log n) steps
+        lambda n, rng: [(list(range(n)), n)],
+        # sortedness is a precondition the prover domains cannot express
+        ProofDomain(nested=True),
     ),
 }

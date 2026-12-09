@@ -9265,3 +9265,61 @@ def missing_number_wrong_max_decoy(a):
     n = len(a) - 1
     return n * (n + 1) // 2 - sum(a)
 '''
+
+# ---- binary_search -------------------------------------------------------
+# Linear scan from the left: every element is compared until the target is
+# found (or the list runs out).
+[[impl]]
+name = "binary_search_linear"
+spec = "binary_search"
+decoy = false
+src = '''
+def binary_search_linear(a, t):
+    for i, v in enumerate(a):
+        if v == t:
+            return i
+    return -1
+'''
+
+# Halve the sorted range each step, keeping the leftmost hit: the loop
+# invariant is that everything before lo is < t and everything from hi on
+# is >= t, so lo ends at the first occurrence.
+[[impl]]
+name = "binary_search_log"
+spec = "binary_search"
+decoy = false
+src = '''
+def binary_search_log(a, t):
+    lo = 0
+    hi = len(a)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] < t:
+            lo = mid + 1
+        else:
+            hi = mid
+    if lo < len(a) and a[lo] == t:
+        return lo
+    return -1
+'''
+
+# Last occurrence instead of the first: [1, 1] for 1 gives 1, not 0.
+[[impl]]
+name = "binary_search_last_decoy"
+spec = "binary_search"
+decoy = true
+src = '''
+def binary_search_last_decoy(a, t):
+    lo = 0
+    hi = len(a)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] <= t:
+            lo = mid + 1
+        else:
+            hi = mid
+    idx = lo - 1
+    if idx >= 0 and a[idx] == t:
+        return idx
+    return -1
+'''
