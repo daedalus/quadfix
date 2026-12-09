@@ -715,9 +715,10 @@ def _rebinds(loop, name: str) -> bool:
             left = n.child_by_field_name("left") or n.child_by_field_name("name")
             if name in set(target_identifiers(left)):
                 return True
-        elif n.type in ("for_statement", "for_in_clause"):
-            if name in set(target_identifiers(n.child_by_field_name("left"))):
-                return True
+        elif n.type in ("for_statement", "for_in_clause") and name in set(
+            target_identifiers(n.child_by_field_name("left"))
+        ):
+            return True
     return False
 
 
