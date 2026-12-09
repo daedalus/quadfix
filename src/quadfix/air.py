@@ -674,27 +674,31 @@ def part_root(node) -> str | None:
         elif kind == "parenthesized_expression" and node.named_child_count == 1:
             node = node.named_children[0]
         elif kind == "call":
-            func, args = node.child_by_field_name("function"), positional_args(node)
-            if (
-                func.type == "attribute"
-                and ts_text(func.child_by_field_name("attribute")) in PART_METHODS
-            ):
-                node = func.child_by_field_name("object")
-            elif func.type == "identifier" and ts_text(func) in PART_WRAPPERS and args:
-                if ts_text(func) == "range" and not (
-                    # only range(len(v)): range(i) counts to the VALUE i (triangular),
-                    # range(k, len(v)) is bounded by v but range(len(v), n) is not
-                    len(args) == 1
-                    and args[0].type == "call"
-                    and ts_text(args[0].child_by_field_name("function")) == "len"
-                ):
-                    return None
-                node = args[0]
-            else:
-                return None
+            node = _call_part(node)
         else:
             return None
     return None
+
+
+def _call_part(node):
+    """The node a part-preserving call is a part of: `v.items()` -> v,
+    `enumerate(v)` -> v, `range(len(v))` -> len(v); None for any other call."""
+    func, args = node.child_by_field_name("function"), positional_args(node)
+    if func.type == "attribute" and ts_text(func.child_by_field_name("attribute")) in PART_METHODS:
+        return func.child_by_field_name("object")
+
+    if not (func.type == "identifier" and ts_text(func) in PART_WRAPPERS and args):
+        return None
+
+    # only range(len(v)): range(i) counts to the VALUE i (triangular),
+    # range(k, len(v)) is bounded by v but range(len(v), n) is not
+    if ts_text(func) == "range" and not (
+        len(args) == 1
+        and args[0].type == "call"
+        and ts_text(args[0].child_by_field_name("function")) == "len"
+    ):
+        return None
+    return args[0]
 
 
 def _loop_vars(loop) -> set[str]:

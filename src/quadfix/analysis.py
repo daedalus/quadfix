@@ -712,8 +712,6 @@ def write_rewrite(
     if not edits:
         return []
     os.makedirs(os.path.dirname(opts.rewrite) or ".", exist_ok=True)
-    prove_n = getattr(opts, "prove", None)
-    prove_timeout = getattr(opts, "prove_timeout", 60.0)
     new_src = _rewritten_source(src, edits)
     ts_parse(new_src)  # must parse cleanly
     compile(new_src, opts.rewrite, "exec")  # and compile
@@ -738,39 +736,59 @@ def write_rewrite(
                 )
             )
             continue
-        fn = namespace[qualname]
-        cex, checked = SPECS[spec_name].verify(fn)
-        growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
-        entry = dict(
-            function=qualname,
-            spec=spec_name,
-            origin=origin,
-            verified=cex is None,
-            checked=checked,
-            counterexample=str(cex) if cex else None,
-            growth=growth,
-            proof=None,
-            applied=True,
+        original = (originals or {}).get(qualname)
+        results.append(
+            _verify_rewritten(namespace[qualname], qualname, spec_name, origin, original, opts)
         )
-        if prove_n is not None and originals and qualname in originals:
-            proof = prove_equivalent(
-                originals[qualname], fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout
-            )
-            entry["proof"] = proof.as_dict()
-            if proof.status == "counterexample":
-                entry["verified"] = False
-                entry["counterexample"] = "original and rewrite differ: " + proof.summary()
-        results.append(entry)
-    failed = {r["function"] for r in results if not r["verified"]}
-    if failed:
-        kept = surviving_edits(edits, failed)
-        final_src = _rewritten_source(src, kept) if kept else src
-        with open(opts.rewrite, "w", encoding="utf-8") as fh:
-            fh.write(final_src)
-        kept_keys = {e[3] for e in kept}
-        for r in results:
-            r["applied"] = r["function"] in kept_keys
+    _withhold_failed(src, edits, results, opts)
     return results
+
+
+def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, opts) -> dict:
+    """Check one rewritten function: spec tests, growth, and with --prove
+    equivalence to the ORIGINAL function (translation validation)."""
+    cex, checked = SPECS[spec_name].verify(fn)
+    growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
+    entry = dict(
+        function=qualname,
+        spec=spec_name,
+        origin=origin,
+        verified=cex is None,
+        checked=checked,
+        counterexample=str(cex) if cex else None,
+        growth=growth,
+        proof=None,
+        applied=True,
+    )
+
+    # no --prove, or no original to compare against: tests and growth only
+    prove_n = getattr(opts, "prove", None)
+    if prove_n is None or original is None:
+        return entry
+
+    prove_timeout = getattr(opts, "prove_timeout", 60.0)
+    proof = prove_equivalent(original, fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout)
+    entry["proof"] = proof.as_dict()
+    if proof.status == "counterexample":
+        entry["verified"] = False
+        entry["counterexample"] = "original and rewrite differ: " + proof.summary()
+    return entry
+
+
+def _withhold_failed(src: str, edits: list, results: list[dict], opts) -> None:
+    """Rewrite the output without the edits whose function failed, and mark
+    each result applied or withheld."""
+    failed = {r["function"] for r in results if not r["verified"]}
+    if not failed:
+        return
+
+    kept = surviving_edits(edits, failed)
+    final_src = _rewritten_source(src, kept) if kept else src
+    with open(opts.rewrite, "w", encoding="utf-8") as fh:
+        fh.write(final_src)
+    kept_keys = {e[3] for e in kept}
+    for r in results:
+        r["applied"] = r["function"] in kept_keys
 
 
 def _withhold_all(src: str, edits: list, opts, error: str) -> list[dict]:
@@ -971,6 +989,16 @@ def _print_reports(reports: list[dict], as_json: bool, many: bool) -> None:
         print_report(report)
 
 
+def _finish_opts(opts):
+    """Parse the size lists and apply implied flags: --rewrite and --prove imply --run."""
+    opts.sizes = [int(s) for s in opts.sizes.split(",")]
+    opts.time_sizes = [int(s) for s in opts.time_sizes.split(",")]
+    opts.run = opts.run or bool(opts.rewrite) or opts.prove is not None
+    if opts.prove is not None:
+        require_z3()
+    return opts
+
+
 def run_analyze(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quadfix analyze",
@@ -1048,12 +1076,7 @@ def run_analyze(argv: list[str]) -> int:
         metavar="OUT",
         help="also write the findings as a SARIF 2.1.0 log (code scanning)",
     )
-    opts = parser.parse_args(argv)
-    opts.sizes = [int(s) for s in opts.sizes.split(",")]
-    opts.time_sizes = [int(s) for s in opts.time_sizes.split(",")]
-    opts.run = opts.run or bool(opts.rewrite) or opts.prove is not None
-    if opts.prove is not None:
-        require_z3()
+    opts = _finish_opts(parser.parse_args(argv))
     expansion = expand_paths(opts.files)
     for pattern in expansion.unmatched:
         print(f"acl: no files match {pattern}", file=sys.stderr)
