@@ -60,6 +60,7 @@ SPEC_MECHANISM = {
     "subset_sum": INDEXED_STATE,
     "is_isomorphic": INDEXED_STATE,
     "h_index": REORDER,
+    "optimal_merge_cost": MONOTONIC,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

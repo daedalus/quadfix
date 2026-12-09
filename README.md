@@ -372,6 +372,7 @@ report gives the largest length that was fully proved.
 | `subset_sum` | whether some subset of `arr` sums to `required_sum` (elements and `required_sum` ≥ 0; empty subset sums to 0) | achievable sums as bits of one integer, masked to the target (library); O(n) bitset steps |
 | `is_isomorphic` | whether `s` and `t` have the same pattern of equalities (`s[i] == s[j]` iff `t[i] == t[j]`) | two dicts: the character map and its inverse (library); O(n) |
 | `h_index` | largest `h` such that at least `h` papers have ≥ `h` citations (citations ≥ 0) | sort, then scan from the largest citation down (library); O(n) after the sort, `timed` |
+| `optimal_merge_cost` | least total cost of merging all files pairwise (a merge costs the sum of the two sizes; sizes ≥ 0) | heap of sizes: repeatedly merge the two smallest (library); O(n log n) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -488,6 +489,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `subset_sum`: largest-first greedy fit ([6, 5, 5] for 10 takes 6 and strands 4: False, not True).
 - `is_isomorphic`: forward map only, no inverse check ("ab" / "aa" gives True, not False).
 - `h_index`: strict `<` in the sorted scan ([1, 1] falls through to 2, not 1).
+- `optimal_merge_cost`: merge neighbouring pairs in the given order ([1, 2, 3, 4] merges (1+2) and (3+4) first: 20, not 19).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

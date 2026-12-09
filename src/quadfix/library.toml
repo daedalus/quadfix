@@ -9623,3 +9623,68 @@ def h_index_strict_decoy(a):
             return i
     return n
 '''
+
+# ---- optimal_merge_cost --------------------------------------------------
+# Each merge rescans the whole list twice for the two minima: O(n^2).
+[[impl]]
+name = "optimal_merge_cost_scan"
+spec = "optimal_merge_cost"
+decoy = false
+src = '''
+def optimal_merge_cost_scan(files):
+    sizes = list(files)
+    total = 0
+    while len(sizes) > 1:
+        temp = 0
+        for _ in range(2):
+            mi = 0
+            for i in range(1, len(sizes)):
+                if sizes[i] < sizes[mi]:
+                    mi = i
+            temp += sizes[mi]
+            sizes.pop(mi)
+        sizes.append(temp)
+        total += temp
+    return total
+'''
+
+# A heap gives both minima in amortised log time per merge.
+[[impl]]
+name = "optimal_merge_cost_heap"
+spec = "optimal_merge_cost"
+decoy = false
+src = '''
+def optimal_merge_cost_heap(files):
+    import heapq
+
+    h = list(files)
+    heapq.heapify(h)
+    total = 0
+    while len(h) > 1:
+        m = heapq.heappop(h) + heapq.heappop(h)
+        total += m
+        heapq.heappush(h, m)
+    return total
+'''
+
+# Merge neighbouring pairs in the given order, round by round:
+# [1, 2, 3, 4] merges (1+2) and (3+4) first: 3 + 7 + 10 = 20, not 19.
+[[impl]]
+name = "optimal_merge_cost_in_order_decoy"
+spec = "optimal_merge_cost"
+decoy = true
+src = '''
+def optimal_merge_cost_in_order_decoy(files):
+    sizes = list(files)
+    total = 0
+    while len(sizes) > 1:
+        nxt = []
+        for i in range(0, len(sizes) - 1, 2):
+            m = sizes[i] + sizes[i + 1]
+            total += m
+            nxt.append(m)
+        if len(sizes) % 2:
+            nxt.append(sizes[-1])
+        sizes = nxt
+    return total
+'''

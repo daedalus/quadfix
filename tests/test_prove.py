@@ -308,6 +308,17 @@ def test_h_index_proof_finds_the_decoy_counterexample():
     assert p.outputs[0] != p.outputs[1]
 
 
+def test_optimal_merge_cost_proof_finds_the_decoy_counterexample():
+    # nonneg domain: the prover reaches both functions and reports the
+    # in-order decoy's counterexample (outputs differ), never a vacuous proof
+    domain = acl.SPECS["optimal_merge_cost"].proof_domain
+    p = acl.prove_equivalent(
+        lib("optimal_merge_cost_heap"), lib("optimal_merge_cost_in_order_decoy"), domain, 5
+    )
+    assert p.status == "counterexample"
+    assert p.outputs[0] != p.outputs[1]
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain

@@ -1436,6 +1436,27 @@ def oracle_h_index(a):
     return max(h for h in range(len(a) + 1) if sum(1 for c in a if c >= h) >= h)
 
 
+def oracle_optimal_merge_cost(files):
+    # least total cost of merging all files pairwise (a merge costs the sum
+    # of the two sizes), by trying every first merge: [1, 2, 3, 4] costs 19
+    # (1+2=3, 3+3=6, 6+4=10); sizes >= 0
+    @functools.cache
+    def best(state):
+        if len(state) <= 1:
+            return 0
+        ans = None
+        for i in range(len(state)):
+            for j in range(i + 1, len(state)):
+                merged = state[i] + state[j]
+                rest = tuple(sorted(state[:i] + state[i + 1 : j] + state[j + 1 :] + (merged,)))
+                c = merged + best(rest)
+                if ans is None or c < ans:
+                    ans = c
+        return ans
+
+    return best(tuple(sorted(files)))
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1641,6 +1662,10 @@ def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
 
 def h_index_cases(rng: random.Random) -> list[tuple]:
     return [([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],) for _ in range(300)]
+
+
+def optimal_merge_cost_cases(rng: random.Random) -> list[tuple]:
+    return [([rng.randint(0, 20) for _ in range(rng.randint(0, 12))],) for _ in range(300)]
 
 
 def oracle_a352881(n):
@@ -3834,5 +3859,17 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([n] * n,)],
         ProofDomain(nonneg=True),
         timed=True,
+    ),
+    "optimal_merge_cost": Spec(
+        "optimal_merge_cost",
+        1,
+        "least total cost of merging all files pairwise (a merge costs the sum of the two sizes; sizes >= 0)",
+        oracle_optimal_merge_cost,
+        lambda: ((a,) for a in lists((0, 1, 2, 3), 0, 5)),
+        optimal_merge_cost_cases,
+        # all sizes 1: each of the n-1 merges rescans the whole list for the
+        # two minima, O(n^2); the heap stays linear on the same shape
+        lambda n, rng: [([1] * n,)],
+        ProofDomain(nonneg=True),
     ),
 }
