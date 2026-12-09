@@ -392,6 +392,14 @@ def test_minimum_cost_path_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_osa_distance_proof_reports_unsupported_not_vacuous():
+    # a (string, string) pair has no prover domain: never a vacuous proof
+    domain = acl.SPECS["osa_distance"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("osa_distance_dp"), lib("osa_distance_lev_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain

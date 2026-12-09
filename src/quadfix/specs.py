@@ -1614,6 +1614,34 @@ def oracle_minimum_cost_path(m):
     return rec(rows - 1, cols - 1)
 
 
+def oracle_osa_distance(a, b):
+    # optimal string alignment distance: Levenshtein distance plus an
+    # adjacent transposition at cost 1, each substring edited at most once
+    # (not true Damerau-Levenshtein: "CA" -> "ABC" is 3 here, 2 there)
+    memo: dict[tuple[int, int], int] = {}
+
+    def rec(i, j):
+        if (i, j) in memo:
+            return memo[(i, j)]
+        if i == len(a):
+            result = len(b) - j
+        elif j == len(b):
+            result = len(a) - i
+        else:
+            cost = 0 if a[i] == b[j] else 1
+            result = min(
+                rec(i + 1, j) + 1,
+                rec(i, j + 1) + 1,
+                rec(i + 1, j + 1) + cost,
+            )
+            if i + 1 < len(a) and j + 1 < len(b) and a[i] == b[j + 1] and a[i + 1] == b[j]:
+                result = min(result, rec(i + 2, j + 2) + 1)
+        memo[(i, j)] = result
+        return result
+
+    return rec(0, 0)
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -2031,6 +2059,26 @@ def minimum_cost_path_worst(n: int, rng: random.Random) -> list[tuple]:
     # (~n^2), the DP touches each cell once (~n); square shapes make the
     # enumeration unmeasurable (binomially many paths)
     return [([[1, 1] for _ in range(n)],)]
+
+
+def osa_distance_exhaustive() -> list[tuple]:
+    # every pair of strings over {a, b} of length <= 4
+    strs = ["".join(p) for length in range(5) for p in itertools.product("ab", repeat=length)]
+    return [(a, b) for a in strs for b in strs] + [("CA", "ABC"), ("abc", "acb")]
+
+
+def osa_distance_cases(rng: random.Random) -> list[tuple]:
+    # lengths <= 7: the unmemoized recursion stays inside the identify budget
+    def rand_str() -> str:
+        return "".join(rng.choice("abc") for _ in range(rng.randint(0, 7)))
+
+    return [(rand_str(), rand_str()) for _ in range(300)]
+
+
+def osa_distance_worst(n: int, rng: random.Random) -> list[tuple]:
+    # ("a" * n, "ab"): the unmemoized recursion explores every lattice path
+    # (~n^2 calls with a 2-char target), the DP fills n x 2 cells (linear)
+    return [("a" * n, "ab")]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4362,6 +4410,16 @@ SPECS: dict[str, Spec] = {
         minimum_cost_path_exhaustive,
         minimum_cost_path_cases,
         minimum_cost_path_worst,
+        ProofDomain(nested=True),
+    ),
+    "osa_distance": Spec(
+        "osa_distance",
+        2,
+        "optimal string alignment distance of a and b (Levenshtein plus adjacent transposition at cost 1)",
+        oracle_osa_distance,
+        osa_distance_exhaustive,
+        osa_distance_cases,
+        osa_distance_worst,
         ProofDomain(nested=True),
     ),
     "integer_period": Spec(
