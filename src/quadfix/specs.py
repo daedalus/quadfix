@@ -1455,6 +1455,120 @@ def oracle_search_sorted_matrix(mat, t):
     return (-1, -1)
 
 
+def _sudoku_solution(b: int) -> list[list[int]]:
+    # canonical completed grid for box size b (side b*b):
+    # value = (b * (r % b) + r // b + c) % (b*b) + 1
+    s = b * b
+    return [[(b * (r % b) + r // b + c) % s + 1 for c in range(s)] for r in range(s)]
+
+
+def _sudoku_count(grid, cap: int = 2) -> int:
+    # number of completions (capped), by MRV search over bitmasks; 0 if the
+    # givens conflict. Used only to filter generated cases to unique puzzles.
+    s = len(grid)
+    b = int(s**0.5)
+    g = [row[:] for row in grid]
+    rows = [0] * s
+    cols = [0] * s
+    boxes = [0] * s
+    for r in range(s):
+        for c in range(s):
+            v = g[r][c]
+            if v:
+                if not 1 <= v <= s:
+                    return 0
+                bit = 1 << (v - 1)
+                bi = (r // b) * b + c // b
+                if rows[r] & bit or cols[c] & bit or boxes[bi] & bit:
+                    return 0
+                rows[r] |= bit
+                cols[c] |= bit
+                boxes[bi] |= bit
+    full = (1 << s) - 1
+    count = 0
+
+    def dfs() -> None:
+        nonlocal count
+        if count >= cap:
+            return
+        best = None
+        bestm = 0
+        bestn = s + 1
+        for r in range(s):
+            for c in range(s):
+                if g[r][c] == 0:
+                    m = full & ~(rows[r] | cols[c] | boxes[(r // b) * b + c // b])
+                    if m.bit_count() < bestn:
+                        bestn = m.bit_count()
+                        best = (r, c)
+                        bestm = m
+        if best is None:
+            count += 1
+            return
+        r, c = best
+        bi = (r // b) * b + c // b
+        m = bestm
+        while m:
+            bit = m & -m
+            m ^= bit
+            g[r][c] = bit.bit_length()
+            rows[r] |= bit
+            cols[c] |= bit
+            boxes[bi] |= bit
+            dfs()
+            g[r][c] = 0
+            rows[r] ^= bit
+            cols[c] ^= bit
+            boxes[bi] ^= bit
+
+    dfs()
+    return count
+
+
+def oracle_sudoku(grid):
+    # the completion of the puzzle (0 = empty), or None if the givens
+    # conflict or no completion exists; search is row-major, digits ascending,
+    # so the result is the lexicographically first completion
+    g = [row[:] for row in grid]
+    s = len(g)
+    b = int(s**0.5)
+
+    def ok(r, c, v):
+        for i in range(s):
+            if g[r][i] == v or g[i][c] == v:
+                return False
+        for i in range(r // b * b, r // b * b + b):
+            for j in range(c // b * b, c // b * b + b):
+                if g[i][j] == v:
+                    return False
+        return True
+
+    for r in range(s):
+        for c in range(s):
+            if g[r][c]:
+                v = g[r][c]
+                g[r][c] = 0
+                good = 1 <= v <= s and ok(r, c, v)
+                g[r][c] = v
+                if not good:
+                    return None
+
+    def dfs():
+        for r in range(s):
+            for c in range(s):
+                if g[r][c] == 0:
+                    for v in range(1, s + 1):
+                        if ok(r, c, v):
+                            g[r][c] = v
+                            if dfs():
+                                return True
+                            g[r][c] = 0
+                    return False
+        return True
+
+    return g if dfs() else None
+
+
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
@@ -1731,6 +1845,77 @@ def search_sorted_matrix_cases(rng: random.Random) -> list[tuple]:
 
 def josephus_cases(rng: random.Random) -> list[tuple]:
     return [(rng.randint(1, 60), rng.randint(1, 20)) for _ in range(300)]
+
+
+def _sudoku_shuffled(rng: random.Random, b: int) -> list[list[int]]:
+    # a random completed grid: relabel digits and shuffle bands/rows, then
+    # the same for columns (via transpose), applied to the canonical grid
+    s = b * b
+    digits = list(range(1, s + 1))
+    rng.shuffle(digits)
+    g = [[digits[v - 1] for v in row] for row in _sudoku_solution(b)]
+
+    def shuffle_bands(rows):
+        order = []
+        band_order = list(range(b))
+        rng.shuffle(band_order)
+        for band in band_order:
+            inner = list(range(b))
+            rng.shuffle(inner)
+            order.extend(band * b + i for i in inner)
+        return [rows[i] for i in order]
+
+    g = shuffle_bands(g)
+    g = shuffle_bands([list(col) for col in zip(*g, strict=True)])
+    return [list(col) for col in zip(*g, strict=True)]
+
+
+def _sudoku_random_puzzle(rng: random.Random) -> tuple:
+    # a uniquely-solvable puzzle: empty ~40 cells of a completed grid and
+    # keep the puzzle only if the completion is unique (else retry, then
+    # empty fewer cells)
+    b = 3 if rng.random() < 0.8 else 2
+    s = b * b
+    wanted = 40 if b == 3 else 9
+    for attempt in range(12):
+        puz = _sudoku_shuffled(rng, b)
+        for idx in rng.sample(range(s * s), max(1, wanted - 4 * attempt)):
+            puz[idx // s][idx % s] = 0
+        if _sudoku_count(puz) == 1:
+            return (puz,)
+    return (puz,)
+
+
+def sudoku_exhaustive() -> list[tuple]:
+    # 4x4 puzzles with up to 4 cells emptied from the canonical solution,
+    # filtered to unique completions, plus one unsolvable and one
+    # box-conflicting puzzle (both have no completion)
+    sol = _sudoku_solution(2)
+    cases = []
+    for k in range(5):
+        for empty in itertools.combinations(range(16), k):
+            puz = [row[:] for row in sol]
+            for idx in empty:
+                puz[idx // 4][idx % 4] = 0
+            if _sudoku_count(puz) == 1:
+                cases.append((puz,))
+    cases.append(([[0, 0, 3, 4], [0, 2, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0]],))
+    cases.append(([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],))
+    return cases
+
+
+def sudoku_cases(rng: random.Random) -> list[tuple]:
+    return [_sudoku_random_puzzle(rng) for _ in range(300)]
+
+
+def sudoku_worst(n: int, rng: random.Random) -> list[tuple]:
+    # canonical 9x9 solution with the first 81*n//200 cells emptied
+    # row-major (clamped to the board): sizes 50..200 span 20..81 empties,
+    # over which the scan solver's tries grow much faster than MRV's scans
+    puz = _sudoku_solution(3)
+    for idx in range(min(81, n * 81 // 200)):
+        puz[idx // 9][idx % 9] = 0
+    return [(puz,)]
 
 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
@@ -4023,5 +4208,15 @@ SPECS: dict[str, Spec] = {
         # an (n, k) int pair has no prover domain (with_int only fills one int)
         ProofDomain(nested=True),
         timed=True,
+    ),
+    "sudoku": Spec(
+        "sudoku",
+        1,
+        "completed grid of a uniquely-solvable Sudoku puzzle (0 = empty; None if the givens conflict or no completion exists)",
+        oracle_sudoku,
+        sudoku_exhaustive,
+        sudoku_cases,
+        sudoku_worst,
+        ProofDomain(nested=True),
     ),
 }

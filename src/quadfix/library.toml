@@ -9878,3 +9878,162 @@ def josephus_off_by_one_decoy(n, k):
         j = (j + k) % m + 1
     return j
 '''
+
+# ---- sudoku ------------------------------------------------------------------
+# Row-major backtracking; each candidate is checked by scanning its row,
+# column and box.
+[[impl]]
+name = "sudoku_naive"
+spec = "sudoku"
+decoy = false
+src = '''
+def sudoku_naive(grid):
+    g = [row[:] for row in grid]
+    s = len(g)
+    b = int(s ** 0.5)
+
+    def ok(r, c, v):
+        good = True
+        for i in range(s):
+            if g[r][i] == v:
+                good = False
+            if g[i][c] == v:
+                good = False
+        for i in range(r // b * b, r // b * b + b):
+            for j in range(c // b * b, c // b * b + b):
+                if g[i][j] == v:
+                    good = False
+        return good
+
+    for r in range(s):
+        for c in range(s):
+            if g[r][c]:
+                v = g[r][c]
+                g[r][c] = 0
+                good = 1 <= v <= s and ok(r, c, v)
+                g[r][c] = v
+                if not good:
+                    return None
+
+    def dfs():
+        for r in range(s):
+            for c in range(s):
+                if g[r][c] == 0:
+                    for v in range(1, s + 1):
+                        if ok(r, c, v):
+                            g[r][c] = v
+                            if dfs():
+                                return True
+                            g[r][c] = 0
+                    return False
+        return True
+
+    return g if dfs() else None
+'''
+
+# Bitmasks per row/column/box plus most-constrained-cell first: candidates
+# are mask lookups, and forced cells are filled before guessing.
+[[impl]]
+name = "sudoku_bitmask"
+spec = "sudoku"
+decoy = false
+src = '''
+def sudoku_bitmask(grid):
+    s = len(grid)
+    b = int(s ** 0.5)
+    g = [row[:] for row in grid]
+    rows = [0] * s
+    cols = [0] * s
+    boxes = [0] * s
+    for r in range(s):
+        for c in range(s):
+            v = g[r][c]
+            if v:
+                if not 1 <= v <= s:
+                    return None
+                bit = 1 << (v - 1)
+                bi = (r // b) * b + c // b
+                if rows[r] & bit or cols[c] & bit or boxes[bi] & bit:
+                    return None
+                rows[r] |= bit
+                cols[c] |= bit
+                boxes[bi] |= bit
+    full = (1 << s) - 1
+
+    def dfs():
+        best = None
+        bestm = 0
+        bestn = s + 1
+        for r in range(s):
+            for c in range(s):
+                if g[r][c] == 0:
+                    m = full & ~(rows[r] | cols[c] | boxes[(r // b) * b + c // b])
+                    if m.bit_count() < bestn:
+                        bestn = m.bit_count()
+                        best = (r, c)
+                        bestm = m
+        if best is None:
+            return True
+        r, c = best
+        bi = (r // b) * b + c // b
+        m = bestm
+        while m:
+            bit = m & -m
+            m ^= bit
+            g[r][c] = bit.bit_length()
+            rows[r] |= bit
+            cols[c] |= bit
+            boxes[bi] |= bit
+            if dfs():
+                return True
+            g[r][c] = 0
+            rows[r] ^= bit
+            cols[c] ^= bit
+            boxes[bi] ^= bit
+        return False
+
+    return g if dfs() else None
+'''
+
+# Candidate check ignores the box: the empty 4x4 completes to a Latin
+# square with repeated digits in boxes, not a Sudoku.
+[[impl]]
+name = "sudoku_nobox_decoy"
+spec = "sudoku"
+decoy = true
+src = '''
+def sudoku_nobox_decoy(grid):
+    g = [row[:] for row in grid]
+    s = len(g)
+
+    def ok(r, c, v):
+        for i in range(s):
+            if g[r][i] == v or g[i][c] == v:
+                return False
+        return True
+
+    for r in range(s):
+        for c in range(s):
+            if g[r][c]:
+                v = g[r][c]
+                g[r][c] = 0
+                good = 1 <= v <= s and ok(r, c, v)
+                g[r][c] = v
+                if not good:
+                    return None
+
+    def dfs():
+        for r in range(s):
+            for c in range(s):
+                if g[r][c] == 0:
+                    for v in range(1, s + 1):
+                        if ok(r, c, v):
+                            g[r][c] = v
+                            if dfs():
+                                return True
+                            g[r][c] = 0
+                    return False
+        return True
+
+    return g if dfs() else None
+'''

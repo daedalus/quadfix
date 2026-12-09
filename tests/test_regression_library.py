@@ -206,6 +206,16 @@ HAND = [
     ("search_sorted_matrix", ([[1, 3], [2, 4]], 5), (-1, -1)),
     ("josephus", (2, 1), 2),  # off-by-one decoy gives 1
     ("josephus", (7, 3), 4),
+    (
+        "sudoku",
+        ([[1, 2, 3, 4], [3, 4, 1, 2], [2, 3, 4, 1], [4, 1, 2, 3]],),
+        [[1, 2, 3, 4], [3, 4, 1, 2], [2, 3, 4, 1], [4, 1, 2, 3]],
+    ),
+    (
+        "sudoku",
+        ([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],),
+        None,
+    ),  # box dup; no-box decoy completes it
     ("optimal_merge_cost", ([1, 2, 3, 4],), 19),  # in-order pairwise gives 20
     ("optimal_merge_cost", ([8, 8, 8, 8, 8],), 96),
     ("is_prime", (49,), False),  # 7^2; the {2,3,5} decoy says True

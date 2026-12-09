@@ -358,6 +358,14 @@ def test_josephus_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_sudoku_proof_reports_unsupported_not_vacuous():
+    # a grid argument has no prover domain: never a vacuous proof
+    domain = acl.SPECS["sudoku"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("sudoku_bitmask"), lib("sudoku_nobox_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_is_isomorphic_proof_reports_unsupported_not_vacuous():
     # a (string, string) pair has no prover domain: never a vacuous proof
     domain = acl.SPECS["is_isomorphic"].proof_domain
