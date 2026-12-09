@@ -184,6 +184,8 @@ HAND = [
     ("fibonacci", (20,), 6765),
     ("min_coins", ([1, 3, 4], 6), 2),  # 3 + 3; greedy takes 3 coins
     ("min_coins", ([2], 3), -1),  # impossible
+    ("activity_selection", ([[0, 10], [1, 2], [3, 4]],), 2),  # the two short ones
+    ("activity_selection", ([[1, 2], [2, 3]],), 2),  # touching is compatible
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

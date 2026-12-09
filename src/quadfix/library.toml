@@ -9167,3 +9167,62 @@ def min_coins_greedy_decoy(coins, amount):
         used += take
     return used if remaining == 0 else -1
 '''
+
+# ---- activity_selection --------------------------------------------------
+# Include/skip recursion over the activities sorted by start, no sharing
+# between states: every activity is re-decided from every path that reaches it.
+[[impl]]
+name = "activity_selection_rec"
+spec = "activity_selection"
+decoy = false
+src = '''
+def activity_selection_rec(activities):
+    acts = sorted(activities)
+
+    def rec(i, last):
+        if i == len(acts):
+            return 0
+        best = rec(i + 1, last)
+        s, f = acts[i]
+        if last is None or s >= last:
+            cand = 1 + rec(i + 1, f)
+            if cand > best:
+                best = cand
+        return best
+
+    return rec(0, None)
+'''
+
+# Earliest finish first: taking an activity that finishes first never hurts,
+# so one scan after sorting by finish is optimal.
+[[impl]]
+name = "activity_selection_greedy"
+spec = "activity_selection"
+decoy = false
+src = '''
+def activity_selection_greedy(activities):
+    total = 0
+    last = None
+    for s, f in sorted(activities, key=lambda a: a[1]):
+        if last is None or s >= last:
+            total += 1
+            last = f
+    return total
+'''
+
+# Earliest start first: [0, 10], [1, 2], [3, 4] takes the long activity and
+# blocks both short ones: 1 activity, not 2.
+[[impl]]
+name = "activity_selection_earliest_start_decoy"
+spec = "activity_selection"
+decoy = true
+src = '''
+def activity_selection_earliest_start_decoy(activities):
+    total = 0
+    last = None
+    for s, f in sorted(activities):
+        if last is None or s >= last:
+            total += 1
+            last = f
+    return total
+'''

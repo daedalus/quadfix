@@ -280,6 +280,19 @@ def test_min_coins_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_activity_selection_proof_reports_unsupported_not_vacuous():
+    # a list of pairs has no prover domain: never a vacuous equivalence
+    domain = acl.SPECS["activity_selection"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(
+        lib("activity_selection_greedy"),
+        lib("activity_selection_earliest_start_decoy"),
+        domain,
+        5,
+    )
+    assert p.status == "unsupported"
+
+
 def test_power_swap_pairs_proof_reports_unsupported_not_vacuous():
     # range(1, n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
     domain = acl.SPECS["power_swap_pairs"].proof_domain

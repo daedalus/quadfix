@@ -1358,6 +1358,21 @@ def oracle_min_coins(coins, amount):
     return -1
 
 
+def oracle_activity_selection(activities):
+    # largest subset of pairwise non-overlapping activities; touching is allowed:
+    # [0, 10], [1, 2], [3, 4] gives 2 (the two short ones)
+    best = 0
+    for mask in range(1 << len(activities)):
+        chosen = [activities[i] for i in range(len(activities)) if mask >> i & 1]
+        if all(
+            not (s1 < f2 and s2 < f1)
+            for i, (s1, f1) in enumerate(chosen)
+            for s2, f2 in chosen[i + 1 :]
+        ):
+            best = max(best, len(chosen))
+    return best
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1473,6 +1488,17 @@ def min_coins_cases(rng: random.Random) -> list[tuple]:
                 rng.randint(0, 12),
             )
         )
+    return cases
+
+
+def activity_selection_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        acts = []
+        for _ in range(rng.randint(0, 7)):
+            s = rng.randint(0, 6)
+            acts.append([s, s + rng.randint(1, 4)])
+        cases.append((acts,))
     return cases
 
 
@@ -3526,6 +3552,25 @@ SPECS: dict[str, Spec] = {
         # coins [1, n//2] keep the try-all recursion quadratic (measurable);
         # denser coin sets make it exponential and unmeasurable at demo sizes
         lambda n, rng: [([1, max(1, n // 2)], n)],
+        ProofDomain(nested=True),
+    ),
+    "activity_selection": Spec(
+        "activity_selection",
+        1,
+        "maximum number of pairwise non-overlapping activities [start, finish);"
+        " touching is allowed",
+        oracle_activity_selection,
+        lambda: (
+            ([list(a) for a in subset],)
+            for k in range(5)
+            for subset in itertools.combinations(
+                ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)), k
+            )
+        ),
+        activity_selection_cases,
+        # every activity starts at 0: the include/skip recursion pays a linear
+        # skip chain per taken activity, O(n^2); denser shapes are exponential
+        lambda n, rng: [([[0, k + 1] for k in range(n)],)],
         ProofDomain(nested=True),
     ),
 }
