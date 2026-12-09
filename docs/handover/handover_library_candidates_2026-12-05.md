@@ -106,7 +106,7 @@ Already covered (TAP versions are at most extra impls or `identify()` surface fo
 | `activity_selection` (1, `nested`) | `greedy_methods/activity_selection.py` | subset enumeration → sort by finish + scan | earliest-start greedy: `[(0,10),(1,2),(3,4)]` → 1 ≠ 2 |
 | `missing_number` (1, `timed`) | `bit_manipulation/missing_number.py` | `x in a` per x → xor/sum fold | max = `len(a)-1` in sum formula: `[0,2]` → -1 ≠ 1 |
 | `binary_search` first index (2, `nested`) | `searches/binary_search.py` | linear scan → binary search | last-occurrence variant: `[1,1]`, t=1 → 1 ≠ 0 |
-| `max_non_adjacent_sum` (1) | `dynamic_programming/max_non_adjacent_sum.py` | branching recursion → two-variable DP | largest-first greedy: `[2,7,9,3,1]` → 11 ≠ 12 |
+| `max_non_adjacent_sum` (1) | `dynamic_programming/max_non_adjacent_sum.py` | branching recursion → two-variable DP | largest-first greedy: `[5,9,6]` → 9 ≠ 11 (corrected 2026-12-09: on `[2,7,9,3,1]` the greedy still finds 12) |
 | `word_break` (2, `nested`) | `dynamic_programming/word_break.py` | recursive prefix tries → reachable-set DP | longest-word-first: `"aaaa"`, `[aaa, aa]` → False ≠ True |
 
 `binary_search`: sortedness is a precondition the `ProofDomain`s cannot express, hence `nested=True` (unsupported proof, as `knapsack`). `missing_number` is `timed=True`: the `in` scan hides work in C.
@@ -196,7 +196,7 @@ Analyzer fallout: 145 static-superlinear rows had no input model under `--run` p
 ## Pending
 
 - Tier 4 string items remaining (first batch done 2026-12-08: `z_array`, `prefix_function`, `palindrome_radii`, `lcs_length`, `distinct_substrings`): `multi_pattern_search`, `rabin_karp`, `suffix_array`, `lcp_array`, `longest_repeating_substring`, `longest_common_substring`, `count_palindromes`, `shortest_palindrome`, `levenshtein_align`, `wildcard_match`, `regex_match`, `min_rotation`, `burrows_wheeler_transform`.
-- Tier 5 items from the `the_algorithms_python` survey (2026-12-09), in order (`fibonacci`, `min_coins`, `activity_selection`, `missing_number`, `binary_search` done): `max_non_adjacent_sum`, `word_break`; then Tier 5b as appetite allows. Tier 5c deferred.
+- Tier 5 items from the `the_algorithms_python` survey (2026-12-09), in order (`fibonacci`, `min_coins`, `activity_selection`, `missing_number`, `binary_search`, `max_non_adjacent_sum` done): `word_break`; then Tier 5b as appetite allows. Tier 5c deferred.
 - Tier 5 additions from the static pass over the repo (2026-12-09): `mode`, `three_sum` (decision needed: contradicts "no linear fix" scope note), `minimum_cost_path`, `largest_divisible_chain_length`, `remove_digit`, `stable_matching`, `longest_dag_path`, `is_bipartite`.
 - Run-derived candidates (final `--run` aggregate: 750/754 files, 78 identifications): `longest_palindromic_subsequence_length`, `subset_sum` (reconcile with `equal_partition` — build one), `rod_cutting`, `osa_distance`, `min_palindrome_cuts`, `partition_count`; divisor batch (`number_of_divisors`, `sum_of_divisors`, `euler_phi`, `totients_upto`) low priority. Identified TAP impls for existing specs listed under "Run-derived findings" — impl candidates only, Rule 19 control before use.
 - Build test-first, one commit per problem; run only affected tests.

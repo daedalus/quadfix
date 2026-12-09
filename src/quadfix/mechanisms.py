@@ -55,6 +55,7 @@ SPEC_MECHANISM = {
     "activity_selection": REORDER,
     "missing_number": RUNNING_STATE,
     "binary_search": RUNNING_STATE,
+    "max_non_adjacent_sum": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

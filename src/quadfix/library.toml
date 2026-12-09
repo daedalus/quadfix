@@ -9323,3 +9323,64 @@ def binary_search_last_decoy(a, t):
         return idx
     return -1
 '''
+
+# ---- max_non_adjacent_sum ------------------------------------------------
+# Best sum ending at each position, found by scanning every earlier
+# compatible position: the inner scan makes it quadratic.
+[[impl]]
+name = "max_non_adjacent_sum_scan"
+spec = "max_non_adjacent_sum"
+decoy = false
+src = '''
+def max_non_adjacent_sum_scan(a):
+    n = len(a)
+    ending = [0] * n
+    for i in range(n):
+        prev = 0
+        for j in range(i - 1):
+            if ending[j] > prev:
+                prev = ending[j]
+        ending[i] = a[i] + prev
+    best = 0
+    for v in ending:
+        if v > best:
+            best = v
+    return best
+'''
+
+# Two running values: best sum over the prefix processed so far with the
+# last element taken (incl) or skipped (excl).
+[[impl]]
+name = "max_non_adjacent_sum_pair"
+spec = "max_non_adjacent_sum"
+decoy = false
+src = '''
+def max_non_adjacent_sum_pair(a):
+    incl = 0
+    excl = 0
+    for v in a:
+        incl, excl = excl + v, incl if incl > excl else excl
+    return incl if incl > excl else excl
+'''
+
+# Largest-first greedy: [5, 9, 6] takes 9 and blocks both neighbours: 9,
+# not 11 (5 + 6).
+[[impl]]
+name = "max_non_adjacent_sum_greedy_decoy"
+spec = "max_non_adjacent_sum"
+decoy = true
+src = '''
+def max_non_adjacent_sum_greedy_decoy(a):
+    taken = [False] * len(a)
+    total = 0
+    for i in sorted(range(len(a)), key=lambda i: a[i], reverse=True):
+        if a[i] <= 0:
+            break
+        if i > 0 and taken[i - 1]:
+            continue
+        if i + 1 < len(a) and taken[i + 1]:
+            continue
+        taken[i] = True
+        total += a[i]
+    return total
+'''

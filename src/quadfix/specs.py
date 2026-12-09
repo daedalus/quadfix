@@ -1387,6 +1387,19 @@ def oracle_binary_search(a, t):
     return -1
 
 
+def oracle_max_non_adjacent_sum(a):
+    # best sum over subsets with no two adjacent (empty subset allowed):
+    # [2, 7, 9, 3, 1] gives 12, all-negative gives 0
+    best = 0
+    for mask in range(1 << len(a)):
+        if any(mask >> i & 1 and mask >> (i + 1) & 1 for i in range(len(a) - 1)):
+            continue
+        total = sum(a[i] for i in range(len(a)) if mask >> i & 1)
+        if total > best:
+            best = total
+    return best
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1532,6 +1545,13 @@ def binary_search_cases(rng: random.Random) -> list[tuple]:
     for _ in range(300):
         a = sorted(rng.randint(0, 6) for _ in range(rng.randint(0, 12)))
         cases.append((a, rng.randint(-1, 7)))
+    return cases
+
+
+def max_non_adjacent_sum_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        cases.append(([rng.randint(-3, 6) for _ in range(rng.randint(0, 10))],))
     return cases
 
 
@@ -3641,5 +3661,17 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)), n)],
         # sortedness is a precondition the prover domains cannot express
         ProofDomain(nested=True),
+    ),
+    "max_non_adjacent_sum": Spec(
+        "max_non_adjacent_sum",
+        1,
+        "maximum sum over subsets with no two adjacent (empty subset allowed)",
+        oracle_max_non_adjacent_sum,
+        lambda: ((list(a),) for n in range(6) for a in itertools.product((-1, 1, 2), repeat=n)),
+        max_non_adjacent_sum_cases,
+        # growing values: the endings scan pays an inner scan per position,
+        # O(n^2); the pair sweep stays linear on the same shape
+        lambda n, rng: [(list(range(n)),)],
+        ProofDomain(),
     ),
 }

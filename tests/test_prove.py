@@ -291,6 +291,20 @@ def test_missing_number_proof_finds_the_decoy_counterexample():
     assert p.outputs[0] != p.outputs[1]
 
 
+def test_max_non_adjacent_sum_proof_finds_the_decoy_counterexample():
+    # the domain fills the arity (one integer list): the prover reaches both
+    # functions and reports the decoy's counterexample, never a vacuous proof
+    domain = acl.SPECS["max_non_adjacent_sum"].proof_domain
+    p = acl.prove_equivalent(
+        lib("max_non_adjacent_sum_pair"),
+        lib("max_non_adjacent_sum_greedy_decoy"),
+        domain,
+        5,
+    )
+    assert p.status == "counterexample"
+    assert p.outputs[0] != p.outputs[1]
+
+
 def test_binary_search_proof_reports_unsupported_not_vacuous():
     # sortedness is a precondition no prover domain expresses: never vacuous
     domain = acl.SPECS["binary_search"].proof_domain
