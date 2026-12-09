@@ -1345,6 +1345,19 @@ def oracle_knapsack(weights, values, capacity):
     )
 
 
+def oracle_min_coins(coins, amount):
+    # fewest coins (unlimited supply) summing to amount; -1 if impossible.
+    # A non-positive denomination can never be in a minimum: [2, 0] for 4 is 2.
+    usable = sorted({c for c in coins if c >= 1})
+    if amount == 0:
+        return 0
+    for k in range(1, amount + 1):
+        for combo in itertools.combinations_with_replacement(usable, k):
+            if sum(combo) == amount:
+                return k
+    return -1
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -1443,6 +1456,21 @@ def knapsack_cases(rng: random.Random) -> list[tuple]:
                 [rng.randint(0, 10) for _ in range(k)],
                 [rng.randint(-3, 20) for _ in range(k)],
                 rng.randint(0, 30),
+            )
+        )
+    return cases
+
+
+def min_coins_cases(rng: random.Random) -> list[tuple]:
+    # distinct denominations: duplicate coins make the recursive surface form
+    # branch on identical sub-amounts and blow the identification budget
+    # (duplicates are covered by the adversarial test instead)
+    cases = []
+    for _ in range(300):
+        cases.append(
+            (
+                rng.sample(range(1, 8), rng.randint(0, 5)),
+                rng.randint(0, 12),
             )
         )
     return cases
@@ -3481,5 +3509,23 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 22),) for _ in range(300)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "min_coins": Spec(
+        "min_coins",
+        2,
+        "fewest coins (unlimited supply) summing to amount; -1 if impossible"
+        " (denominations >= 1, amount >= 0)",
+        oracle_min_coins,
+        lambda: (
+            (list(coins), amount)
+            for k in range(5)
+            for coins in itertools.combinations((1, 2, 3, 4), k)
+            for amount in range(10)
+        ),
+        min_coins_cases,
+        # coins [1, n//2] keep the try-all recursion quadratic (measurable);
+        # denser coin sets make it exponential and unmeasurable at demo sizes
+        lambda n, rng: [([1, max(1, n // 2)], n)],
+        ProofDomain(nested=True),
     ),
 }

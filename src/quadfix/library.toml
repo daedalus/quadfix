@@ -9114,3 +9114,56 @@ def fibonacci_seeds_decoy(n):
         a, b = b, a + b
     return a
 '''
+
+# ---- min_coins -----------------------------------------------------------
+# Try every coin as the next one, no sharing between sub-amounts: the same
+# sub-amount is recomputed through every path that reaches it.
+[[impl]]
+name = "min_coins_rec"
+spec = "min_coins"
+decoy = false
+src = '''
+def min_coins_rec(coins, amount):
+    if amount == 0:
+        return 0
+    best = -1
+    for c in coins:
+        if 0 < c <= amount:
+            sub = min_coins_rec(coins, amount - c)
+            if sub != -1 and (best == -1 or sub + 1 < best):
+                best = sub + 1
+    return best
+'''
+
+# Best count per amount, built upward: dp[a] = 1 + min dp[a - c] over coins.
+# Non-positive denominations never help and are skipped.
+[[impl]]
+name = "min_coins_dp"
+spec = "min_coins"
+decoy = false
+src = '''
+def min_coins_dp(coins, amount):
+    if amount < 0:
+        return -1
+    dp = [0] + [amount + 1] * amount
+    for a in range(1, amount + 1):
+        for c in coins:
+            if 0 < c <= a and dp[a - c] + 1 < dp[a]:
+                dp[a] = dp[a - c] + 1
+    return dp[amount] if dp[amount] <= amount else -1
+'''
+
+# Greedy largest-first: [1, 3, 4] for 6 takes 4 + 1 + 1 = 3 coins, not 3 + 3 = 2.
+[[impl]]
+name = "min_coins_greedy_decoy"
+spec = "min_coins"
+decoy = true
+src = '''
+def min_coins_greedy_decoy(coins, amount):
+    remaining = amount
+    used = 0
+    for c in sorted((c for c in coins if c >= 1), reverse=True):
+        take, remaining = divmod(remaining, c)
+        used += take
+    return used if remaining == 0 else -1
+'''
