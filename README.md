@@ -390,6 +390,18 @@ report gives the largest length that was fully proved.
 | `partition_count` | number of partitions of `n` into positive parts, order irrelevant (`n` ≥ 0) | coin-change DP, one part size at a time (library); O(n²) |
 | `longest_palindromic_subsequence_length` | length of the longest palindromic subsequence of the string (empty string gives 0) | interval DP by increasing length (library); O(n²) |
 | `discrete_log` | smallest `x` in `[0, p)` with `g^x mod p == h`, `None` if none (`p >= 2`) | baby-step giant-step: a table of `g^j` for `j < m = isqrt(p - 1) + 1`, then `h · g^(-i m)` for `i <= m`; exact ints with `g` a unit mod `p` and `0 <= h < p` (library); O(√p) |
+| `remove_all` | the items of `a` that are not `x` (list equality), in order | from 256 items: the reference loop for 4 copies, then in-place deletions resumed from the last position (to 64 copies), then one filtering pass, timed (library); O(n) |
+| `first_positions` | for each query, the index of its first occurrence in `a`; -1 if absent | first-index dict built from the end, then a lookup per query; from 24 items and queries, exact int/str items (library); O(n + q) |
+| `partition_labels` | sizes of the most pieces the string splits into with no character in two pieces | greedy cut over a last-position dict; from 12288 characters (below it `rindex` is faster), exact `str`; worst case scaled to 50n characters (library); O(n) |
+| `pivot_index` | smallest index whose left items sum to its right items; -1 if none | running left sum against `total - left - a[i]`; exact int/bool items (library); O(n) |
+| `subarray_min_sum` | sum of the minimum of every non-empty contiguous run | previous-smaller / next-smaller-or-equal by one monotonic stack, `a[i] · (i - left) · (right - i)`; exact int/bool items (library); O(n) |
+| `max_width_ramp` | largest `j - i` with `i <= j` and `a[i] <= a[j]`; 0 for the empty list | stack of strict prefix minima, popped by a right-to-left scan; exact int/bool items (library); O(n) |
+| `distinct_in_windows` | number of distinct items in each length-`k` window (`k >= 1`, hashable items) | sliding count dict, a key deleted at 0; from `k = 16` and 16 windows; same hashing as `set()` (library); O(n) |
+| `anagram_starts` | start indices of the windows of `s` that are anagrams of `p` | sliding count difference and the number of characters off; from a 16-character pattern and 32 windows, exact `str` (library); O(n) |
+| `group_anagrams` | words with the same letter counts grouped, groups by first appearance, words in order | dict keyed by the sorted word; from 16 words, exact `str` (library); O(n · w log w) |
+| `kth_largest` | the k-th largest item, duplicates counted (`1 <= k <= len(a)`) | `heapq.nlargest(k, a)[-1]`; from `k = 16`, exact int/bool/non-NaN float items (library); O(n log k) |
+| `subarray_sums_total` | sum of the sums of every non-empty contiguous run | closed form `a[i] · (i + 1) · (n - i)`; exact int/bool items (library); O(n) |
+| `odd_sum_subarrays` | number of non-empty contiguous runs with an odd sum | prefix-parity counts; exact int/bool items (library); O(n) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -521,6 +533,18 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `partition_count`: part sizes from 2 up, forgetting the 1s (5 gives 2, not 7).
 - `longest_palindromic_subsequence_length`: longest palindromic substring instead ("bbbab" gives 3, not 4).
 - `discrete_log`: `x` from 1 (`(1, 1, 2)` gives 1, not 0); baby steps overwriting the table, keeping the largest `j` (`(1, 1, 2)` gives 1, not 0).
+- `remove_all`: removes only the first copy (`([1, 1], 1)` gives `[1]`, not `[]`).
+- `first_positions`: plain dict assignment keeps the last index (`([1, 1], [1])` gives `[1]`, not `[0]`).
+- `partition_labels`: first position instead of the last ("aa" gives `[1]`, not `[2]`).
+- `pivot_index`: `a[i]` counted on the right (`[1]` gives -1, not 0).
+- `subarray_min_sum`: strict on both sides (`[1, 1]` gives 4, not 3).
+- `max_width_ramp`: widths from the running minimum only (`[1, 0, 1]` gives 1, not 2).
+- `distinct_in_windows`: counts at 0 never deleted (`([1, 2], 1)` gives `[1, 2]`, not `[1, 1]`).
+- `anagram_starts`: sets of characters compared, not counts (`("aab", "abb")` gives `[0]`, not `[]`).
+- `group_anagrams`: keyed by the set of letters (`["a", "aa"]` gives one group, not two).
+- `kth_largest`: duplicates dropped first (`([1, 1], 2)` raises, not 1).
+- `subarray_sums_total`: one end too few, `(i + 1) · (n - i - 1)` (`[1]` gives 0, not 1).
+- `odd_sum_subarrays`: odd items counted, not odd runs (`[1, 2]` gives 1, not 2).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
@@ -650,7 +674,8 @@ Not established:
   module-level functions are executed.
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
-  unguarded and need hashable edges and labels). They assume hash agrees with `==`, `==` is
+  unguarded and need hashable edges and labels; `distinct_in_windows` counts in a
+  dict where the original builds sets). They assume hash agrees with `==`, `==` is
   reflexive for non-NaN values, transitive (an equivalence relation: `interleave`
   groups labels by it) and free of side effects.
 - **Fragment equivalence.** A fragment matches a specification on the test set;
@@ -659,7 +684,9 @@ Not established:
   side effects outside the run are not seen.
 - **Argument mutation.** Specs compare return values only. `drain_iter`
   consumes the queue like `pop(0)` does, also when an addition raises, but
-  not atomically: concurrent callers on one queue need their own lock.
+  not atomically: concurrent callers on one queue need their own lock. `remove_all`
+  returns a new list: a caller relying on `while x in a: a.remove(x)` emptying
+  `a` itself loses that.
 - **`--prove` on operators outside the supported subset.** The symbolic prover
   walks `+`, `-`, `*`, comparisons, `abs`, and (for a *concrete* non-negative
   shift amount) `<<` and `>>`, which lower to multiplication and floor

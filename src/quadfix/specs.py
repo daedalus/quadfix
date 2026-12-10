@@ -110,6 +110,9 @@ COARSE_BLOCK = 64  # block size of the coarse diff
 ASCII_LIMIT = 0x80  # first byte value that is not ASCII
 NAN = float("nan")  # one shared object: identity matters for set()
 UNHASHABLE = [0]
+CJK_BASE = 0x4E00  # first CJK ideograph: a large run of distinct characters
+PARTITION_CUTOFF = 12288  # partition_labels_last: characters below which rindex (C) wins
+PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 > the cutoff
 OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
 
 
@@ -1741,6 +1744,113 @@ def oracle_discrete_log(g, h, p):
     return next((x for x in range(p) if pow(g, x, p) == h), None)
 
 
+def _same(x, y):
+    # list equality as `in`, `count` and `remove` use it: identity first, then ==
+    return x is y or x == y
+
+
+def oracle_remove_all(a, x):
+    # the items of a that are not x (list equality), in order: ([1, 2, 1], 1) gives [2]
+    return [y for y in a if not _same(y, x)]
+
+
+def oracle_first_positions(a, queries):
+    # for each query, the index of its first occurrence in a (list equality); -1 if absent:
+    # ([5, 6, 5], [5, 7]) gives [0, -1]
+    return [next((i for i, y in enumerate(a) if _same(y, q)), -1) for q in queries]
+
+
+def oracle_partition_labels(s):
+    # sizes of the most pieces s splits into with no character in two pieces: a cut after i is
+    # allowed iff i lies inside no character's span [first, last), counted with a difference
+    # array; "abac" gives [3, 1] (the span of "a" is [0, 2))
+    inside = [0] * (len(s) + 1)
+    for c in set(s):
+        inside[s.find(c)] += 1
+        inside[s.rfind(c)] -= 1
+    cuts = []
+    depth = 0
+    for i in range(len(s)):
+        depth += inside[i]
+        if depth == 0:
+            cuts.append(i + 1)
+    return [end - start for start, end in zip([0] + cuts, cuts, strict=False)]
+
+
+def oracle_pivot_index(a):
+    # smallest i with the items left of i summing to the items right of i; -1 if none:
+    # [1, 7, 3, 6, 5, 6] gives 3 (1 + 7 + 3 = 5 + 6)
+    n = len(a)
+    for i in range(n):
+        if sum(a[j] for j in range(i)) == sum(a[j] for j in range(i + 1, n)):
+            return i
+    return -1
+
+
+def oracle_subarray_min_sum(a):
+    # sum of min(a[i:j]) over every non-empty contiguous run: [3, 1, 2] gives 3+1+2+1+1+1 = 9
+    n = len(a)
+    return sum(min(a[i:j]) for i in range(n) for j in range(i + 1, n + 1))
+
+
+def oracle_max_width_ramp(a):
+    # largest j - i with i <= j and a[i] <= a[j]; 0 for the empty list: [6, 0, 8, 2, 1, 5] gives 4
+    n = len(a)
+    return max((j - i for i in range(n) for j in range(i, n) if a[i] <= a[j]), default=0)
+
+
+def oracle_distinct_in_windows(a, k):
+    # number of distinct items (list equality) in each length-k window, k >= 1:
+    # ([1, 2, 1, 3], 2) gives [2, 2, 2]
+    out = []
+    for i in range(len(a) - k + 1):
+        w = a[i : i + k]
+        out.append(sum(1 for j in range(k) if not any(_same(w[j], w[m]) for m in range(j))))
+    return out
+
+
+def oracle_anagram_starts(s, p):
+    # every i where s[i : i + len(p)] holds each character as often as p does:
+    # ("cbaebabacd", "abc") gives [0, 6]
+    m = len(p)
+    return [
+        i
+        for i in range(len(s) - m + 1)
+        if all(s[i : i + m].count(c) == p.count(c) for c in set(s[i : i + m] + p))
+    ]
+
+
+def oracle_group_anagrams(words):
+    # words with the same letter counts in one group; groups by first appearance, words in order:
+    # ["eat", "tea", "tan"] gives [["eat", "tea"], ["tan"]]
+    groups = []
+    for w in words:
+        same = [g for g in groups if all(g[0].count(c) == w.count(c) for c in set(g[0] + w))]
+        if same:
+            same[0].append(w)
+            continue
+        groups.append([w])
+    return groups
+
+
+def oracle_kth_largest(a, k):
+    # the item v with fewer than k items above it and at least k at or above it (1 <= k <= len(a)):
+    # ([3, 2, 3, 1], 2) gives 3
+    return next(v for v in a if sum(x > v for x in a) < k <= sum(x >= v for x in a))
+
+
+def oracle_subarray_sums_total(a):
+    # sum of sum(a[i:j]) over every non-empty contiguous run: [1, 2] gives 1 + 2 + 3 = 6
+    n = len(a)
+    return sum(sum(a[i:j]) for i in range(n) for j in range(i + 1, n + 1))
+
+
+def oracle_odd_sum_subarrays(a):
+    # number of non-empty contiguous runs with an odd sum: [1, 2] gives 2 ([1] and [1, 2])
+    n = len(a)
+    return sum(1 for i in range(n) for j in range(i + 1, n + 1) if sum(a[i:j]) % 2 == 1)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -2252,6 +2362,161 @@ def discrete_log_worst(n: int, rng: random.Random) -> list[tuple]:
     # h = 0 is never a power of the unit 2 mod an odd p ~ n*n: the scan pays all
     # p ~ n^2 steps, baby-step giant-step ~2n
     return [(2, 0, n * n | 1)]
+
+
+def _rand_ints(rng: random.Random, lo: int, hi: int, size: int) -> list:
+    # a random int list of length 0..size
+    return [rng.randint(lo, hi) for _ in range(rng.randint(0, size))]
+
+
+def remove_all_cases(rng: random.Random) -> list[tuple]:
+    # mostly ints, sometimes NaN, True, a string or an unhashable list as an item or the target;
+    # then lists dense in the target; then lists past the replacement's 256-item cutoff with
+    # a few copies (in-place deletions) or many (one filtering pass), odd items included
+    pool = (0, 1, 2, 3, True, NAN, "a", UNHASHABLE, float("nan"))
+    short = [
+        ([rng.choice(pool) for _ in range(rng.randint(0, 12))], rng.choice(pool))
+        for _ in range(300)
+    ]
+    dense = [
+        ([rng.choice((0, 0, 1, True)) for _ in range(rng.randint(30, 90))], 0) for _ in range(40)
+    ]
+    long = [
+        (rng.sample([x] * copies + [rng.choice(pool) for _ in range(260)], 260 + copies), x)
+        for copies in (6, 12, 40, 70, 120, 200)
+        for x in (0, True, NAN)
+    ]
+    return short + dense + long
+
+
+def remove_all_worst(n: int, rng: random.Random) -> list[tuple]:
+    # every item is the target: each remove shifts the whole tail; targets in the back half:
+    # each `in` scans the front half first
+    return [([0] * n, 0), ([1] * (n // 2) + [0] * (n - n // 2), 0)]
+
+
+def first_positions_cases(rng: random.Random) -> list[tuple]:
+    # int lists with repeats and absent queries, plus odd items (1 == True, NaN, str, unhashable)
+    pool = (0, 1, 2, 3, 4, True, NAN, "a", UNHASHABLE)
+    cases = []
+    for _ in range(300):
+        odd = rng.random() < 0.2
+        pick = (lambda: rng.choice(pool)) if odd else (lambda: rng.randint(0, 6))
+        cases.append(
+            (
+                [pick() for _ in range(rng.randint(0, 12))],
+                [pick() for _ in range(rng.randint(0, 8))],
+            )
+        )
+    # past the replacement's cutoff: 16+ items and 16+ queries, ints and strings
+    for _ in range(40):
+        pool2 = (0, 1, 2, 3, "a", "b") if rng.random() < 0.5 else tuple(range(30))
+        a = [rng.choice(pool2) for _ in range(rng.randint(16, 40))]
+        cases.append((a, [rng.choice(pool2 + (99,)) for _ in range(rng.randint(16, 40))]))
+    return cases
+
+
+def first_positions_worst(n: int, rng: random.Random) -> list[tuple]:
+    # queries found at the far end, or absent: every lookup scans the list
+    return [(list(range(n)), list(range(n - 1, -1, -1))), (list(range(n)), list(range(n, 2 * n)))]
+
+
+def _distinct_chars(n: int) -> str:
+    # n distinct characters (CJK block): rindex of each scans back past every later one
+    return "".join(chr(CJK_BASE + i) for i in range(n))
+
+
+def partition_labels_cases(rng: random.Random) -> list[tuple]:
+    # short strings over a small alphabet, then strings past the replacement's
+    # PARTITION_CUTOFF: few distinct characters (one rindex each) and many (one enumerate pass)
+    short = [
+        ("".join(rng.choice("abcdef") for _ in range(rng.randint(0, 20))),) for _ in range(300)
+    ]
+    m = PARTITION_CUTOFF + 8
+    few = "".join(rng.choice("abcdefgh") for _ in range(m))
+    tail = "".join(rng.choice("xyz") for _ in range(m))
+    many = "".join(chr(CJK_BASE + rng.randrange(600)) for _ in range(m + 100))
+    return short + [(few,), ("ab" + tail + "ba",), (many,), (_distinct_chars(m),)]
+
+
+def partition_labels_worst(n: int, rng: random.Random) -> list[tuple]:
+    # distinct and doubled characters: each rindex walks back to the char itself. rindex runs
+    # in C and only loses past PARTITION_CUTOFF characters, so size n stands for
+    # PARTITION_SCALE * n characters: every ranking size (from 250) is past the cutoff
+    m = PARTITION_SCALE * n
+    return [(_distinct_chars(m),), ("".join(c + c for c in _distinct_chars(m // 2)),)]
+
+
+def long_int_cases(rng: random.Random) -> list[tuple]:
+    # short int lists, then lists past the replacements' size cutoffs (up to 30 items)
+    short = [(_rand_ints(rng, -5, 5, 14),) for _ in range(300)]
+    return short + [([rng.randint(-5, 5) for _ in range(rng.randint(12, 30))],) for _ in range(40)]
+
+
+def max_width_ramp_worst(n: int, rng: random.Random) -> list[tuple]:
+    # strictly decreasing: no ramp wider than 0, every pair is compared
+    return [(list(range(n, 0, -1)),)] + [(s,) for s in shapes(n, rng)]
+
+
+def distinct_in_windows_cases(rng: random.Random) -> list[tuple]:
+    # hashable items with 1 == True and NaN objects; k from 1 to past the end
+    pool = (0, 1, 2, 3, True, NAN, "a", float("nan"))
+    cases = []
+    for _ in range(300):
+        a = [rng.choice(pool) for _ in range(rng.randint(0, 12))]
+        cases.append((a, rng.randint(1, len(a) + 2)))
+    # windows of 16+ items, 16+ of them: past the replacement's cutoff
+    for _ in range(40):
+        a = [rng.choice(pool + tuple(range(4, 30))) for _ in range(rng.randint(32, 70))]
+        cases.append((a, rng.randint(16, len(a) - 15)))
+    return cases
+
+
+def anagram_starts_cases(rng: random.Random) -> list[tuple]:
+    # texts over a small alphabet so anagram windows occur; patterns from empty to past the
+    # text, then patterns of 16+ characters with 32+ windows (the replacement's cutoff)
+    short = [
+        (
+            "".join(rng.choice("abc") for _ in range(rng.randint(0, 14))),
+            "".join(rng.choice("abc") for _ in range(rng.randint(0, 5))),
+        )
+        for _ in range(300)
+    ]
+    long = [
+        (
+            "".join(rng.choice("ab") for _ in range(rng.randint(50, 70))),
+            "".join(rng.choice("ab") for _ in range(rng.randint(16, 18))),
+        )
+        for _ in range(40)
+    ]
+    return short + long
+
+
+def group_anagrams_cases(rng: random.Random) -> list[tuple]:
+    # short words over a small alphabet so anagrams and repeats occur; lists of 0..10 words,
+    # then 16..40 words (the replacement's cutoff)
+    return [
+        (
+            [
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 3)))
+                for _ in range(rng.randint(*sizes))
+            ],
+        )
+        for sizes in [(0, 10)] * 300 + [(16, 40)] * 40
+    ]
+
+
+def kth_largest_cases(rng: random.Random) -> list[tuple]:
+    # non-empty lists with ties, negatives, floats and 1 == True; any valid k
+    cases = []
+    for _ in range(300):
+        a = [rng.choice((rng.randint(-5, 5), 0.5, True)) for _ in range(rng.randint(1, 12))]
+        cases.append((a, rng.randint(1, len(a))))
+    # k >= 16: past the replacement's cutoff
+    for _ in range(40):
+        a = [rng.choice((rng.randint(-5, 5), 0.5, True)) for _ in range(rng.randint(16, 40))]
+        cases.append((a, rng.randint(16, len(a))))
+    return cases
 
 
 def oracle_a352881(n):
@@ -4626,5 +4891,158 @@ SPECS: dict[str, Spec] = {
         discrete_log_cases,
         discrete_log_worst,
         ProofDomain(nested=True),
+    ),
+    "remove_all": Spec(
+        "remove_all",
+        2,
+        "the items of a that are not x (list equality), in order (arguments a, x)",
+        oracle_remove_all,
+        # 1 == True, a shared NaN object (equal only to itself) and an unhashable item
+        lambda: ((a, x) for a in lists((0, 1, True, NAN), 0, 4) for x in (0, 1, NAN, UNHASHABLE)),
+        remove_all_cases,
+        remove_all_worst,
+        ProofDomain(with_target=True),
+        timed=True,
+    ),
+    "first_positions": Spec(
+        "first_positions",
+        2,
+        "for each query, the index of its first occurrence in a (list equality); -1 if absent",
+        oracle_first_positions,
+        lambda: ((a, q) for a in lists((0, 1, True), 0, 3) for q in lists((0, 1, 2, NAN), 0, 2)),
+        first_positions_cases,
+        first_positions_worst,
+        ProofDomain(with_list=True),
+        timed=True,
+        guarded=True,
+    ),
+    "partition_labels": Spec(
+        "partition_labels",
+        1,
+        "sizes of the most pieces the string splits into with no character in two pieces",
+        oracle_partition_labels,
+        lambda: (("".join(s),) for n in range(7) for s in itertools.product("abc", repeat=n)),
+        partition_labels_cases,
+        partition_labels_worst,
+        ProofDomain(nested=True),
+        timed=True,
+        guarded=True,
+    ),
+    "pivot_index": Spec(
+        "pivot_index",
+        1,
+        "smallest index whose left items sum to its right items; -1 if none",
+        oracle_pivot_index,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, True), 0, 5)),
+        long_int_cases,
+        # no pivot: both slice sums run in full at every index
+        lambda n, rng: [([1] * n,), (list(range(1, n + 1)),)],
+        ProofDomain(),
+        timed=True,
+        guarded=True,
+    ),
+    "subarray_min_sum": Spec(
+        "subarray_min_sum",
+        1,
+        "sum of the minimum of every non-empty contiguous run",
+        oracle_subarray_min_sum,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, True), 0, 5)),
+        long_int_cases,
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        ProofDomain(),
+        guarded=True,
+    ),
+    "max_width_ramp": Spec(
+        "max_width_ramp",
+        1,
+        "largest j - i with i <= j and a[i] <= a[j]; 0 for the empty list",
+        oracle_max_width_ramp,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, True), 0, 5)),
+        long_int_cases,
+        max_width_ramp_worst,
+        ProofDomain(),
+        guarded=True,
+    ),
+    "distinct_in_windows": Spec(
+        "distinct_in_windows",
+        2,
+        "number of distinct items in each length-k window (arguments a, k >= 1, hashable items)",
+        oracle_distinct_in_windows,
+        lambda: ((a, k) for a in lists((0, 1, True, NAN), 0, 4) for k in range(1, len(a) + 2)),
+        distinct_in_windows_cases,
+        # half-length windows: each set copies n / 2 items
+        lambda n, rng: [(list(range(n)), n // 2), ([0, 1] * (n // 2), n // 2)],
+        ProofDomain(with_k=True),
+        timed=True,
+    ),
+    "anagram_starts": Spec(
+        "anagram_starts",
+        2,
+        "start indices of the windows of s that are anagrams of p (arguments s, p)",
+        oracle_anagram_starts,
+        lambda: (
+            ("".join(s), "".join(p))
+            for n in range(6)
+            for s in itertools.product("ab", repeat=n)
+            for m in range(4)
+            for p in itertools.product("ab", repeat=m)
+        ),
+        anagram_starts_cases,
+        # pattern n/2 long in a text 3n/2 long: n + 1 windows, each sorted in full; at n = 50
+        # the replacement already passes its cutoffs (16 pattern chars, 32 windows)
+        lambda n, rng: [
+            ("a" * (n + n // 2), "a" * (n // 2)),
+            ("ab" * (3 * n // 4), "ba" * (n // 4)),
+        ],
+        ProofDomain(nested=True),
+        timed=True,
+        guarded=True,
+    ),
+    "group_anagrams": Spec(
+        "group_anagrams",
+        1,
+        "words with the same letter counts grouped, groups by first appearance, words in order",
+        oracle_group_anagrams,
+        lambda: ((w,) for w in lists(("", "a", "ab", "ba", "aab", "aba"), 0, 4)),
+        group_anagrams_cases,
+        # every word its own group: each word is compared with every earlier group
+        lambda n, rng: [([chr(CJK_BASE + i) for i in range(n)],)],
+        ProofDomain(nested=True),
+        guarded=True,
+    ),
+    "kth_largest": Spec(
+        "kth_largest",
+        2,
+        "the k-th largest item, duplicates counted (arguments a, 1 <= k <= len(a))",
+        oracle_kth_largest,
+        lambda: ((a, k) for a in lists((-1, 0, 1, True, 0.5), 1, 4) for k in range(1, len(a) + 1)),
+        kth_largest_cases,
+        # the median: k - 1 = n / 2 rounds of max + remove over the whole list
+        lambda n, rng: [(list(range(n)), n // 2), ([1] * n, n // 2)],
+        ProofDomain(with_k=True),
+        timed=True,
+        guarded=True,
+    ),
+    "subarray_sums_total": Spec(
+        "subarray_sums_total",
+        1,
+        "sum of the sums of every non-empty contiguous run",
+        oracle_subarray_sums_total,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, True), 0, 5)),
+        long_int_cases,
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        ProofDomain(),
+        guarded=True,
+    ),
+    "odd_sum_subarrays": Spec(
+        "odd_sum_subarrays",
+        1,
+        "number of non-empty contiguous runs with an odd sum",
+        oracle_odd_sum_subarrays,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, True), 0, 5)),
+        long_int_cases,
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        ProofDomain(),
+        guarded=True,
     ),
 }

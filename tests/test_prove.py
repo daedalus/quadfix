@@ -822,6 +822,40 @@ def test_interview_classic_proof_reports_unsupported_not_vacuous(spec, slow, dec
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
 
 
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("remove_all", "remove_all_while_in", "remove_all_once_decoy"),
+        ("pivot_index", "pivot_index_slices", "pivot_index_right_includes_decoy"),
+        ("subarray_min_sum", "subarray_min_sum_pairs", "subarray_min_sum_strict_decoy"),
+        ("max_width_ramp", "max_width_ramp_pairs", "max_width_ramp_argmin_decoy"),
+        ("kth_largest", "kth_largest_remove_max", "kth_largest_distinct_decoy"),
+        ("subarray_sums_total", "subarray_sums_total_pairs", "subarray_sums_total_short_decoy"),
+    ],
+)
+def test_list_problem_proof_finds_the_decoy_counterexample(spec, slow, decoy):
+    domain = acl.SPECS[spec].proof_domain
+    assert acl.prove_equivalent(lib(slow), lib(slow), domain, 3).status == "proved"  # control
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "counterexample"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("first_positions", "first_positions_index", "first_positions_last_decoy"),
+        ("partition_labels", "partition_labels_rindex", "partition_labels_first_decoy"),
+        ("distinct_in_windows", "distinct_in_windows_sets", "distinct_in_windows_stale_decoy"),
+        ("anagram_starts", "anagram_starts_sorted", "anagram_starts_set_decoy"),
+        ("group_anagrams", "group_anagrams_scan", "group_anagrams_set_decoy"),
+        ("odd_sum_subarrays", "odd_sum_subarrays_pairs", "odd_sum_subarrays_items_decoy"),
+    ],
+)
+def test_list_problem_proof_reports_unsupported(spec, slow, decoy):
+    # strings, hashing and `%` are out of reach of the symbolic lists
+    domain = acl.SPECS[spec].proof_domain
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
+
+
 def _wrapped_timeout():
     """f whose first call runs until the alarm, which comes out wrapped the way
     ctypes wraps it when it lands inside a z3 call: ctypes.ArgumentError, an

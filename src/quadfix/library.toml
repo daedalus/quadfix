@@ -10711,3 +10711,740 @@ def discrete_log_overwrite_decoy(g, h, p):
         gamma = gamma * factor % p
     return None
 '''
+
+# ---- remove_all ----------------------------------------------------------
+# Remove the target while it is still there: each `in` and each `remove` scans
+# from the front, so a list of targets costs O(n^2) inside C.
+[[impl]]
+name = "remove_all_while_in"
+spec = "remove_all"
+decoy = false
+src = '''
+def remove_all_while_in(a, x):
+    out = list(a)
+    while x in out:
+        out.remove(x)
+    return out
+'''
+
+# Below 256 items, and for the first 4 copies, the reference loop (its cost is small
+# there). Then in-place deletion with each scan resuming at the last one: x is appended as a
+# sentinel (matched by identity), so `index` always stops. Past 64 more copies the memmoves
+# would outgrow one comprehension, which filters the rest. Same identity-then-== test as `in`.
+[[impl]]
+name = "remove_all_filter"
+spec = "remove_all"
+decoy = false
+src = '''
+def remove_all_filter(a, x):
+    least = 256  # items below which the reference loop is cheap enough
+    plain = 4  # copies removed by the reference loop before switching
+    out = list(a)
+    if len(out) < least:
+        while x in out:
+            out.remove(x)
+        return out
+
+    while x in out:
+        if plain == 0:
+            break
+        out.remove(x)
+        plain -= 1
+    else:
+        return out
+
+    # sentinel at the end: index() finds x there at the latest
+    deletes = 64  # further copies up to which in-place deletion beats one filtering pass
+    out.append(x)
+    end = len(out) - 1
+    pos = out.index(x)
+    for _ in range(deletes):
+        if pos == end:
+            out.pop()
+            return out
+        del out[pos]
+        end -= 1
+        pos = out.index(x, pos)
+    if pos == end:
+        out.pop()
+        return out
+
+    # many copies: one pass over the unscanned rest, sentinel excluded
+    out[pos:] = [y for y in out[pos:end] if not (y is x or y == x)]
+    return out
+'''
+
+# Removes only the first copy: ([1, 1], 1) gives [1], not [].
+[[impl]]
+name = "remove_all_once_decoy"
+spec = "remove_all"
+decoy = true
+src = '''
+def remove_all_once_decoy(a, x):
+    out = list(a)
+    if x in out:
+        out.remove(x)
+    return out
+'''
+
+# ---- first_positions -----------------------------------------------------
+# One `index` scan per query.
+[[impl]]
+name = "first_positions_index"
+spec = "first_positions"
+decoy = false
+src = '''
+def first_positions_index(a, queries):
+    out = []
+    for q in queries:
+        if q in a:
+            out.append(a.index(q))
+        else:
+            out.append(-1)
+    return out
+'''
+
+# First index of every item from one dict built in C (pairs fed last to first, so the
+# first index is written last), then a lookup per query. Exact int/str items only (NaN,
+# 1 == True, floats and unhashables keep the scan), and only from 24 items and 24 queries:
+# below that the C index scans are cheaper than building the dict.
+[[impl]]
+name = "first_positions_dict"
+spec = "first_positions"
+decoy = false
+src = '''
+def first_positions_dict(a, queries):
+    least = 24  # items and queries below which the index scans win
+    if (
+        len(a) < least
+        or len(queries) < least
+        or not {*map(type, a), *map(type, queries)} <= {int, str}
+    ):
+        out = []
+        for q in queries:
+            if q in a:
+                out.append(a.index(q))
+            else:
+                out.append(-1)
+        return out
+
+    first = dict(zip(reversed(a), range(len(a) - 1, -1, -1)))
+    return [first.get(q, -1) for q in queries]
+'''
+
+# Plain assignment keeps the last index: ([1, 1], [1]) gives [1], not [0].
+[[impl]]
+name = "first_positions_last_decoy"
+spec = "first_positions"
+decoy = true
+src = '''
+def first_positions_last_decoy(a, queries):
+    pos = {y: i for i, y in enumerate(a)}
+    return [pos.get(q, -1) for q in queries]
+'''
+
+# ---- partition_labels ----------------------------------------------------
+# Greedy cut, with each character's last position found by `rindex`: O(n) per character.
+[[impl]]
+name = "partition_labels_rindex"
+spec = "partition_labels"
+decoy = false
+src = '''
+def partition_labels_rindex(s):
+    out = []
+    start = end = 0
+    for i, c in enumerate(s):
+        end = max(end, s.rindex(c))
+        if i == end:
+            out.append(i - start + 1)
+            start = i + 1
+    return out
+'''
+
+# Same greedy cut over a last-position table. rindex runs in C, so the scan only loses past
+# ~12000 characters: below that, or for anything but exact str, the rindex scan runs. Few
+# distinct characters: one rindex each; many: one enumerate pass.
+[[impl]]
+name = "partition_labels_last"
+spec = "partition_labels"
+decoy = false
+src = '''
+def partition_labels_last(s):
+    least = 12288  # characters below which the C rindex scan wins
+    few = 256  # distinct characters up to which a rindex per character is cheaper
+    if len(s) < least or s.__class__ is not str:
+        out = []
+        start = end = 0
+        for i, c in enumerate(s):
+            end = max(end, s.rindex(c))
+            if i == end:
+                out.append(i - start + 1)
+                start = i + 1
+        return out
+
+    chars = set(s)
+    if len(chars) <= few:
+        last = {c: s.rindex(c) for c in chars}
+    else:
+        last = {c: i for i, c in enumerate(s)}
+    out = []
+    start = end = 0
+    for i, c in enumerate(s):
+        if last[c] > end:
+            end = last[c]
+        if i == end:
+            out.append(i - start + 1)
+            start = i + 1
+    return out
+'''
+
+# First position instead of the last: the piece never closes. "aa" gives [1], not [2].
+[[impl]]
+name = "partition_labels_first_decoy"
+spec = "partition_labels"
+decoy = true
+src = '''
+def partition_labels_first_decoy(s):
+    first = {}
+    for i, c in enumerate(s):
+        first.setdefault(c, i)
+    out = []
+    start = end = 0
+    for i, c in enumerate(s):
+        end = max(end, first[c])
+        if i == end:
+            out.append(i - start + 1)
+            start = i + 1
+    return out
+'''
+
+# ---- pivot_index ---------------------------------------------------------
+# Both side sums sliced afresh at every index.
+[[impl]]
+name = "pivot_index_slices"
+spec = "pivot_index"
+decoy = false
+src = '''
+def pivot_index_slices(a):
+    for i in range(len(a)):
+        if sum(a[:i]) == sum(a[i + 1 :]):
+            return i
+    return -1
+'''
+
+# Running left sum against total - left - a[i]. Exact int/bool items only (float sums
+# depend on the order of addition), from 4 items (below that the slices are cheaper);
+# anything else keeps the slices.
+[[impl]]
+name = "pivot_index_running"
+spec = "pivot_index"
+decoy = false
+src = '''
+def pivot_index_running(a):
+    least = 4  # items below which the slice sums win
+    if len(a) < least or not {*map(type, a)} <= {int, bool}:
+        for i in range(len(a)):
+            if sum(a[:i]) == sum(a[i + 1 :]):
+                return i
+        return -1
+
+    total = sum(a)
+    left = 0
+    for i, x in enumerate(a):
+        if left == total - left - x:
+            return i
+        left += x
+    return -1
+'''
+
+# Counts a[i] in the right side: [1] gives -1, not 0.
+[[impl]]
+name = "pivot_index_right_includes_decoy"
+spec = "pivot_index"
+decoy = true
+src = '''
+def pivot_index_right_includes_decoy(a):
+    total = sum(a)
+    left = 0
+    for i, x in enumerate(a):
+        if left == total - left:
+            return i
+        left += x
+    return -1
+'''
+
+# ---- subarray_min_sum ----------------------------------------------------
+# Every start, every end, with a running minimum: n^2 / 2 steps.
+[[impl]]
+name = "subarray_min_sum_pairs"
+spec = "subarray_min_sum"
+decoy = false
+src = '''
+def subarray_min_sum_pairs(a):
+    total = 0
+    for i in range(len(a)):
+        low = a[i]
+        for j in range(i, len(a)):
+            low = min(low, a[j])
+            total += low
+    return total
+'''
+
+# Each a[i] is the minimum of (i - left) * (right - i) runs, left the previous strictly
+# smaller index and right the next smaller-or-equal one (ties go to the leftmost copy),
+# both from one monotonic stack pass. Exact int/bool items from 12 items only (below that
+# the pairs are cheaper); anything else keeps the scan.
+[[impl]]
+name = "subarray_min_sum_stack"
+spec = "subarray_min_sum"
+decoy = false
+src = '''
+def subarray_min_sum_stack(a):
+    least = 12  # items below which the pair scan wins
+    n = len(a)
+    if n < least or not {*map(type, a)} <= {int, bool}:
+        total = 0
+        for i in range(n):
+            low = a[i]
+            for j in range(i, n):
+                low = min(low, a[j])
+                total += low
+        return total
+
+    # left[i]: previous index with a smaller value; right[i]: next index with a value <= a[i]
+    left = [-1] * n
+    right = [n] * n
+    stack = []
+    for i in range(n):
+        while stack and a[stack[-1]] >= a[i]:
+            right[stack.pop()] = i
+        left[i] = stack[-1] if stack else -1
+        stack.append(i)
+    return sum(a[i] * (i - left[i]) * (right[i] - i) for i in range(n))
+'''
+
+# Strict on both sides: a run of equal minima is counted once per copy. [1, 1] gives 4, not 3.
+[[impl]]
+name = "subarray_min_sum_strict_decoy"
+spec = "subarray_min_sum"
+decoy = true
+src = '''
+def subarray_min_sum_strict_decoy(a):
+    n = len(a)
+    left = [-1] * n
+    right = [n] * n
+    stack = []
+    for i in range(n):
+        while stack and a[stack[-1]] > a[i]:
+            right[stack.pop()] = i
+        left[i] = stack[-1] if stack else -1
+        stack.append(i)
+    stack = []
+    for i in range(n):
+        while stack and a[stack[-1]] >= a[i]:
+            stack.pop()
+        left[i] = stack[-1] if stack else -1
+        stack.append(i)
+    return sum(a[i] * (i - left[i]) * (right[i] - i) for i in range(n))
+'''
+
+# ---- max_width_ramp ------------------------------------------------------
+# Every pair i <= j.
+[[impl]]
+name = "max_width_ramp_pairs"
+spec = "max_width_ramp"
+decoy = false
+src = '''
+def max_width_ramp_pairs(a):
+    best = 0
+    for i in range(len(a)):
+        for j in range(i, len(a)):
+            if a[i] <= a[j] and j - i > best:
+                best = j - i
+    return best
+'''
+
+# Only a strict prefix minimum can start the widest ramp: stack those, then walk j from the
+# right, popping every start a[j] covers (a later j can only be narrower for it).
+# Exact int/bool items (a NaN breaks the order) from 12 items only (below that the pairs
+# are cheaper); anything else keeps the scan.
+[[impl]]
+name = "max_width_ramp_stack"
+spec = "max_width_ramp"
+decoy = false
+src = '''
+def max_width_ramp_stack(a):
+    least = 12  # items below which the pair scan wins
+    n = len(a)
+    if n < least or not {*map(type, a)} <= {int, bool}:
+        best = 0
+        for i in range(n):
+            for j in range(i, n):
+                if a[i] <= a[j] and j - i > best:
+                    best = j - i
+        return best
+
+    # starts: indices of strict prefix minima, values decreasing
+    starts = []
+    for i in range(n):
+        if not starts or a[i] < a[starts[-1]]:
+            starts.append(i)
+    best = 0
+    for j in range(n - 1, -1, -1):
+        while starts and a[starts[-1]] <= a[j]:
+            best = max(best, j - starts.pop())
+    return best
+'''
+
+# Greedy from the running minimum only: [1, 0, 1] gives 1, not 2 (the start 0 is forgotten).
+[[impl]]
+name = "max_width_ramp_argmin_decoy"
+spec = "max_width_ramp"
+decoy = true
+src = '''
+def max_width_ramp_argmin_decoy(a):
+    best = 0
+    low = 0
+    for j in range(len(a)):
+        if a[j] < a[low]:
+            low = j
+        elif j - low > best:
+            best = j - low
+    return best
+'''
+
+# ---- distinct_in_windows -------------------------------------------------
+# A set of every window: O(k) per window.
+[[impl]]
+name = "distinct_in_windows_sets"
+spec = "distinct_in_windows"
+decoy = false
+src = '''
+def distinct_in_windows_sets(a, k):
+    return [len(set(a[i : i + k])) for i in range(len(a) - k + 1)]
+'''
+
+# Counts of the window's items, one in and one out per step; an item whose count drops to
+# 0 is deleted, so the dict size is the distinct count. Same hashing as set(). An int k
+# from 16, with at least 16 windows, only: below that the per-window sets (in C) are
+# cheaper; anything else keeps the sets.
+[[impl]]
+name = "distinct_in_windows_counts"
+spec = "distinct_in_windows"
+decoy = false
+src = '''
+def distinct_in_windows_counts(a, k):
+    least = 16  # window size and window count below which the sets win
+    if k.__class__ is not int or k < least or len(a) - k + 1 < least:
+        return [len(set(a[i : i + k])) for i in range(len(a) - k + 1)]
+
+    counts = {}
+    out = []
+    for j, x in enumerate(a):
+        counts[x] = counts.get(x, 0) + 1
+        if j >= k:
+            old = a[j - k]
+            counts[old] -= 1
+            if counts[old] == 0:
+                del counts[old]
+        if j >= k - 1:
+            out.append(len(counts))
+    return out
+'''
+
+# Never deletes a count that drops to 0: ([1, 2], 1) gives [1, 2], not [1, 1].
+[[impl]]
+name = "distinct_in_windows_stale_decoy"
+spec = "distinct_in_windows"
+decoy = true
+src = '''
+def distinct_in_windows_stale_decoy(a, k):
+    counts = {}
+    out = []
+    for j, x in enumerate(a):
+        counts[x] = counts.get(x, 0) + 1
+        if j >= k:
+            counts[a[j - k]] -= 1
+        if j >= k - 1:
+            out.append(len(counts))
+    return out
+'''
+
+# ---- anagram_starts ------------------------------------------------------
+# Sort every window and compare with the sorted pattern: O(m log m) per window.
+[[impl]]
+name = "anagram_starts_sorted"
+spec = "anagram_starts"
+decoy = false
+src = '''
+def anagram_starts_sorted(s, p):
+    target = sorted(p)
+    m = len(p)
+    return [i for i in range(len(s) - m + 1) if sorted(s[i : i + m]) == target]
+'''
+
+# Window count minus pattern count per character, and how many characters are off; one
+# character in and one out per step, so a window is an anagram when none is off.
+# Exact str arguments with a pattern of 16+ characters and 32+ windows only: below that
+# the sorts (in C) are cheaper; anything else keeps the sorting.
+[[impl]]
+name = "anagram_starts_sliding"
+spec = "anagram_starts"
+decoy = false
+src = '''
+def anagram_starts_sliding(s, p):
+    least = 16  # pattern length below which sorting wins
+    windows = 32  # window count below which sorting wins
+    m, n = len(p), len(s)
+    if m < least or n - m + 1 < windows or s.__class__ is not str or p.__class__ is not str:
+        target = sorted(p)
+        return [i for i in range(n - m + 1) if sorted(s[i : i + m]) == target]
+
+    # delta[c] = count in the window - count in p; off = number of c with delta[c] != 0
+    delta = {}
+    for c in p:
+        delta[c] = delta.get(c, 0) - 1
+    for c in s[:m]:
+        delta[c] = delta.get(c, 0) + 1
+    off = sum(1 for v in delta.values() if v)
+    out = [0] if off == 0 else []
+    for i in range(m, n):
+        for c, step in ((s[i], 1), (s[i - m], -1)):
+            v = delta.get(c, 0)
+            off -= v != 0
+            v += step
+            off += v != 0
+            delta[c] = v
+        if off == 0:
+            out.append(i - m + 1)
+    return out
+'''
+
+# Compares the sets of characters, not their counts: ("aab", "abb") gives [0], not [].
+[[impl]]
+name = "anagram_starts_set_decoy"
+spec = "anagram_starts"
+decoy = true
+src = '''
+def anagram_starts_set_decoy(s, p):
+    m = len(p)
+    target = set(p)
+    return [i for i in range(len(s) - m + 1) if set(s[i : i + m]) == target]
+'''
+
+# ---- group_anagrams ------------------------------------------------------
+# Compare every word with the first word of every group so far.
+[[impl]]
+name = "group_anagrams_scan"
+spec = "group_anagrams"
+decoy = false
+src = '''
+def group_anagrams_scan(words):
+    groups = []
+    for w in words:
+        for g in groups:
+            if sorted(g[0]) == sorted(w):
+                g.append(w)
+                break
+        else:
+            groups.append([w])
+    return groups
+'''
+
+# A dict keyed by the sorted letters; insertion order keeps groups by first appearance.
+# Exact str words from 16 words only (below that the scan is cheaper); anything else keeps
+# the scan.
+[[impl]]
+name = "group_anagrams_dict"
+spec = "group_anagrams"
+decoy = false
+src = '''
+def group_anagrams_dict(words):
+    least = 16  # words below which the group scan wins
+    if len(words) < least or not {*map(type, words)} <= {str}:
+        groups = []
+        for w in words:
+            for g in groups:
+                if sorted(g[0]) == sorted(w):
+                    g.append(w)
+                    break
+            else:
+                groups.append([w])
+        return groups
+
+    groups = {}
+    for w in words:
+        groups.setdefault("".join(sorted(w)), []).append(w)
+    return list(groups.values())
+'''
+
+# Keyed by the set of letters, not their counts: ["a", "aa"] gives [["a", "aa"]].
+[[impl]]
+name = "group_anagrams_set_decoy"
+spec = "group_anagrams"
+decoy = true
+src = '''
+def group_anagrams_set_decoy(words):
+    groups = {}
+    for w in words:
+        groups.setdefault(frozenset(w), []).append(w)
+    return list(groups.values())
+'''
+
+# ---- kth_largest ---------------------------------------------------------
+# Remove the maximum k - 1 times: O(nk).
+[[impl]]
+name = "kth_largest_remove_max"
+spec = "kth_largest"
+decoy = false
+src = '''
+def kth_largest_remove_max(a, k):
+    rest = list(a)
+    for _ in range(k - 1):
+        rest.remove(max(rest))
+    return max(rest)
+'''
+
+# A k-item heap over the list: O(n log k). nlargest is a stable descending sort's prefix,
+# the same order repeated max/remove produces. Exact int/bool/non-NaN float items and an
+# int 16 <= k <= len(a) only: below k = 16 the k passes of max (in C) are cheaper;
+# anything else keeps the loop.
+[[impl]]
+name = "kth_largest_heap"
+spec = "kth_largest"
+decoy = false
+src = '''
+def kth_largest_heap(a, k):
+    least = 16  # k below which repeated max/remove wins
+    if (
+        k.__class__ is not int
+        or not least <= k <= len(a)
+        or not {*map(type, a)} <= {int, bool, float}
+        or (float in {*map(type, a)} and not all(x == x for x in a))
+    ):
+        rest = list(a)
+        for _ in range(k - 1):
+            rest.remove(max(rest))
+        return max(rest)
+
+    return heapq.nlargest(k, a)[-1]
+'''
+
+# Drops duplicates first: ([1, 1], 2) raises IndexError, not 1.
+[[impl]]
+name = "kth_largest_distinct_decoy"
+spec = "kth_largest"
+decoy = true
+src = '''
+def kth_largest_distinct_decoy(a, k):
+    return sorted(set(a), reverse=True)[k - 1]
+'''
+
+# ---- subarray_sums_total -------------------------------------------------
+# Every start, every end, with a running sum.
+[[impl]]
+name = "subarray_sums_total_pairs"
+spec = "subarray_sums_total"
+decoy = false
+src = '''
+def subarray_sums_total_pairs(a):
+    total = 0
+    for i in range(len(a)):
+        run = 0
+        for j in range(i, len(a)):
+            run += a[j]
+            total += run
+    return total
+'''
+
+# a[i] lies in (i + 1) * (n - i) runs: i + 1 starts, n - i ends. Exact int/bool items from
+# 8 items only (below that the pairs are cheaper); anything else keeps the scan.
+[[impl]]
+name = "subarray_sums_total_closed"
+spec = "subarray_sums_total"
+decoy = false
+src = '''
+def subarray_sums_total_closed(a):
+    least = 8  # items below which the pair scan wins
+    n = len(a)
+    if n < least or not {*map(type, a)} <= {int, bool}:
+        total = 0
+        for i in range(n):
+            run = 0
+            for j in range(i, n):
+                run += a[j]
+                total += run
+        return total
+
+    return sum(x * (i + 1) * (n - i) for i, x in enumerate(a))
+'''
+
+# One end too few: [1] gives 0, not 1.
+[[impl]]
+name = "subarray_sums_total_short_decoy"
+spec = "subarray_sums_total"
+decoy = true
+src = '''
+def subarray_sums_total_short_decoy(a):
+    n = len(a)
+    return sum(x * (i + 1) * (n - i - 1) for i, x in enumerate(a))
+'''
+
+# ---- odd_sum_subarrays ---------------------------------------------------
+# Every start, every end, with a running sum.
+[[impl]]
+name = "odd_sum_subarrays_pairs"
+spec = "odd_sum_subarrays"
+decoy = false
+src = '''
+def odd_sum_subarrays_pairs(a):
+    count = 0
+    for i in range(len(a)):
+        run = 0
+        for j in range(i, len(a)):
+            run += a[j]
+            if run % 2 == 1:
+                count += 1
+    return count
+'''
+
+# A run is odd iff its two bounding prefix sums differ in parity: count prefixes of each
+# parity so far (the empty prefix is even). Exact int/bool items from 4 items only (below
+# that the pairs are cheaper); anything else keeps the scan.
+[[impl]]
+name = "odd_sum_subarrays_parity"
+spec = "odd_sum_subarrays"
+decoy = false
+src = '''
+def odd_sum_subarrays_parity(a):
+    least = 4  # items below which the pair scan wins
+    if len(a) < least or not {*map(type, a)} <= {int, bool}:
+        count = 0
+        for i in range(len(a)):
+            run = 0
+            for j in range(i, len(a)):
+                run += a[j]
+                if run % 2 == 1:
+                    count += 1
+        return count
+
+    # seen[p]: prefixes so far with parity p
+    seen = [1, 0]
+    prefix = 0
+    count = 0
+    for x in a:
+        prefix = (prefix + x) % 2
+        count += seen[1 - prefix]
+        seen[prefix] += 1
+    return count
+'''
+
+# Counts odd items, not odd runs: [1, 2] gives 1, not 2.
+[[impl]]
+name = "odd_sum_subarrays_items_decoy"
+spec = "odd_sum_subarrays"
+decoy = true
+src = '''
+def odd_sum_subarrays_items_decoy(a):
+    return sum(1 for x in a if x % 2 == 1)
+'''
