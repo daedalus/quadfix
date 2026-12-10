@@ -261,6 +261,7 @@ HAND = [
     ("divisor_power_summatory", (6, 2, 10**9), 113),  # 1 + 5 + 10 + 21 + 26 + 50
     ("floor_div_sum", (4,), 8),  # tau(1..4) = 1, 2, 2, 3
     ("block_fill_count", (7,), 17),  # Euler 114: a row of seven
+    ("aliquot_sums_upto", (6,), [0, 0, 1, 1, 3, 1, 6]),  # 6 = 1 + 2 + 3
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

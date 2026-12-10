@@ -12321,3 +12321,66 @@ def block_fill_count_long_prefix_decoy(n):
 
     return ways[n]
 '''
+
+# ---- aliquot_sums_upto ---------------------------------------------------
+# Euler p21 prop_div: k // i for every i in 2..k dividing k, O(k) per k, O(n^2).
+[[impl]]
+name = "aliquot_sums_upto_scan"
+spec = "aliquot_sums_upto"
+decoy = false
+src = '''
+def aliquot_sums_upto_scan(n):
+    out = []
+    for k in range(n + 1):
+        total = 0
+        for i in range(2, k + 1):
+            if k % i == 0:
+                total += k // i
+
+        out.append(total)
+
+    return out
+'''
+
+# Divisor sieve: each d <= n/2 added to its multiples 2d, 3d, ..., O(n log n).
+# Exact ints only; anything else keeps the scan.
+[[impl]]
+name = "aliquot_sums_upto_sieve"
+spec = "aliquot_sums_upto"
+decoy = false
+src = '''
+def aliquot_sums_upto_sieve(n):
+    if type(n) is not int:
+        out = []
+        for k in range(n + 1):
+            total = 0
+            for i in range(2, k + 1):
+                if k % i == 0:
+                    total += k // i
+
+            out.append(total)
+
+        return out
+
+    sums = [0] * (n + 1)
+    for d in range(1, n // 2 + 1):
+        for m in range(2 * d, n + 1, d):
+            sums[m] += d
+
+    return sums
+'''
+
+# Each k counts itself (sigma instead of s): 1 gives [0, 1], not [0, 0].
+[[impl]]
+name = "aliquot_sums_upto_self_decoy"
+spec = "aliquot_sums_upto"
+decoy = true
+src = '''
+def aliquot_sums_upto_self_decoy(n):
+    sums = [0] * (n + 1)
+    for d in range(1, n + 1):
+        for m in range(d, n + 1, d):
+            sums[m] += d
+
+    return sums
+'''
