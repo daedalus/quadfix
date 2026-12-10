@@ -12896,3 +12896,89 @@ def radicals_upto_per_power_decoy(n):
 
     return rad
 '''
+
+# ---- first_n_primes ------------------------------------------------------
+# Euler p7 / prime_sieve(l): each candidate tried against every prime found so far,
+# O(n^2 log n) remainders for the first n primes.
+[[impl]]
+name = "first_n_primes_trial"
+spec = "first_n_primes"
+decoy = false
+src = '''
+def first_n_primes_trial(n):
+    primes = []
+    p = 2
+    while len(primes) < n:
+        for q in primes:
+            if p % q == 0:
+                break
+        else:
+            primes.append(p)
+
+        p += 1
+
+    return primes
+'''
+
+# Sieve of Eratosthenes to Rosser's bound p_n < n (ln n + ln ln n) (n >= 6), then the first n,
+# O(n log n log log n); n < 6 from a table. Exact ints only; anything else keeps the trial loop.
+[[impl]]
+name = "first_n_primes_sieve"
+spec = "first_n_primes"
+decoy = false
+src = '''
+def first_n_primes_sieve(n):
+    if type(n) is not int:
+        primes = []
+        p = 2
+        while len(primes) < n:
+            for q in primes:
+                if p % q == 0:
+                    break
+            else:
+                primes.append(p)
+
+            p += 1
+
+        return primes
+
+    if n < 6:
+        return [2, 3, 5, 7, 11][: max(n, 0)]
+
+    from math import isqrt, log
+
+    limit = int(n * (log(n) + log(log(n))))
+    flags = bytearray([1]) * (limit + 1)
+    flags[0] = flags[1] = 0
+    for p in range(2, isqrt(limit) + 1):
+        if flags[p]:
+            flags[p * p :: p] = bytes(len(range(p * p, limit + 1, p)))
+
+    return [p for p in range(limit + 1) if flags[p]][:n]
+'''
+
+# Rosser's bound used below n = 6, where it does not hold: 2 sieves to 0 and gives [],
+# not [2, 3].
+[[impl]]
+name = "first_n_primes_small_bound_decoy"
+spec = "first_n_primes"
+decoy = true
+src = '''
+def first_n_primes_small_bound_decoy(n):
+    if n < 2:
+        return [2][: max(n, 0)]
+
+    from math import isqrt, log
+
+    limit = int(n * (log(n) + log(log(n))))
+    flags = bytearray([1]) * (limit + 1)
+    flags[0] = 0
+    if limit >= 1:
+        flags[1] = 0
+
+    for p in range(2, isqrt(limit) + 1):
+        if flags[p]:
+            flags[p * p :: p] = bytes(len(range(p * p, limit + 1, p)))
+
+    return [p for p in range(limit + 1) if flags[p]][:n]
+'''

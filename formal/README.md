@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 169 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 170 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -134,6 +134,7 @@ two ways:
 | `MobiusUpto` | `mobius_upto_linear` / `mobius_upto_no_square_decoy` (`MobiusUpto_decoy.cfg`) | an unstruck `i` is prime, entries below `i` are final and = the defining-sum μ, output = oracle, termination; every `n <= 30`, the inner prime loop one step per prime |
 | `SmallestFactorUpto` | `smallest_factor_upto_sieve` / `smallest_factor_upto_largest_decoy` (`SmallestFactorUpto_decoy.cfg`) | a claimed entry is the smallest prime factor, unclaimed entries have no prime factor below `p`, output = oracle, termination; every `n <= 40` |
 | `RadicalsUpto` | `radicals_upto_sieve` / `radicals_upto_per_power_decoy` (`RadicalsUpto_decoy.cfg`) | an entry still 1 at `p` is prime, after the primes below `p` every entry = the product of its prime factors below `p`, output = oracle, termination; every `n <= 30` |
+| `FirstNPrimes` | `first_n_primes_sieve` / `first_n_primes_small_bound_decoy` (`FirstNPrimes_decoy.cfg`) | primes are never struck and struck numbers are composite, the bound leaves at least `n` primes, output = the first `n` primes, termination; every `n <= 25`, the float bound `int(n (ln n + ln ln n))` given as a table computed by the impl's own expression (TLA+ has no logarithm) |
 | `PrimesUpto` | `primes_eratosthenes` / striking from `p` (`PrimesUpto_decoy.cfg`) | a prime is never struck, struck numbers are composite, flags = the oracle's primes when the loop ends, termination; the trial-division branch below 16 is the reference loop and is not modelled |
 | `TransitiveClosure` | `closure_bitset` / `closure_swapped_order_decoy` (`TransitiveClosure_decoy.cfg`) | rows at stage k + 1 above the cursor and stage k below it (the Warshall recurrence), final rows = the oracle's walks of >= 1 edges, termination; rows are sets of columns, the big-int OR is a union |
 | `MaxSubarrayNinf` | `subninf_kadane` (int path) / `subninf_zero_decoy` (`MaxSubarrayNinf_decoy.cfg`) | `-inf` until an element is scanned, best = oracle on every prefix, run = best run ending at the last element, termination |
@@ -412,6 +413,7 @@ java -cp tla2tools.jar tlc2.TLC -config TotientsUpto_decoy.cfg TotientsUpto.tla 
 java -cp tla2tools.jar tlc2.TLC -config MobiusUpto_decoy.cfg MobiusUpto.tla # FinalCorrect, n = 4 (no square μ(4) = 1, oracle 0)
 java -cp tla2tools.jar tlc2.TLC -config SmallestFactorUpto_decoy.cfg SmallestFactorUpto.tla # FinalCorrect, n = 6 (largest 3, oracle 2)
 java -cp tla2tools.jar tlc2.TLC -config RadicalsUpto_decoy.cfg RadicalsUpto.tla # FinalCorrect, n = 4 (per power 4, oracle 2)
+java -cp tla2tools.jar tlc2.TLC -config FirstNPrimes_decoy.cfg FirstNPrimes.tla # FinalCorrect, n = 2 (bound 0 gives [], oracle [2, 3])
 java -cp tla2tools.jar tlc2.TLC -config PrimesUpto_decoy.cfg PrimesUpto.tla # PrimesKept, n = 4
 java -cp tla2tools.jar tlc2.TLC -config TransitiveClosure_decoy.cfg TransitiveClosure.tla # FinalCorrect, a 3-cycle
 java -cp tla2tools.jar tlc2.TLC -config MaxSubarrayNinf_decoy.cfg MaxSubarrayNinf.tla # BestIsOracle, the empty list

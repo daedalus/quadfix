@@ -2024,6 +2024,17 @@ def oracle_radicals_upto(n):
     ]
 
 
+def oracle_first_n_primes(n):
+    # the first n primes in order, k prime iff no d in 2..isqrt(k) divides it (Euler 7,
+    # OEIS A000040): 5 gives [2, 3, 5, 7, 11], n <= 0 gives []
+    out, k = [], 2
+    while len(out) < n:
+        if all(k % d for d in range(2, math.isqrt(k) + 1)):
+            out.append(k)
+        k += 1
+    return out
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5440,5 +5451,17 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 200),) for _ in range(30)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "first_n_primes": Spec(
+        "first_n_primes",
+        1,
+        "the first n primes in ascending order (n <= 0 gives [])",
+        oracle_first_n_primes,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        # the trip count of `while len(primes) < n` depends on the primes found: symbolic
+        # execution on an int n never bounds it, so --prove reports unsupported up front
+        ProofDomain(nested=True),
     ),
 }

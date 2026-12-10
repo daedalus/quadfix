@@ -904,6 +904,7 @@ EULER_UNSUPPORTED = [
     ("mobius_upto", "mobius_upto_trial", "mobius_upto_no_square_decoy"),
     ("smallest_factor_upto", "smallest_factor_upto_trial", "smallest_factor_upto_largest_decoy"),
     ("radicals_upto", "radicals_upto_trial", "radicals_upto_per_power_decoy"),
+    ("first_n_primes", "first_n_primes_trial", "first_n_primes_small_bound_decoy"),
 ]
 
 
