@@ -13716,3 +13716,73 @@ def gcd_pair_sum_off_diagonal_decoy(n):
 
     return total
 '''
+
+# ---- coprime_pair_count ---------------------------------------------------
+# Euler p355 Co: gcd over combinations(1..n, 2), O(n^2 log n).
+[[impl]]
+name = "coprime_pair_count_pairs"
+spec = "coprime_pair_count"
+decoy = false
+src = '''
+def coprime_pair_count_pairs(n):
+    from itertools import combinations
+    from math import gcd
+
+    c = 0
+    for s in combinations(range(1, n + 1), 2):
+        if gcd(*s) == 1:
+            c += 1
+
+    return c
+'''
+
+# For each j the coprime i < j number phi(j) (j >= 2), so the count is
+# phi(2) + ... + phi(n) from one totient sieve, O(n log log n).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "coprime_pair_count_totient"
+spec = "coprime_pair_count"
+decoy = false
+src = '''
+def coprime_pair_count_totient(n):
+    if type(n) is not int:
+        from itertools import combinations
+        from math import gcd
+
+        c = 0
+        for s in combinations(range(1, n + 1), 2):
+            if gcd(*s) == 1:
+                c += 1
+
+        return c
+
+    if n < 2:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    return sum(phi[2:])
+'''
+
+# phi(1) = 1 counted too, as if (1, 1) were a pair i < j: 1 gives 1, not 0.
+[[impl]]
+name = "coprime_pair_count_with_one_decoy"
+spec = "coprime_pair_count"
+decoy = true
+src = '''
+def coprime_pair_count_with_one_decoy(n):
+    if n < 1:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    return sum(phi[1:])
+'''

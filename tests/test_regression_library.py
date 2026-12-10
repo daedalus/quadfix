@@ -276,6 +276,7 @@ HAND = [
     ("cube_full_divisor_count", (16,), 19),  # Euler 694: 1, 8, 16
     ("eight_divisor_count", (100,), 10),  # Euler 501: f(100) = 10
     ("gcd_pair_sum", (10,), 122),  # Euler 625: G(10) = 122
+    ("coprime_pair_count", (10,), 31),  # phi(2) + ... + phi(10)
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

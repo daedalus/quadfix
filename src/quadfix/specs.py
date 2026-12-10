@@ -2100,6 +2100,12 @@ def oracle_gcd_pair_sum(n):
     return sum(math.gcd(i, j) for j in range(1, n + 1) for i in range(1, j + 1))
 
 
+def oracle_coprime_pair_count(n):
+    # pairs 1 <= i < j <= n with gcd(i, j) = 1 (Euler 355's Co): 4 gives
+    # (1,2) (1,3) (1,4) (2,3) (3,4) = 5
+    return sum(1 for j in range(2, n + 1) for i in range(1, j) if math.gcd(i, j) == 1)
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5606,6 +5612,17 @@ SPECS: dict[str, Spec] = {
         lambda: ((n,) for n in range(-2, 41)),
         # the pair scan runs about N^2 lines: 400 stays inside the identify budget
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "coprime_pair_count": Spec(
+        "coprime_pair_count",
+        1,
+        "how many pairs 1 <= i < j <= n have gcd(i, j) = 1",
+        oracle_coprime_pair_count,
+        lambda: ((n,) for n in range(-2, 31)),
+        # the pair scan runs about 1.3 n^2 lines: 350 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 350),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),
