@@ -222,3 +222,30 @@ def test_replacement_is_faster_on_a_large_input():
         best_fast = min(best_fast, time.perf_counter() - t0)
     assert got == expected
     assert best_fast < best_slow
+
+
+# -- ranking: comb and the gcd loop tie in timed slope; noise must not pick the loop --
+CI_314_SLOPES = {"ncr_gcd": 1.50, "ncr_comb": 1.55}  # gcd just below comb, as on 3.14 CI
+
+
+def test_regression_ranking_keeps_comb_when_gcd_times_flatter(monkeypatch):
+    from quadfix import analysis
+
+    def timed(fn, _model, _sizes):
+        return {"slope": CI_314_SLOPES.get(fn.__name__, 2.0)}
+
+    monkeypatch.setattr(analysis, "_REPLACEMENTS", {})
+    monkeypatch.setattr(analysis, "time_growth", timed)
+    assert analysis.replacement_for(SPEC)[1] == "library ncr_comb"
+
+
+def test_regression_ranking_control_comb_flatter_wins(monkeypatch):
+    # control: with comb timed flatter, the plain minimum already picks it
+    from quadfix import analysis
+
+    def timed(fn, _model, _sizes):
+        return {"slope": {"ncr_gcd": 1.75, "ncr_comb": 1.50}.get(fn.__name__, 2.0)}
+
+    monkeypatch.setattr(analysis, "_REPLACEMENTS", {})
+    monkeypatch.setattr(analysis, "time_growth", timed)
+    assert analysis.replacement_for(SPEC)[1] == "library ncr_comb"
