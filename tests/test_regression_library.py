@@ -260,6 +260,7 @@ HAND = [
     ("reciprocal_pair_count", (4,), 3),  # 1/5 + 1/20, 1/6 + 1/12, 1/8 + 1/8
     ("divisor_power_summatory", (6, 2, 10**9), 113),  # 1 + 5 + 10 + 21 + 26 + 50
     ("floor_div_sum", (4,), 8),  # tau(1..4) = 1, 2, 2, 3
+    ("block_fill_count", (7,), 17),  # Euler 114: a row of seven
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

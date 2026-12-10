@@ -1959,6 +1959,19 @@ def oracle_floor_div_sum(n):
     return sum(sum(1 for d in range(1, k + 1) if k % d == 0) for k in range(1, n + 1))
 
 
+BLOCK_MIN = 3  # shortest block of block_fill_count (Euler 114)
+
+
+def oracle_block_fill_count(n):
+    # rows of n cells, each filled or empty, every maximal filled run at least 3 long (Euler 114):
+    # 0/1 rows read by an automaton on the open run length (capped at 3); 7 gives 17
+    open_runs = [1] + [0] * BLOCK_MIN  # rows so far ending in a run of length 0, 1, 2, >= 3
+    for _ in range(n):
+        closed = open_runs[0] + open_runs[BLOCK_MIN]
+        open_runs = [closed, open_runs[0], open_runs[1], open_runs[2] + open_runs[3]]
+    return open_runs[0] + open_runs[BLOCK_MIN]
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5291,5 +5304,18 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(60)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "block_fill_count": Spec(
+        "block_fill_count",
+        1,
+        "ways to fill a row of n cells with blocks at least 3 long, any two separated by an"
+        " empty cell (n >= 0)",
+        oracle_block_fill_count,
+        lambda: ((n,) for n in range(0, 40)),
+        lambda rng: [(rng.randint(0, 600),) for _ in range(60)],
+        # sum(ways[: i - 3]) is one line per step: the clock sees the quadratic slices
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
     ),
 }

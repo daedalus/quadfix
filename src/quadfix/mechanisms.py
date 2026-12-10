@@ -96,6 +96,7 @@ SPEC_MECHANISM = {
     "reciprocal_pair_count": ALGEBRAIC_IDENTITY,
     "divisor_power_summatory": ALGEBRAIC_IDENTITY,
     "floor_div_sum": ALGEBRAIC_IDENTITY,
+    "block_fill_count": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

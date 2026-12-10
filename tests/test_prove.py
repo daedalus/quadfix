@@ -892,6 +892,7 @@ EULER_UNSUPPORTED = [
         "divisor_power_summatory_block_end_decoy",
     ),
     ("floor_div_sum", "floor_div_sum_divisors", "floor_div_sum_no_square_decoy"),
+    ("block_fill_count", "block_fill_count_slices", "block_fill_count_long_prefix_decoy"),
 ]
 
 

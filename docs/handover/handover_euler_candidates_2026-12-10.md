@@ -140,7 +140,7 @@ Shared shape: arity 1 (`n`), returns the list for `0..n`. The slow form calls a 
 
 ## Pending
 
-- Build Tier E1 first, test-first, one commit per problem.
+- Tier E1: done, one commit per problem. `prefix_recurrence` is `block_fill_count`; `totient`'s decoy drops the leftover prime (the float one fails only above 2^53); `eulercoin_sum` batches the lo/hi walk (unbatched it is O(m) at `inc = m - 1`).
 - Tier E2 next: reconcile with the 2026-12-05 "divisor batch" and build one set.
 - Then Tier E3 (`gcd_pair_sum`, `coprime_pair_count`, `range_lcm_sum`, `sum_two_squares`, `right_triangle_count`, `max_window_product`, `power_of_two_with_prefix`), `assignment_max`, then E4/E5.
 - Formal models per item (TLC pass + decoy violation, Rule 20).
