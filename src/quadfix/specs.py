@@ -2066,6 +2066,24 @@ def oracle_smooth_count(limit, bound):
     return count
 
 
+def oracle_cube_full_divisor_count(n):
+    # S(N): for every k in 1..N its cube-full divisors counted, d cube-full when every prime
+    # in d appears at least cubed (1 included; Euler 694): 16 gives 16 + 2 + 1 = 19 (1, 8, 16)
+    def cube_full(d):
+        p = 2
+        while d > 1:
+            e = 0
+            while d % p == 0:
+                d, e = d // p, e + 1
+            if 0 < e < 3:
+                return False
+            p += 1
+        return True
+
+    full = [False] + [cube_full(d) for d in range(1, n + 1)]
+    return sum(1 for k in range(1, n + 1) for d in range(1, k + 1) if k % d == 0 and full[d])
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5540,5 +5558,17 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, n // 4)],
         # two integer arguments: integer lists cannot reach them, --prove reports unsupported
         ProofDomain(nested=True),
+    ),
+    "cube_full_divisor_count": Spec(
+        "cube_full_divisor_count",
+        1,
+        "S(N): the cube-full divisors (every prime at least cubed, 1 included) of every k in"
+        " 1..N, counted",
+        oracle_cube_full_divisor_count,
+        lambda: ((n,) for n in range(-2, 81)),
+        # the divisor scan runs about N^2 lines: 300 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

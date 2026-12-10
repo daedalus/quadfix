@@ -109,6 +109,7 @@ SPEC_MECHANISM = {
     "squarefree_count": ALGEBRAIC_IDENTITY,
     "semiprime_count": ALGEBRAIC_IDENTITY,
     "smooth_count": INDEXED_STATE,
+    "cube_full_divisor_count": ALGEBRAIC_IDENTITY,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

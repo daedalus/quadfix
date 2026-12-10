@@ -13368,3 +13368,122 @@ def smooth_count_strict_decoy(limit, bound):
 
     return count
 '''
+
+# ---- cube_full_divisor_count ---------------------------------------------
+# Euler p694 s(k) per k: every divisor d of k tested for cube-fullness by trial division, O(N^2).
+[[impl]]
+name = "cube_full_divisor_count_scan"
+spec = "cube_full_divisor_count"
+decoy = false
+src = '''
+def cube_full_divisor_count_scan(n):
+    total = 0
+    for k in range(1, n + 1):
+        for d in range(1, k + 1):
+            if k % d:
+                continue
+
+            m = d
+            p = 2
+            full = True
+            while m > 1:
+                e = 0
+                while m % p == 0:
+                    m //= p
+                    e += 1
+
+                if 0 < e < 3:
+                    full = False
+                    break
+
+                p += 1
+
+            if full:
+                total += 1
+
+    return total
+'''
+
+# The sum turned around: each cube-full c <= N divides N // c of the k, so S(N) = sum of N // c,
+# the c made by a depth-first walk over primes p <= N^(1/3), each with exponent >= 3,
+# O(N^(1/3)) terms. Exact ints only; anything else keeps the scan.
+[[impl]]
+name = "cube_full_divisor_count_walk"
+spec = "cube_full_divisor_count"
+decoy = false
+src = '''
+def cube_full_divisor_count_walk(n):
+    if type(n) is not int:
+        total = 0
+        for k in range(1, n + 1):
+            for d in range(1, k + 1):
+                if k % d:
+                    continue
+
+                m = d
+                p = 2
+                full = True
+                while m > 1:
+                    e = 0
+                    while m % p == 0:
+                        m //= p
+                        e += 1
+
+                    if 0 < e < 3:
+                        full = False
+                        break
+
+                    p += 1
+
+                if full:
+                    total += 1
+
+        return total
+
+    if n < 1:
+        return 0
+
+    root = 1
+    while (root + 1) ** 3 <= n:
+        root += 1
+
+    primes = [p for p in range(2, root + 1) if all(p % q for q in range(2, p))]
+    total = 0
+    stack = [(1, 0)]
+    while stack:
+        c, first = stack.pop()
+        total += n // c
+        for j in range(first, len(primes)):
+            p = primes[j]
+            q = c * p * p * p
+            if q > n:
+                break
+
+            while q <= n:
+                stack.append((q, j + 1))
+                q *= p
+
+    return total
+'''
+
+# Only 1 and the prime cubes p^3 counted as cube-full (p^4, p^3 q^3, ... missed):
+# 16 gives 18, not 19.
+[[impl]]
+name = "cube_full_divisor_count_cubes_decoy"
+spec = "cube_full_divisor_count"
+decoy = true
+src = '''
+def cube_full_divisor_count_cubes_decoy(n):
+    if n < 1:
+        return 0
+
+    total = n
+    p = 2
+    while p * p * p <= n:
+        if all(p % q for q in range(2, p)):
+            total += n // (p * p * p)
+
+        p += 1
+
+    return total
+'''
