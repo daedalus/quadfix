@@ -12471,3 +12471,67 @@ def divisor_counts_upto_half_decoy(n):
 
     return counts
 '''
+
+# ---- divisor_square_sums_upto --------------------------------------------
+# Euler p211 sigma(k, 2) per k: every d in 1..k tried, O(k) per k, O(n^2).
+[[impl]]
+name = "divisor_square_sums_upto_scan"
+spec = "divisor_square_sums_upto"
+decoy = false
+src = '''
+def divisor_square_sums_upto_scan(n):
+    out = []
+    for k in range(n + 1):
+        total = 0
+        for d in range(1, k + 1):
+            if k % d == 0:
+                total += d * d
+
+        out.append(total)
+
+    return out
+'''
+
+# Divisor sieve: d * d added to every multiple of every d, O(n log n).
+# Exact ints only; anything else keeps the scan.
+[[impl]]
+name = "divisor_square_sums_upto_sieve"
+spec = "divisor_square_sums_upto"
+decoy = false
+src = '''
+def divisor_square_sums_upto_sieve(n):
+    if type(n) is not int:
+        out = []
+        for k in range(n + 1):
+            total = 0
+            for d in range(1, k + 1):
+                if k % d == 0:
+                    total += d * d
+
+            out.append(total)
+
+        return out
+
+    sums = [0] * (n + 1)
+    for d in range(1, n + 1):
+        square = d * d
+        for m in range(d, n + 1, d):
+            sums[m] += square
+
+    return sums
+'''
+
+# The multiples start at 2d, so k itself is skipped: 1 gives [0, 0], not [0, 1].
+[[impl]]
+name = "divisor_square_sums_upto_skip_self_decoy"
+spec = "divisor_square_sums_upto"
+decoy = true
+src = '''
+def divisor_square_sums_upto_skip_self_decoy(n):
+    sums = [0] * (n + 1)
+    for d in range(1, n + 1):
+        for m in range(2 * d, n + 1, d):
+            sums[m] += d * d
+
+    return sums
+'''

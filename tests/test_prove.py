@@ -895,6 +895,11 @@ EULER_UNSUPPORTED = [
     ("block_fill_count", "block_fill_count_slices", "block_fill_count_long_prefix_decoy"),
     ("aliquot_sums_upto", "aliquot_sums_upto_scan", "aliquot_sums_upto_self_decoy"),
     ("divisor_counts_upto", "divisor_counts_upto_scan", "divisor_counts_upto_half_decoy"),
+    (
+        "divisor_square_sums_upto",
+        "divisor_square_sums_upto_scan",
+        "divisor_square_sums_upto_skip_self_decoy",
+    ),
 ]
 
 
