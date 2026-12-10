@@ -179,6 +179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Fixed
+- `mult_builtin` is `prefer = true`: `mult_quarter_square` ties it at slope 0 and, timed flatter on 3.11 and 3.13 CI, took the ranking
 - `ncr_comb` is `prefer = true`: `ncr_gcd` ties it in timed slope (~1.5) and, timed 0.05 flatter on 3.14 CI, took the ranking
 - Timed ranking switches off an outer `sys.settrace` tracer (coverage on 3.11) while a call runs: it taxed Python lines but not C builtins, so timed slopes shifted and rewrite decisions flipped on 3.11 CI. `coprime_gcd` is `prefer = true`: the sieve ties it at O(n^2) and its timed slope fell either side run to run
 - `oracle_tree_distance_sums` raises `ValueError` on a parent cycle (`[0]`) instead of looping until memory runs out; this killed CI runners. CI test job: 45 min limit, 60 s per test

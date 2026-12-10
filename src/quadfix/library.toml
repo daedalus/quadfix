@@ -5451,11 +5451,13 @@ def mult_repeat_add(x, y):
 '''
 
 # Built-in product. Exact ints only; anything else keeps the repeated addition (a string or a
-# subclass may redefine * or +). y <= 0 gives 0, as the loop does.
+# subclass may redefine * or +). y <= 0 gives 0, as the loop does. Preferred:
+# mult_quarter_square ties it at slope 0 and, timed flatter on 3.11/3.13 CI, took the ranking.
 [[impl]]
 name = "mult_builtin"
 spec = "mult"
 decoy = false
+prefer = true
 src = '''
 def mult_builtin(x, y):
     if type(x) is int and type(y) is int:
