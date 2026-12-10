@@ -113,6 +113,7 @@ UNHASHABLE = [0]
 CJK_BASE = 0x4E00  # first CJK ideograph: a large run of distinct characters
 PARTITION_CUTOFF = 12288  # partition_labels_last: characters below which rindex (C) wins
 PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 > the cutoff
+FIGURATE_SCALE = 1000  # value per size unit of figurate_intersection: the lists grow as sqrt(value)
 OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
 
 
@@ -1849,6 +1850,138 @@ def oracle_odd_sum_subarrays(a):
     # number of non-empty contiguous runs with an odd sum: [1, 2] gives 2 ([1] and [1, 2])
     n = len(a)
     return sum(1 for i in range(n) for j in range(i + 1, n + 1) if sum(a[i:j]) % 2 == 1)
+
+
+def oracle_multiples_sum(n):
+    # sum of the k in [0, n) divisible by 3 or 5: 10 gives 3 + 5 + 6 + 9 = 23; n <= 0 gives 0
+    return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
+
+
+def oracle_figurate_intersection(n):
+    # x <= n with x = T(i) = P(j) = H(k) for some i, j, k >= 1, ascending: 40755 gives [1, 40755]
+    def upto(f):
+        k, out = 1, set()
+        while f(k) <= n:
+            out.add(f(k))
+            k += 1
+        return out
+
+    tri = upto(lambda k: k * (k + 1) // 2)
+    pent = upto(lambda k: k * (3 * k - 1) // 2)
+    hexa = upto(lambda k: k * (2 * k - 1))
+    return sorted(tri & pent & hexa)
+
+
+def streak(n):
+    # largest k with i + 1 dividing n + i for every i < k: 13 gives 4 (13, 14, 15, 16 by 1..4)
+    k = 1
+    while (n + k) % (k + 1) == 0:
+        k += 1
+    return k
+
+
+def oracle_streak_count(s, n_max):
+    # how many n with 1 < n < n_max have streak(n) == s (Euler 601): (3, 14) gives 1 (n = 7)
+    return sum(1 for n in range(2, n_max) if streak(n) == s)
+
+
+def oracle_eulercoin_sum(inc, mod):
+    # sum of the terms k * inc mod m (k = 1..m-1) smaller than every earlier term (Euler 700):
+    # (2, 5) walks 2, 4, 1, 3 and gives 2 + 1 = 3
+    best, total = mod, 0
+    for k in range(1, mod):
+        v = k * inc % mod
+        if v < best:
+            best, total = v, total + v
+    return total
+
+
+def eulercoin_cases(rng):
+    # moduli up to 3000 with a coprime increment (the non-coprime draws are dropped)
+    draws = [(rng.randint(-50, 6000), rng.randint(2, 3000)) for _ in range(160)]
+    return [(inc, mod) for inc, mod in draws if math.gcd(inc, mod) == 1]
+
+
+def oracle_prime_pair_connection(p1, p2):
+    # smallest x * 10^d + p1 (x >= 0, d the digit count of p1) divisible by p2 (Euler 134):
+    # (19, 23) gives 1219 = 23 * 53. x runs through every residue below p2, so None past it
+    step = 10 ** len(str(p1))
+    return next((x * step + p1 for x in range(p2) if (x * step + p1) % p2 == 0), None)
+
+
+def coprime_to_ten(limit):
+    # the moduli 1..limit sharing no factor with 10: x * 10^d + p1 then always reaches 0 mod them
+    return [m for m in range(1, limit + 1) if m % 2 and m % 5]
+
+
+def oracle_totient(n):
+    # Euler's phi: the k in 1..n with gcd(k, n) == 1; 12 gives 4 (1, 5, 7, 11), n <= 0 gives 0
+    return sum(1 for k in range(1, n + 1) if math.gcd(k, n) == 1)
+
+
+def oracle_binom_prime_factor_sum(n, r):
+    # sum of the prime factors of C(n, r) with multiplicity (Euler 231), 0 <= r <= n:
+    # C(10, 3) = 120 = 2^3 * 3 * 5 gives 14
+    c, total, d = math.comb(n, r), 0, 2
+    while c > 1:
+        while c % d == 0:
+            c, total = c // d, total + d
+        d += 1
+    return total
+
+
+def oracle_totient_chain_lengths(limit):
+    # for n = 0..L the number of terms in n, phi(n), phi(phi(n)), ..., 1 (0 for n = 0)
+    # (Euler 214): 5, 4, 2, 1 makes [0, 1, 2, 3, 3, 4] for L = 5
+    out = [0]
+    for n in range(1, limit + 1):
+        length, m = 1, n
+        while m > 1:
+            m, length = oracle_totient(m), length + 1
+        out.append(length)
+    return out
+
+
+def oracle_reciprocal_pair_count(n):
+    # pairs 1 <= x <= y with 1/x + 1/y = 1/n (Euler 108): x runs over n+1..2n and
+    # y = n x / (x - n) must be whole; 4 gives 3 (5 + 20, 6 + 12, 8 + 8), n <= 0 gives 0
+    return sum(1 for x in range(n + 1, 2 * n + 1) if n * x % (x - n) == 0)
+
+
+def oracle_divisor_power_summatory(n, k, m):
+    # sum over i = 1..n of sigma_k(i) = sum of d^k over the divisors d of i, mod M (Euler 401),
+    # walked as every pair (d, i = d * q <= n): (6, 2, 10^9) gives 1 + 5 + 10 + 21 + 26 + 50 = 113
+    return sum(pow(d, k, m) for d in range(1, n + 1) for _i in range(d, n + 1, d)) % m
+
+
+def oracle_floor_div_sum(n):
+    # D(n): the divisor counts of 1..n summed (OEIS A006218): tau(1..4) = 1, 2, 2, 3 gives 8
+    return sum(sum(1 for d in range(1, k + 1) if k % d == 0) for k in range(1, n + 1))
+
+
+BLOCK_MIN = 3  # shortest block of block_fill_count (Euler 114)
+
+
+def oracle_block_fill_count(n):
+    # rows of n cells, each filled or empty, every maximal filled run at least 3 long (Euler 114):
+    # 0/1 rows read by an automaton on the open run length (capped at 3); 7 gives 17
+    open_runs = [1] + [0] * BLOCK_MIN  # rows so far ending in a run of length 0, 1, 2, >= 3
+    for _ in range(n):
+        closed = open_runs[0] + open_runs[BLOCK_MIN]
+        open_runs = [closed, open_runs[0], open_runs[1], open_runs[2] + open_runs[3]]
+    return open_runs[0] + open_runs[BLOCK_MIN]
+
+
+def divisor_power_cases(rng):
+    # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
+    return [
+        (
+            rng.randint(0, 3000),
+            rng.randint(0, 4),
+            rng.choice((1, 2, 1000, 10**9 + 7, rng.randint(3, 99))),
+        )
+        for _ in range(120)
+    ]
 
 
 def binom_triangle_sum(first, top):
@@ -5044,5 +5177,145 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(s,) for s in shapes(n, rng)],
         ProofDomain(),
         guarded=True,
+    ),
+    "multiples_sum": Spec(
+        "multiples_sum",
+        1,
+        "sum of the integers k in [0, n) divisible by 3 or 5 (0 for n <= 0)",
+        oracle_multiples_sum,
+        lambda: ((n,) for n in range(-3, 61)),
+        lambda rng: [(rng.randint(0, 3000),) for _ in range(200)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "figurate_intersection": Spec(
+        "figurate_intersection",
+        1,
+        "the numbers <= n that are triangular, pentagonal and hexagonal, ascending",
+        oracle_figurate_intersection,
+        lambda: ((n,) for n in range(-2, 200)),
+        lambda rng: [(rng.randint(0, 60000),) for _ in range(100)],
+        # list membership is C work: scale the value so the n-sized scans dominate the clock
+        lambda n, rng: [(n * FIGURATE_SCALE,)],
+        ProofDomain(with_int=True),
+        timed=True,
+    ),
+    "streak_count": Spec(
+        "streak_count",
+        2,
+        "how many n with 1 < n < N have streak(n) == s, streak(n) the largest k with i + 1"
+        " dividing n + i for every i < k (s >= 1)",
+        oracle_streak_count,
+        lambda: ((s, n_max) for s in range(1, 6) for n_max in range(0, 50)),
+        lambda rng: [(rng.randint(1, 8), rng.randint(0, 3000)) for _ in range(100)],
+        lambda n, rng: [(2, n)],
+        ProofDomain(nested=True),
+    ),
+    "eulercoin_sum": Spec(
+        "eulercoin_sum",
+        2,
+        "sum of the terms k * inc mod m, k = 1..m-1, smaller than every earlier term"
+        " (m >= 2, gcd(inc, m) == 1)",
+        oracle_eulercoin_sum,
+        lambda: (
+            (inc, mod)
+            for mod in range(2, 30)
+            for inc in range(-mod, 2 * mod)
+            if math.gcd(inc, mod) == 1
+        ),
+        eulercoin_cases,
+        # inc = m - 1 makes every term a coin: m - 1, m - 2, ..., 1
+        lambda n, rng: [(n - 1, n)],
+        ProofDomain(nested=True),
+    ),
+    "prime_pair_connection": Spec(
+        "prime_pair_connection",
+        2,
+        "smallest x * 10^d + p1 (x >= 0, d the digit count of p1) divisible by p2"
+        " (p1 >= 1, p2 >= 1 coprime to 10)",
+        oracle_prime_pair_connection,
+        lambda: ((p1, p2) for p1 in range(1, 25) for p2 in coprime_to_ten(40)),
+        lambda rng: [(rng.randint(1, 3000), rng.choice(coprime_to_ten(3000))) for _ in range(150)],
+        # p2 = 10j + 9 and p1 = 1: x = p2 - j - 1, about 0.9 p2 steps
+        lambda n, rng: [(1, 10 * (n // 10) + 9)],
+        ProofDomain(nested=True),
+    ),
+    "totient": Spec(
+        "totient",
+        1,
+        "Euler's phi: how many k in 1..n have gcd(k, n) == 1 (n >= 1)",
+        oracle_totient,
+        lambda: ((n,) for n in range(0, 121)),
+        lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "binom_prime_factor_sum": Spec(
+        "binom_prime_factor_sum",
+        2,
+        "sum of the prime factors of C(n, r), with multiplicity (0 <= r <= n)",
+        oracle_binom_prime_factor_sum,
+        lambda: ((n, r) for n in range(0, 31) for r in range(0, n + 1)),
+        lambda rng: [(n, rng.randint(0, n)) for n in (rng.randint(0, 300) for _ in range(150))],
+        # the central coefficient: a prime factor near n, so the trial division walks to n
+        # dividing a number of about n bits
+        lambda n, rng: [(n, n // 2)],
+        ProofDomain(nested=True),
+        timed=True,
+    ),
+    "totient_chain_lengths": Spec(
+        "totient_chain_lengths",
+        1,
+        "for n = 0..L, the number of terms in n, phi(n), phi(phi(n)), ..., 1 (0 for n = 0)",
+        oracle_totient_chain_lengths,
+        lambda: ((limit,) for limit in range(0, 31)),
+        lambda rng: [(rng.randint(0, 150),) for _ in range(40)],
+        # the walk costs about L^2 / 2 gcd lines per call: a quarter of the size keeps it measurable
+        lambda n, rng: [(n // 4,)],
+        ProofDomain(with_int=True),
+    ),
+    "reciprocal_pair_count": Spec(
+        "reciprocal_pair_count",
+        1,
+        "how many pairs 1 <= x <= y have 1/x + 1/y = 1/n (n >= 1)",
+        oracle_reciprocal_pair_count,
+        lambda: ((n,) for n in range(-2, 121)),
+        lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "divisor_power_summatory": Spec(
+        "divisor_power_summatory",
+        3,
+        "sum over i = 1..n of sigma_k(i), the sum of d^k over the divisors d of i, mod M"
+        " (n >= 0, k >= 0, M >= 1)",
+        oracle_divisor_power_summatory,
+        lambda: ((n, k, m) for n in range(0, 25) for k in range(0, 5) for m in (1, 2, 7, 1000)),
+        divisor_power_cases,
+        lambda n, rng: [(n, 2, 10**9 + 7)],
+        ProofDomain(nested=True),
+    ),
+    "floor_div_sum": Spec(
+        "floor_div_sum",
+        1,
+        "the number of divisors of 1, 2, ..., n summed, which is the sum of n // j for j = 1..n",
+        oracle_floor_div_sum,
+        lambda: ((n,) for n in range(-2, 81)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "block_fill_count": Spec(
+        "block_fill_count",
+        1,
+        "ways to fill a row of n cells with blocks at least 3 long, any two separated by an"
+        " empty cell (n >= 0)",
+        oracle_block_fill_count,
+        lambda: ((n,) for n in range(0, 40)),
+        lambda rng: [(rng.randint(0, 600),) for _ in range(60)],
+        # sum(ways[: i - 3]) is one line per step: the clock sees the quadratic slices
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        timed=True,
     ),
 }

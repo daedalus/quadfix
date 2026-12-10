@@ -5451,11 +5451,13 @@ def mult_repeat_add(x, y):
 '''
 
 # Built-in product. Exact ints only; anything else keeps the repeated addition (a string or a
-# subclass may redefine * or +). y <= 0 gives 0, as the loop does.
+# subclass may redefine * or +). y <= 0 gives 0, as the loop does. Preferred:
+# mult_quarter_square ties it at slope 0 and, timed flatter on 3.11/3.13 CI, took the ranking.
 [[impl]]
 name = "mult_builtin"
 spec = "mult"
 decoy = false
+prefer = true
 src = '''
 def mult_builtin(x, y):
     if type(x) is int and type(y) is int:
@@ -11449,4 +11451,873 @@ decoy = true
 src = '''
 def odd_sum_subarrays_items_decoy(a):
     return sum(1 for x in a if x % 2 == 1)
+'''
+
+# ---- multiples_sum -------------------------------------------------------
+# Euler p1: every k below n tested for 3 or 5, O(n).
+[[impl]]
+name = "multiples_sum_scan"
+spec = "multiples_sum"
+decoy = false
+src = '''
+def multiples_sum_scan(n):
+    return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
+'''
+
+# Inclusion-exclusion over arithmetic series: multiples of 3, plus of 5, minus of 15, O(1).
+# Exact ints only (n <= 0 has no k); anything else keeps the scan.
+[[impl]]
+name = "multiples_sum_closed"
+spec = "multiples_sum"
+decoy = false
+src = '''
+def multiples_sum_closed(n):
+    if type(n) is not int:
+        return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
+
+    if n < 1:
+        return 0
+
+    m3, m5, m15 = (n - 1) // 3, (n - 1) // 5, (n - 1) // 15
+    return (3 * m3 * (m3 + 1) + 5 * m5 * (m5 + 1) - 15 * m15 * (m15 + 1)) // 2
+'''
+
+# Forgets to subtract the multiples of 15, counting them twice: 16 gives 75, not 60.
+[[impl]]
+name = "multiples_sum_no_overlap_decoy"
+spec = "multiples_sum"
+decoy = true
+src = '''
+def multiples_sum_no_overlap_decoy(n):
+    if n < 1:
+        return 0
+
+    m3, m5 = (n - 1) // 3, (n - 1) // 5
+    return (3 * m3 * (m3 + 1) + 5 * m5 * (m5 + 1)) // 2
+'''
+
+# ---- figurate_intersection -----------------------------------------------
+# Euler p45: the three figurate lists up to n, then list membership per triangular number:
+# O(sqrt n) items times O(sqrt n) per `in`, O(n).
+[[impl]]
+name = "figurate_intersection_lists"
+spec = "figurate_intersection"
+decoy = false
+src = '''
+def figurate_intersection_lists(n):
+    tri, pent, hexa = [], [], []
+    k = 1
+    while k * (k + 1) // 2 <= n:
+        tri.append(k * (k + 1) // 2)
+        k += 1
+
+    k = 1
+    while k * (3 * k - 1) // 2 <= n:
+        pent.append(k * (3 * k - 1) // 2)
+        k += 1
+
+    k = 1
+    while k * (2 * k - 1) <= n:
+        hexa.append(k * (2 * k - 1))
+        k += 1
+
+    return [t for t in tri if t in pent and t in hexa]
+'''
+
+# Every hexagonal number H(k) = T(2k - 1) is triangular; x is pentagonal iff 1 + 24x is a
+# square r * r with r = 5 mod 6. One exact isqrt per hexagonal number, O(sqrt n).
+# Exact ints only; anything else keeps the lists.
+[[impl]]
+name = "figurate_intersection_inverse"
+spec = "figurate_intersection"
+decoy = false
+src = '''
+def figurate_intersection_inverse(n):
+    if type(n) is not int:
+        tri, pent, hexa = [], [], []
+        k = 1
+        while k * (k + 1) // 2 <= n:
+            tri.append(k * (k + 1) // 2)
+            k += 1
+
+        k = 1
+        while k * (3 * k - 1) // 2 <= n:
+            pent.append(k * (3 * k - 1) // 2)
+            k += 1
+
+        k = 1
+        while k * (2 * k - 1) <= n:
+            hexa.append(k * (2 * k - 1))
+            k += 1
+
+        return [t for t in tri if t in pent and t in hexa]
+
+    from math import isqrt
+
+    out = []
+    k = 1
+    h = 1
+    while h <= n:
+        disc = 1 + 24 * h
+        r = isqrt(disc)
+        if r * r == disc and r % 6 == 5:
+            out.append(h)
+
+        k += 1
+        h = k * (2 * k - 1)
+
+    return out
+'''
+
+# Pentagonal test without the perfect-square check: 120 = H(8) passes, as isqrt(2881) = 53.
+[[impl]]
+name = "figurate_intersection_no_square_decoy"
+spec = "figurate_intersection"
+decoy = true
+src = '''
+def figurate_intersection_no_square_decoy(n):
+    from math import isqrt
+
+    out = []
+    k = 1
+    h = 1
+    while h <= n:
+        if isqrt(1 + 24 * h) % 6 == 5:
+            out.append(h)
+
+        k += 1
+        h = k * (2 * k - 1)
+
+    return out
+'''
+
+# ---- streak_count --------------------------------------------------------
+# Euler p601: the streak of every n below N walked one divisor at a time, O(N).
+[[impl]]
+name = "streak_count_walk"
+spec = "streak_count"
+decoy = false
+src = '''
+def streak_count_walk(s, n_max):
+    count = 0
+    for n in range(2, n_max):
+        k = 1
+        while (n + k) % (k + 1) == 0:
+            k += 1
+
+        if k == s:
+            count += 1
+
+    return count
+'''
+
+# streak(n) >= s iff lcm(1..s) divides n - 1: the multiples of lcm(1..s) below N - 1 minus
+# those of lcm(1..s+1), O(s). Exact ints with s >= 1 only, from N >= s + 6 (below it the
+# walk is cheaper than the lcm loop); anything else keeps the walk.
+[[impl]]
+name = "streak_count_lcm"
+spec = "streak_count"
+decoy = false
+src = '''
+def streak_count_lcm(s, n_max):
+    slack = 6  # bound N - s below which the walk wins
+    if type(s) is not int or type(n_max) is not int or s < 1 or n_max < s + slack:
+        count = 0
+        for n in range(2, n_max):
+            k = 1
+            while (n + k) % (k + 1) == 0:
+                k += 1
+
+            if k == s:
+                count += 1
+
+        return count
+
+    from math import gcd
+
+    lcm = 1
+    for i in range(2, s + 1):
+        lcm = lcm // gcd(lcm, i) * i
+
+    m = max(n_max - 2, 0)
+    return m // lcm - m // (lcm // gcd(lcm, s + 1) * (s + 1))
+'''
+
+# The first term only, streak(n) >= s instead of == s: (1, 4) gives 2 (n = 2, 3), not 1.
+[[impl]]
+name = "streak_count_first_term_decoy"
+spec = "streak_count"
+decoy = true
+src = '''
+def streak_count_first_term_decoy(s, n_max):
+    from math import gcd
+
+    lcm = 1
+    for i in range(2, s + 1):
+        lcm = lcm // gcd(lcm, i) * i
+
+    return max(n_max - 2, 0) // lcm
+'''
+
+# ---- eulercoin_sum -------------------------------------------------------
+# Euler p700: every term k * inc mod m walked, new minima summed, O(m).
+[[impl]]
+name = "eulercoin_sum_walk"
+spec = "eulercoin_sum"
+decoy = false
+src = '''
+def eulercoin_sum_walk(inc, mod):
+    best = mod
+    total = 0
+    for k in range(1, mod):
+        v = k * inc % mod
+        if v < best:
+            best = v
+            total += v
+
+    return total
+'''
+
+# lo / hi = the smallest / largest term so far; lo + hi is the next term that beats one of
+# them. lo + hi > m repeats as a run of coins lo - d, lo - 2d, ... (d = m - hi), summed as an
+# arithmetic series; otherwise hi grows by lo as many times as it fits. Euclid's steps, O(log m).
+# Exact ints with gcd(inc, m) == 1 only, from m = 10 (below it the walk is cheaper);
+# anything else keeps the walk.
+[[impl]]
+name = "eulercoin_sum_euclid"
+spec = "eulercoin_sum"
+decoy = false
+src = '''
+def eulercoin_sum_euclid(inc, mod):
+    least = 10  # moduli below which the walk wins
+    if type(inc) is int and type(mod) is int and mod >= least:
+        from math import gcd
+
+        if gcd(inc, mod) == 1:
+            lo = hi = inc % mod
+            total = lo
+            while lo > 1:
+                gap = mod - hi
+                if lo > gap:
+                    # coins lo - gap, lo - 2 gap, ..., down to the last one above 0
+                    q = (lo - 1) // gap
+                    total += q * lo - gap * q * (q + 1) // 2
+                    lo -= q * gap
+                    continue
+
+                hi += (mod - 1 - hi) // lo * lo
+
+            return total
+
+    best = mod
+    total = 0
+    for k in range(1, mod):
+        v = k * inc % mod
+        if v < best:
+            best = v
+            total += v
+
+    return total
+'''
+
+# Stops at the first new maximum instead of growing hi: (2, 5) gives 2, not 3 (misses 1).
+[[impl]]
+name = "eulercoin_sum_first_run_decoy"
+spec = "eulercoin_sum"
+decoy = true
+src = '''
+def eulercoin_sum_first_run_decoy(inc, mod):
+    lo = hi = inc % mod
+    total = lo
+    while lo > 1:
+        nxt = lo + hi
+        if nxt < mod:
+            break
+
+        lo = nxt - mod
+        total += lo
+
+    return total
+'''
+
+# ---- prime_pair_connection -----------------------------------------------
+# Euler p134: x = 0, 1, 2, ... until the digits of x then p1 are a multiple of p2, O(p2).
+[[impl]]
+name = "prime_pair_connection_walk"
+spec = "prime_pair_connection"
+decoy = false
+src = '''
+def prime_pair_connection_walk(p1, p2):
+    x = 0
+    while int(str(x) + str(p1)) % p2 != 0:
+        x += 1
+
+    return int(str(x) + str(p1))
+'''
+
+# x * 10^d = -p1 (mod p2) has the one solution x = -p1 * (10^d)^-1 mod p2, O(log p2).
+# Exact ints with p1 >= 1 and p2 >= 1 coprime to 10 only; anything else keeps the walk.
+[[impl]]
+name = "prime_pair_connection_inverse"
+spec = "prime_pair_connection"
+decoy = false
+src = '''
+def prime_pair_connection_inverse(p1, p2):
+    if type(p1) is int and type(p2) is int and p1 >= 1 and p2 >= 1 and p2 % 2 and p2 % 5:
+        step = 10 ** len(str(p1))
+        return -p1 * pow(step, -1, p2) % p2 * step + p1
+
+    x = 0
+    while int(str(x) + str(p1)) % p2 != 0:
+        x += 1
+
+    return int(str(x) + str(p1))
+'''
+
+# Inverts 10^(d - 1) instead of 10^d: (1, 7) gives 61, not 21.
+[[impl]]
+name = "prime_pair_connection_short_power_decoy"
+spec = "prime_pair_connection"
+decoy = true
+src = '''
+def prime_pair_connection_short_power_decoy(p1, p2):
+    d = len(str(p1))
+    return -p1 * pow(10 ** (d - 1), -1, p2) % p2 * 10**d + p1
+'''
+
+# ---- totient -------------------------------------------------------------
+# Euler p69 / p70 calc_phi: a gcd per k in 1..n, O(n log n).
+[[impl]]
+name = "totient_gcd_count"
+spec = "totient"
+decoy = false
+src = '''
+def totient_gcd_count(n):
+    from math import gcd
+
+    return sum(1 for k in range(1, n + 1) if gcd(k, n) == 1)
+'''
+
+# Trial factorisation to sqrt(n): phi -= phi // p per prime factor p, then the one prime left
+# above sqrt(n), O(sqrt n). Integer division throughout (calc_phi_2's `int(n / p)` is a float
+# and drifts above 2^53). Exact ints only (n <= 0 has no k); anything else keeps the count.
+[[impl]]
+name = "totient_trial"
+spec = "totient"
+decoy = false
+src = '''
+def totient_trial(n):
+    if type(n) is not int:
+        from math import gcd
+
+        return sum(1 for k in range(1, n + 1) if gcd(k, n) == 1)
+
+    if n < 1:
+        return 0
+
+    phi = rest = n
+    p = 2
+    while p * p <= rest:
+        if rest % p == 0:
+            while rest % p == 0:
+                rest //= p
+
+            phi -= phi // p
+
+        p += 1
+
+    if rest > 1:
+        phi -= phi // rest
+
+    return phi
+'''
+
+# The prime left above sqrt(n) never applied: 2 gives 2, not 1.
+[[impl]]
+name = "totient_no_leftover_decoy"
+spec = "totient"
+decoy = true
+src = '''
+def totient_no_leftover_decoy(n):
+    phi = rest = n
+    p = 2
+    while p * p <= rest:
+        if rest % p == 0:
+            while rest % p == 0:
+                rest //= p
+
+            phi -= phi // p
+
+        p += 1
+
+    return phi
+'''
+
+# ---- binom_prime_factor_sum ----------------------------------------------
+# Euler p231: C(n, r) built in full, then trial division by every d up to its largest prime
+# factor (up to n), each a bignum modulo of about n bits: O(n^2) word operations.
+[[impl]]
+name = "binom_prime_factor_sum_factor"
+spec = "binom_prime_factor_sum"
+decoy = false
+src = '''
+def binom_prime_factor_sum_factor(n, r):
+    from math import comb
+
+    c = comb(n, r)
+    total = 0
+    d = 2
+    while c > 1:
+        while c % d == 0:
+            total += d
+            c //= d
+
+        d += 1
+
+    return total
+'''
+
+# Euler p231b: Legendre's formula, the exponent of p in C(n, r) is e(n) - e(r) - e(n - r) with
+# e(m) = m // p + m // p^2 + ..., over the primes p <= n from a sieve: O(n log log n), C(n, r)
+# never built. Exact ints from min(r, n - r) >= 64 and min(r, n - r) * n >= 2^16 only: below that C(n, r) has few digits or a small largest prime factor, and the
+# factoring (bignum division in C, stopping at that factor) is faster. Anything else keeps it.
+[[impl]]
+name = "binom_prime_factor_sum_legendre"
+spec = "binom_prime_factor_sum"
+decoy = false
+src = '''
+def binom_prime_factor_sum_legendre(n, r):
+    side = 64  # min(r, n - r) below which the factoring wins
+    if type(n) is int and type(r) is int and side <= r <= n - side and min(r, n - r) * n >> 16:
+        from itertools import compress
+        from math import isqrt
+
+        sieve = bytearray([1]) * (n + 1)
+        sieve[:2] = bytes(2)
+        for p in range(2, isqrt(n) + 1):
+            if sieve[p]:
+                sieve[p * p :: p] = bytes(len(range(p * p, n + 1, p)))
+
+        total = 0
+        for p in compress(range(n + 1), sieve):
+            exponent = 0
+            for m, sign in ((n, 1), (r, -1), (n - r, -1)):
+                while m:
+                    m //= p
+                    exponent += sign * m
+
+            total += p * exponent
+
+        return total
+
+    from math import comb
+
+    c = comb(n, r)
+    total = 0
+    d = 2
+    while c > 1:
+        while c % d == 0:
+            total += d
+            c //= d
+
+        d += 1
+
+    return total
+'''
+
+# Each prime factor counted once, not with its multiplicity: (4, 1) gives 2, not 4.
+[[impl]]
+name = "binom_prime_factor_sum_distinct_decoy"
+spec = "binom_prime_factor_sum"
+decoy = true
+src = '''
+def binom_prime_factor_sum_distinct_decoy(n, r):
+    from itertools import compress
+    from math import isqrt
+
+    sieve = bytearray([1]) * (n + 1)
+    sieve[:2] = bytes(2)
+    for p in range(2, isqrt(n) + 1):
+        if sieve[p]:
+            sieve[p * p :: p] = bytes(len(range(p * p, n + 1, p)))
+
+    total = 0
+    for p in compress(range(n + 1), sieve):
+        exponent = 0
+        for m, sign in ((n, 1), (r, -1), (n - r, -1)):
+            while m:
+                m //= p
+                exponent += sign * m
+
+        if exponent > 0:
+            total += p
+
+    return total
+'''
+
+# ---- totient_chain_lengths -----------------------------------------------
+# Euler p214: every chain walked from scratch, each phi a gcd count: O(n) per term, O(L^2).
+[[impl]]
+name = "totient_chain_lengths_walk"
+spec = "totient_chain_lengths"
+decoy = false
+src = '''
+def totient_chain_lengths_walk(limit):
+    from math import gcd
+
+    out = [0]
+    for n in range(1, limit + 1):
+        length = 1
+        m = n
+        while m > 1:
+            m = sum(1 for k in range(1, m + 1) if gcd(k, m) == 1)
+            length += 1
+
+        out.append(length)
+
+    return out
+'''
+
+# Euler p214b: a totient sieve, then length[i] = length[phi(i)] + 1 (phi(i) < i for i >= 2),
+# O(L log log L). Exact ints only (L < 1 has no chain past 0); anything else keeps the walk.
+[[impl]]
+name = "totient_chain_lengths_sieve"
+spec = "totient_chain_lengths"
+decoy = false
+src = '''
+def totient_chain_lengths_sieve(limit):
+    if type(limit) is not int:
+        from math import gcd
+
+        out = [0]
+        for n in range(1, limit + 1):
+            length = 1
+            m = n
+            while m > 1:
+                m = sum(1 for k in range(1, m + 1) if gcd(k, m) == 1)
+                length += 1
+
+            out.append(length)
+
+        return out
+
+    if limit < 2:
+        return [0, 1][: max(limit + 1, 1)]
+
+    phi = list(range(limit + 1))
+    for p in range(2, limit + 1):
+        if phi[p] == p:
+            for q in range(p, limit + 1, p):
+                phi[q] -= phi[q] // p
+
+    lengths = [0, 1] + [0] * (limit - 1)
+    for i in range(2, limit + 1):
+        lengths[i] = lengths[phi[i]] + 1
+
+    return lengths
+'''
+
+# Seeds the chain of 1 with 0 terms instead of 1: L = 1 gives [0, 0], not [0, 1].
+[[impl]]
+name = "totient_chain_lengths_seed_decoy"
+spec = "totient_chain_lengths"
+decoy = true
+src = '''
+def totient_chain_lengths_seed_decoy(limit):
+    phi = list(range(limit + 1))
+    for p in range(2, limit + 1):
+        if phi[p] == p:
+            for q in range(p, limit + 1, p):
+                phi[q] -= phi[q] // p
+
+    lengths = [0] * (limit + 1)
+    for i in range(2, limit + 1):
+        lengths[i] = lengths[phi[i]] + 1
+
+    return lengths
+'''
+
+# ---- reciprocal_pair_count -----------------------------------------------
+# Euler p110 nsols: every x in n+1..2n tested for a whole y = n x / (x - n), O(n).
+[[impl]]
+name = "reciprocal_pair_count_scan"
+spec = "reciprocal_pair_count"
+decoy = false
+src = '''
+def reciprocal_pair_count_scan(n):
+    count = 0
+    for x in range(n + 1, 2 * n + 1):
+        if n * x % (x - n) == 0:
+            count += 1
+
+    return count
+'''
+
+# (x - n)(y - n) = n^2: one pair per divisor d <= n of n^2, so (tau(n^2) + 1) // 2 with
+# tau(n^2) = prod(2e + 1) over n = prod(p^e), by trial division, O(sqrt n). Exact ints only
+# (n <= 0 has no pair); anything else keeps the scan.
+[[impl]]
+name = "reciprocal_pair_count_divisors"
+spec = "reciprocal_pair_count"
+decoy = false
+src = '''
+def reciprocal_pair_count_divisors(n):
+    if type(n) is not int:
+        count = 0
+        for x in range(n + 1, 2 * n + 1):
+            if n * x % (x - n) == 0:
+                count += 1
+
+        return count
+
+    if n < 1:
+        return 0
+
+    tau = 1
+    rest = n
+    p = 2
+    while p * p <= rest:
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+
+        tau *= 2 * e + 1
+        p += 1
+
+    if rest > 1:
+        tau *= 3
+
+    return (tau + 1) // 2
+'''
+
+# tau(n^2) // 2 misses the pair x = y = 2n: 1 gives 0, not 1.
+[[impl]]
+name = "reciprocal_pair_count_half_decoy"
+spec = "reciprocal_pair_count"
+decoy = true
+src = '''
+def reciprocal_pair_count_half_decoy(n):
+    tau = 1
+    rest = n
+    p = 2
+    while p * p <= rest:
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+
+        tau *= 2 * e + 1
+        p += 1
+
+    if rest > 1:
+        tau *= 3
+
+    return tau // 2
+'''
+
+# ---- divisor_power_summatory ---------------------------------------------
+# Euler p401: sum of (n // j) * j^k over every j in 1..n (j^k counted once per multiple), O(n).
+[[impl]]
+name = "divisor_power_summatory_scan"
+spec = "divisor_power_summatory"
+decoy = false
+src = '''
+def divisor_power_summatory_scan(n, k, m):
+    total = 0
+    for j in range(1, n + 1):
+        total = (total + (n // j) * j**k) % m
+
+    return total
+'''
+
+# Euler p401b: n // j takes O(sqrt n) values; each block [lo, hi] of equal q = n // j adds
+# q * (S_k(hi) - S_k(lo - 1)) with the power sums S_k in closed form, O(sqrt n).
+# Exact ints with 0 <= k <= 3 and M >= 1 only, from n = 48 (below it the scan is cheaper);
+# anything else keeps the scan.
+[[impl]]
+name = "divisor_power_summatory_blocks"
+spec = "divisor_power_summatory"
+decoy = false
+src = '''
+def divisor_power_summatory_blocks(n, k, m):
+    least = 48  # bounds below which the scan wins
+    if type(n) is int and n >= least and type(k) is int and 0 <= k <= 3 and type(m) is int and m > 0:
+        # S_k(x) = 1^k + ... + x^k (Faulhaber)
+        if k == 0:
+            power_sum = int
+        elif k == 1:
+            power_sum = lambda x: x * (x + 1) // 2  # noqa: E731
+        elif k == 2:
+            power_sum = lambda x: x * (x + 1) * (2 * x + 1) // 6  # noqa: E731
+        else:
+            power_sum = lambda x: (x * (x + 1) // 2) ** 2  # noqa: E731
+
+        total = 0
+        lo = 1
+        while lo <= n:
+            q = n // lo
+            hi = n // q
+            total += q * (power_sum(hi) - power_sum(lo - 1))
+            lo = hi + 1
+
+        return total % m
+
+    total = 0
+    for j in range(1, n + 1):
+        total = (total + (n // j) * j**k) % m
+
+    return total
+'''
+
+# Block end one past n // q: (2, 0, 1000) puts j = 2 in the block of q = 2, giving 4, not 3.
+[[impl]]
+name = "divisor_power_summatory_block_end_decoy"
+spec = "divisor_power_summatory"
+decoy = true
+src = '''
+def divisor_power_summatory_block_end_decoy(n, k, m):
+    power_sum = (
+        lambda x: x,
+        lambda x: x * (x + 1) // 2,
+        lambda x: x * (x + 1) * (2 * x + 1) // 6,
+        lambda x: (x * (x + 1) // 2) ** 2,
+    )[k]
+    total = 0
+    lo = 1
+    while lo <= n:
+        q = n // lo
+        hi = min(n, n // q + 1)
+        total += q * (power_sum(hi) - power_sum(lo - 1))
+        lo = hi + 1
+
+    return total % m
+'''
+
+# ---- floor_div_sum -------------------------------------------------------
+# Euler p108b A006218: the divisors of every k counted by trial division to sqrt(k), O(n sqrt n).
+[[impl]]
+name = "floor_div_sum_divisors"
+spec = "floor_div_sum"
+decoy = false
+src = '''
+def floor_div_sum_divisors(n):
+    total = 0
+    for k in range(1, n + 1):
+        d = 1
+        while d * d < k:
+            if k % d == 0:
+                total += 2
+
+            d += 1
+
+        if d * d == k:
+            total += 1
+
+    return total
+'''
+
+# Dirichlet's hyperbola: the lattice points a * b <= n are twice those with a <= s = isqrt(n),
+# minus the s x s square counted twice, O(sqrt n); D(0..4) from a table. Exact ints only;
+# anything else keeps the divisor count.
+[[impl]]
+name = "floor_div_sum_hyperbola"
+spec = "floor_div_sum"
+decoy = false
+src = '''
+def floor_div_sum_hyperbola(n):
+    small = (0, 1, 3, 5, 8)  # D(0..4): below 5 the import costs more than the count
+    if type(n) is int:
+        if n < 5:
+            return small[max(n, 0)]
+
+        from math import isqrt
+
+        s = isqrt(n)
+        return 2 * sum(n // j for j in range(1, s + 1)) - s * s
+
+    total = 0
+    for k in range(1, n + 1):
+        d = 1
+        while d * d < k:
+            if k % d == 0:
+                total += 2
+
+            d += 1
+
+        if d * d == k:
+            total += 1
+
+    return total
+'''
+
+# The hyperbola without the square: 1 gives 2, not 1.
+[[impl]]
+name = "floor_div_sum_no_square_decoy"
+spec = "floor_div_sum"
+decoy = true
+src = '''
+def floor_div_sum_no_square_decoy(n):
+    from math import isqrt
+
+    return 2 * sum(n // j for j in range(1, isqrt(n) + 1))
+'''
+
+# ---- block_fill_count ----------------------------------------------------
+# Euler p114a: f(i) = f(i - 1) + 1 + sum(f(0..i - 4)), the prefix re-summed by a slice at
+# every step: O(n^2) additions inside one line.
+[[impl]]
+name = "block_fill_count_slices"
+spec = "block_fill_count"
+decoy = false
+src = '''
+def block_fill_count_slices(n):
+    ways = [1, 1, 1]
+    for i in range(3, n + 1):
+        ways.append(ways[i - 1] + 1 + sum(ways[: i - 3]))
+
+    return ways[n]
+'''
+
+# The prefix sum of f(0..i - 4) carried forward, O(n) additions; rows below 3 cells hold no
+# block (one filling). Exact ints with n >= 0 only; anything else keeps the slices.
+[[impl]]
+name = "block_fill_count_running"
+spec = "block_fill_count"
+decoy = false
+src = '''
+def block_fill_count_running(n):
+    if type(n) is int and n >= 0:
+        if n < 3:
+            return 1
+
+        ways = [1, 1, 1]
+        prefix = 0
+        for i in range(3, n + 1):
+            ways.append(ways[i - 1] + 1 + prefix)
+            prefix += ways[i - 3]
+
+        return ways[n]
+
+    ways = [1, 1, 1]
+    for i in range(3, n + 1):
+        ways.append(ways[i - 1] + 1 + sum(ways[: i - 3]))
+
+    return ways[n]
+'''
+
+# The prefix one index too long, f(0..i - 3): 3 gives 3, not 2.
+[[impl]]
+name = "block_fill_count_long_prefix_decoy"
+spec = "block_fill_count"
+decoy = true
+src = '''
+def block_fill_count_long_prefix_decoy(n):
+    ways = [1, 1, 1]
+    prefix = 0
+    for i in range(3, n + 1):
+        prefix += ways[i - 3]
+        ways.append(ways[i - 1] + 1 + prefix)
+
+    return ways[n]
 '''

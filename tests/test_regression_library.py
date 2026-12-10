@@ -249,6 +249,18 @@ HAND = [
     ("kth_largest", ([3, 2, 3, 1], 2), 3),  # duplicates count
     ("subarray_sums_total", ([1, 2, 3],), 20),  # 1 + 2 + 3 + 3 + 5 + 6
     ("odd_sum_subarrays", ([1, 3, 5],), 4),  # [1], [3], [5], [1, 3, 5]
+    ("multiples_sum", (10,), 23),  # 3 + 5 + 6 + 9
+    ("figurate_intersection", (40755,), [1, 40755]),  # T(285) = P(165) = H(143)
+    ("streak_count", (3, 14), 1),  # only n = 7: 7, 8, 9 by 1, 2, 3; 10 not by 4
+    ("eulercoin_sum", (3, 7), 6),  # 3, 6, 2, 5, 1, 4: coins 3, 2, 1
+    ("prime_pair_connection", (19, 23), 1219),  # 23 * 53
+    ("totient", (12,), 4),  # 1, 5, 7, 11
+    ("binom_prime_factor_sum", (10, 3), 14),  # 120 = 2^3 * 3 * 5
+    ("totient_chain_lengths", (5,), [0, 1, 2, 3, 3, 4]),  # 5, 4, 2, 1
+    ("reciprocal_pair_count", (4,), 3),  # 1/5 + 1/20, 1/6 + 1/12, 1/8 + 1/8
+    ("divisor_power_summatory", (6, 2, 10**9), 113),  # 1 + 5 + 10 + 21 + 26 + 50
+    ("floor_div_sum", (4,), 8),  # tau(1..4) = 1, 2, 2, 3
+    ("block_fill_count", (7,), 17),  # Euler 114: a row of seven
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

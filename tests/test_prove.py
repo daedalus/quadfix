@@ -856,6 +856,63 @@ def test_list_problem_proof_reports_unsupported(spec, slow, decoy):
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
 
 
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("multiples_sum", "multiples_sum_scan", "multiples_sum_no_overlap_decoy"),
+    ],
+)
+def test_euler_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
+    # range(n), `%` and `//` need concrete values: never a vacuous equivalence that hides the decoy
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.with_int or domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
+
+
+# (spec, slow, decoy) for the Euler problems whose arguments the prover cannot reach
+EULER_UNSUPPORTED = [
+    ("streak_count", "streak_count_walk", "streak_count_first_term_decoy"),
+    ("eulercoin_sum", "eulercoin_sum_walk", "eulercoin_sum_first_run_decoy"),
+    (
+        "prime_pair_connection",
+        "prime_pair_connection_walk",
+        "prime_pair_connection_short_power_decoy",
+    ),
+    ("totient", "totient_gcd_count", "totient_no_leftover_decoy"),
+    (
+        "binom_prime_factor_sum",
+        "binom_prime_factor_sum_factor",
+        "binom_prime_factor_sum_distinct_decoy",
+    ),
+    ("totient_chain_lengths", "totient_chain_lengths_walk", "totient_chain_lengths_seed_decoy"),
+    ("reciprocal_pair_count", "reciprocal_pair_count_scan", "reciprocal_pair_count_half_decoy"),
+    (
+        "divisor_power_summatory",
+        "divisor_power_summatory_scan",
+        "divisor_power_summatory_block_end_decoy",
+    ),
+    ("floor_div_sum", "floor_div_sum_divisors", "floor_div_sum_no_square_decoy"),
+    ("block_fill_count", "block_fill_count_slices", "block_fill_count_long_prefix_decoy"),
+]
+
+
+@pytest.mark.parametrize("spec, slow, decoy", EULER_UNSUPPORTED)
+def test_euler_proofs_report_unsupported_not_vacuous(spec, slow, decoy):
+    # several integer arguments, or range(n) / `%` / `//` on one: never a vacuous equivalence
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.with_int or domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
+
+
+def test_figurate_intersection_proof_times_out_not_vacuous():
+    # `while k * (k + 1) // 2 <= n` branches on the symbolic n at every k: the search never ends,
+    # and the honest answer is a timeout, never "proved"
+    domain = acl.SPECS["figurate_intersection"].proof_domain
+    assert domain.with_int
+    slow, decoy = lib("figurate_intersection_lists"), lib("figurate_intersection_no_square_decoy")
+    assert acl.prove_equivalent(slow, decoy, domain, 5, timeout=2.0).status == "timeout"
+
+
 def _wrapped_timeout():
     """f whose first call runs until the alarm, which comes out wrapped the way
     ctypes wraps it when it lands inside a z3 call: ctypes.ArgumentError, an

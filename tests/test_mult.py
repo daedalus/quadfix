@@ -177,3 +177,33 @@ def test_fast_is_faster_than_the_slow_form_on_a_large_input():
         best_fast = min(best_fast, time.perf_counter() - t0)
     assert got == expected
     assert best_fast < best_slow
+
+
+# -- ranking: builtin and quarter squares tie at slope 0; noise must not pick squares --
+CI_SLOPES = {
+    "mult_builtin": 0.05,
+    "mult_quarter_square": 0.0,
+}  # squares just flatter, as on 3.11/3.13 CI
+
+
+def test_regression_ranking_keeps_builtin_when_squares_time_flatter(monkeypatch):
+    from quadfix import analysis
+
+    def timed(fn, _model, _sizes):
+        return {"slope": CI_SLOPES.get(fn.__name__, 1.0)}
+
+    monkeypatch.setattr(analysis, "_REPLACEMENTS", {})
+    monkeypatch.setattr(analysis, "time_growth", timed)
+    assert analysis.replacement_for(SPEC)[1] == "library mult_builtin"
+
+
+def test_regression_ranking_control_builtin_flatter_wins(monkeypatch):
+    # control: with builtin timed flatter, the plain minimum already picks it
+    from quadfix import analysis
+
+    def timed(fn, _model, _sizes):
+        return {"slope": {"mult_builtin": 0.0, "mult_quarter_square": 0.05}.get(fn.__name__, 1.0)}
+
+    monkeypatch.setattr(analysis, "_REPLACEMENTS", {})
+    monkeypatch.setattr(analysis, "time_growth", timed)
+    assert analysis.replacement_for(SPEC)[1] == "library mult_builtin"

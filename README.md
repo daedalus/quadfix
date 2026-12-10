@@ -402,6 +402,18 @@ report gives the largest length that was fully proved.
 | `kth_largest` | the k-th largest item, duplicates counted (`1 <= k <= len(a)`) | `heapq.nlargest(k, a)[-1]`; from `k = 16`, exact int/bool/non-NaN float items (library); O(n log k) |
 | `subarray_sums_total` | sum of the sums of every non-empty contiguous run | closed form `a[i] · (i + 1) · (n - i)`; exact int/bool items (library); O(n) |
 | `odd_sum_subarrays` | number of non-empty contiguous runs with an odd sum | prefix-parity counts; exact int/bool items (library); O(n) |
+| `multiples_sum` | sum of the integers `k` in `[0, n)` divisible by 3 or 5 (Euler 1) | inclusion–exclusion over three arithmetic series, exact ints (library); O(1) |
+| `figurate_intersection` | the numbers `<= n` that are triangular, pentagonal and hexagonal, ascending (Euler 45) | walk the hexagonal numbers (all triangular), keep those with `1 + 24x` a square `r²`, `r ≡ 5 mod 6`; exact ints, timed (library); O(√n) instead of O(n) list membership |
+| `streak_count` | how many `n` with `1 < n < N` have `streak(n) == s`, `streak(n)` the largest `k` with `i + 1` dividing `n + i` for every `i < k` (`s >= 1`, Euler 601) | `m // lcm(1..s) - m // lcm(1..s+1)` with `m = max(N - 2, 0)`; exact ints, from `N >= s + 6` (library); O(s) |
+| `eulercoin_sum` | sum of the terms `k * inc mod m`, `k = 1..m-1`, smaller than every earlier term (`m >= 2`, `gcd(inc, m) == 1`, Euler 700) | smallest / largest term so far: `lo + hi` is the next record, runs of coins summed as arithmetic series, `hi` grown in one step (Euclid); exact ints, from `m = 10` (library); O(log m) |
+| `prime_pair_connection` | smallest `x * 10^d + p1` (`x >= 0`, `d` the digit count of `p1`) divisible by `p2` (`p1 >= 1`, `p2 >= 1` coprime to 10, Euler 134) | `x = -p1 * (10^d)^-1 mod p2` by three-argument `pow`; exact ints (library); O(log p2) |
+| `totient` | Euler's phi: how many `k` in `1..n` have `gcd(k, n) == 1` (`n >= 1`) | trial factorisation to `√n`, `phi -= phi // p` per prime factor, then the prime left above `√n`; integer division, exact ints (library); O(√n) |
+| `binom_prime_factor_sum` | sum of the prime factors of `C(n, r)`, with multiplicity (`0 <= r <= n`, Euler 231) | Legendre's formula over a prime sieve, `C(n, r)` never built; exact ints from `min(r, n - r) >= 64` and `min(r, n - r) · n >= 2^16`, timed (library); O(n log log n) instead of factoring an n-bit number |
+| `totient_chain_lengths` | for `n = 0..L`, the number of terms in `n, φ(n), φ(φ(n)), ..., 1` (0 for `n = 0`, Euler 214) | totient sieve, then `length[i] = length[φ(i)] + 1`; exact ints (library); O(L log log L) instead of O(L²) |
+| `reciprocal_pair_count` | how many pairs `1 <= x <= y` have `1/x + 1/y = 1/n` (`n >= 1`, Euler 108) | `(x - n)(y - n) = n²`: `(τ(n²) + 1) // 2` with `τ(n²) = ∏(2e + 1)` by trial division; exact ints (library); O(√n) |
+| `divisor_power_summatory` | `Σ_{i=1..n} σ_k(i) mod M`, `σ_k(i)` the sum of `d^k` over the divisors of `i` (`n >= 0`, `k >= 0`, `M >= 1`, Euler 401) | blocks of equal `n // j`, each `q · (S_k(hi) − S_k(lo − 1))` with Faulhaber power sums; exact ints with `k <= 3`, from `n = 48` (library); O(√n) |
+| `floor_div_sum` | the number of divisors of `1, 2, ..., n` summed, `Σ_{j=1..n} n // j` (OEIS A006218) | Dirichlet's hyperbola, `2 · Σ_{j <= √n} n // j − ⌊√n⌋²`, `D(0..4)` from a table; exact ints (library); O(√n) instead of O(n√n) |
+| `block_fill_count` | ways to fill a row of `n` cells with blocks at least 3 long, any two separated by an empty cell (`n >= 0`, Euler 114) | `f(i) = f(i-1) + 1 + Σ f(0..i-4)` with the prefix sum carried forward; exact ints, timed (library); O(n) additions instead of a slice sum per step |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -545,6 +557,18 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `kth_largest`: duplicates dropped first (`([1, 1], 2)` raises, not 1).
 - `subarray_sums_total`: one end too few, `(i + 1) · (n - i - 1)` (`[1]` gives 0, not 1).
 - `odd_sum_subarrays`: odd items counted, not odd runs (`[1, 2]` gives 1, not 2).
+- `multiples_sum`: the multiples of 15 never subtracted (16 gives 75, not 60).
+- `figurate_intersection`: pentagonal test without the perfect-square check (120 gives `[1, 120]`, not `[1]`).
+- `streak_count`: the first term only, `streak(n) >= s` (`(1, 4)` gives 2, not 1).
+- `eulercoin_sum`: stops at the first new maximum instead of growing it (`(2, 5)` gives 2, not 3).
+- `prime_pair_connection`: inverts `10^(d - 1)` instead of `10^d` (`(1, 7)` gives 61, not 21).
+- `totient`: the prime left above `√n` never applied (2 gives 2, not 1).
+- `binom_prime_factor_sum`: each prime counted once, without its multiplicity (`(4, 1)` gives 2, not 4).
+- `totient_chain_lengths`: the chain of 1 seeded with 0 terms (`L = 1` gives `[0, 0]`, not `[0, 1]`).
+- `reciprocal_pair_count`: `τ(n²) // 2` misses `x = y = 2n` (1 gives 0, not 1).
+- `divisor_power_summatory`: block end one past `n // q` (`(2, 0, 1000)` gives 4, not 3).
+- `floor_div_sum`: the hyperbola without the `⌊√n⌋²` square (1 gives 2, not 1).
+- `block_fill_count`: the prefix one index too long, `Σ f(0..i-3)` (3 gives 3, not 2).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
