@@ -872,6 +872,7 @@ def test_euler_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
 # (spec, slow, decoy) for the Euler problems whose arguments the prover cannot reach
 EULER_UNSUPPORTED = [
     ("streak_count", "streak_count_walk", "streak_count_first_term_decoy"),
+    ("eulercoin_sum", "eulercoin_sum_walk", "eulercoin_sum_first_run_decoy"),
 ]
 
 

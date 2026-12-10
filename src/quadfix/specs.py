@@ -1885,6 +1885,23 @@ def oracle_streak_count(s, n_max):
     return sum(1 for n in range(2, n_max) if streak(n) == s)
 
 
+def oracle_eulercoin_sum(inc, mod):
+    # sum of the terms k * inc mod m (k = 1..m-1) smaller than every earlier term (Euler 700):
+    # (2, 5) walks 2, 4, 1, 3 and gives 2 + 1 = 3
+    best, total = mod, 0
+    for k in range(1, mod):
+        v = k * inc % mod
+        if v < best:
+            best, total = v, total + v
+    return total
+
+
+def eulercoin_cases(rng):
+    # moduli up to 3000 with a coprime increment (the non-coprime draws are dropped)
+    draws = [(rng.randint(-50, 6000), rng.randint(2, 3000)) for _ in range(160)]
+    return [(inc, mod) for inc, mod in draws if math.gcd(inc, mod) == 1]
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5110,6 +5127,23 @@ SPECS: dict[str, Spec] = {
         lambda: ((s, n_max) for s in range(1, 6) for n_max in range(0, 50)),
         lambda rng: [(rng.randint(1, 8), rng.randint(0, 3000)) for _ in range(100)],
         lambda n, rng: [(2, n)],
+        ProofDomain(nested=True),
+    ),
+    "eulercoin_sum": Spec(
+        "eulercoin_sum",
+        2,
+        "sum of the terms k * inc mod m, k = 1..m-1, smaller than every earlier term"
+        " (m >= 2, gcd(inc, m) == 1)",
+        oracle_eulercoin_sum,
+        lambda: (
+            (inc, mod)
+            for mod in range(2, 30)
+            for inc in range(-mod, 2 * mod)
+            if math.gcd(inc, mod) == 1
+        ),
+        eulercoin_cases,
+        # inc = m - 1 makes every term a coin: m - 1, m - 2, ..., 1
+        lambda n, rng: [(n - 1, n)],
         ProofDomain(nested=True),
     ),
 }

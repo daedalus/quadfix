@@ -11656,3 +11656,84 @@ def streak_count_first_term_decoy(s, n_max):
 
     return max(n_max - 2, 0) // lcm
 '''
+
+# ---- eulercoin_sum -------------------------------------------------------
+# Euler p700: every term k * inc mod m walked, new minima summed, O(m).
+[[impl]]
+name = "eulercoin_sum_walk"
+spec = "eulercoin_sum"
+decoy = false
+src = '''
+def eulercoin_sum_walk(inc, mod):
+    best = mod
+    total = 0
+    for k in range(1, mod):
+        v = k * inc % mod
+        if v < best:
+            best = v
+            total += v
+
+    return total
+'''
+
+# lo / hi = the smallest / largest term so far; lo + hi is the next term that beats one of
+# them. lo + hi > m repeats as a run of coins lo - d, lo - 2d, ... (d = m - hi), summed as an
+# arithmetic series; otherwise hi grows by lo as many times as it fits. Euclid's steps, O(log m).
+# Exact ints with gcd(inc, m) == 1 only, from m = 10 (below it the walk is cheaper);
+# anything else keeps the walk.
+[[impl]]
+name = "eulercoin_sum_euclid"
+spec = "eulercoin_sum"
+decoy = false
+src = '''
+def eulercoin_sum_euclid(inc, mod):
+    least = 10  # moduli below which the walk wins
+    if type(inc) is int and type(mod) is int and mod >= least:
+        from math import gcd
+
+        if gcd(inc, mod) == 1:
+            lo = hi = inc % mod
+            total = lo
+            while lo > 1:
+                gap = mod - hi
+                if lo > gap:
+                    # coins lo - gap, lo - 2 gap, ..., down to the last one above 0
+                    q = (lo - 1) // gap
+                    total += q * lo - gap * q * (q + 1) // 2
+                    lo -= q * gap
+                    continue
+
+                hi += (mod - 1 - hi) // lo * lo
+
+            return total
+
+    best = mod
+    total = 0
+    for k in range(1, mod):
+        v = k * inc % mod
+        if v < best:
+            best = v
+            total += v
+
+    return total
+'''
+
+# Stops at the first new maximum instead of growing hi: (2, 5) gives 2, not 3 (misses 1).
+[[impl]]
+name = "eulercoin_sum_first_run_decoy"
+spec = "eulercoin_sum"
+decoy = true
+src = '''
+def eulercoin_sum_first_run_decoy(inc, mod):
+    lo = hi = inc % mod
+    total = lo
+    while lo > 1:
+        nxt = lo + hi
+        if nxt < mod:
+            break
+
+        lo = nxt - mod
+        total += lo
+
+    return total
+'''

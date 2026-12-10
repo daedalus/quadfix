@@ -405,6 +405,7 @@ report gives the largest length that was fully proved.
 | `multiples_sum` | sum of the integers `k` in `[0, n)` divisible by 3 or 5 (Euler 1) | inclusion–exclusion over three arithmetic series, exact ints (library); O(1) |
 | `figurate_intersection` | the numbers `<= n` that are triangular, pentagonal and hexagonal, ascending (Euler 45) | walk the hexagonal numbers (all triangular), keep those with `1 + 24x` a square `r²`, `r ≡ 5 mod 6`; exact ints, timed (library); O(√n) instead of O(n) list membership |
 | `streak_count` | how many `n` with `1 < n < N` have `streak(n) == s`, `streak(n)` the largest `k` with `i + 1` dividing `n + i` for every `i < k` (`s >= 1`, Euler 601) | `m // lcm(1..s) - m // lcm(1..s+1)` with `m = max(N - 2, 0)`; exact ints, from `N >= s + 6` (library); O(s) |
+| `eulercoin_sum` | sum of the terms `k * inc mod m`, `k = 1..m-1`, smaller than every earlier term (`m >= 2`, `gcd(inc, m) == 1`, Euler 700) | smallest / largest term so far: `lo + hi` is the next record, runs of coins summed as arithmetic series, `hi` grown in one step (Euclid); exact ints, from `m = 10` (library); O(log m) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -551,6 +552,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `multiples_sum`: the multiples of 15 never subtracted (16 gives 75, not 60).
 - `figurate_intersection`: pentagonal test without the perfect-square check (120 gives `[1, 120]`, not `[1]`).
 - `streak_count`: the first term only, `streak(n) >= s` (`(1, 4)` gives 2, not 1).
+- `eulercoin_sum`: stops at the first new maximum instead of growing it (`(2, 5)` gives 2, not 3).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
