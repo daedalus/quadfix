@@ -10593,3 +10593,119 @@ def longest_palindromic_subsequence_substring_decoy(s):
                 b += 1
     return best
 '''
+
+# ---- discrete_log --------------------------------------------------------
+# Walk g^x for every x in [0, p): O(p) steps.
+[[impl]]
+name = "discrete_log_scan"
+spec = "discrete_log"
+decoy = false
+src = '''
+def discrete_log_scan(g, h, p):
+    value = 1
+    for x in range(p):
+        if value == h:
+            return x
+        value = (value * g) % p
+    return None
+'''
+
+# Baby-step giant-step: x = i * m + j with m = isqrt(p - 1) + 1 > sqrt(p - 1), so baby steps
+# g^j (j < m, smallest j kept) and giant steps h * g^(-i m) (i <= m) cover [0, p): O(sqrt p).
+# The smallest x is found first: i ascends, and the smallest answer is below ord(g) < p.
+# Exact ints with p >= 2, 0 <= h < p and g a unit mod p only: g^(-m) needs the inverse,
+# an unreduced h never matches; anything else keeps the scan.
+[[impl]]
+name = "discrete_log_bsgs"
+spec = "discrete_log"
+decoy = false
+src = '''
+def discrete_log_bsgs(g, h, p):
+    from math import gcd, isqrt
+
+    if not (
+        type(g) is int
+        and type(h) is int
+        and type(p) is int
+        and p >= 2
+        and 0 <= h < p
+        and gcd(g, p) == 1
+    ):
+        value = 1
+        for x in range(p):
+            if value == h:
+                return x
+            value = (value * g) % p
+        return None
+
+    # baby steps: g^j -> smallest j
+    m = isqrt(p - 1) + 1
+    table = {}
+    value = 1
+    for j in range(m):
+        table.setdefault(value, j)
+        value = value * g % p
+
+    # giant steps: h * g^(-i m) for i = 0..m
+    factor = pow(g, -m, p)
+    gamma = h
+    for i in range(m + 1):
+        if gamma in table:
+            return i * m + table[gamma]
+        gamma = gamma * factor % p
+    return None
+'''
+
+# x from 1: h = 1 returns the order of g, not 0; discrete_log(1, 1, 2) gives 1, not 0.
+[[impl]]
+name = "discrete_log_from_one_decoy"
+spec = "discrete_log"
+decoy = true
+src = '''
+def discrete_log_from_one_decoy(g, h, p):
+    for x in range(1, p):
+        if h == pow(g, x, p):
+            return x
+    return None
+'''
+
+# Baby steps overwrite (table[value] = j): a repeated g^j keeps the largest j, so the answer
+# is not the smallest; discrete_log(1, 1, 2) gives 1, not 0.
+[[impl]]
+name = "discrete_log_overwrite_decoy"
+spec = "discrete_log"
+decoy = true
+src = '''
+def discrete_log_overwrite_decoy(g, h, p):
+    from math import gcd, isqrt
+
+    if not (
+        type(g) is int
+        and type(h) is int
+        and type(p) is int
+        and p >= 2
+        and 0 <= h < p
+        and gcd(g, p) == 1
+    ):
+        value = 1
+        for x in range(p):
+            if value == h:
+                return x
+            value = (value * g) % p
+        return None
+
+    m = isqrt(p - 1) + 1
+    table = {}
+    value = 1
+    for j in range(m):
+        table[value] = j
+        value = value * g % p
+
+    factor = pow(g, -m, p)
+    gamma = h
+    for i in range(m + 1):
+        if gamma in table:
+            return i * m + table[gamma]
+        gamma = gamma * factor % p
+    return None
+'''

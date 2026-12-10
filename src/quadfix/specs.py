@@ -1735,6 +1735,12 @@ def oracle_is_prime(n):
     return sum(1 for d in range(1, n + 1) if n % d == 0) == 2
 
 
+def oracle_discrete_log(g, h, p):
+    # smallest x in [0, p) with g^x mod p == h, None if none (p >= 2): 3^4 = 81 = 4 * 17 + 13,
+    # so (3, 13, 17) gives 4; an unreduced h (h >= p or h < 0) never matches
+    return next((x for x in range(p) if pow(g, x, p) == h), None)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -2229,6 +2235,23 @@ def is_prime_worst(n: int, rng: random.Random) -> list[tuple]:
             break
         v -= 1
     return [(v,)]
+
+
+def discrete_log_cases(rng: random.Random) -> list[tuple]:
+    # half the targets are powers of g (an answer exists), half any value near [0, p)
+    cases = []
+    for _ in range(200):
+        p = rng.randint(2, 500)
+        g = rng.randint(-5, p + 5)
+        h = pow(g, rng.randint(0, p), p) if rng.random() < 0.5 else rng.randint(-2, p + 2)
+        cases.append((g, h, p))
+    return cases
+
+
+def discrete_log_worst(n: int, rng: random.Random) -> list[tuple]:
+    # h = 0 is never a power of the unit 2 mod an odd p ~ n*n: the scan pays all
+    # p ~ n^2 steps, baby-step giant-step ~2n
+    return [(2, 0, n * n | 1)]
 
 
 def oracle_a352881(n):
@@ -4593,5 +4616,15 @@ SPECS: dict[str, Spec] = {
         ProofDomain(nested=True),
         timed=True,
         guarded=True,
+    ),
+    "discrete_log": Spec(
+        "discrete_log",
+        3,
+        "smallest x in [0, p) with g^x mod p == h, None if none (p >= 2)",
+        oracle_discrete_log,
+        lambda: ((g, h, p) for p in range(2, 12) for g in range(-2, 13) for h in range(-1, 13)),
+        discrete_log_cases,
+        discrete_log_worst,
+        ProofDomain(nested=True),
     ),
 }
