@@ -274,6 +274,7 @@ HAND = [
     ("semiprime_count", (10,), 4),  # 4, 6, 9, 10
     ("smooth_count", (15, 3), 8),  # 1, 2, 3, 4, 6, 8, 9, 12
     ("cube_full_divisor_count", (16,), 19),  # Euler 694: 1, 8, 16
+    ("eight_divisor_count", (100,), 10),  # Euler 501: f(100) = 10
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

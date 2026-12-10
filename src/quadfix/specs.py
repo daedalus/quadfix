@@ -2084,6 +2084,16 @@ def oracle_cube_full_divisor_count(n):
     return sum(1 for k in range(1, n + 1) for d in range(1, k + 1) if k % d == 0 and full[d])
 
 
+def oracle_eight_divisor_count(n):
+    # how many k in 1..N have exactly eight divisors, divisors counted in pairs (d, k // d) for
+    # d <= isqrt(k) (Euler 501): 100 gives 10 (24, 30, 40, 42, 54, 56, 66, 70, 78, 88)
+    def divisors(k):
+        r = math.isqrt(k)
+        return 2 * sum(1 for d in range(1, r + 1) if k % d == 0) - (r * r == k)
+
+    return sum(1 for k in range(1, n + 1) if divisors(k) == 8)
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5568,6 +5578,17 @@ SPECS: dict[str, Spec] = {
         lambda: ((n,) for n in range(-2, 81)),
         # the divisor scan runs about N^2 lines: 300 stays inside the identify budget
         lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "eight_divisor_count": Spec(
+        "eight_divisor_count",
+        1,
+        "how many k in 1..N have exactly eight divisors",
+        oracle_eight_divisor_count,
+        lambda: ((n,) for n in range(-2, 141)),
+        # the divisor scan runs about N^2 lines: 400 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),
