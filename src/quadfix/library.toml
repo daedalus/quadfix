@@ -13272,3 +13272,99 @@ def semiprime_count_no_square_decoy(n):
 
     return sum(pi[n // p] - pi[p] for p in range(2, r + 1) if pi[p] > pi[p - 1])
 '''
+
+# ---- smooth_count --------------------------------------------------------
+# Euler p204 is_hamming_number generalised: every d in 2..B divided out of every k <= L, O(L * B).
+[[impl]]
+name = "smooth_count_divide"
+spec = "smooth_count"
+decoy = false
+src = '''
+def smooth_count_divide(limit, bound):
+    count = 0
+    for k in range(1, limit + 1):
+        m = k
+        for d in range(2, bound + 1):
+            while m % d == 0:
+                m //= d
+
+        if m == 1:
+            count += 1
+
+    return count
+'''
+
+# Depth-first walk over the products of primes <= B, each a non-decreasing prime sequence, so
+# every smooth k <= L is made once: O(answer + B log log B). Exact ints only; anything else
+# keeps the division loop.
+[[impl]]
+name = "smooth_count_walk"
+spec = "smooth_count"
+decoy = false
+src = '''
+def smooth_count_walk(limit, bound):
+    if type(limit) is not int or type(bound) is not int:
+        count = 0
+        for k in range(1, limit + 1):
+            m = k
+            for d in range(2, bound + 1):
+                while m % d == 0:
+                    m //= d
+
+            if m == 1:
+                count += 1
+
+        return count
+
+    if limit < 1:
+        return 0
+
+    top = min(bound, limit)
+    flags = bytearray([1]) * (top + 1) if top >= 2 else bytearray()
+    primes = []
+    for p in range(2, top + 1):
+        if flags[p]:
+            primes.append(p)
+            flags[p * p :: p] = bytes(len(range(p * p, top + 1, p)))
+
+    count = 0
+    stack = [(1, 0)]
+    while stack:
+        value, first = stack.pop()
+        count += 1
+        for j in range(first, len(primes)):
+            nxt = value * primes[j]
+            if nxt > limit:
+                break
+
+            stack.append((nxt, j))
+
+    return count
+'''
+
+# The walk bounded by k < L instead of k <= L (1 always counted): (2, 2) gives 1, not 2.
+[[impl]]
+name = "smooth_count_strict_decoy"
+spec = "smooth_count"
+decoy = true
+src = '''
+def smooth_count_strict_decoy(limit, bound):
+    if limit < 1:
+        return 0
+
+    top = min(bound, limit)
+    primes = [p for p in range(2, top + 1) if all(p % q for q in range(2, p))]
+    count = 0
+    stack = [(1, 0)]
+    while stack:
+        value, first = stack.pop()
+        count += 1
+        for j in range(first, len(primes)):
+            nxt = value * primes[j]
+            if nxt >= limit:
+                break
+
+            stack.append((nxt, j))
+
+    return count
+'''

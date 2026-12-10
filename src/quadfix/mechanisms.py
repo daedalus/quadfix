@@ -108,6 +108,7 @@ SPEC_MECHANISM = {
     "smallest_prime_factor_sum": INDEXED_STATE,
     "squarefree_count": ALGEBRAIC_IDENTITY,
     "semiprime_count": ALGEBRAIC_IDENTITY,
+    "smooth_count": INDEXED_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

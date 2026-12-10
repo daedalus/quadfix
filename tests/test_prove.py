@@ -912,6 +912,7 @@ EULER_UNSUPPORTED = [
     ),
     ("squarefree_count", "squarefree_count_trial", "squarefree_count_below_decoy"),
     ("semiprime_count", "semiprime_count_trial", "semiprime_count_no_square_decoy"),
+    ("smooth_count", "smooth_count_divide", "smooth_count_strict_decoy"),
 ]
 
 

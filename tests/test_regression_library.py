@@ -272,6 +272,7 @@ HAND = [
     ("smallest_prime_factor_sum", (6,), 14),  # 2 + 3 + 2 + 5 + 2
     ("squarefree_count", (10,), 7),  # all but 4, 8, 9
     ("semiprime_count", (10,), 4),  # 4, 6, 9, 10
+    ("smooth_count", (15, 3), 8),  # 1, 2, 3, 4, 6, 8, 9, 12
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

@@ -2053,6 +2053,19 @@ def oracle_semiprime_count(n):
     return sum(1 for i, p in enumerate(primes) for q in primes[i:] if p * q <= n)
 
 
+def oracle_smooth_count(limit, bound):
+    # how many k in 1..L have every prime factor <= B (1 included; Euler 204): k is B-smooth
+    # when dividing out every d in 2..B leaves 1; (15, 3) gives 1, 2, 3, 4, 6, 8, 9, 12 = 8
+    count = 0
+    for k in range(1, limit + 1):
+        m = k
+        for d in range(2, bound + 1):
+            while m % d == 0:
+                m //= d
+        count += m == 1
+    return count
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5513,5 +5526,19 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 800),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "smooth_count": Spec(
+        "smooth_count",
+        2,
+        "how many k in 1..L have every prime factor <= B (1 included)",
+        oracle_smooth_count,
+        lambda: ((limit, bound) for limit in range(-1, 41) for bound in range(0, 13)),
+        # the per-k division loop runs about L * B lines: kept inside the identify budget
+        lambda rng: [(rng.randint(0, 1500), rng.randint(0, 50)) for _ in range(40)],
+        # B = L // 4: the slow form divides by every d <= B for every k, O(L^2); most k are
+        # B-smooth, so the walk is O(L) too, and the slope shows the gap
+        lambda n, rng: [(n, n // 4)],
+        # two integer arguments: integer lists cannot reach them, --prove reports unsupported
+        ProofDomain(nested=True),
     ),
 }
