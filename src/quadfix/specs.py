@@ -2040,6 +2040,12 @@ def oracle_smallest_prime_factor_sum(n):
     return sum(oracle_smallest_factor_upto(n)[2:])
 
 
+def oracle_squarefree_count(n):
+    # how many k in 1..n no square d^2 > 1 divides (Euler 193, OEIS A013928 shifted):
+    # 10 gives 7 (4, 8 and 9 are not squarefree)
+    return sum(1 for k in range(1, n + 1) if all(k % (d * d) for d in range(2, math.isqrt(k) + 1)))
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5476,6 +5482,17 @@ SPECS: dict[str, Spec] = {
         oracle_smallest_prime_factor_sum,
         lambda: ((n,) for n in range(-2, 81)),
         lambda rng: [(rng.randint(0, 600),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "squarefree_count": Spec(
+        "squarefree_count",
+        1,
+        "how many k in 1..n are squarefree (no square d^2 > 1 divides k)",
+        oracle_squarefree_count,
+        lambda: ((n,) for n in range(-2, 121)),
+        # the trial loop runs about n^1.5 lines: 1500 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 1500),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),

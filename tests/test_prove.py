@@ -910,6 +910,7 @@ EULER_UNSUPPORTED = [
         "smallest_prime_factor_sum_trial",
         "smallest_prime_factor_sum_with_one_decoy",
     ),
+    ("squarefree_count", "squarefree_count_trial", "squarefree_count_below_decoy"),
 ]
 
 
