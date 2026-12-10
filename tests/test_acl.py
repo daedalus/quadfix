@@ -146,6 +146,34 @@ def f(rows, a):
         assert fixed not in hints
 
 
+def test_regression_pop_with_default_is_dict_pop(tmp_path):
+    f = analyze_src(
+        tmp_path,
+        """
+def f(keys, meta, q, i):
+    for k in keys:
+        meta.pop(k, None)
+        q.pop(0)
+        q.pop(i)
+""",
+    )["f"]
+    hints = " ".join(hidden_codes(f))
+    assert "q.pop(0)" in hints and "q.pop(i)" in hints  # control: list pops still reported
+    assert "meta.pop(k, None)" not in hints  # list.pop takes one argument
+
+
+def test_pop_with_unpacked_arguments_is_still_reported(tmp_path):
+    f = analyze_src(
+        tmp_path,
+        """
+def f(keys, q, args):
+    for k in keys:
+        q.pop(*args)
+""",
+    )["f"]
+    assert "q.pop(*args)" in " ".join(hidden_codes(f))  # one splat may be one index
+
+
 def test_annotated_dict_parameter_is_a_hash(tmp_path):
     f = analyze_src(
         tmp_path,

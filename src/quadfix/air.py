@@ -1419,7 +1419,7 @@ class AIRExtractor:
                     self._hidden(call, f".{attr}() scans the sequence", obj)
                 elif attr == "insert":
                     self._hidden(call, ".insert() shifts every later element", obj)
-                elif attr == "pop" and args and ts_text(args[0]) != "-1":
+                elif attr == "pop" and len(args) == 1 and ts_text(args[0]) != "-1":
                     self._hidden(call, ".pop(i) shifts every later element", obj)
             if attr == "copy":
                 self._hidden(call, ".copy() copies the container", obj)
