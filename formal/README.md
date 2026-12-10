@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 154 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 155 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -119,6 +119,7 @@ two ways:
 | `FigurateIntersection` | `figurate_intersection_inverse` / `figurate_intersection_no_square_decoy` (`FigurateIntersection_decoy.cfg`) | every hexagonal number is triangular, output = common values below the current hexagonal number and ascending, output = oracle, termination |
 | `StreakCount` | `streak_count_lcm` / `streak_count_first_term_decoy` (`StreakCount_decoy.cfg`) | walked count = closed form for every prefix bound, output = walk (oracle), termination |
 | `EulercoinSum` | `eulercoin_sum_euclid` / `eulercoin_sum_first_run_decoy` (`EulercoinSum_decoy.cfg`) | `lo` is a coin and the total = the coins down to it, `hi` is a term, output = oracle, termination; every `m <= 30` and coprime `inc` |
+| `PrimePairConnection` | `prime_pair_connection_inverse` / `prime_pair_connection_short_power_decoy` (`PrimePairConnection_decoy.cfg`) | no smaller `x` works, walked result = closed form, termination; every `p1 <= 120`, `p2 <= 41` coprime to 10 |
 | `PrimesUpto` | `primes_eratosthenes` / striking from `p` (`PrimesUpto_decoy.cfg`) | a prime is never struck, struck numbers are composite, flags = the oracle's primes when the loop ends, termination; the trial-division branch below 16 is the reference loop and is not modelled |
 | `TransitiveClosure` | `closure_bitset` / `closure_swapped_order_decoy` (`TransitiveClosure_decoy.cfg`) | rows at stage k + 1 above the cursor and stage k below it (the Warshall recurrence), final rows = the oracle's walks of >= 1 edges, termination; rows are sets of columns, the big-int OR is a union |
 | `MaxSubarrayNinf` | `subninf_kadane` (int path) / `subninf_zero_decoy` (`MaxSubarrayNinf_decoy.cfg`) | `-inf` until an element is scanned, best = oracle on every prefix, run = best run ending at the last element, termination |
@@ -382,6 +383,7 @@ java -cp tla2tools.jar tlc2.TLC -config MultiplesSum_decoy.cfg MultiplesSum.tla 
 java -cp tla2tools.jar tlc2.TLC -config FigurateIntersection_decoy.cfg FigurateIntersection.tla # FinalCorrect, n = 120 (decoy accepts H(8) = 120)
 java -cp tla2tools.jar tlc2.TLC -config StreakCount_decoy.cfg StreakCount.tla # FinalCorrect, s = 1, N = 4 (first term 2, oracle 1)
 java -cp tla2tools.jar tlc2.TLC -config EulercoinSum_decoy.cfg EulercoinSum.tla # FinalCorrect, inc = 2, m = 5 (first run 2, oracle 3)
+java -cp tla2tools.jar tlc2.TLC -config PrimePairConnection_decoy.cfg PrimePairConnection.tla # FinalCorrect, p1 = 1, p2 = 11 (decoy 101, walk 11)
 java -cp tla2tools.jar tlc2.TLC -config PrimesUpto_decoy.cfg PrimesUpto.tla # PrimesKept, n = 4
 java -cp tla2tools.jar tlc2.TLC -config TransitiveClosure_decoy.cfg TransitiveClosure.tla # FinalCorrect, a 3-cycle
 java -cp tla2tools.jar tlc2.TLC -config MaxSubarrayNinf_decoy.cfg MaxSubarrayNinf.tla # BestIsOracle, the empty list

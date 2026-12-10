@@ -1902,6 +1902,18 @@ def eulercoin_cases(rng):
     return [(inc, mod) for inc, mod in draws if math.gcd(inc, mod) == 1]
 
 
+def oracle_prime_pair_connection(p1, p2):
+    # smallest x * 10^d + p1 (x >= 0, d the digit count of p1) divisible by p2 (Euler 134):
+    # (19, 23) gives 1219 = 23 * 53. x runs through every residue below p2, so None past it
+    step = 10 ** len(str(p1))
+    return next((x * step + p1 for x in range(p2) if (x * step + p1) % p2 == 0), None)
+
+
+def coprime_to_ten(limit):
+    # the moduli 1..limit sharing no factor with 10: x * 10^d + p1 then always reaches 0 mod them
+    return [m for m in range(1, limit + 1) if m % 2 and m % 5]
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5144,6 +5156,18 @@ SPECS: dict[str, Spec] = {
         eulercoin_cases,
         # inc = m - 1 makes every term a coin: m - 1, m - 2, ..., 1
         lambda n, rng: [(n - 1, n)],
+        ProofDomain(nested=True),
+    ),
+    "prime_pair_connection": Spec(
+        "prime_pair_connection",
+        2,
+        "smallest x * 10^d + p1 (x >= 0, d the digit count of p1) divisible by p2"
+        " (p1 >= 1, p2 >= 1 coprime to 10)",
+        oracle_prime_pair_connection,
+        lambda: ((p1, p2) for p1 in range(1, 25) for p2 in coprime_to_ten(40)),
+        lambda rng: [(rng.randint(1, 3000), rng.choice(coprime_to_ten(3000))) for _ in range(150)],
+        # p2 = 10j + 9 and p1 = 1: x = p2 - j - 1, about 0.9 p2 steps
+        lambda n, rng: [(1, 10 * (n // 10) + 9)],
         ProofDomain(nested=True),
     ),
 }

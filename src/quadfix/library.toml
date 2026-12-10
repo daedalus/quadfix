@@ -11737,3 +11737,48 @@ def eulercoin_sum_first_run_decoy(inc, mod):
 
     return total
 '''
+
+# ---- prime_pair_connection -----------------------------------------------
+# Euler p134: x = 0, 1, 2, ... until the digits of x then p1 are a multiple of p2, O(p2).
+[[impl]]
+name = "prime_pair_connection_walk"
+spec = "prime_pair_connection"
+decoy = false
+src = '''
+def prime_pair_connection_walk(p1, p2):
+    x = 0
+    while int(str(x) + str(p1)) % p2 != 0:
+        x += 1
+
+    return int(str(x) + str(p1))
+'''
+
+# x * 10^d = -p1 (mod p2) has the one solution x = -p1 * (10^d)^-1 mod p2, O(log p2).
+# Exact ints with p1 >= 1 and p2 >= 1 coprime to 10 only; anything else keeps the walk.
+[[impl]]
+name = "prime_pair_connection_inverse"
+spec = "prime_pair_connection"
+decoy = false
+src = '''
+def prime_pair_connection_inverse(p1, p2):
+    if type(p1) is int and type(p2) is int and p1 >= 1 and p2 >= 1 and p2 % 2 and p2 % 5:
+        step = 10 ** len(str(p1))
+        return -p1 * pow(step, -1, p2) % p2 * step + p1
+
+    x = 0
+    while int(str(x) + str(p1)) % p2 != 0:
+        x += 1
+
+    return int(str(x) + str(p1))
+'''
+
+# Inverts 10^(d - 1) instead of 10^d: (1, 7) gives 61, not 21.
+[[impl]]
+name = "prime_pair_connection_short_power_decoy"
+spec = "prime_pair_connection"
+decoy = true
+src = '''
+def prime_pair_connection_short_power_decoy(p1, p2):
+    d = len(str(p1))
+    return -p1 * pow(10 ** (d - 1), -1, p2) % p2 * 10**d + p1
+'''

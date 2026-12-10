@@ -873,6 +873,11 @@ def test_euler_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
 EULER_UNSUPPORTED = [
     ("streak_count", "streak_count_walk", "streak_count_first_term_decoy"),
     ("eulercoin_sum", "eulercoin_sum_walk", "eulercoin_sum_first_run_decoy"),
+    (
+        "prime_pair_connection",
+        "prime_pair_connection_walk",
+        "prime_pair_connection_short_power_decoy",
+    ),
 ]
 
 
