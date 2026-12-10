@@ -12609,3 +12609,122 @@ def totients_upto_per_power_decoy(n):
 
     return phi
 '''
+
+# ---- mobius_upto ---------------------------------------------------------
+# Euler p464 mu per k: trial division by every d up to the cofactor, O(k) for a prime,
+# O(n^2 / log n) overall.
+[[impl]]
+name = "mobius_upto_trial"
+spec = "mobius_upto"
+decoy = false
+src = '''
+def mobius_upto_trial(n):
+    out = []
+    for k in range(n + 1):
+        mu = 1 if k else 0
+        m = k
+        d = 2
+        while m > 1:
+            if m % d == 0:
+                m //= d
+                if m % d == 0:
+                    mu = 0
+                    break
+
+                mu = -mu
+
+            d += 1
+
+        out.append(mu)
+
+    return out
+'''
+
+# Linear sieve: every composite i * p struck once, by its smallest prime p; mu(i * p) is 0
+# when p divides i, else -mu(i), O(n). Exact ints only; anything else keeps the trial division.
+[[impl]]
+name = "mobius_upto_linear"
+spec = "mobius_upto"
+decoy = false
+src = '''
+def mobius_upto_linear(n):
+    if type(n) is not int:
+        out = []
+        for k in range(n + 1):
+            mu = 1 if k else 0
+            m = k
+            d = 2
+            while m > 1:
+                if m % d == 0:
+                    m //= d
+                    if m % d == 0:
+                        mu = 0
+                        break
+
+                    mu = -mu
+
+                d += 1
+
+            out.append(mu)
+
+        return out
+
+    if n < 2:
+        return [0, 1][: max(n + 1, 0)]
+
+    mu = [0] * (n + 1)
+    mu[1] = 1
+
+    composite = bytearray(n + 1)
+    primes = []
+    for i in range(2, n + 1):
+        if not composite[i]:
+            primes.append(i)
+            mu[i] = -1
+
+        for p in primes:
+            m = i * p
+            if m > n:
+                break
+
+            composite[m] = 1
+            if i % p == 0:
+                break
+
+            mu[m] = -mu[i]
+
+    return mu
+'''
+
+# The square case never zeroed: mu(i * p) = -mu(i) even when p divides i: 4 gives mu(4) = 1, not 0.
+[[impl]]
+name = "mobius_upto_no_square_decoy"
+spec = "mobius_upto"
+decoy = true
+src = '''
+def mobius_upto_no_square_decoy(n):
+    if n < 2:
+        return [0, 1][: max(n + 1, 0)]
+
+    mu = [0] * (n + 1)
+    mu[1] = 1
+
+    composite = bytearray(n + 1)
+    primes = []
+    for i in range(2, n + 1):
+        if not composite[i]:
+            primes.append(i)
+            mu[i] = -1
+
+        for p in primes:
+            m = i * p
+            if m > n:
+                break
+
+            composite[m] = 1
+            mu[m] = -mu[i]
+            if i % p == 0:
+                break
+
+    return mu
+'''

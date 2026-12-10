@@ -1996,6 +1996,16 @@ def oracle_totients_upto(n):
     return [oracle_totient(k) for k in range(n + 1)]
 
 
+def oracle_mobius_upto(n):
+    # for k = 0..n the Moebius function from its defining sum: mu(1) = 1 and the mu(d) over
+    # the divisors d of k > 1 sum to 0 (mu(0) = 0; Euler 193/464, OEIS A008683):
+    # 6 gives [0, 1, -1, -1, 0, -1, 1]
+    mu = [0] * (n + 1)
+    for k in range(1, n + 1):
+        mu[k] = 1 if k == 1 else -sum(mu[d] for d in range(1, k) if k % d == 0)
+    return mu
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5377,6 +5387,17 @@ SPECS: dict[str, Spec] = {
         1,
         "for k = 0..n, Euler's phi(k): how many j in 1..k have gcd(j, k) == 1 (0 for k = 0)",
         oracle_totients_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "mobius_upto": Spec(
+        "mobius_upto",
+        1,
+        "for k = 0..n, the Moebius function: 0 if a square > 1 divides k, else (-1)^(number of"
+        " prime factors) (0 for k = 0)",
+        oracle_mobius_upto,
         lambda: ((n,) for n in range(-2, 61)),
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],

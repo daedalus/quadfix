@@ -101,6 +101,7 @@ SPEC_MECHANISM = {
     "divisor_counts_upto": INDEXED_STATE,
     "divisor_square_sums_upto": INDEXED_STATE,
     "totients_upto": INDEXED_STATE,
+    "mobius_upto": INDEXED_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,
