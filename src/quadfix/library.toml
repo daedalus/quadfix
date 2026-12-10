@@ -13859,3 +13859,86 @@ def range_lcm_sum_product_decoy(n):
 
     return total
 '''
+
+# ---- sum_two_squares ------------------------------------------------------
+# Euler p273a F2: every a < N + 1, every b from a until a^2 + b^2 passes N, O(N).
+[[impl]]
+name = "sum_two_squares_pairs"
+spec = "sum_two_squares"
+decoy = false
+src = '''
+def sum_two_squares_pairs(n):
+    s = 0
+    for a in range(0, n + 1):
+        for b in range(a, n + 1):
+            x = (a * a) + (b * b)
+            if x == n:
+                s += 1
+
+            if x > n:
+                break
+
+    return s
+'''
+
+# For each a with 2a^2 <= N the only candidate is b = isqrt(N - a^2), O(sqrt N).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "sum_two_squares_isqrt"
+spec = "sum_two_squares"
+decoy = false
+src = '''
+def sum_two_squares_isqrt(n):
+    if type(n) is not int:
+        s = 0
+        for a in range(0, n + 1):
+            for b in range(a, n + 1):
+                x = (a * a) + (b * b)
+                if x == n:
+                    s += 1
+
+                if x > n:
+                    break
+
+        return s
+
+    from math import isqrt
+
+    if n < 0:
+        return 0
+
+    s = 0
+    for a in range(isqrt(n // 2) + 1):
+        b = isqrt(n - a * a)
+        if a * a + b * b == n:
+            s += 1
+
+    return s
+'''
+
+# Euler p273a F3: a from 1 and gcd(a, b) == 1, the primitive representations only, a
+# different problem: 1 = 0^2 + 1^2 gives 0, not 1.
+[[impl]]
+name = "sum_two_squares_primitive_decoy"
+spec = "sum_two_squares"
+decoy = true
+src = '''
+def sum_two_squares_primitive_decoy(n):
+    from math import gcd, isqrt
+
+    if n < 0:
+        return 0
+
+    c = 0
+    i2 = isqrt(n)
+    a = 1
+    while a <= i2:
+        a2 = a**2
+        b = isqrt(n - a2)
+        if a <= b and gcd(a, b) == 1 and a2 + (b * b) == n:
+            c += 1
+
+        a += 1
+
+    return c
+'''

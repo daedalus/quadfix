@@ -922,6 +922,7 @@ EULER_UNSUPPORTED = [
     ("gcd_pair_sum", "gcd_pair_sum_pairs", "gcd_pair_sum_off_diagonal_decoy"),
     ("coprime_pair_count", "coprime_pair_count_pairs", "coprime_pair_count_with_one_decoy"),
     ("range_lcm_sum", "range_lcm_sum_runs", "range_lcm_sum_product_decoy"),
+    ("sum_two_squares", "sum_two_squares_pairs", "sum_two_squares_primitive_decoy"),
 ]
 
 

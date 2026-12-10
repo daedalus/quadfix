@@ -2112,6 +2112,14 @@ def oracle_range_lcm_sum(n):
     return sum(math.lcm(*range(s1, s2 + 1)) for s1 in range(1, n + 1) for s2 in range(s1, n + 1))
 
 
+def oracle_sum_two_squares(n):
+    # how many pairs 0 <= a <= b have a^2 + b^2 = N, every pair with b^2 <= N tried
+    # (Euler 273's F2): 25 gives 0^2 + 5^2 and 3^2 + 4^2 = 2, 0 gives 0^2 + 0^2 = 1
+    if n < 0:
+        return 0
+    return sum(1 for b in range(math.isqrt(n) + 1) for a in range(b + 1) if a * a + b * b == n)
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5642,6 +5650,17 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 60),) for _ in range(40)],
         # half-size N: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
+        ProofDomain(with_int=True),
+    ),
+    "sum_two_squares": Spec(
+        "sum_two_squares",
+        1,
+        "how many pairs 0 <= a <= b have a^2 + b^2 = N",
+        oracle_sum_two_squares,
+        lambda: ((n,) for n in range(-2, 201)),
+        # the pair scan runs about 3 N lines: 20000 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 20000),) for _ in range(40)],
+        lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),
 }
