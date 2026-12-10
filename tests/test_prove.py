@@ -900,6 +900,7 @@ EULER_UNSUPPORTED = [
         "divisor_square_sums_upto_scan",
         "divisor_square_sums_upto_skip_self_decoy",
     ),
+    ("totients_upto", "totients_upto_gcd_count", "totients_upto_per_power_decoy"),
 ]
 
 

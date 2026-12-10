@@ -1990,6 +1990,12 @@ def oracle_divisor_square_sums_upto(n):
     return [sum(d * d for d in range(1, k + 1) if k % d == 0) for k in range(n + 1)]
 
 
+def oracle_totients_upto(n):
+    # for k = 0..n Euler's phi(k) (phi(0) = 0; Euler 69/70/72, OEIS A000010):
+    # 6 gives [0, 1, 1, 2, 2, 4, 2]
+    return [oracle_totient(k) for k in range(n + 1)]
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5361,6 +5367,16 @@ SPECS: dict[str, Spec] = {
         1,
         "for k = 0..n, the squares of the divisors of k summed (0 for k = 0)",
         oracle_divisor_square_sums_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "totients_upto": Spec(
+        "totients_upto",
+        1,
+        "for k = 0..n, Euler's phi(k): how many j in 1..k have gcd(j, k) == 1 (0 for k = 0)",
+        oracle_totients_upto,
         lambda: ((n,) for n in range(-2, 61)),
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],

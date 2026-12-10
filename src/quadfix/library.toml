@@ -12535,3 +12535,77 @@ def divisor_square_sums_upto_skip_self_decoy(n):
 
     return sums
 '''
+
+# ---- totients_upto -------------------------------------------------------
+# Euler p69/p70 calc_phi per k: a gcd for every j in 1..k, O(n^2 log n).
+[[impl]]
+name = "totients_upto_gcd_count"
+spec = "totients_upto"
+decoy = false
+src = '''
+def totients_upto_gcd_count(n):
+    from math import gcd
+
+    out = []
+    for k in range(n + 1):
+        count = 0
+        for j in range(1, k + 1):
+            if gcd(j, k) == 1:
+                count += 1
+
+        out.append(count)
+
+    return out
+'''
+
+# Totient sieve: an untouched entry p is prime; phi[m] -= phi[m] // p on its multiples,
+# O(n log log n). Exact ints only; anything else keeps the gcd count.
+[[impl]]
+name = "totients_upto_sieve"
+spec = "totients_upto"
+decoy = false
+src = '''
+def totients_upto_sieve(n):
+    if type(n) is not int:
+        from math import gcd
+
+        out = []
+        for k in range(n + 1):
+            count = 0
+            for j in range(1, k + 1):
+                if gcd(j, k) == 1:
+                    count += 1
+
+            out.append(count)
+
+        return out
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    return phi
+'''
+
+# The factor (p - 1) / p applied once per prime power p, p^2, ... instead of once per prime:
+# 4 gives phi(4) = 1, not 2.
+[[impl]]
+name = "totients_upto_per_power_decoy"
+spec = "totients_upto"
+decoy = true
+src = '''
+def totients_upto_per_power_decoy(n):
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            q = p
+            while q <= n:
+                for m in range(q, n + 1, q):
+                    phi[m] -= phi[m] // p
+
+                q *= p
+
+    return phi
+'''
