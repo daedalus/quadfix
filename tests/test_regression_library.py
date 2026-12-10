@@ -275,6 +275,13 @@ HAND = [
     ("smooth_count", (15, 3), 8),  # 1, 2, 3, 4, 6, 8, 9, 12
     ("cube_full_divisor_count", (16,), 19),  # Euler 694: 1, 8, 16
     ("eight_divisor_count", (100,), 10),  # Euler 501: f(100) = 10
+    ("gcd_pair_sum", (10,), 122),  # Euler 625: G(10) = 122
+    ("coprime_pair_count", (10,), 31),  # phi(2) + ... + phi(10)
+    ("range_lcm_sum", (4,), 60),  # 1+2+3+4 + 2+6+12 + 6+12 + 12
+    ("sum_two_squares", (25,), 2),  # 0^2 + 5^2, 3^2 + 4^2
+    ("right_triangle_count", (120,), 3),  # Euler 39: (20,48,52) (24,45,51) (30,40,50)
+    ("max_window_product", ([3, 0, 2, 5], 2), 10),  # windows 0, 0, 10
+    ("power_of_two_with_prefix", (12, 2, 100), 80),  # Euler 686: p(12, 2) = 80
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

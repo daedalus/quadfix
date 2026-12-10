@@ -13632,3 +13632,587 @@ def eight_divisor_count_fourth_power_decoy(n):
 
     return count
 '''
+
+# ---- gcd_pair_sum ---------------------------------------------------------
+# Euler p625 G: gcd(i, j) for every pair i <= j, O(N^2 log N).
+[[impl]]
+name = "gcd_pair_sum_pairs"
+spec = "gcd_pair_sum"
+decoy = false
+src = '''
+def gcd_pair_sum_pairs(n):
+    from math import gcd
+
+    total = 0
+    for i in range(1, n + 1):
+        for j in range(i, n + 1):
+            total += gcd(i, j)
+
+    return total
+'''
+
+# The pairs with gcd d are (d·a, d·b), a <= b <= N // d, gcd(a, b) = 1: there are
+# Phi(N // d) = phi(1) + ... + phi(N // d) of them (b = 1 gives the pair (1, 1)).
+# One totient sieve and its prefix sums, then sum d · Phi(N // d), O(N log log N).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "gcd_pair_sum_totient"
+spec = "gcd_pair_sum"
+decoy = false
+src = '''
+def gcd_pair_sum_totient(n):
+    if type(n) is not int:
+        from math import gcd
+
+        total = 0
+        for i in range(1, n + 1):
+            for j in range(i, n + 1):
+                total += gcd(i, j)
+
+        return total
+
+    if n < 1:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    for k in range(2, n + 1):
+        phi[k] += phi[k - 1]
+
+    total = 0
+    for d in range(1, n + 1):
+        total += d * phi[n // d]
+
+    return total
+'''
+
+# The pairs i < j only (the diagonal gcd(i, i) = i dropped): 1 gives 0, not 1.
+[[impl]]
+name = "gcd_pair_sum_off_diagonal_decoy"
+spec = "gcd_pair_sum"
+decoy = true
+src = '''
+def gcd_pair_sum_off_diagonal_decoy(n):
+    if n < 1:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    phi[1] = 0
+    for k in range(2, n + 1):
+        phi[k] += phi[k - 1]
+
+    total = 0
+    for d in range(1, n + 1):
+        total += d * phi[n // d]
+
+    return total
+'''
+
+# ---- coprime_pair_count ---------------------------------------------------
+# Euler p355 Co: gcd over combinations(1..n, 2), O(n^2 log n).
+[[impl]]
+name = "coprime_pair_count_pairs"
+spec = "coprime_pair_count"
+decoy = false
+src = '''
+def coprime_pair_count_pairs(n):
+    from itertools import combinations
+    from math import gcd
+
+    c = 0
+    for s in combinations(range(1, n + 1), 2):
+        if gcd(*s) == 1:
+            c += 1
+
+    return c
+'''
+
+# For each j the coprime i < j number phi(j) (j >= 2), so the count is
+# phi(2) + ... + phi(n) from one totient sieve, O(n log log n).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "coprime_pair_count_totient"
+spec = "coprime_pair_count"
+decoy = false
+src = '''
+def coprime_pair_count_totient(n):
+    if type(n) is not int:
+        from itertools import combinations
+        from math import gcd
+
+        c = 0
+        for s in combinations(range(1, n + 1), 2):
+            if gcd(*s) == 1:
+                c += 1
+
+        return c
+
+    if n < 2:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    return sum(phi[2:])
+'''
+
+# phi(1) = 1 counted too, as if (1, 1) were a pair i < j: 1 gives 1, not 0.
+[[impl]]
+name = "coprime_pair_count_with_one_decoy"
+spec = "coprime_pair_count"
+decoy = true
+src = '''
+def coprime_pair_count_with_one_decoy(n):
+    if n < 1:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    return sum(phi[1:])
+'''
+
+# ---- range_lcm_sum --------------------------------------------------------
+# Euler p858 G (the commented version): the lcm of every run s1..s2 rebuilt from
+# scratch, O(N^3) lcm steps.
+[[impl]]
+name = "range_lcm_sum_runs"
+spec = "range_lcm_sum"
+decoy = false
+src = '''
+def range_lcm_sum_runs(n):
+    from math import lcm
+
+    total = 0
+    for s1 in range(1, n + 1):
+        for s2 in range(s1, n + 1):
+            g = 1
+            for k in range(s1, s2 + 1):
+                g = lcm(g, k)
+
+            total += g
+
+    return total
+'''
+
+# lcm(s1..s2) = lcm(lcm(s1..s2 - 1), s2): one running lcm for each s1, O(N^2) lcm steps.
+# Exact ints only; anything else keeps the run scan.
+[[impl]]
+name = "range_lcm_sum_running"
+spec = "range_lcm_sum"
+decoy = false
+src = '''
+def range_lcm_sum_running(n):
+    from math import lcm
+
+    if type(n) is not int:
+        total = 0
+        for s1 in range(1, n + 1):
+            for s2 in range(s1, n + 1):
+                g = 1
+                for k in range(s1, s2 + 1):
+                    g = lcm(g, k)
+
+                total += g
+
+        return total
+
+    total = 0
+    for s1 in range(1, n + 1):
+        g = 1
+        for s2 in range(s1, n + 1):
+            g = lcm(g, s2)
+            total += g
+
+    return total
+'''
+
+# A running product instead of the running lcm: equal while the run is pairwise coprime,
+# so 3 still gives 20, but 4 gives 24 for the runs 1..4 and 2..4, not 12 (84, not 60).
+[[impl]]
+name = "range_lcm_sum_product_decoy"
+spec = "range_lcm_sum"
+decoy = true
+src = '''
+def range_lcm_sum_product_decoy(n):
+    total = 0
+    for s1 in range(1, n + 1):
+        g = 1
+        for s2 in range(s1, n + 1):
+            g *= s2
+            total += g
+
+    return total
+'''
+
+# ---- sum_two_squares ------------------------------------------------------
+# Euler p273a F2: every a < N + 1, every b from a until a^2 + b^2 passes N, O(N).
+[[impl]]
+name = "sum_two_squares_pairs"
+spec = "sum_two_squares"
+decoy = false
+src = '''
+def sum_two_squares_pairs(n):
+    s = 0
+    for a in range(0, n + 1):
+        for b in range(a, n + 1):
+            x = (a * a) + (b * b)
+            if x == n:
+                s += 1
+
+            if x > n:
+                break
+
+    return s
+'''
+
+# For each a with 2a^2 <= N the only candidate is b = isqrt(N - a^2), O(sqrt N).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "sum_two_squares_isqrt"
+spec = "sum_two_squares"
+decoy = false
+src = '''
+def sum_two_squares_isqrt(n):
+    if type(n) is not int:
+        s = 0
+        for a in range(0, n + 1):
+            for b in range(a, n + 1):
+                x = (a * a) + (b * b)
+                if x == n:
+                    s += 1
+
+                if x > n:
+                    break
+
+        return s
+
+    from math import isqrt
+
+    if n < 0:
+        return 0
+
+    s = 0
+    for a in range(isqrt(n // 2) + 1):
+        b = isqrt(n - a * a)
+        if a * a + b * b == n:
+            s += 1
+
+    return s
+'''
+
+# Euler p273a F3: a from 1 and gcd(a, b) == 1, the primitive representations only, a
+# different problem: 1 = 0^2 + 1^2 gives 0, not 1.
+[[impl]]
+name = "sum_two_squares_primitive_decoy"
+spec = "sum_two_squares"
+decoy = true
+src = '''
+def sum_two_squares_primitive_decoy(n):
+    from math import gcd, isqrt
+
+    if n < 0:
+        return 0
+
+    c = 0
+    i2 = isqrt(n)
+    a = 1
+    while a <= i2:
+        a2 = a**2
+        b = isqrt(n - a2)
+        if a <= b and gcd(a, b) == 1 and a2 + (b * b) == n:
+            c += 1
+
+        a += 1
+
+    return c
+'''
+
+# ---- right_triangle_count -------------------------------------------------
+# Euler p39 search: every a <= b <= c below p tested for a + b + c == p and
+# a^2 + b^2 == c^2, O(p^3).
+[[impl]]
+name = "right_triangle_count_triples"
+spec = "right_triangle_count"
+decoy = false
+src = '''
+def right_triangle_count_triples(p):
+    n = 0
+    for a in range(1, p):
+        for b in range(a, p):
+            for c in range(b, p):
+                if a + b + c == p and a * a + b * b == c * c:
+                    n += 1
+
+    return n
+'''
+
+# c = p - a - b in a^2 + b^2 = c^2 gives b = p (p - 2a) / (2 (p - a)): one candidate b
+# for each a < p / 3, kept when the division is exact and b > a, O(p).
+# Exact ints only; anything else keeps the triple scan.
+[[impl]]
+name = "right_triangle_count_formula"
+spec = "right_triangle_count"
+decoy = false
+src = '''
+def right_triangle_count_formula(p):
+    if type(p) is not int:
+        n = 0
+        for a in range(1, p):
+            for b in range(a, p):
+                for c in range(b, p):
+                    if a + b + c == p and a * a + b * b == c * c:
+                        n += 1
+
+        return n
+
+    n = 0
+    for a in range(1, p // 3 + 1):
+        num, den = p * (p - 2 * a), 2 * (p - a)
+        if num % den == 0 and num // den > a:
+            n += 1
+
+    return n
+'''
+
+# Every a below p, b > a not required: each triangle is counted as (a, b) and (b, a),
+# so 12 gives 2, not 1.
+[[impl]]
+name = "right_triangle_count_unordered_decoy"
+spec = "right_triangle_count"
+decoy = true
+src = '''
+def right_triangle_count_unordered_decoy(p):
+    n = 0
+    for a in range(1, p):
+        num, den = p * (p - 2 * a), 2 * (p - a)
+        if num % den == 0 and num // den > 0:
+            n += 1
+
+    return n
+'''
+
+# ---- max_window_product ---------------------------------------------------
+# Euler p8 (and p11 along each line): the product of every window rebuilt from its k
+# items, O(n k).
+[[impl]]
+name = "max_window_product_scan"
+spec = "max_window_product"
+decoy = false
+src = '''
+def max_window_product_scan(a, k):
+    best = 0
+    for i in range(0, len(a) - (k - 1)):
+        prod = 1
+        for x in a[i : i + k]:
+            prod *= x
+
+        if prod > best:
+            best = prod
+
+    return best
+'''
+
+# One running product of the nonzero items in the window plus a count of its zeros: the
+# entering item multiplies in (or counts a zero), the leaving one divides out exactly (or
+# uncounts a zero); a window with a zero has product 0, O(n) steps.
+# Exact int lists and k >= 1 only; anything else keeps the rescan.
+[[impl]]
+name = "max_window_product_running"
+spec = "max_window_product"
+decoy = false
+src = '''
+def max_window_product_running(a, k):
+    if type(a) is not list or type(k) is not int or k < 1 or any(type(x) is not int for x in a):
+        best = 0
+        for i in range(0, len(a) - (k - 1)):
+            prod = 1
+            for x in a[i : i + k]:
+                prod *= x
+
+            if prod > best:
+                best = prod
+
+        return best
+
+    best = 0
+    prod = 1
+    zeros = 0
+    for i, x in enumerate(a):
+        if x == 0:
+            zeros += 1
+        else:
+            prod *= x
+
+        if i >= k:
+            y = a[i - k]
+            if y == 0:
+                zeros -= 1
+            else:
+                prod //= y
+
+        if i >= k - 1 and zeros == 0 and prod > best:
+            best = prod
+
+    return best
+'''
+
+# A running product with no zero count: a zero leaving the window cannot be divided out,
+# so it is skipped and the product stays 0: [0, 5] with k = 1 gives 0, not 5.
+[[impl]]
+name = "max_window_product_sticky_zero_decoy"
+spec = "max_window_product"
+decoy = true
+src = '''
+def max_window_product_sticky_zero_decoy(a, k):
+    best = 0
+    prod = 1
+    for i, x in enumerate(a):
+        prod *= x
+        if i >= k and a[i - k]:
+            prod //= a[i - k]
+
+        if i >= k - 1 and prod > best:
+            best = prod
+
+    return best
+'''
+
+# ---- power_of_two_with_prefix ---------------------------------------------
+# Euler p686 p with a bound on j: str(1 << j) for every j until the n-th match, each
+# conversion O(j) or worse, O(j^2) overall. (str refuses past 4300 digits, j > 14284,
+# under the interpreter's default int_max_str_digits.)
+[[impl]]
+name = "power_of_two_with_prefix_str"
+spec = "power_of_two_with_prefix"
+decoy = false
+src = '''
+def power_of_two_with_prefix_str(L, n, limit):
+    j = 0
+    c = 0
+    sL = str(L)
+    while j < limit:
+        N = 1 << j
+        if str(N)[: len(sL)] == sL:
+            c += 1
+            if c == n:
+                return j
+
+        j += 1
+
+    return -1
+'''
+
+# 2^j starts with L (d digits) exactly when x = j·log10(2) has x >= d - 1 and its
+# fractional part f in [log10(L) - (d - 1), log10(L + 1) - (d - 1)): O(1) float work per j.
+# The float x is off by under 1e-7 while j <= 10^9, so f is trusted only more than 1e-6
+# away from both bounds and from 0 and 1 (where the digit count turns over). Nearer, or past
+# 10^9, x is redone in 60-digit decimals (off by under 1e-35 while j <= 10^20), trusted more
+# than 1e-30 away; nearer still the match is decided exactly on 1 << j.
+# No str of 2^j, so no digit limit either. Exact ints only; anything else keeps the string
+# walk.
+[[impl]]
+name = "power_of_two_with_prefix_log"
+spec = "power_of_two_with_prefix"
+decoy = false
+src = '''
+def power_of_two_with_prefix_log(L, n, limit):
+    if type(L) is not int or type(n) is not int or type(limit) is not int:
+        j = 0
+        c = 0
+        sL = str(L)
+        while j < limit:
+            N = 1 << j
+            if str(N)[: len(sL)] == sL:
+                c += 1
+                if c == n:
+                    return j
+
+            j += 1
+
+        return -1
+
+    if L < 1 or n < 1:
+        return -1
+
+    from decimal import Context, Decimal
+    from math import floor, log10
+
+    d = len(str(L))
+    lo = log10(L) - (d - 1)
+    hi = log10(L + 1) - (d - 1)
+    step = log10(2)
+    ctx = Context(prec=60)
+    big_step = ctx.divide(ctx.ln(Decimal(2)), ctx.ln(Decimal(10)))
+    big_lo = ctx.subtract(ctx.log10(Decimal(L)), Decimal(d - 1))
+    big_hi = ctx.subtract(ctx.log10(Decimal(L + 1)), Decimal(d - 1))
+    tiny = Decimal("1e-30")
+    c = 0
+    j = 0
+    while j < limit:
+        x = j * step
+        f = x - floor(x)
+        if j <= 10**9 and min(abs(f - lo), abs(f - hi), f, 1 - f) > 1e-6:
+            hit = x >= d - 1 and lo <= f < hi
+        else:
+            bx = ctx.multiply(Decimal(j), big_step)
+            whole = int(bx)
+            bf = ctx.subtract(bx, Decimal(whole))
+            if j <= 10**20 and min(abs(bf - big_lo), abs(bf - big_hi), bf, 1 - bf) > tiny:
+                hit = whole >= d - 1 and big_lo <= bf < big_hi
+            else:
+                p = 1 << j
+                digits = whole + 1
+                while 10**digits <= p:
+                    digits += 1
+
+                while digits > 1 and 10 ** (digits - 1) > p:
+                    digits -= 1
+
+                hit = digits >= d and L * 10 ** (digits - d) <= p < (L + 1) * 10 ** (digits - d)
+
+        if hit:
+            c += 1
+            if c == n:
+                return j
+
+        j += 1
+
+    return -1
+'''
+
+# The walk starts at j = 1 and misses 2^0 = 1: (1, 1, 10) gives 4, not 0.
+[[impl]]
+name = "power_of_two_with_prefix_from_one_decoy"
+spec = "power_of_two_with_prefix"
+decoy = true
+src = '''
+def power_of_two_with_prefix_from_one_decoy(L, n, limit):
+    j = 1
+    c = 0
+    sL = str(L)
+    while j < limit:
+        if str(1 << j)[: len(sL)] == sL:
+            c += 1
+            if c == n:
+                return j
+
+        j += 1
+
+    return -1
+'''

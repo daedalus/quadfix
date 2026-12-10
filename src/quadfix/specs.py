@@ -2094,6 +2094,70 @@ def oracle_eight_divisor_count(n):
     return sum(1 for k in range(1, n + 1) if divisors(k) == 8)
 
 
+def oracle_gcd_pair_sum(n):
+    # gcd(i, j) summed over 1 <= i <= j <= N, every pair (Euler 625): 2 gives
+    # gcd(1, 1) + gcd(1, 2) + gcd(2, 2) = 4, 10 gives 122
+    return sum(math.gcd(i, j) for j in range(1, n + 1) for i in range(1, j + 1))
+
+
+def oracle_coprime_pair_count(n):
+    # pairs 1 <= i < j <= n with gcd(i, j) = 1 (Euler 355's Co): 4 gives
+    # (1,2) (1,3) (1,4) (2,3) (3,4) = 5
+    return sum(1 for j in range(2, n + 1) for i in range(1, j) if math.gcd(i, j) == 1)
+
+
+def oracle_range_lcm_sum(n):
+    # lcm(s1, s1 + 1, ..., s2) summed over 1 <= s1 <= s2 <= N, each lcm the least common
+    # multiple of the run (Euler 858's G): 3 gives 1 + 2 + 3 + 2 + 6 + 6 = 20
+    return sum(math.lcm(*range(s1, s2 + 1)) for s1 in range(1, n + 1) for s2 in range(s1, n + 1))
+
+
+def oracle_sum_two_squares(n):
+    # how many pairs 0 <= a <= b have a^2 + b^2 = N, every pair with b^2 <= N tried
+    # (Euler 273's F2): 25 gives 0^2 + 5^2 and 3^2 + 4^2 = 2, 0 gives 0^2 + 0^2 = 1
+    if n < 0:
+        return 0
+    return sum(1 for b in range(math.isqrt(n) + 1) for a in range(b + 1) if a * a + b * b == n)
+
+
+def oracle_right_triangle_count(p):
+    # how many right triangles with integer sides a < b < c have perimeter p, every (a, b)
+    # with c = p - a - b tried (Euler 39): 12 gives (3, 4, 5), 120 gives three
+    return sum(
+        1
+        for a in range(1, p)
+        for b in range(a + 1, p)
+        if p - a - b > b and a * a + b * b == (p - a - b) ** 2
+    )
+
+
+def oracle_max_window_product(a, k):
+    # the largest product of k consecutive items (items >= 0, k >= 1), 0 when a has no
+    # window of k (Euler 8): [3, 0, 2, 5] with k = 2 gives 2 * 5 = 10
+    return max((math.prod(a[i : i + k]) for i in range(len(a) - k + 1)), default=0)
+
+
+def oracle_power_of_two_with_prefix(prefix, n, limit):
+    # the n-th j in 0..limit - 1 (counted from 1) whose 2^j starts with the decimal digits of
+    # prefix, that is 2^j in [prefix * 10^m, (prefix + 1) * 10^m) for some m >= 0, or -1 when
+    # there are fewer than n (Euler 686): (12, 1, 100) gives 7 (128), (12, 2, 100) gives 80
+    if prefix < 1 or n < 1:
+        return -1  # no power of two starts with 0 or a minus sign; no 0-th match
+    d = len(str(prefix))
+    count = 0
+    for j in range(max(limit, 0)):
+        p = 1 << j
+        # log10(2) > 0.3, so 2^j has more than 3j // 10 digits: start m just below the answer
+        m = max(0, 3 * j // 10 - d)
+        while (prefix + 1) * 10**m <= p:
+            m += 1
+        if prefix * 10**m <= p:
+            count += 1
+            if count == n:
+                return j
+    return -1
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5591,5 +5655,96 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "gcd_pair_sum": Spec(
+        "gcd_pair_sum",
+        1,
+        "gcd(i, j) summed over 1 <= i <= j <= N",
+        oracle_gcd_pair_sum,
+        lambda: ((n,) for n in range(-2, 41)),
+        # the pair scan runs about N^2 lines: 400 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "coprime_pair_count": Spec(
+        "coprime_pair_count",
+        1,
+        "how many pairs 1 <= i < j <= n have gcd(i, j) = 1",
+        oracle_coprime_pair_count,
+        lambda: ((n,) for n in range(-2, 31)),
+        # the pair scan runs about 1.3 n^2 lines: 350 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 350),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "range_lcm_sum": Spec(
+        "range_lcm_sum",
+        1,
+        "lcm(s1, ..., s2) summed over 1 <= s1 <= s2 <= N",
+        oracle_range_lcm_sum,
+        lambda: ((n,) for n in range(-2, 31)),
+        # the run scan runs about N^3 / 3 lines: 60 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 60),) for _ in range(40)],
+        # half-size N: the cubic reference stays inside the line budget at the measured sizes
+        lambda n, rng: [(n // 2,)],
+        ProofDomain(with_int=True),
+    ),
+    "sum_two_squares": Spec(
+        "sum_two_squares",
+        1,
+        "how many pairs 0 <= a <= b have a^2 + b^2 = N",
+        oracle_sum_two_squares,
+        lambda: ((n,) for n in range(-2, 201)),
+        # the pair scan runs about 3 N lines: 20000 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 20000),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "right_triangle_count": Spec(
+        "right_triangle_count",
+        1,
+        "how many integer right triangles a < b < c have perimeter p",
+        oracle_right_triangle_count,
+        # the triple scan runs about p^3 / 3 lines: 70 stays inside the identify budget
+        lambda: ((p,) for p in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 70),) for _ in range(40)],
+        # half-size p: the cubic reference stays inside the line budget at the measured sizes
+        lambda n, rng: [(n // 2,)],
+        ProofDomain(with_int=True),
+    ),
+    "max_window_product": Spec(
+        "max_window_product",
+        2,
+        "largest product of k consecutive items (items >= 0, k >= 1; 0 with no window)",
+        oracle_max_window_product,
+        lambda: ((a, k) for a in lists((0, 1, 2, 3), 0, 6) for k in range(1, len(a) + 2)),
+        lambda rng: [
+            (a, rng.randint(1, len(a) + 1))
+            for a in ([rng.randint(0, 9) for _ in range(rng.randint(0, 40))] for _ in range(300))
+        ],
+        # nonzero digits, half-length windows: the rescan multiplies n / 2 items per window
+        lambda n, rng: [([rng.randint(1, 9) for _ in range(n)], max(1, n // 2))],
+        ProofDomain(with_k=True),
+    ),
+    "power_of_two_with_prefix": Spec(
+        "power_of_two_with_prefix",
+        3,
+        "the n-th j < limit whose 2^j starts with the digits of L, -1 if fewer than n",
+        oracle_power_of_two_with_prefix,
+        lambda: (
+            (prefix, n, limit)
+            for prefix in range(-1, 31)
+            for n in range(0, 4)
+            for limit in (-1, 0, 1, 5, 60)
+        ),
+        lambda rng: [
+            (rng.randint(1, 300), rng.randint(1, 4), rng.randint(0, 3000)) for _ in range(40)
+        ],
+        # prefix 1 matches about 30% of j: n // 4 matches take j to about 0.8 n
+        lambda n, rng: [(1, max(1, n // 4), 4 * n)],
+        ProofDomain(nested=True),
+        # str(2^j) costs O(j) inside a C builtin: the line count misses it
+        timed=True,
     ),
 }

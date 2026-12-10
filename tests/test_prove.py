@@ -919,6 +919,20 @@ EULER_UNSUPPORTED = [
         "cube_full_divisor_count_cubes_decoy",
     ),
     ("eight_divisor_count", "eight_divisor_count_scan", "eight_divisor_count_fourth_power_decoy"),
+    ("gcd_pair_sum", "gcd_pair_sum_pairs", "gcd_pair_sum_off_diagonal_decoy"),
+    ("coprime_pair_count", "coprime_pair_count_pairs", "coprime_pair_count_with_one_decoy"),
+    ("range_lcm_sum", "range_lcm_sum_runs", "range_lcm_sum_product_decoy"),
+    ("sum_two_squares", "sum_two_squares_pairs", "sum_two_squares_primitive_decoy"),
+    (
+        "right_triangle_count",
+        "right_triangle_count_triples",
+        "right_triangle_count_unordered_decoy",
+    ),
+    (
+        "power_of_two_with_prefix",
+        "power_of_two_with_prefix_str",
+        "power_of_two_with_prefix_from_one_decoy",
+    ),
 ]
 
 
@@ -928,6 +942,16 @@ def test_euler_proofs_report_unsupported_not_vacuous(spec, slow, decoy):
     domain = acl.SPECS[spec].proof_domain
     assert domain.with_int or domain.nested
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
+
+
+def test_max_window_product_decoy_proof_is_unsupported_not_vacuous():
+    # the decoy divides the running product by a symbolic item: `//` is out of the prover's
+    # reach, so the answer is "unsupported", never a proof that hides the sticky zero
+    domain = acl.SPECS["max_window_product"].proof_domain
+    assert domain.with_k
+    slow = lib("max_window_product_scan")
+    decoy = lib("max_window_product_sticky_zero_decoy")
+    assert acl.prove_equivalent(slow, decoy, domain, 5).status == "unsupported"
 
 
 def test_figurate_intersection_proof_times_out_not_vacuous():
