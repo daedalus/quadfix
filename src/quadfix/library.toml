@@ -11952,3 +11952,85 @@ def binom_prime_factor_sum_distinct_decoy(n, r):
 
     return total
 '''
+
+# ---- totient_chain_lengths -----------------------------------------------
+# Euler p214: every chain walked from scratch, each phi a gcd count: O(n) per term, O(L^2).
+[[impl]]
+name = "totient_chain_lengths_walk"
+spec = "totient_chain_lengths"
+decoy = false
+src = '''
+def totient_chain_lengths_walk(limit):
+    from math import gcd
+
+    out = [0]
+    for n in range(1, limit + 1):
+        length = 1
+        m = n
+        while m > 1:
+            m = sum(1 for k in range(1, m + 1) if gcd(k, m) == 1)
+            length += 1
+
+        out.append(length)
+
+    return out
+'''
+
+# Euler p214b: a totient sieve, then length[i] = length[phi(i)] + 1 (phi(i) < i for i >= 2),
+# O(L log log L). Exact ints only (L < 1 has no chain past 0); anything else keeps the walk.
+[[impl]]
+name = "totient_chain_lengths_sieve"
+spec = "totient_chain_lengths"
+decoy = false
+src = '''
+def totient_chain_lengths_sieve(limit):
+    if type(limit) is not int:
+        from math import gcd
+
+        out = [0]
+        for n in range(1, limit + 1):
+            length = 1
+            m = n
+            while m > 1:
+                m = sum(1 for k in range(1, m + 1) if gcd(k, m) == 1)
+                length += 1
+
+            out.append(length)
+
+        return out
+
+    if limit < 2:
+        return [0, 1][: max(limit + 1, 1)]
+
+    phi = list(range(limit + 1))
+    for p in range(2, limit + 1):
+        if phi[p] == p:
+            for q in range(p, limit + 1, p):
+                phi[q] -= phi[q] // p
+
+    lengths = [0, 1] + [0] * (limit - 1)
+    for i in range(2, limit + 1):
+        lengths[i] = lengths[phi[i]] + 1
+
+    return lengths
+'''
+
+# Seeds the chain of 1 with 0 terms instead of 1: L = 1 gives [0, 0], not [0, 1].
+[[impl]]
+name = "totient_chain_lengths_seed_decoy"
+spec = "totient_chain_lengths"
+decoy = true
+src = '''
+def totient_chain_lengths_seed_decoy(limit):
+    phi = list(range(limit + 1))
+    for p in range(2, limit + 1):
+        if phi[p] == p:
+            for q in range(p, limit + 1, p):
+                phi[q] -= phi[q] // p
+
+    lengths = [0] * (limit + 1)
+    for i in range(2, limit + 1):
+        lengths[i] = lengths[phi[i]] + 1
+
+    return lengths
+'''

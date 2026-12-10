@@ -1930,6 +1930,18 @@ def oracle_binom_prime_factor_sum(n, r):
     return total
 
 
+def oracle_totient_chain_lengths(limit):
+    # for n = 0..L the number of terms in n, phi(n), phi(phi(n)), ..., 1 (0 for n = 0)
+    # (Euler 214): 5, 4, 2, 1 makes [0, 1, 2, 3, 3, 4] for L = 5
+    out = [0]
+    for n in range(1, limit + 1):
+        length, m = 1, n
+        while m > 1:
+            m, length = oracle_totient(m), length + 1
+        out.append(length)
+    return out
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5208,5 +5220,16 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, n // 2)],
         ProofDomain(nested=True),
         timed=True,
+    ),
+    "totient_chain_lengths": Spec(
+        "totient_chain_lengths",
+        1,
+        "for n = 0..L, the number of terms in n, phi(n), phi(phi(n)), ..., 1 (0 for n = 0)",
+        oracle_totient_chain_lengths,
+        lambda: ((limit,) for limit in range(0, 31)),
+        lambda rng: [(rng.randint(0, 150),) for _ in range(40)],
+        # the walk costs about L^2 / 2 gcd lines per call: a quarter of the size keeps it measurable
+        lambda n, rng: [(n // 4,)],
+        ProofDomain(with_int=True),
     ),
 }
