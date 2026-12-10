@@ -3717,11 +3717,13 @@ def ncr_factorial(n, r):
 '''
 
 # math.comb on exact ints inside 0 <= r <= n (exact; it returns 0 outside, the
-# factorial form raises); anything else keeps the factorial form.
+# factorial form raises); anything else keeps the factorial form. Preferred: ncr_gcd
+# ties it in timed slope (~1.5, big-int work) and fell 0.05 below it on 3.14 CI.
 [[impl]]
 name = "ncr_comb"
 spec = "ncr"
 decoy = false
+prefer = true
 src = '''
 def ncr_comb(n, r):
     from math import comb, factorial
