@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import random
+import sys
 from collections import defaultdict
 
 from .air import extract_air, mutate, normalized_hash, raw_hash, render, ts_parse
 from .cegis import SKETCHES, cegis
-from .common import FAILURES, check, run_safe, section, table
+from .common import COMPENSATED_SUM_SINCE, FAILURES, check, run_safe, section, table
 from .growth import Growth, bound_rank, measure_growth
 from .library import LIBRARY_SOURCES, Impl
 from .signatures import behaviour_signature
@@ -219,7 +220,9 @@ def run_demo(argv: list[str]) -> int:
             "max_profit",
             "max_subarray_ninf",
             "pair_count_diff",
-        },
+        }
+        # sum() is a plain running total before 3.12, so the running sketch is exact
+        | ({"prefix_sums"} if sys.version_info < COMPENSATED_SUM_SINCE else set()),
         "CEGIS should solve the specs the sketches were measured to cover (tools/cegis_bench.py)",
     )
 

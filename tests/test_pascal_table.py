@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import re
 import time
 
 import pytest
@@ -71,7 +72,7 @@ def opts(**kw):
         rewrite=None,
         input_gen=None,
         sizes=[50, 100, 200],
-        time_sizes=[250, 500, 1000],
+        time_sizes=[500, 1000, 2000],  # past pascal_rows' n < 256 switch
         budget=3_000_000,
     )
     base.update(kw)
@@ -174,3 +175,11 @@ def test_replacement_is_faster_on_a_large_input():
         call(FAST, args)
         t_fast = min(t_fast, time.perf_counter() - t0)
     assert t_fast < t_slow
+
+
+def test_regression_timing_sizes_clear_the_rows_cutover():
+    # 3.12 CI rewrote pascal: sizes 250..1000 straddled pascal_rows' n < 256
+    # switch, and its constant-factor gain read as a 0.3 lower slope.
+    src = next(s for n, _spec, _decoy, s in acl.LIBRARY_SOURCES if n == FAST)
+    cutover = int(re.search(r"n < (\d+)", src).group(1))
+    assert min(opts().time_sizes) > cutover

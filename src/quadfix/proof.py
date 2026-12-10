@@ -276,6 +276,13 @@ def _differ(x, y):
         return z3.BoolVal(True)
 
 
+def _expired(deadline: float) -> bool:
+    """Past the deadline: the alarm may have fired inside z3, where ctypes turns
+    ProofTimeout into ArgumentError and leaves half-built objects
+    (AttributeError: no attribute 'ctx'). Nothing seen after it is evidence."""
+    return time.perf_counter() >= deadline
+
+
 def _observe(fn, args):
     try:
         return ("ok", fn(*args))
@@ -284,6 +291,8 @@ def _observe(fn, args):
     except RecursionError:
         raise SymbolicUnsupported("recursion too deep under symbolic execution")
     except Exception as exc:  # noqa: BLE001 - exceptions are behaviour
+        if _expired(_PATH.deadline):
+            raise ProofTimeout() from exc
         return ("raise", type(exc).__name__)
 
 
@@ -308,6 +317,13 @@ class _Alarm:
         if hasattr(signal, "setitimer") and threading_main_thread():
 
             def handler(_sig, _frame):
+                # ITIMER_REAL and perf_counter are different clocks: never
+                # raise before _expired() agrees, or a wrapped timeout reads
+                # as behaviour. Example: 0.4 ms early re-arms for 0.4 ms.
+                left = self.deadline - time.perf_counter()
+                if left > 0:
+                    signal.setitimer(signal.ITIMER_REAL, left)
+                    return
                 raise ProofTimeout()
 
             self.old = signal.signal(signal.SIGALRM, handler)
@@ -411,6 +427,8 @@ def _explore(f, g, args, assumptions, deadline, proof):
         proof.paths += 1
         _PATH.solver.add(_behaviours_differ(r1, r2))
         if _PATH.solver.check() == z3.sat:
+            if _expired(deadline):
+                raise ProofTimeout()  # the difference may come from the alarm
             model = _PATH.solver.model()
             _PATH = None
             return model

@@ -819,3 +819,42 @@ def test_interview_classic_proof_reports_unsupported_not_vacuous(spec, slow, dec
     # a string, and a `while k in a` membership loop, are out of reach of the symbolic lists
     domain = acl.SPECS[spec].proof_domain
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
+
+
+def _wrapped_timeout():
+    """f whose first call runs until the alarm, which comes out wrapped the way
+    ctypes wraps it when it lands inside a z3 call: ctypes.ArgumentError, an
+    ordinary Exception. Later calls return at once (the replay of a reported
+    counterexample runs without the alarm)."""
+    import ctypes
+
+    calls = []
+
+    def f(xs):
+        calls.append(xs)
+        if len(calls) > 1:
+            return 0
+        try:
+            while True:
+                pass
+        except BaseException as exc:  # noqa: BLE001 - mimics ctypes' wrapping
+            raise ctypes.ArgumentError(f"argument 1: {exc!r}") from exc
+
+    return f
+
+
+def test_regression_alarm_inside_z3_is_a_timeout():
+    # CI: hist_intervals vs hist_stack "differed" on [4, 4, 3, 3], both 12.
+    p = acl.prove_equivalent(_wrapped_timeout(), lambda xs: 0, PLAIN, 2, timeout=0.2)
+    assert p.status == "timeout", p
+    assert p.counterexample is None
+
+
+def test_regression_exception_before_deadline_is_behaviour():
+    # Control: a real exception within the time limit is still a difference.
+    def raises(xs):
+        raise ValueError
+
+    p = acl.prove_equivalent(raises, lambda xs: 0, PLAIN, 2, timeout=5.0)
+    assert p.status == "counterexample"
+    assert p.counterexample == [[]]

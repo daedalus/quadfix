@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import itertools
 import random
 import re
 import sys
@@ -406,6 +405,7 @@ SCOPE_DECLS = {"global_statement", "nonlocal_statement"}
 LOOP_STATEMENTS = {"for_statement", "while_statement"}
 UNIT_STEP = "1"
 COUNTING_NAME = "counting `while`"  # how its hint names the pattern
+EXIT = "exit"  # the loop body returns or raises out of the function
 
 
 @dataclass
@@ -1080,6 +1080,7 @@ class AIRExtractor:
         self.heap_in_loop = False
         self.has_try = False
         self.recursive = False
+        self._exit_tails: dict[tuple[int, int], tuple[dict[int, int], list]] = {}
 
     # -- pre-passes -----------------------------------------------------------
     def _walk(self):
@@ -1309,26 +1310,55 @@ class AIRExtractor:
 
     def _after_in_block(self, node, block, stop, weakest) -> tuple[str | None, str]:
         """Scan `node` and its later siblings in *block*: (verdict or None, weakest)."""
+        index, tail = self._block_exits(block, stop)
+        idx = index[node.start_byte]
+        # `node` itself: its own type only, its other branches are not on this path
+        verdict, broke = self._jump(node.type, block, stop), False
+        if verdict is None:
+            verdict, broke = tail[idx + 1]
+        if broke:
+            weakest = "entry"
+        if verdict == EXIT:
+            return weakest, weakest
+        return verdict, weakest
+
+    def _jump(self, t: str, block, stop) -> str | None:
+        """What a statement of type *t* in *block* does to the loop: EXIT, "repeat",
+        "entry" (break) or None (falls through)."""
+        if t == "return_statement" or (t == "raise_statement" and not self._caught(block, stop)):
+            return EXIT
+        if t in ("raise_statement", "continue_statement"):
+            return "repeat"
+        if t == "break_statement":
+            return "entry"
+        return None
+
+    def _block_exits(self, block, stop) -> tuple[dict[int, int], list]:
+        """Per block, built once: statement start byte -> position, and per position
+        p the first verdict at or after p with whether a `break` can run before it.
+        Each hidden call then costs O(1), not a walk of every later statement
+        (k calls in one loop body walked k^2 / 2 statements)."""
+        key = (block.start_byte, block.end_byte)
+        cached = self._exit_tails.get(key)
+        if cached is not None:
+            return cached
         siblings = block.named_children
-        idx = next(i for i, c in enumerate(siblings) if same_node(c, node))
-        for pos, later in enumerate(itertools.islice(siblings, idx, None)):
-            t = later.type
-            if t == "return_statement" or (
-                t == "raise_statement" and not self._caught(block, stop)
-            ):
-                return weakest, weakest
-            if t in ("raise_statement", "continue_statement"):
-                return "repeat", weakest
-            if t == "break_statement":
-                return "entry", weakest
-            if pos == 0:
-                continue  # holds `node`: its other branches are not on this path
+        tail: list[tuple[str | None, bool]] = [(None, False)] * (len(siblings) + 1)
+        for pos in range(len(siblings) - 1, -1, -1):
+            later = siblings[pos]
+            verdict = self._jump(later.type, block, stop)
+            if verdict is not None:
+                tail[pos] = (verdict, False)
+                continue
             transfers = _loop_transfers(later)
             if "continue" in transfers:
-                return "repeat", weakest
-            if "break" in transfers:
-                weakest = "entry"
-        return None, weakest
+                tail[pos] = ("repeat", False)
+                continue
+            after, broke = tail[pos + 1]
+            tail[pos] = (after, broke or "break" in transfers)
+        cached = ({c.start_byte: i for i, c in enumerate(siblings)}, tail)
+        self._exit_tails[key] = cached
+        return cached
 
     @staticmethod
     def _caught(block, stop) -> bool:

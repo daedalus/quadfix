@@ -70,6 +70,7 @@ def run_safe(fn: Callable, args: tuple):
         return ("raise", type(exc).__name__)
 
 
+COMPENSATED_SUM_SINCE = (3, 12)  # sum() of floats is compensated (Neumaier) from here
 UNKNOWN = "unknown"  # behaviour kind of a call stopped over budget: no answer, not a result
 
 

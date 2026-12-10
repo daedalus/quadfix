@@ -211,3 +211,30 @@ def test_rows_form_is_not_slower(n):
         fast(b)
         best_fast = min(best_fast, time.perf_counter() - t0)
     assert best_fast < best_slow * 1.25  # a gap inside timer noise
+
+
+class _Seen(int):
+    """An int that records which comparison the algorithm used on it."""
+
+    ops: list = []
+
+    def __lt__(self, other):
+        _Seen.ops.append("<")
+        return int(self) < int(other)
+
+    def __le__(self, other):
+        _Seen.ops.append("<=")
+        return int(self) <= int(other)
+
+
+def _rows_path_taken(n):
+    # floyd_loop's min() compares with <; floyd_rows' row comprehension with <=
+    _Seen.ops = []
+    lib("floyd_rows")([[_Seen(0 if i == j else 1) for j in range(n)] for i in range(n)])
+    return "<=" in _Seen.ops
+
+
+def test_regression_rows_form_keeps_the_loop_at_four():
+    # Rule 33: at n = 4 the row form measured 1.07-1.13x the loop; from 5 it wins.
+    assert not _rows_path_taken(4)
+    assert _rows_path_taken(5)  # control: the probe does see the row path

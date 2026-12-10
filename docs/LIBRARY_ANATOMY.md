@@ -78,6 +78,9 @@ fail.
    `tests/test_regression_library.py`.
 3. `library.toml`: a `# ---- <problem> ----` section at the end — slow, fast,
    decoy `[[impl]]`s, each with a one-to-two-line comment above it.
+   A decoy whose defect needs a newer interpreter takes `min_python = "3.12"`:
+   older ones do not load it. A fast impl the timings can't tell apart from a
+   slow one (its cost hides in C) takes `prefer = true`: it wins ranking ties.
 4. `signatures.py`: a `PROBES[arity]` set if the arity is new.
 5. `proof.py`: a `ProofDomain` flag (and its wiring) if the args are a new
    shape.

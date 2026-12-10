@@ -6,12 +6,20 @@ on:
   pull_request:
     branches: [master]
 
+env:
+  # coverage's sysmon core keeps branch coverage only from 3.14; older interpreters
+  # fall back to the sys.settrace tracer, which skews the wall-clock timings tests
+  # assert on (3.13 failed floyd_warshall, matrix_multiply, pascal_table under it)
+  COVERAGE_PYTHON: "3.14"
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 45  # a hung or runaway test fails the job instead of the runner
     strategy:
+      fail-fast: false  # one version's failure must not hide the others'
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v4
@@ -27,10 +35,18 @@ jobs:
       - name: Install dependencies
         run: uv pip install --system -e ".[test]"
 
+      - name: Run tests
+        if: matrix.python-version != env.COVERAGE_PYTHON
+        run: pytest --timeout=60 --no-cov
+
       - name: Run tests with coverage
-        run: pytest --cov --cov-report=xml --cov-report=term-missing
+        if: matrix.python-version == env.COVERAGE_PYTHON
+        env:
+          COVERAGE_CORE: sysmon
+        run: pytest --timeout=60 --cov --cov-report=xml --cov-report=term-missing
 
       - name: Upload coverage
+        if: matrix.python-version == env.COVERAGE_PYTHON
         uses: codecov/codecov-action@v4
         with:
           files: ./coverage.xml

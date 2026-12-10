@@ -2227,6 +2227,7 @@ def psum_offbyone_decoy(a):
 name = "psum_unguarded_decoy"
 spec = "prefix_sums"
 decoy = true
+min_python = "3.12"  # sum() is a plain running total before: exact there
 src = '''
 def psum_unguarded_decoy(a):
     total = 0
@@ -4113,7 +4114,7 @@ def floyd_loop(dist):
 
 # Same recurrence, one row at a time: row i is rebuilt from row k in a comprehension, and a
 # row whose i -> k is inf is skipped. Still O(n^3), a constant factor faster. Rows are updated
-# in place, like the loop. Below 3 nodes or on a ragged matrix the plain loop runs.
+# in place, like the loop. Up to 4 nodes (1.1x slower there) or on a ragged matrix the plain loop runs.
 [[impl]]
 name = "floyd_rows"
 spec = "floyd_warshall"
@@ -4123,7 +4124,7 @@ def floyd_rows(dist):
     n = len(dist)
 
     # tiny or ragged matrix: the plain triple loop
-    if n <= 3 or any(len(row) != n for row in dist):
+    if n <= 4 or any(len(row) != n for row in dist):
         for k in range(n):
             for i in range(n):
                 for j in range(n):
@@ -9858,6 +9859,7 @@ def josephus_pop(n, k):
 name = "josephus_recurrence"
 spec = "josephus"
 decoy = false
+prefer = true
 src = '''
 def josephus_recurrence(n, k):
     j = 1
