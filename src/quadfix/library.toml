@@ -12728,3 +12728,80 @@ def mobius_upto_no_square_decoy(n):
 
     return mu
 '''
+
+# ---- smallest_factor_upto ------------------------------------------------
+# Euler factor_range / p521 smpf per k: d = 2, 3, ... until d divides k, O(k) for a prime,
+# O(n^2 / log n) overall.
+[[impl]]
+name = "smallest_factor_upto_trial"
+spec = "smallest_factor_upto"
+decoy = false
+src = '''
+def smallest_factor_upto_trial(n):
+    out = []
+    for k in range(n + 1):
+        if k < 2:
+            out.append(k)
+            continue
+
+        d = 2
+        while k % d:
+            d += 1
+
+        out.append(d)
+
+    return out
+'''
+
+# Smallest-prime-factor sieve: each prime p <= sqrt(n) claims the unclaimed multiples from p * p,
+# O(n log log n). Exact ints only; anything else keeps the trial division.
+[[impl]]
+name = "smallest_factor_upto_sieve"
+spec = "smallest_factor_upto"
+decoy = false
+src = '''
+def smallest_factor_upto_sieve(n):
+    if type(n) is not int:
+        out = []
+        for k in range(n + 1):
+            if k < 2:
+                out.append(k)
+                continue
+
+            d = 2
+            while k % d:
+                d += 1
+
+            out.append(d)
+
+        return out
+
+    spf = list(range(n + 1))
+    p = 2
+    while p * p <= n:
+        if spf[p] == p:
+            for m in range(p * p, n + 1, p):
+                if spf[m] == m:
+                    spf[m] = p
+
+        p += 1
+
+    return spf
+'''
+
+# Every prime overwrites its multiples, so the last (largest) prime factor wins:
+# 6 gives 3, not 2.
+[[impl]]
+name = "smallest_factor_upto_largest_decoy"
+spec = "smallest_factor_upto"
+decoy = true
+src = '''
+def smallest_factor_upto_largest_decoy(n):
+    spf = list(range(n + 1))
+    for p in range(2, n + 1):
+        if spf[p] == p:
+            for m in range(2 * p, n + 1, p):
+                spf[m] = p
+
+    return spf
+'''

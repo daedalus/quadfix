@@ -419,6 +419,7 @@ report gives the largest length that was fully proved.
 | `divisor_square_sums_upto` | for `k = 0..n`, the squares of the divisors of `k` summed (0 for `k = 0`, Euler 211, A001157) | divisor sieve, `d²` added to every multiple of every `d`; exact ints (library); O(n log n) instead of O(n²) |
 | `totients_upto` | for `k = 0..n`, Euler's φ(k) (0 for `k = 0`, Euler 69/70/72, A000010) | totient sieve, `phi[m] -= phi[m] // p` on the multiples of each prime; exact ints (library); O(n log log n) instead of O(n² log n) |
 | `mobius_upto` | for `k = 0..n`, the Möbius function μ(k) (0 for `k = 0`, Euler 193/464, A008683) | linear sieve, every composite struck once by its smallest prime, `μ(i·p) = 0` if `p` divides `i` else `-μ(i)`; exact ints (library); O(n) instead of O(n²/log n) |
+| `smallest_factor_upto` | for `k = 0..n`, the smallest prime factor of `k` (`k` itself for `k < 2`, Euler 521, A020639) | smallest-prime-factor sieve, each prime `p <= √n` claims the unclaimed multiples from `p²`; exact ints (library); O(n log log n) instead of O(n²/log n) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -579,6 +580,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `divisor_square_sums_upto`: the multiples start at `2d`, so `k` itself is skipped (1 gives `[0, 0]`, not `[0, 1]`).
 - `totients_upto`: `(p - 1) / p` applied once per prime power instead of once per prime (4 gives φ(4) = 1, not 2).
 - `mobius_upto`: the square case never zeroed, `μ(i·p) = -μ(i)` always (4 gives μ(4) = 1, not 0).
+- `smallest_factor_upto`: every prime overwrites its multiples, so the largest prime factor wins (6 gives 3, not 2).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

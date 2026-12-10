@@ -902,6 +902,7 @@ EULER_UNSUPPORTED = [
     ),
     ("totients_upto", "totients_upto_gcd_count", "totients_upto_per_power_decoy"),
     ("mobius_upto", "mobius_upto_trial", "mobius_upto_no_square_decoy"),
+    ("smallest_factor_upto", "smallest_factor_upto_trial", "smallest_factor_upto_largest_decoy"),
 ]
 
 

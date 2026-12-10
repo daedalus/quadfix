@@ -266,6 +266,7 @@ HAND = [
     ("divisor_square_sums_upto", (4,), [0, 1, 5, 10, 21]),  # 4: 1 + 4 + 16
     ("totients_upto", (6,), [0, 1, 1, 2, 2, 4, 2]),  # 6: 1, 5
     ("mobius_upto", (6,), [0, 1, -1, -1, 0, -1, 1]),  # 4 = 2^2, 6 = 2 * 3
+    ("smallest_factor_upto", (6,), [0, 1, 2, 3, 2, 5, 2]),  # 6 = 2 * 3
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

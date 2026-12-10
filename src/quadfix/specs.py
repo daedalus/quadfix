@@ -2006,6 +2006,12 @@ def oracle_mobius_upto(n):
     return mu
 
 
+def oracle_smallest_factor_upto(n):
+    # for k = 0..n the smallest prime factor of k, k itself for k < 2 (OEIS A020639):
+    # the smallest divisor above 1 is prime; 6 gives [0, 1, 2, 3, 2, 5, 2]
+    return [k if k < 2 else next(d for d in range(2, k + 1) if k % d == 0) for k in range(n + 1)]
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5398,6 +5404,16 @@ SPECS: dict[str, Spec] = {
         "for k = 0..n, the Moebius function: 0 if a square > 1 divides k, else (-1)^(number of"
         " prime factors) (0 for k = 0)",
         oracle_mobius_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "smallest_factor_upto": Spec(
+        "smallest_factor_upto",
+        1,
+        "for k = 0..n, the smallest prime factor of k (k itself for k < 2)",
+        oracle_smallest_factor_upto,
         lambda: ((n,) for n in range(-2, 61)),
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
