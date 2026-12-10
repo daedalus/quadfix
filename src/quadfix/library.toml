@@ -12113,3 +12113,81 @@ def reciprocal_pair_count_half_decoy(n):
 
     return tau // 2
 '''
+
+# ---- divisor_power_summatory ---------------------------------------------
+# Euler p401: sum of (n // j) * j^k over every j in 1..n (j^k counted once per multiple), O(n).
+[[impl]]
+name = "divisor_power_summatory_scan"
+spec = "divisor_power_summatory"
+decoy = false
+src = '''
+def divisor_power_summatory_scan(n, k, m):
+    total = 0
+    for j in range(1, n + 1):
+        total = (total + (n // j) * j**k) % m
+
+    return total
+'''
+
+# Euler p401b: n // j takes O(sqrt n) values; each block [lo, hi] of equal q = n // j adds
+# q * (S_k(hi) - S_k(lo - 1)) with the power sums S_k in closed form, O(sqrt n).
+# Exact ints with 0 <= k <= 3 and M >= 1 only, from n = 48 (below it the scan is cheaper);
+# anything else keeps the scan.
+[[impl]]
+name = "divisor_power_summatory_blocks"
+spec = "divisor_power_summatory"
+decoy = false
+src = '''
+def divisor_power_summatory_blocks(n, k, m):
+    least = 48  # bounds below which the scan wins
+    if type(n) is int and n >= least and type(k) is int and 0 <= k <= 3 and type(m) is int and m > 0:
+        # S_k(x) = 1^k + ... + x^k (Faulhaber)
+        if k == 0:
+            power_sum = int
+        elif k == 1:
+            power_sum = lambda x: x * (x + 1) // 2  # noqa: E731
+        elif k == 2:
+            power_sum = lambda x: x * (x + 1) * (2 * x + 1) // 6  # noqa: E731
+        else:
+            power_sum = lambda x: (x * (x + 1) // 2) ** 2  # noqa: E731
+
+        total = 0
+        lo = 1
+        while lo <= n:
+            q = n // lo
+            hi = n // q
+            total += q * (power_sum(hi) - power_sum(lo - 1))
+            lo = hi + 1
+
+        return total % m
+
+    total = 0
+    for j in range(1, n + 1):
+        total = (total + (n // j) * j**k) % m
+
+    return total
+'''
+
+# Block end one past n // q: (2, 0, 1000) puts j = 2 in the block of q = 2, giving 4, not 3.
+[[impl]]
+name = "divisor_power_summatory_block_end_decoy"
+spec = "divisor_power_summatory"
+decoy = true
+src = '''
+def divisor_power_summatory_block_end_decoy(n, k, m):
+    power_sum = (
+        lambda x: x,
+        lambda x: x * (x + 1) // 2,
+        lambda x: x * (x + 1) * (2 * x + 1) // 6,
+        lambda x: (x * (x + 1) // 2) ** 2,
+    )[k]
+    total = 0
+    lo = 1
+    while lo <= n:
+        q = n // lo
+        hi = min(n, n // q + 1)
+        total += q * (power_sum(hi) - power_sum(lo - 1))
+        lo = hi + 1
+
+    return total % m
+'''

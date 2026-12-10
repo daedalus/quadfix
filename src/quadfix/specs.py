@@ -1948,6 +1948,24 @@ def oracle_reciprocal_pair_count(n):
     return sum(1 for x in range(n + 1, 2 * n + 1) if n * x % (x - n) == 0)
 
 
+def oracle_divisor_power_summatory(n, k, m):
+    # sum over i = 1..n of sigma_k(i) = sum of d^k over the divisors d of i, mod M (Euler 401),
+    # walked as every pair (d, i = d * q <= n): (6, 2, 10^9) gives 1 + 5 + 10 + 21 + 26 + 50 = 113
+    return sum(pow(d, k, m) for d in range(1, n + 1) for _i in range(d, n + 1, d)) % m
+
+
+def divisor_power_cases(rng):
+    # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
+    return [
+        (
+            rng.randint(0, 3000),
+            rng.randint(0, 4),
+            rng.choice((1, 2, 1000, 10**9 + 7, rng.randint(3, 99))),
+        )
+        for _ in range(120)
+    ]
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5247,5 +5265,16 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "divisor_power_summatory": Spec(
+        "divisor_power_summatory",
+        3,
+        "sum over i = 1..n of sigma_k(i), the sum of d^k over the divisors d of i, mod M"
+        " (n >= 0, k >= 0, M >= 1)",
+        oracle_divisor_power_summatory,
+        lambda: ((n, k, m) for n in range(0, 25) for k in range(0, 5) for m in (1, 2, 7, 1000)),
+        divisor_power_cases,
+        lambda n, rng: [(n, 2, 10**9 + 7)],
+        ProofDomain(nested=True),
     ),
 }

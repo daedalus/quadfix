@@ -886,6 +886,11 @@ EULER_UNSUPPORTED = [
     ),
     ("totient_chain_lengths", "totient_chain_lengths_walk", "totient_chain_lengths_seed_decoy"),
     ("reciprocal_pair_count", "reciprocal_pair_count_scan", "reciprocal_pair_count_half_decoy"),
+    (
+        "divisor_power_summatory",
+        "divisor_power_summatory_scan",
+        "divisor_power_summatory_block_end_decoy",
+    ),
 ]
 
 
