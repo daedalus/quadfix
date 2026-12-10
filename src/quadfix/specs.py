@@ -2137,6 +2137,27 @@ def oracle_max_window_product(a, k):
     return max((math.prod(a[i : i + k]) for i in range(len(a) - k + 1)), default=0)
 
 
+def oracle_power_of_two_with_prefix(prefix, n, limit):
+    # the n-th j in 0..limit - 1 (counted from 1) whose 2^j starts with the decimal digits of
+    # prefix, that is 2^j in [prefix * 10^m, (prefix + 1) * 10^m) for some m >= 0, or -1 when
+    # there are fewer than n (Euler 686): (12, 1, 100) gives 7 (128), (12, 2, 100) gives 80
+    if prefix < 1 or n < 1:
+        return -1  # no power of two starts with 0 or a minus sign; no 0-th match
+    d = len(str(prefix))
+    count = 0
+    for j in range(max(limit, 0)):
+        p = 1 << j
+        # log10(2) > 0.3, so 2^j has more than 3j // 10 digits: start m just below the answer
+        m = max(0, 3 * j // 10 - d)
+        while (prefix + 1) * 10**m <= p:
+            m += 1
+        if prefix * 10**m <= p:
+            count += 1
+            if count == n:
+                return j
+    return -1
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5705,5 +5726,25 @@ SPECS: dict[str, Spec] = {
         # nonzero digits, half-length windows: the rescan multiplies n / 2 items per window
         lambda n, rng: [([rng.randint(1, 9) for _ in range(n)], max(1, n // 2))],
         ProofDomain(with_k=True),
+    ),
+    "power_of_two_with_prefix": Spec(
+        "power_of_two_with_prefix",
+        3,
+        "the n-th j < limit whose 2^j starts with the digits of L, -1 if fewer than n",
+        oracle_power_of_two_with_prefix,
+        lambda: (
+            (prefix, n, limit)
+            for prefix in range(-1, 31)
+            for n in range(0, 4)
+            for limit in (-1, 0, 1, 5, 60)
+        ),
+        lambda rng: [
+            (rng.randint(1, 300), rng.randint(1, 4), rng.randint(0, 3000)) for _ in range(40)
+        ],
+        # prefix 1 matches about 30% of j: n // 4 matches take j to about 0.8 n
+        lambda n, rng: [(1, max(1, n // 4), 4 * n)],
+        ProofDomain(nested=True),
+        # str(2^j) costs O(j) inside a C builtin: the line count misses it
+        timed=True,
     ),
 }

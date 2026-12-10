@@ -14092,3 +14092,127 @@ def max_window_product_sticky_zero_decoy(a, k):
 
     return best
 '''
+
+# ---- power_of_two_with_prefix ---------------------------------------------
+# Euler p686 p with a bound on j: str(1 << j) for every j until the n-th match, each
+# conversion O(j) or worse, O(j^2) overall. (str refuses past 4300 digits, j > 14284,
+# under the interpreter's default int_max_str_digits.)
+[[impl]]
+name = "power_of_two_with_prefix_str"
+spec = "power_of_two_with_prefix"
+decoy = false
+src = '''
+def power_of_two_with_prefix_str(L, n, limit):
+    j = 0
+    c = 0
+    sL = str(L)
+    while j < limit:
+        N = 1 << j
+        if str(N)[: len(sL)] == sL:
+            c += 1
+            if c == n:
+                return j
+
+        j += 1
+
+    return -1
+'''
+
+# 2^j starts with L (d digits) exactly when x = j·log10(2) has x >= d - 1 and its
+# fractional part f in [log10(L) - (d - 1), log10(L + 1) - (d - 1)): O(1) float work per j.
+# The float x is off by under 1e-7 while j <= 10^9, so f is trusted only more than 1e-6
+# away from both bounds and from 0 and 1 (where the digit count turns over). Nearer, or past
+# 10^9, x is redone in 60-digit decimals (off by under 1e-35 while j <= 10^20), trusted more
+# than 1e-30 away; nearer still the match is decided exactly on 1 << j.
+# No str of 2^j, so no digit limit either. Exact ints only; anything else keeps the string
+# walk.
+[[impl]]
+name = "power_of_two_with_prefix_log"
+spec = "power_of_two_with_prefix"
+decoy = false
+src = '''
+def power_of_two_with_prefix_log(L, n, limit):
+    if type(L) is not int or type(n) is not int or type(limit) is not int:
+        j = 0
+        c = 0
+        sL = str(L)
+        while j < limit:
+            N = 1 << j
+            if str(N)[: len(sL)] == sL:
+                c += 1
+                if c == n:
+                    return j
+
+            j += 1
+
+        return -1
+
+    if L < 1 or n < 1:
+        return -1
+
+    from decimal import Context, Decimal
+    from math import floor, log10
+
+    d = len(str(L))
+    lo = log10(L) - (d - 1)
+    hi = log10(L + 1) - (d - 1)
+    step = log10(2)
+    ctx = Context(prec=60)
+    big_step = ctx.divide(ctx.ln(Decimal(2)), ctx.ln(Decimal(10)))
+    big_lo = ctx.subtract(ctx.log10(Decimal(L)), Decimal(d - 1))
+    big_hi = ctx.subtract(ctx.log10(Decimal(L + 1)), Decimal(d - 1))
+    tiny = Decimal("1e-30")
+    c = 0
+    j = 0
+    while j < limit:
+        x = j * step
+        f = x - floor(x)
+        if j <= 10**9 and min(abs(f - lo), abs(f - hi), f, 1 - f) > 1e-6:
+            hit = x >= d - 1 and lo <= f < hi
+        else:
+            bx = ctx.multiply(Decimal(j), big_step)
+            whole = int(bx)
+            bf = ctx.subtract(bx, Decimal(whole))
+            if j <= 10**20 and min(abs(bf - big_lo), abs(bf - big_hi), bf, 1 - bf) > tiny:
+                hit = whole >= d - 1 and big_lo <= bf < big_hi
+            else:
+                p = 1 << j
+                digits = whole + 1
+                while 10**digits <= p:
+                    digits += 1
+
+                while digits > 1 and 10 ** (digits - 1) > p:
+                    digits -= 1
+
+                hit = digits >= d and L * 10 ** (digits - d) <= p < (L + 1) * 10 ** (digits - d)
+
+        if hit:
+            c += 1
+            if c == n:
+                return j
+
+        j += 1
+
+    return -1
+'''
+
+# The walk starts at j = 1 and misses 2^0 = 1: (1, 1, 10) gives 4, not 0.
+[[impl]]
+name = "power_of_two_with_prefix_from_one_decoy"
+spec = "power_of_two_with_prefix"
+decoy = true
+src = '''
+def power_of_two_with_prefix_from_one_decoy(L, n, limit):
+    j = 1
+    c = 0
+    sL = str(L)
+    while j < limit:
+        if str(1 << j)[: len(sL)] == sL:
+            c += 1
+            if c == n:
+                return j
+
+        j += 1
+
+    return -1
+'''

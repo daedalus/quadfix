@@ -281,6 +281,7 @@ HAND = [
     ("sum_two_squares", (25,), 2),  # 0^2 + 5^2, 3^2 + 4^2
     ("right_triangle_count", (120,), 3),  # Euler 39: (20,48,52) (24,45,51) (30,40,50)
     ("max_window_product", ([3, 0, 2, 5], 2), 10),  # windows 0, 0, 10
+    ("power_of_two_with_prefix", (12, 2, 100), 80),  # Euler 686: p(12, 2) = 80
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 182 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 183 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -147,6 +147,7 @@ two ways:
 | `SumTwoSquares` | `sum_two_squares_isqrt` / `sum_two_squares_primitive_decoy` (`SumTwoSquares_decoy.cfg`) | `b = isqrt(N - a²)` the only candidate for `a`, the running count = the pairs with first item below `a`, the bound `2a² <= N` loses no pair, output = oracle, termination; every `N <= 130` |
 | `RightTriangleCount` | `right_triangle_count_formula` / `right_triangle_count_unordered_decoy` (`RightTriangleCount_decoy.cfg`) | the formula's `b` is the only side pairing with `a`, the running count = the triangles with shortest side below `a`, the bound `a <= p // 3` loses none, output = oracle, termination; every `p <= 130` |
 | `MaxWindowProduct` | `max_window_product_running` / `max_window_product_sticky_zero_decoy` (`MaxWindowProduct_decoy.cfg`) | the running product = the window's nonzero items multiplied, the zero count = its zeros, the best = the largest finished window, output = oracle, termination; every list over `{0, 1, 2, 3}` of length `<= 6`, every `k <= 7` |
+| `PowerOfTwoWithPrefix` | `power_of_two_with_prefix_log` / `power_of_two_with_prefix_from_one_decoy` (`PowerOfTwoWithPrefix_decoy.cfg`) | the float as any value within `Err` of the exact scaled mantissa: outside the `Eps` band around the bounds it decides as the exact test does (`Err < Eps`), the count = the matches below `j`, output = oracle (-1 past the limit), termination; every `L <= 12`, `n <= 3`, `limit` in `{0, 7, 31}` (2^30, TLC's int range) |
 | `PrimesUpto` | `primes_eratosthenes` / striking from `p` (`PrimesUpto_decoy.cfg`) | a prime is never struck, struck numbers are composite, flags = the oracle's primes when the loop ends, termination; the trial-division branch below 16 is the reference loop and is not modelled |
 | `TransitiveClosure` | `closure_bitset` / `closure_swapped_order_decoy` (`TransitiveClosure_decoy.cfg`) | rows at stage k + 1 above the cursor and stage k below it (the Warshall recurrence), final rows = the oracle's walks of >= 1 edges, termination; rows are sets of columns, the big-int OR is a union |
 | `MaxSubarrayNinf` | `subninf_kadane` (int path) / `subninf_zero_decoy` (`MaxSubarrayNinf_decoy.cfg`) | `-inf` until an element is scanned, best = oracle on every prefix, run = best run ending at the last element, termination |
@@ -438,6 +439,7 @@ java -cp tla2tools.jar tlc2.TLC -config RangeLcmSum_decoy.cfg RangeLcmSum.tla # 
 java -cp tla2tools.jar tlc2.TLC -config SumTwoSquares_decoy.cfg SumTwoSquares.tla # FinalCorrect, N = 0 (primitive 0, oracle 1)
 java -cp tla2tools.jar tlc2.TLC -config RightTriangleCount_decoy.cfg RightTriangleCount.tla # FinalCorrect, p = 12 (unordered 2, oracle 1)
 java -cp tla2tools.jar tlc2.TLC -config MaxWindowProduct_decoy.cfg MaxWindowProduct.tla # FinalCorrect, [0, 1] with k = 1 (sticky zero 0, oracle 1)
+java -cp tla2tools.jar tlc2.TLC -config PowerOfTwoWithPrefix_decoy.cfg PowerOfTwoWithPrefix.tla # FinalCorrect, (1, 1, 7) (from one 4, oracle 0)
 java -cp tla2tools.jar tlc2.TLC -config PrimesUpto_decoy.cfg PrimesUpto.tla # PrimesKept, n = 4
 java -cp tla2tools.jar tlc2.TLC -config TransitiveClosure_decoy.cfg TransitiveClosure.tla # FinalCorrect, a 3-cycle
 java -cp tla2tools.jar tlc2.TLC -config MaxSubarrayNinf_decoy.cfg MaxSubarrayNinf.tla # BestIsOracle, the empty list

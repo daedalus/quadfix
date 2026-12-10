@@ -928,6 +928,11 @@ EULER_UNSUPPORTED = [
         "right_triangle_count_triples",
         "right_triangle_count_unordered_decoy",
     ),
+    (
+        "power_of_two_with_prefix",
+        "power_of_two_with_prefix_str",
+        "power_of_two_with_prefix_from_one_decoy",
+    ),
 ]
 
 

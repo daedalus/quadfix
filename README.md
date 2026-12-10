@@ -434,6 +434,7 @@ report gives the largest length that was fully proved.
 | `sum_two_squares` | how many pairs `0 <= a <= b` have `a² + b² = N` (Euler 273) | `b = isqrt(N - a²)`, the only candidate, for each `a` with `2a² <= N`; exact ints (library); O(√N) instead of O(N) |
 | `right_triangle_count` | how many integer right triangles `a < b < c` have perimeter `p` (Euler 39) | `b = p(p - 2a) / (2(p - a))`, one candidate for each `a < p/3`; exact ints (library); O(p) instead of O(p³) |
 | `max_window_product` | the largest product of `k` consecutive items, items `>= 0` (Euler 8, 11) | one running product of the window's nonzero items plus a zero count, the leaving item divided out exactly; exact ints (library); O(n) instead of O(nk) |
+| `power_of_two_with_prefix` | the `n`-th `j < limit` whose `2^j` starts with the digits of `L`, -1 if fewer (Euler 686) | the fractional part of `j·log10 2` against `[log10 L, log10(L+1))`, redone in 60-digit decimals within `1e-6` of a bound and decided on `1 << j` within `1e-30`; exact ints (library); O(1) float work per `j` instead of an O(j) `str` |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -609,6 +610,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `sum_two_squares`: Euler 273's `F3`, `a >= 1` with `gcd(a, b) = 1`, the primitive representations only (1 gives 0, not 1).
 - `right_triangle_count`: every `a < p` with `b > a` not required, each triangle counted twice (12 gives 2, not 1).
 - `max_window_product`: no zero count, so a zero that leaves the window is never divided out and the product stays 0 (`[0, 5]`, `k = 1` gives 0, not 5).
+- `power_of_two_with_prefix`: the walk starts at `j = 1` and misses `2^0 = 1` (`(1, 1, 10)` gives 4, not 0).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
