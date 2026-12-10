@@ -939,6 +939,16 @@ def test_euler_proofs_report_unsupported_not_vacuous(spec, slow, decoy):
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
 
 
+def test_max_window_product_decoy_proof_is_unsupported_not_vacuous():
+    # the decoy divides the running product by a symbolic item: `//` is out of the prover's
+    # reach, so the answer is "unsupported", never a proof that hides the sticky zero
+    domain = acl.SPECS["max_window_product"].proof_domain
+    assert domain.with_k
+    slow = lib("max_window_product_scan")
+    decoy = lib("max_window_product_sticky_zero_decoy")
+    assert acl.prove_equivalent(slow, decoy, domain, 5).status == "unsupported"
+
+
 def test_figurate_intersection_proof_times_out_not_vacuous():
     # `while k * (k + 1) // 2 <= n` branches on the symbolic n at every k: the search never ends,
     # and the honest answer is a timeout, never "proved"

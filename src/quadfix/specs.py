@@ -2131,6 +2131,12 @@ def oracle_right_triangle_count(p):
     )
 
 
+def oracle_max_window_product(a, k):
+    # the largest product of k consecutive items (items >= 0, k >= 1), 0 when a has no
+    # window of k (Euler 8): [3, 0, 2, 5] with k = 2 gives 2 * 5 = 10
+    return max((math.prod(a[i : i + k]) for i in range(len(a) - k + 1)), default=0)
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5685,5 +5691,19 @@ SPECS: dict[str, Spec] = {
         # half-size p: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+    ),
+    "max_window_product": Spec(
+        "max_window_product",
+        2,
+        "largest product of k consecutive items (items >= 0, k >= 1; 0 with no window)",
+        oracle_max_window_product,
+        lambda: ((a, k) for a in lists((0, 1, 2, 3), 0, 6) for k in range(1, len(a) + 2)),
+        lambda rng: [
+            (a, rng.randint(1, len(a) + 1))
+            for a in ([rng.randint(0, 9) for _ in range(rng.randint(0, 40))] for _ in range(300))
+        ],
+        # nonzero digits, half-length windows: the rescan multiplies n / 2 items per window
+        lambda n, rng: [([rng.randint(1, 9) for _ in range(n)], max(1, n // 2))],
+        ProofDomain(with_k=True),
     ),
 }

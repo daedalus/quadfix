@@ -14006,3 +14006,89 @@ def right_triangle_count_unordered_decoy(p):
 
     return n
 '''
+
+# ---- max_window_product ---------------------------------------------------
+# Euler p8 (and p11 along each line): the product of every window rebuilt from its k
+# items, O(n k).
+[[impl]]
+name = "max_window_product_scan"
+spec = "max_window_product"
+decoy = false
+src = '''
+def max_window_product_scan(a, k):
+    best = 0
+    for i in range(0, len(a) - (k - 1)):
+        prod = 1
+        for x in a[i : i + k]:
+            prod *= x
+
+        if prod > best:
+            best = prod
+
+    return best
+'''
+
+# One running product of the nonzero items in the window plus a count of its zeros: the
+# entering item multiplies in (or counts a zero), the leaving one divides out exactly (or
+# uncounts a zero); a window with a zero has product 0, O(n) steps.
+# Exact int lists and k >= 1 only; anything else keeps the rescan.
+[[impl]]
+name = "max_window_product_running"
+spec = "max_window_product"
+decoy = false
+src = '''
+def max_window_product_running(a, k):
+    if type(a) is not list or type(k) is not int or k < 1 or any(type(x) is not int for x in a):
+        best = 0
+        for i in range(0, len(a) - (k - 1)):
+            prod = 1
+            for x in a[i : i + k]:
+                prod *= x
+
+            if prod > best:
+                best = prod
+
+        return best
+
+    best = 0
+    prod = 1
+    zeros = 0
+    for i, x in enumerate(a):
+        if x == 0:
+            zeros += 1
+        else:
+            prod *= x
+
+        if i >= k:
+            y = a[i - k]
+            if y == 0:
+                zeros -= 1
+            else:
+                prod //= y
+
+        if i >= k - 1 and zeros == 0 and prod > best:
+            best = prod
+
+    return best
+'''
+
+# A running product with no zero count: a zero leaving the window cannot be divided out,
+# so it is skipped and the product stays 0: [0, 5] with k = 1 gives 0, not 5.
+[[impl]]
+name = "max_window_product_sticky_zero_decoy"
+spec = "max_window_product"
+decoy = true
+src = '''
+def max_window_product_sticky_zero_decoy(a, k):
+    best = 0
+    prod = 1
+    for i, x in enumerate(a):
+        prod *= x
+        if i >= k and a[i - k]:
+            prod //= a[i - k]
+
+        if i >= k - 1 and prod > best:
+            best = prod
+
+    return best
+'''

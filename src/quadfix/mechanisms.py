@@ -116,6 +116,7 @@ SPEC_MECHANISM = {
     "range_lcm_sum": RUNNING_STATE,
     "sum_two_squares": ALGEBRAIC_IDENTITY,
     "right_triangle_count": ALGEBRAIC_IDENTITY,
+    "max_window_product": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,
