@@ -885,6 +885,7 @@ EULER_UNSUPPORTED = [
         "binom_prime_factor_sum_distinct_decoy",
     ),
     ("totient_chain_lengths", "totient_chain_lengths_walk", "totient_chain_lengths_seed_decoy"),
+    ("reciprocal_pair_count", "reciprocal_pair_count_scan", "reciprocal_pair_count_half_decoy"),
 ]
 
 

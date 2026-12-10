@@ -257,6 +257,7 @@ HAND = [
     ("totient", (12,), 4),  # 1, 5, 7, 11
     ("binom_prime_factor_sum", (10, 3), 14),  # 120 = 2^3 * 3 * 5
     ("totient_chain_lengths", (5,), [0, 1, 2, 3, 3, 4]),  # 5, 4, 2, 1
+    ("reciprocal_pair_count", (4,), 3),  # 1/5 + 1/20, 1/6 + 1/12, 1/8 + 1/8
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

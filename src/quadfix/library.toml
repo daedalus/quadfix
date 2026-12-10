@@ -12034,3 +12034,82 @@ def totient_chain_lengths_seed_decoy(limit):
 
     return lengths
 '''
+
+# ---- reciprocal_pair_count -----------------------------------------------
+# Euler p110 nsols: every x in n+1..2n tested for a whole y = n x / (x - n), O(n).
+[[impl]]
+name = "reciprocal_pair_count_scan"
+spec = "reciprocal_pair_count"
+decoy = false
+src = '''
+def reciprocal_pair_count_scan(n):
+    count = 0
+    for x in range(n + 1, 2 * n + 1):
+        if n * x % (x - n) == 0:
+            count += 1
+
+    return count
+'''
+
+# (x - n)(y - n) = n^2: one pair per divisor d <= n of n^2, so (tau(n^2) + 1) // 2 with
+# tau(n^2) = prod(2e + 1) over n = prod(p^e), by trial division, O(sqrt n). Exact ints only
+# (n <= 0 has no pair); anything else keeps the scan.
+[[impl]]
+name = "reciprocal_pair_count_divisors"
+spec = "reciprocal_pair_count"
+decoy = false
+src = '''
+def reciprocal_pair_count_divisors(n):
+    if type(n) is not int:
+        count = 0
+        for x in range(n + 1, 2 * n + 1):
+            if n * x % (x - n) == 0:
+                count += 1
+
+        return count
+
+    if n < 1:
+        return 0
+
+    tau = 1
+    rest = n
+    p = 2
+    while p * p <= rest:
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+
+        tau *= 2 * e + 1
+        p += 1
+
+    if rest > 1:
+        tau *= 3
+
+    return (tau + 1) // 2
+'''
+
+# tau(n^2) // 2 misses the pair x = y = 2n: 1 gives 0, not 1.
+[[impl]]
+name = "reciprocal_pair_count_half_decoy"
+spec = "reciprocal_pair_count"
+decoy = true
+src = '''
+def reciprocal_pair_count_half_decoy(n):
+    tau = 1
+    rest = n
+    p = 2
+    while p * p <= rest:
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+
+        tau *= 2 * e + 1
+        p += 1
+
+    if rest > 1:
+        tau *= 3
+
+    return tau // 2
+'''

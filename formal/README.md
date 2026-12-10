@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 158 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 159 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -123,6 +123,7 @@ two ways:
 | `Totient` | `totient_trial` / `totient_no_leftover_decoy` (`Totient_decoy.cfg`) | while running `rest` = `n` without the handled primes (its prime factors are ≥ `p`) and `phi` = the `k` in `1..n` divisible by none of them, output = oracle, termination |
 | `BinomPrimeFactorSum` | `binom_prime_factor_sum_legendre` / `binom_prime_factor_sum_distinct_decoy` (`BinomPrimeFactorSum_decoy.cfg`) | Legendre's exponent = the exponent in `C(n, r)` for every prime, total = prime factors below `p` with multiplicity, output = oracle, termination; every `0 <= r <= n <= 12` |
 | `TotientChainLengths` | `totient_chain_lengths_sieve` / `totient_chain_lengths_seed_decoy` (`TotientChainLengths_decoy.cfg`) | after the sieve every entry = φ(n) < n, lengths filled so far = chain lengths, output = oracle, termination; every `L <= 30` |
+| `ReciprocalPairCount` | `reciprocal_pair_count_divisors` / `reciprocal_pair_count_half_decoy` (`ReciprocalPairCount_decoy.cfg`) | `tau · τ(rest²) = τ(n²)` and `rest` has no factor below `p`, `(τ(n²) + 1) // 2` = pair count, termination |
 | `PrimesUpto` | `primes_eratosthenes` / striking from `p` (`PrimesUpto_decoy.cfg`) | a prime is never struck, struck numbers are composite, flags = the oracle's primes when the loop ends, termination; the trial-division branch below 16 is the reference loop and is not modelled |
 | `TransitiveClosure` | `closure_bitset` / `closure_swapped_order_decoy` (`TransitiveClosure_decoy.cfg`) | rows at stage k + 1 above the cursor and stage k below it (the Warshall recurrence), final rows = the oracle's walks of >= 1 edges, termination; rows are sets of columns, the big-int OR is a union |
 | `MaxSubarrayNinf` | `subninf_kadane` (int path) / `subninf_zero_decoy` (`MaxSubarrayNinf_decoy.cfg`) | `-inf` until an element is scanned, best = oracle on every prefix, run = best run ending at the last element, termination |
@@ -390,6 +391,7 @@ java -cp tla2tools.jar tlc2.TLC -config PrimePairConnection_decoy.cfg PrimePairC
 java -cp tla2tools.jar tlc2.TLC -config Totient_decoy.cfg Totient.tla # FinalCorrect, n = 2 (no leftover 2, oracle 1)
 java -cp tla2tools.jar tlc2.TLC -config BinomPrimeFactorSum_decoy.cfg BinomPrimeFactorSum.tla # FinalCorrect, n = 4, r = 1 (distinct 2, oracle 4)
 java -cp tla2tools.jar tlc2.TLC -config TotientChainLengths_decoy.cfg TotientChainLengths.tla # FinalCorrect, L = 1 (seed [0, 0], oracle [0, 1])
+java -cp tla2tools.jar tlc2.TLC -config ReciprocalPairCount_decoy.cfg ReciprocalPairCount.tla # FinalCorrect, n = 1 (half 0, oracle 1)
 java -cp tla2tools.jar tlc2.TLC -config PrimesUpto_decoy.cfg PrimesUpto.tla # PrimesKept, n = 4
 java -cp tla2tools.jar tlc2.TLC -config TransitiveClosure_decoy.cfg TransitiveClosure.tla # FinalCorrect, a 3-cycle
 java -cp tla2tools.jar tlc2.TLC -config MaxSubarrayNinf_decoy.cfg MaxSubarrayNinf.tla # BestIsOracle, the empty list

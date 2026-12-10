@@ -1942,6 +1942,12 @@ def oracle_totient_chain_lengths(limit):
     return out
 
 
+def oracle_reciprocal_pair_count(n):
+    # pairs 1 <= x <= y with 1/x + 1/y = 1/n (Euler 108): x runs over n+1..2n and
+    # y = n x / (x - n) must be whole; 4 gives 3 (5 + 20, 6 + 12, 8 + 8), n <= 0 gives 0
+    return sum(1 for x in range(n + 1, 2 * n + 1) if n * x % (x - n) == 0)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5230,6 +5236,16 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 150),) for _ in range(40)],
         # the walk costs about L^2 / 2 gcd lines per call: a quarter of the size keeps it measurable
         lambda n, rng: [(n // 4,)],
+        ProofDomain(with_int=True),
+    ),
+    "reciprocal_pair_count": Spec(
+        "reciprocal_pair_count",
+        1,
+        "how many pairs 1 <= x <= y have 1/x + 1/y = 1/n (n >= 1)",
+        oracle_reciprocal_pair_count,
+        lambda: ((n,) for n in range(-2, 121)),
+        lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
+        lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),
 }
