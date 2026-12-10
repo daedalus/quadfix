@@ -11493,3 +11493,98 @@ def multiples_sum_no_overlap_decoy(n):
     m3, m5 = (n - 1) // 3, (n - 1) // 5
     return (3 * m3 * (m3 + 1) + 5 * m5 * (m5 + 1)) // 2
 '''
+
+# ---- figurate_intersection -----------------------------------------------
+# Euler p45: the three figurate lists up to n, then list membership per triangular number:
+# O(sqrt n) items times O(sqrt n) per `in`, O(n).
+[[impl]]
+name = "figurate_intersection_lists"
+spec = "figurate_intersection"
+decoy = false
+src = '''
+def figurate_intersection_lists(n):
+    tri, pent, hexa = [], [], []
+    k = 1
+    while k * (k + 1) // 2 <= n:
+        tri.append(k * (k + 1) // 2)
+        k += 1
+
+    k = 1
+    while k * (3 * k - 1) // 2 <= n:
+        pent.append(k * (3 * k - 1) // 2)
+        k += 1
+
+    k = 1
+    while k * (2 * k - 1) <= n:
+        hexa.append(k * (2 * k - 1))
+        k += 1
+
+    return [t for t in tri if t in pent and t in hexa]
+'''
+
+# Every hexagonal number H(k) = T(2k - 1) is triangular; x is pentagonal iff 1 + 24x is a
+# square r * r with r = 5 mod 6. One exact isqrt per hexagonal number, O(sqrt n).
+# Exact ints only; anything else keeps the lists.
+[[impl]]
+name = "figurate_intersection_inverse"
+spec = "figurate_intersection"
+decoy = false
+src = '''
+def figurate_intersection_inverse(n):
+    if type(n) is not int:
+        tri, pent, hexa = [], [], []
+        k = 1
+        while k * (k + 1) // 2 <= n:
+            tri.append(k * (k + 1) // 2)
+            k += 1
+
+        k = 1
+        while k * (3 * k - 1) // 2 <= n:
+            pent.append(k * (3 * k - 1) // 2)
+            k += 1
+
+        k = 1
+        while k * (2 * k - 1) <= n:
+            hexa.append(k * (2 * k - 1))
+            k += 1
+
+        return [t for t in tri if t in pent and t in hexa]
+
+    from math import isqrt
+
+    out = []
+    k = 1
+    h = 1
+    while h <= n:
+        disc = 1 + 24 * h
+        r = isqrt(disc)
+        if r * r == disc and r % 6 == 5:
+            out.append(h)
+
+        k += 1
+        h = k * (2 * k - 1)
+
+    return out
+'''
+
+# Pentagonal test without the perfect-square check: 120 = H(8) passes, as isqrt(2881) = 53.
+[[impl]]
+name = "figurate_intersection_no_square_decoy"
+spec = "figurate_intersection"
+decoy = true
+src = '''
+def figurate_intersection_no_square_decoy(n):
+    from math import isqrt
+
+    out = []
+    k = 1
+    h = 1
+    while h <= n:
+        if isqrt(1 + 24 * h) % 6 == 5:
+            out.append(h)
+
+        k += 1
+        h = k * (2 * k - 1)
+
+    return out
+'''

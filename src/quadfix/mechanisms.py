@@ -86,6 +86,7 @@ SPEC_MECHANISM = {
     "subarray_sums_total": ALGEBRAIC_IDENTITY,
     "odd_sum_subarrays": RUNNING_STATE,
     "multiples_sum": ALGEBRAIC_IDENTITY,
+    "figurate_intersection": ALGEBRAIC_IDENTITY,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

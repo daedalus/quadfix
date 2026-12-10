@@ -113,6 +113,7 @@ UNHASHABLE = [0]
 CJK_BASE = 0x4E00  # first CJK ideograph: a large run of distinct characters
 PARTITION_CUTOFF = 12288  # partition_labels_last: characters below which rindex (C) wins
 PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 > the cutoff
+FIGURATE_SCALE = 1000  # value per size unit of figurate_intersection: the lists grow as sqrt(value)
 OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
 
 
@@ -1854,6 +1855,21 @@ def oracle_odd_sum_subarrays(a):
 def oracle_multiples_sum(n):
     # sum of the k in [0, n) divisible by 3 or 5: 10 gives 3 + 5 + 6 + 9 = 23; n <= 0 gives 0
     return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
+
+
+def oracle_figurate_intersection(n):
+    # x <= n with x = T(i) = P(j) = H(k) for some i, j, k >= 1, ascending: 40755 gives [1, 40755]
+    def upto(f):
+        k, out = 1, set()
+        while f(k) <= n:
+            out.add(f(k))
+            k += 1
+        return out
+
+    tri = upto(lambda k: k * (k + 1) // 2)
+    pent = upto(lambda k: k * (3 * k - 1) // 2)
+    hexa = upto(lambda k: k * (2 * k - 1))
+    return sorted(tri & pent & hexa)
 
 
 def binom_triangle_sum(first, top):
@@ -5059,5 +5075,17 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 3000),) for _ in range(200)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "figurate_intersection": Spec(
+        "figurate_intersection",
+        1,
+        "the numbers <= n that are triangular, pentagonal and hexagonal, ascending",
+        oracle_figurate_intersection,
+        lambda: ((n,) for n in range(-2, 200)),
+        lambda rng: [(rng.randint(0, 60000),) for _ in range(100)],
+        # list membership is C work: scale the value so the n-sized scans dominate the clock
+        lambda n, rng: [(n * FIGURATE_SCALE,)],
+        ProofDomain(with_int=True),
+        timed=True,
     ),
 }

@@ -869,6 +869,15 @@ def test_euler_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
 
 
+def test_figurate_intersection_proof_times_out_not_vacuous():
+    # `while k * (k + 1) // 2 <= n` branches on the symbolic n at every k: the search never ends,
+    # and the honest answer is a timeout, never "proved"
+    domain = acl.SPECS["figurate_intersection"].proof_domain
+    assert domain.with_int
+    slow, decoy = lib("figurate_intersection_lists"), lib("figurate_intersection_no_square_decoy")
+    assert acl.prove_equivalent(slow, decoy, domain, 5, timeout=2.0).status == "timeout"
+
+
 def _wrapped_timeout():
     """f whose first call runs until the alarm, which comes out wrapped the way
     ctypes wraps it when it lands inside a z3 call: ctypes.ArgumentError, an
