@@ -255,6 +255,7 @@ HAND = [
     ("eulercoin_sum", (3, 7), 6),  # 3, 6, 2, 5, 1, 4: coins 3, 2, 1
     ("prime_pair_connection", (19, 23), 1219),  # 23 * 53
     ("totient", (12,), 4),  # 1, 5, 7, 11
+    ("binom_prime_factor_sum", (10, 3), 14),  # 120 = 2^3 * 3 * 5
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

@@ -1919,6 +1919,17 @@ def oracle_totient(n):
     return sum(1 for k in range(1, n + 1) if math.gcd(k, n) == 1)
 
 
+def oracle_binom_prime_factor_sum(n, r):
+    # sum of the prime factors of C(n, r) with multiplicity (Euler 231), 0 <= r <= n:
+    # C(10, 3) = 120 = 2^3 * 3 * 5 gives 14
+    c, total, d = math.comb(n, r), 0, 2
+    while c > 1:
+        while c % d == 0:
+            c, total = c // d, total + d
+        d += 1
+    return total
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5184,5 +5195,18 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "binom_prime_factor_sum": Spec(
+        "binom_prime_factor_sum",
+        2,
+        "sum of the prime factors of C(n, r), with multiplicity (0 <= r <= n)",
+        oracle_binom_prime_factor_sum,
+        lambda: ((n, r) for n in range(0, 31) for r in range(0, n + 1)),
+        lambda rng: [(n, rng.randint(0, n)) for n in (rng.randint(0, 300) for _ in range(150))],
+        # the central coefficient: a prime factor near n, so the trial division walks to n
+        # dividing a number of about n bits
+        lambda n, rng: [(n, n // 2)],
+        ProofDomain(nested=True),
+        timed=True,
     ),
 }

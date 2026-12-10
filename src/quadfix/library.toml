@@ -11850,3 +11850,105 @@ def totient_no_leftover_decoy(n):
 
     return phi
 '''
+
+# ---- binom_prime_factor_sum ----------------------------------------------
+# Euler p231: C(n, r) built in full, then trial division by every d up to its largest prime
+# factor (up to n), each a bignum modulo of about n bits: O(n^2) word operations.
+[[impl]]
+name = "binom_prime_factor_sum_factor"
+spec = "binom_prime_factor_sum"
+decoy = false
+src = '''
+def binom_prime_factor_sum_factor(n, r):
+    from math import comb
+
+    c = comb(n, r)
+    total = 0
+    d = 2
+    while c > 1:
+        while c % d == 0:
+            total += d
+            c //= d
+
+        d += 1
+
+    return total
+'''
+
+# Euler p231b: Legendre's formula, the exponent of p in C(n, r) is e(n) - e(r) - e(n - r) with
+# e(m) = m // p + m // p^2 + ..., over the primes p <= n from a sieve: O(n log log n), C(n, r)
+# never built. Exact ints from min(r, n - r) >= 64 and min(r, n - r) * n >= 2^16 only: below that C(n, r) has few digits or a small largest prime factor, and the
+# factoring (bignum division in C, stopping at that factor) is faster. Anything else keeps it.
+[[impl]]
+name = "binom_prime_factor_sum_legendre"
+spec = "binom_prime_factor_sum"
+decoy = false
+src = '''
+def binom_prime_factor_sum_legendre(n, r):
+    side = 64  # min(r, n - r) below which the factoring wins
+    if type(n) is int and type(r) is int and side <= r <= n - side and min(r, n - r) * n >> 16:
+        from itertools import compress
+        from math import isqrt
+
+        sieve = bytearray([1]) * (n + 1)
+        sieve[:2] = bytes(2)
+        for p in range(2, isqrt(n) + 1):
+            if sieve[p]:
+                sieve[p * p :: p] = bytes(len(range(p * p, n + 1, p)))
+
+        total = 0
+        for p in compress(range(n + 1), sieve):
+            exponent = 0
+            for m, sign in ((n, 1), (r, -1), (n - r, -1)):
+                while m:
+                    m //= p
+                    exponent += sign * m
+
+            total += p * exponent
+
+        return total
+
+    from math import comb
+
+    c = comb(n, r)
+    total = 0
+    d = 2
+    while c > 1:
+        while c % d == 0:
+            total += d
+            c //= d
+
+        d += 1
+
+    return total
+'''
+
+# Each prime factor counted once, not with its multiplicity: (4, 1) gives 2, not 4.
+[[impl]]
+name = "binom_prime_factor_sum_distinct_decoy"
+spec = "binom_prime_factor_sum"
+decoy = true
+src = '''
+def binom_prime_factor_sum_distinct_decoy(n, r):
+    from itertools import compress
+    from math import isqrt
+
+    sieve = bytearray([1]) * (n + 1)
+    sieve[:2] = bytes(2)
+    for p in range(2, isqrt(n) + 1):
+        if sieve[p]:
+            sieve[p * p :: p] = bytes(len(range(p * p, n + 1, p)))
+
+    total = 0
+    for p in compress(range(n + 1), sieve):
+        exponent = 0
+        for m, sign in ((n, 1), (r, -1), (n - r, -1)):
+            while m:
+                m //= p
+                exponent += sign * m
+
+        if exponent > 0:
+            total += p
+
+    return total
+'''
