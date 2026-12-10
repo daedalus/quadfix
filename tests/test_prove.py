@@ -869,6 +869,20 @@ def test_euler_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
 
 
+# (spec, slow, decoy) for the Euler problems whose arguments the prover cannot reach
+EULER_UNSUPPORTED = [
+    ("streak_count", "streak_count_walk", "streak_count_first_term_decoy"),
+]
+
+
+@pytest.mark.parametrize("spec, slow, decoy", EULER_UNSUPPORTED)
+def test_euler_proofs_report_unsupported_not_vacuous(spec, slow, decoy):
+    # several integer arguments, or range(n) / `%` / `//` on one: never a vacuous equivalence
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.with_int or domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
+
+
 def test_figurate_intersection_proof_times_out_not_vacuous():
     # `while k * (k + 1) // 2 <= n` branches on the symbolic n at every k: the search never ends,
     # and the honest answer is a timeout, never "proved"

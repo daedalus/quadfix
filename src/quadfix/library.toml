@@ -11588,3 +11588,71 @@ def figurate_intersection_no_square_decoy(n):
 
     return out
 '''
+
+# ---- streak_count --------------------------------------------------------
+# Euler p601: the streak of every n below N walked one divisor at a time, O(N).
+[[impl]]
+name = "streak_count_walk"
+spec = "streak_count"
+decoy = false
+src = '''
+def streak_count_walk(s, n_max):
+    count = 0
+    for n in range(2, n_max):
+        k = 1
+        while (n + k) % (k + 1) == 0:
+            k += 1
+
+        if k == s:
+            count += 1
+
+    return count
+'''
+
+# streak(n) >= s iff lcm(1..s) divides n - 1: the multiples of lcm(1..s) below N - 1 minus
+# those of lcm(1..s+1), O(s). Exact ints with s >= 1 only, from N >= s + 6 (below it the
+# walk is cheaper than the lcm loop); anything else keeps the walk.
+[[impl]]
+name = "streak_count_lcm"
+spec = "streak_count"
+decoy = false
+src = '''
+def streak_count_lcm(s, n_max):
+    slack = 6  # bound N - s below which the walk wins
+    if type(s) is not int or type(n_max) is not int or s < 1 or n_max < s + slack:
+        count = 0
+        for n in range(2, n_max):
+            k = 1
+            while (n + k) % (k + 1) == 0:
+                k += 1
+
+            if k == s:
+                count += 1
+
+        return count
+
+    from math import gcd
+
+    lcm = 1
+    for i in range(2, s + 1):
+        lcm = lcm // gcd(lcm, i) * i
+
+    m = max(n_max - 2, 0)
+    return m // lcm - m // (lcm // gcd(lcm, s + 1) * (s + 1))
+'''
+
+# The first term only, streak(n) >= s instead of == s: (1, 4) gives 2 (n = 2, 3), not 1.
+[[impl]]
+name = "streak_count_first_term_decoy"
+spec = "streak_count"
+decoy = true
+src = '''
+def streak_count_first_term_decoy(s, n_max):
+    from math import gcd
+
+    lcm = 1
+    for i in range(2, s + 1):
+        lcm = lcm // gcd(lcm, i) * i
+
+    return max(n_max - 2, 0) // lcm
+'''

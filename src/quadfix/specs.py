@@ -1872,6 +1872,19 @@ def oracle_figurate_intersection(n):
     return sorted(tri & pent & hexa)
 
 
+def streak(n):
+    # largest k with i + 1 dividing n + i for every i < k: 13 gives 4 (13, 14, 15, 16 by 1..4)
+    k = 1
+    while (n + k) % (k + 1) == 0:
+        k += 1
+    return k
+
+
+def oracle_streak_count(s, n_max):
+    # how many n with 1 < n < n_max have streak(n) == s (Euler 601): (3, 14) gives 1 (n = 7)
+    return sum(1 for n in range(2, n_max) if streak(n) == s)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5087,5 +5100,16 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n * FIGURATE_SCALE,)],
         ProofDomain(with_int=True),
         timed=True,
+    ),
+    "streak_count": Spec(
+        "streak_count",
+        2,
+        "how many n with 1 < n < N have streak(n) == s, streak(n) the largest k with i + 1"
+        " dividing n + i for every i < k (s >= 1)",
+        oracle_streak_count,
+        lambda: ((s, n_max) for s in range(1, 6) for n_max in range(0, 50)),
+        lambda rng: [(rng.randint(1, 8), rng.randint(0, 3000)) for _ in range(100)],
+        lambda n, rng: [(2, n)],
+        ProofDomain(nested=True),
     ),
 }
