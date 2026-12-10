@@ -424,6 +424,7 @@ report gives the largest length that was fully proved.
 | `first_n_primes` | the first `n` primes in ascending order (Euler 7, A000040) | sieve of Eratosthenes to Rosser's bound `n (ln n + ln ln n)` (`n >= 6`; a table below), then the first `n`; exact ints (library); O(n log n log log n) instead of O(n² log n) |
 | `smallest_prime_factor_sum` | the smallest prime factors of `2..n` summed (Euler 521) | sieve, each prime `p <= √n` adds `p` for every multiple it strikes first, survivors add themselves; exact ints (library); O(n log log n) instead of O(n²/log n) |
 | `squarefree_count` | how many `k` in `1..n` are squarefree (Euler 193) | Möbius inversion `Σ μ(d)·(n // d²)` over `d <= √n`, μ by a sieve to `√n`; exact ints (library); O(√n) instead of O(n√n) |
+| `semiprime_count` | how many `k <= n` are a product of exactly two primes (Euler 187, A072000) | `Σ π(n // p) - π(p) + 1` over primes `p <= √n`, π at every `n // i` by Lucy's sieve; exact ints (library); O(n^(3/4)) instead of O(n²/log n) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -589,6 +590,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `first_n_primes`: Rosser's bound used below `n = 6`, where it fails (2 sieves to 0 and gives `[]`, not `[2, 3]`).
 - `smallest_prime_factor_sum`: 1 counted as its own smallest factor (1 gives 1, not 0).
 - `squarefree_count`: Euler 193b's `(n - 1) // d²`, which counts `k < n` (1 gives 0, not 1).
+- `semiprime_count`: the `+ 1` for `p · p` dropped (4 gives 0, not 1).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

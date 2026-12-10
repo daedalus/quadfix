@@ -2046,6 +2046,13 @@ def oracle_squarefree_count(n):
     return sum(1 for k in range(1, n + 1) if all(k % (d * d) for d in range(2, math.isqrt(k) + 1)))
 
 
+def oracle_semiprime_count(n):
+    # how many k <= n are p * q for primes p <= q (Euler 187, OEIS A072000): factorisation is
+    # unique, so count the prime pairs; 10 gives 4 (4, 6, 9, 10)
+    primes = [p for p in range(2, n // 2 + 1) if all(p % d for d in range(2, math.isqrt(p) + 1))]
+    return sum(1 for i, p in enumerate(primes) for q in primes[i:] if p * q <= n)
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5493,6 +5500,17 @@ SPECS: dict[str, Spec] = {
         lambda: ((n,) for n in range(-2, 121)),
         # the trial loop runs about n^1.5 lines: 1500 stays inside the identify budget
         lambda rng: [(rng.randint(0, 1500),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "semiprime_count": Spec(
+        "semiprime_count",
+        1,
+        "how many k in 1..n are a product of exactly two primes, not necessarily distinct",
+        oracle_semiprime_count,
+        lambda: ((n,) for n in range(-2, 121)),
+        # the factoring loop runs about n^2 / log n lines: 800 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 800),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),
