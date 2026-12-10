@@ -1972,6 +1972,128 @@ def oracle_block_fill_count(n):
     return open_runs[0] + open_runs[BLOCK_MIN]
 
 
+def oracle_aliquot_sums_upto(n):
+    # for k = 0..n the sum of the divisors of k below k (s(0) = 0; Euler 21/23/95):
+    # 6 gives [0, 0, 1, 1, 3, 1, 6] (6 = 1 + 2 + 3 is perfect)
+    return [sum(d for d in range(1, k) if k % d == 0) for k in range(n + 1)]
+
+
+def oracle_divisor_counts_upto(n):
+    # for k = 0..n the number of divisors of k (tau(0) = 0; Euler 12/179, OEIS A000005):
+    # 6 gives [0, 1, 2, 2, 3, 2, 4]
+    return [sum(1 for d in range(1, k + 1) if k % d == 0) for k in range(n + 1)]
+
+
+def oracle_divisor_square_sums_upto(n):
+    # for k = 0..n the squares of the divisors of k summed (sigma_2(0) = 0; Euler 211,
+    # OEIS A001157): 4 gives [0, 1, 5, 10, 21]
+    return [sum(d * d for d in range(1, k + 1) if k % d == 0) for k in range(n + 1)]
+
+
+def oracle_totients_upto(n):
+    # for k = 0..n Euler's phi(k) (phi(0) = 0; Euler 69/70/72, OEIS A000010):
+    # 6 gives [0, 1, 1, 2, 2, 4, 2]
+    return [oracle_totient(k) for k in range(n + 1)]
+
+
+def oracle_mobius_upto(n):
+    # for k = 0..n the Moebius function from its defining sum: mu(1) = 1 and the mu(d) over
+    # the divisors d of k > 1 sum to 0 (mu(0) = 0; Euler 193/464, OEIS A008683):
+    # 6 gives [0, 1, -1, -1, 0, -1, 1]
+    mu = [0] * (n + 1)
+    for k in range(1, n + 1):
+        mu[k] = 1 if k == 1 else -sum(mu[d] for d in range(1, k) if k % d == 0)
+    return mu
+
+
+def oracle_smallest_factor_upto(n):
+    # for k = 0..n the smallest prime factor of k, k itself for k < 2 (OEIS A020639):
+    # the smallest divisor above 1 is prime; 6 gives [0, 1, 2, 3, 2, 5, 2]
+    return [k if k < 2 else next(d for d in range(2, k + 1) if k % d == 0) for k in range(n + 1)]
+
+
+def oracle_radicals_upto(n):
+    # for k = 0..n the product of the distinct primes dividing k (rad(0) = 0, rad(1) = 1;
+    # Euler 124, OEIS A007947): a prime has exactly two divisors; 6 gives [0, 1, 2, 3, 2, 5, 6]
+    def two_divisors(p):
+        return sum(1 for d in range(1, p + 1) if p % d == 0) == 2
+
+    return [
+        math.prod(p for p in range(2, k + 1) if k % p == 0 and two_divisors(p)) if k else 0
+        for k in range(n + 1)
+    ]
+
+
+def oracle_first_n_primes(n):
+    # the first n primes in order, k prime iff no d in 2..isqrt(k) divides it (Euler 7,
+    # OEIS A000040): 5 gives [2, 3, 5, 7, 11], n <= 0 gives []
+    out, k = [], 2
+    while len(out) < n:
+        if all(k % d for d in range(2, math.isqrt(k) + 1)):
+            out.append(k)
+        k += 1
+    return out
+
+
+def oracle_smallest_prime_factor_sum(n):
+    # the smallest prime factors of 2..n summed (Euler 521): 2 + 3 + 2 + 5 + 2 gives 14 for 6
+    return sum(oracle_smallest_factor_upto(n)[2:])
+
+
+def oracle_squarefree_count(n):
+    # how many k in 1..n no square d^2 > 1 divides (Euler 193, OEIS A013928 shifted):
+    # 10 gives 7 (4, 8 and 9 are not squarefree)
+    return sum(1 for k in range(1, n + 1) if all(k % (d * d) for d in range(2, math.isqrt(k) + 1)))
+
+
+def oracle_semiprime_count(n):
+    # how many k <= n are p * q for primes p <= q (Euler 187, OEIS A072000): factorisation is
+    # unique, so count the prime pairs; 10 gives 4 (4, 6, 9, 10)
+    primes = [p for p in range(2, n // 2 + 1) if all(p % d for d in range(2, math.isqrt(p) + 1))]
+    return sum(1 for i, p in enumerate(primes) for q in primes[i:] if p * q <= n)
+
+
+def oracle_smooth_count(limit, bound):
+    # how many k in 1..L have every prime factor <= B (1 included; Euler 204): k is B-smooth
+    # when dividing out every d in 2..B leaves 1; (15, 3) gives 1, 2, 3, 4, 6, 8, 9, 12 = 8
+    count = 0
+    for k in range(1, limit + 1):
+        m = k
+        for d in range(2, bound + 1):
+            while m % d == 0:
+                m //= d
+        count += m == 1
+    return count
+
+
+def oracle_cube_full_divisor_count(n):
+    # S(N): for every k in 1..N its cube-full divisors counted, d cube-full when every prime
+    # in d appears at least cubed (1 included; Euler 694): 16 gives 16 + 2 + 1 = 19 (1, 8, 16)
+    def cube_full(d):
+        p = 2
+        while d > 1:
+            e = 0
+            while d % p == 0:
+                d, e = d // p, e + 1
+            if 0 < e < 3:
+                return False
+            p += 1
+        return True
+
+    full = [False] + [cube_full(d) for d in range(1, n + 1)]
+    return sum(1 for k in range(1, n + 1) for d in range(1, k + 1) if k % d == 0 and full[d])
+
+
+def oracle_eight_divisor_count(n):
+    # how many k in 1..N have exactly eight divisors, divisors counted in pairs (d, k // d) for
+    # d <= isqrt(k) (Euler 501): 100 gives 10 (24, 30, 40, 42, 54, 56, 66, 70, 78, 88)
+    def divisors(k):
+        r = math.isqrt(k)
+        return 2 * sum(1 for d in range(1, r + 1) if k % d == 0) - (r * r == k)
+
+    return sum(1 for k in range(1, n + 1) if divisors(k) == 8)
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5317,5 +5439,157 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+    ),
+    "aliquot_sums_upto": Spec(
+        "aliquot_sums_upto",
+        1,
+        "for k = 0..n, the sum of the divisors of k below k (0 for k = 0)",
+        oracle_aliquot_sums_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "divisor_counts_upto": Spec(
+        "divisor_counts_upto",
+        1,
+        "for k = 0..n, the number of divisors of k (0 for k = 0)",
+        oracle_divisor_counts_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "divisor_square_sums_upto": Spec(
+        "divisor_square_sums_upto",
+        1,
+        "for k = 0..n, the squares of the divisors of k summed (0 for k = 0)",
+        oracle_divisor_square_sums_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "totients_upto": Spec(
+        "totients_upto",
+        1,
+        "for k = 0..n, Euler's phi(k): how many j in 1..k have gcd(j, k) == 1 (0 for k = 0)",
+        oracle_totients_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "mobius_upto": Spec(
+        "mobius_upto",
+        1,
+        "for k = 0..n, the Moebius function: 0 if a square > 1 divides k, else (-1)^(number of"
+        " prime factors) (0 for k = 0)",
+        oracle_mobius_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "smallest_factor_upto": Spec(
+        "smallest_factor_upto",
+        1,
+        "for k = 0..n, the smallest prime factor of k (k itself for k < 2)",
+        oracle_smallest_factor_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "radicals_upto": Spec(
+        "radicals_upto",
+        1,
+        "for k = 0..n, the product of the distinct primes dividing k (0 for k = 0, 1 for k = 1)",
+        oracle_radicals_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 200),) for _ in range(30)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "first_n_primes": Spec(
+        "first_n_primes",
+        1,
+        "the first n primes in ascending order (n <= 0 gives [])",
+        oracle_first_n_primes,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        # the trip count of `while len(primes) < n` depends on the primes found: symbolic
+        # execution on an int n never bounds it, so --prove reports unsupported up front
+        ProofDomain(nested=True),
+    ),
+    "smallest_prime_factor_sum": Spec(
+        "smallest_prime_factor_sum",
+        1,
+        "the smallest prime factors of 2..n summed (0 for n < 2)",
+        oracle_smallest_prime_factor_sum,
+        lambda: ((n,) for n in range(-2, 81)),
+        lambda rng: [(rng.randint(0, 600),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "squarefree_count": Spec(
+        "squarefree_count",
+        1,
+        "how many k in 1..n are squarefree (no square d^2 > 1 divides k)",
+        oracle_squarefree_count,
+        lambda: ((n,) for n in range(-2, 121)),
+        # the trial loop runs about n^1.5 lines: 1500 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 1500),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "semiprime_count": Spec(
+        "semiprime_count",
+        1,
+        "how many k in 1..n are a product of exactly two primes, not necessarily distinct",
+        oracle_semiprime_count,
+        lambda: ((n,) for n in range(-2, 121)),
+        # the factoring loop runs about n^2 / log n lines: 800 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 800),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "smooth_count": Spec(
+        "smooth_count",
+        2,
+        "how many k in 1..L have every prime factor <= B (1 included)",
+        oracle_smooth_count,
+        lambda: ((limit, bound) for limit in range(-1, 41) for bound in range(0, 13)),
+        # the per-k division loop runs about L * B lines: kept inside the identify budget
+        lambda rng: [(rng.randint(0, 1500), rng.randint(0, 50)) for _ in range(40)],
+        # B = L // 4: the slow form divides by every d <= B for every k, O(L^2); most k are
+        # B-smooth, so the walk is O(L) too, and the slope shows the gap
+        lambda n, rng: [(n, n // 4)],
+        # two integer arguments: integer lists cannot reach them, --prove reports unsupported
+        ProofDomain(nested=True),
+    ),
+    "cube_full_divisor_count": Spec(
+        "cube_full_divisor_count",
+        1,
+        "S(N): the cube-full divisors (every prime at least cubed, 1 included) of every k in"
+        " 1..N, counted",
+        oracle_cube_full_divisor_count,
+        lambda: ((n,) for n in range(-2, 81)),
+        # the divisor scan runs about N^2 lines: 300 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "eight_divisor_count": Spec(
+        "eight_divisor_count",
+        1,
+        "how many k in 1..N have exactly eight divisors",
+        oracle_eight_divisor_count,
+        lambda: ((n,) for n in range(-2, 141)),
+        # the divisor scan runs about N^2 lines: 400 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

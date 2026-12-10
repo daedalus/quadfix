@@ -414,6 +414,20 @@ report gives the largest length that was fully proved.
 | `divisor_power_summatory` | `Σ_{i=1..n} σ_k(i) mod M`, `σ_k(i)` the sum of `d^k` over the divisors of `i` (`n >= 0`, `k >= 0`, `M >= 1`, Euler 401) | blocks of equal `n // j`, each `q · (S_k(hi) − S_k(lo − 1))` with Faulhaber power sums; exact ints with `k <= 3`, from `n = 48` (library); O(√n) |
 | `floor_div_sum` | the number of divisors of `1, 2, ..., n` summed, `Σ_{j=1..n} n // j` (OEIS A006218) | Dirichlet's hyperbola, `2 · Σ_{j <= √n} n // j − ⌊√n⌋²`, `D(0..4)` from a table; exact ints (library); O(√n) instead of O(n√n) |
 | `block_fill_count` | ways to fill a row of `n` cells with blocks at least 3 long, any two separated by an empty cell (`n >= 0`, Euler 114) | `f(i) = f(i-1) + 1 + Σ f(0..i-4)` with the prefix sum carried forward; exact ints, timed (library); O(n) additions instead of a slice sum per step |
+| `aliquot_sums_upto` | for `k = 0..n`, the sum of the divisors of `k` below `k` (0 for `k = 0`, Euler 21/23/95) | divisor sieve, each `d <= n/2` added to `2d, 3d, ...`; exact ints (library); O(n log n) instead of O(n²) |
+| `divisor_counts_upto` | for `k = 0..n`, the number of divisors of `k` (0 for `k = 0`, Euler 12/179, A000005) | divisor sieve, +1 on every multiple of every `d`; exact ints (library); O(n log n) instead of O(n²) |
+| `divisor_square_sums_upto` | for `k = 0..n`, the squares of the divisors of `k` summed (0 for `k = 0`, Euler 211, A001157) | divisor sieve, `d²` added to every multiple of every `d`; exact ints (library); O(n log n) instead of O(n²) |
+| `totients_upto` | for `k = 0..n`, Euler's φ(k) (0 for `k = 0`, Euler 69/70/72, A000010) | totient sieve, `phi[m] -= phi[m] // p` on the multiples of each prime; exact ints (library); O(n log log n) instead of O(n² log n) |
+| `mobius_upto` | for `k = 0..n`, the Möbius function μ(k) (0 for `k = 0`, Euler 193/464, A008683) | linear sieve, every composite struck once by its smallest prime, `μ(i·p) = 0` if `p` divides `i` else `-μ(i)`; exact ints (library); O(n) instead of O(n²/log n) |
+| `smallest_factor_upto` | for `k = 0..n`, the smallest prime factor of `k` (`k` itself for `k < 2`, Euler 521, A020639) | smallest-prime-factor sieve, each prime `p <= √n` claims the unclaimed multiples from `p²`; exact ints (library); O(n log log n) instead of O(n²/log n) |
+| `radicals_upto` | for `k = 0..n`, the product of the distinct primes dividing `k` (0 for `k = 0`, Euler 124, A007947) | product sieve, each prime multiplied into all its multiples; exact ints (library); O(n log log n) instead of O(n²/log n) |
+| `first_n_primes` | the first `n` primes in ascending order (Euler 7, A000040) | sieve of Eratosthenes to Rosser's bound `n (ln n + ln ln n)` (`n >= 6`; a table below), then the first `n`; exact ints (library); O(n log n log log n) instead of O(n² log n) |
+| `smallest_prime_factor_sum` | the smallest prime factors of `2..n` summed (Euler 521) | sieve, each prime `p <= √n` adds `p` for every multiple it strikes first, survivors add themselves; exact ints (library); O(n log log n) instead of O(n²/log n) |
+| `squarefree_count` | how many `k` in `1..n` are squarefree (Euler 193) | Möbius inversion `Σ μ(d)·(n // d²)` over `d <= √n`, μ by a sieve to `√n`; exact ints (library); O(√n) instead of O(n√n) |
+| `semiprime_count` | how many `k <= n` are a product of exactly two primes (Euler 187, A072000) | `Σ π(n // p) - π(p) + 1` over primes `p <= √n`, π at every `n // i` by Lucy's sieve; exact ints (library); O(n^(3/4)) instead of O(n²/log n) |
+| `smooth_count` | how many `k` in `1..L` have every prime factor `<= B` (1 included, Euler 204) | depth-first walk over non-decreasing products of the primes `<= B`, each smooth `k` made once; exact ints (library); O(answer + B log log B) instead of O(L·B) |
+| `cube_full_divisor_count` | S(N): the cube-full divisors of every `k` in `1..N` counted (1 included, Euler 694) | the sum turned around, `Σ N // c` over cube-full `c <= N`, made by a depth-first walk over primes `<= N^(1/3)` with exponents `>= 3`; exact ints (library); O(N^(1/3)) terms instead of O(N²) |
+| `eight_divisor_count` | how many `k <= N` have exactly eight divisors (Euler 501) | the shapes `p⁷`, `p³q` (`p ≠ q`) and `pqr` counted with π at the values `N // m` from Lucy's sieve; exact ints (library); O(N^(3/4)) instead of O(N²) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -569,6 +583,20 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `divisor_power_summatory`: block end one past `n // q` (`(2, 0, 1000)` gives 4, not 3).
 - `floor_div_sum`: the hyperbola without the `⌊√n⌋²` square (1 gives 2, not 1).
 - `block_fill_count`: the prefix one index too long, `Σ f(0..i-3)` (3 gives 3, not 2).
+- `aliquot_sums_upto`: each `k` counts itself, σ instead of s (1 gives `[0, 1]`, not `[0, 0]`).
+- `divisor_counts_upto`: Euler 12's `cfac` per `k`, a square root counted twice and 1 given two divisors (1 gives `[0, 2]`, not `[0, 1]`); the sieve stopped at `d <= n/2` (1 gives `[0, 0]`).
+- `divisor_square_sums_upto`: the multiples start at `2d`, so `k` itself is skipped (1 gives `[0, 0]`, not `[0, 1]`).
+- `totients_upto`: `(p - 1) / p` applied once per prime power instead of once per prime (4 gives φ(4) = 1, not 2).
+- `mobius_upto`: the square case never zeroed, `μ(i·p) = -μ(i)` always (4 gives μ(4) = 1, not 0).
+- `smallest_factor_upto`: every prime overwrites its multiples, so the largest prime factor wins (6 gives 3, not 2).
+- `radicals_upto`: `p` multiplied in once per prime power, `p^e` instead of `p` (4 gives rad(4) = 4, not 2).
+- `first_n_primes`: Rosser's bound used below `n = 6`, where it fails (2 sieves to 0 and gives `[]`, not `[2, 3]`).
+- `smallest_prime_factor_sum`: 1 counted as its own smallest factor (1 gives 1, not 0).
+- `squarefree_count`: Euler 193b's `(n - 1) // d²`, which counts `k < n` (1 gives 0, not 1).
+- `semiprime_count`: the `+ 1` for `p · p` dropped (4 gives 0, not 1).
+- `smooth_count`: the walk bounded by `k < L` (`(2, 2)` gives 1, not 2).
+- `cube_full_divisor_count`: only 1 and the prime cubes counted (16 gives 18, not 19).
+- `eight_divisor_count`: `p³q` counted with `q = p` too, though `p⁴` has five divisors (16 gives 1, not 0).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

@@ -261,6 +261,20 @@ HAND = [
     ("divisor_power_summatory", (6, 2, 10**9), 113),  # 1 + 5 + 10 + 21 + 26 + 50
     ("floor_div_sum", (4,), 8),  # tau(1..4) = 1, 2, 2, 3
     ("block_fill_count", (7,), 17),  # Euler 114: a row of seven
+    ("aliquot_sums_upto", (6,), [0, 0, 1, 1, 3, 1, 6]),  # 6 = 1 + 2 + 3
+    ("divisor_counts_upto", (6,), [0, 1, 2, 2, 3, 2, 4]),  # 6: 1, 2, 3, 6
+    ("divisor_square_sums_upto", (4,), [0, 1, 5, 10, 21]),  # 4: 1 + 4 + 16
+    ("totients_upto", (6,), [0, 1, 1, 2, 2, 4, 2]),  # 6: 1, 5
+    ("mobius_upto", (6,), [0, 1, -1, -1, 0, -1, 1]),  # 4 = 2^2, 6 = 2 * 3
+    ("smallest_factor_upto", (6,), [0, 1, 2, 3, 2, 5, 2]),  # 6 = 2 * 3
+    ("radicals_upto", (6,), [0, 1, 2, 3, 2, 5, 6]),  # rad(4) = 2
+    ("first_n_primes", (6,), [2, 3, 5, 7, 11, 13]),  # Euler 7: the 6th prime is 13
+    ("smallest_prime_factor_sum", (6,), 14),  # 2 + 3 + 2 + 5 + 2
+    ("squarefree_count", (10,), 7),  # all but 4, 8, 9
+    ("semiprime_count", (10,), 4),  # 4, 6, 9, 10
+    ("smooth_count", (15, 3), 8),  # 1, 2, 3, 4, 6, 8, 9, 12
+    ("cube_full_divisor_count", (16,), 19),  # Euler 694: 1, 8, 16
+    ("eight_divisor_count", (100,), 10),  # Euler 501: f(100) = 10
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

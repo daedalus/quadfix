@@ -893,6 +893,32 @@ EULER_UNSUPPORTED = [
     ),
     ("floor_div_sum", "floor_div_sum_divisors", "floor_div_sum_no_square_decoy"),
     ("block_fill_count", "block_fill_count_slices", "block_fill_count_long_prefix_decoy"),
+    ("aliquot_sums_upto", "aliquot_sums_upto_scan", "aliquot_sums_upto_self_decoy"),
+    ("divisor_counts_upto", "divisor_counts_upto_scan", "divisor_counts_upto_half_decoy"),
+    (
+        "divisor_square_sums_upto",
+        "divisor_square_sums_upto_scan",
+        "divisor_square_sums_upto_skip_self_decoy",
+    ),
+    ("totients_upto", "totients_upto_gcd_count", "totients_upto_per_power_decoy"),
+    ("mobius_upto", "mobius_upto_trial", "mobius_upto_no_square_decoy"),
+    ("smallest_factor_upto", "smallest_factor_upto_trial", "smallest_factor_upto_largest_decoy"),
+    ("radicals_upto", "radicals_upto_trial", "radicals_upto_per_power_decoy"),
+    ("first_n_primes", "first_n_primes_trial", "first_n_primes_small_bound_decoy"),
+    (
+        "smallest_prime_factor_sum",
+        "smallest_prime_factor_sum_trial",
+        "smallest_prime_factor_sum_with_one_decoy",
+    ),
+    ("squarefree_count", "squarefree_count_trial", "squarefree_count_below_decoy"),
+    ("semiprime_count", "semiprime_count_trial", "semiprime_count_no_square_decoy"),
+    ("smooth_count", "smooth_count_divide", "smooth_count_strict_decoy"),
+    (
+        "cube_full_divisor_count",
+        "cube_full_divisor_count_scan",
+        "cube_full_divisor_count_cubes_decoy",
+    ),
+    ("eight_divisor_count", "eight_divisor_count_scan", "eight_divisor_count_fourth_power_decoy"),
 ]
 
 
