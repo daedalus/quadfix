@@ -236,6 +236,19 @@ HAND = [
     ("is_prime", (97,), True),
     ("discrete_log", (3, 13, 17), 4),  # 81 = 4 * 17 + 13
     ("discrete_log", (1, 1, 2), 0),  # x from 1 and overwritten baby steps give 1
+    ("remove_all", ([1, 2, 1], 1), [2]),
+    ("remove_all", ([1, 1], 1), []),  # removing once leaves [1]
+    ("first_positions", ([5, 6, 5], [5, 7]), [0, -1]),
+    ("partition_labels", ("abac",), [3, 1]),  # "aba" holds both a's
+    ("pivot_index", ([1, 7, 3, 6, 5, 6],), 3),  # 1 + 7 + 3 == 5 + 6
+    ("subarray_min_sum", ([3, 1, 2],), 9),  # 3 + 1 + 2 + 1 + 1 + 1
+    ("max_width_ramp", ([6, 0, 8, 2, 1, 5],), 4),  # 0 at index 1, 5 at index 5
+    ("distinct_in_windows", ([1, 2, 1, 3], 2), [2, 2, 2]),
+    ("anagram_starts", ("cbaebabacd", "abc"), [0, 6]),
+    ("group_anagrams", (["eat", "tea", "tan"],), [["eat", "tea"], ["tan"]]),
+    ("kth_largest", ([3, 2, 3, 1], 2), 3),  # duplicates count
+    ("subarray_sums_total", ([1, 2, 3],), 20),  # 1 + 2 + 3 + 3 + 5 + 6
+    ("odd_sum_subarrays", ([1, 3, 5],), 4),  # [1], [3], [5], [1, 3, 5]
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1
