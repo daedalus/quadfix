@@ -412,6 +412,7 @@ report gives the largest length that was fully proved.
 | `totient_chain_lengths` | for `n = 0..L`, the number of terms in `n, φ(n), φ(φ(n)), ..., 1` (0 for `n = 0`, Euler 214) | totient sieve, then `length[i] = length[φ(i)] + 1`; exact ints (library); O(L log log L) instead of O(L²) |
 | `reciprocal_pair_count` | how many pairs `1 <= x <= y` have `1/x + 1/y = 1/n` (`n >= 1`, Euler 108) | `(x - n)(y - n) = n²`: `(τ(n²) + 1) // 2` with `τ(n²) = ∏(2e + 1)` by trial division; exact ints (library); O(√n) |
 | `divisor_power_summatory` | `Σ_{i=1..n} σ_k(i) mod M`, `σ_k(i)` the sum of `d^k` over the divisors of `i` (`n >= 0`, `k >= 0`, `M >= 1`, Euler 401) | blocks of equal `n // j`, each `q · (S_k(hi) − S_k(lo − 1))` with Faulhaber power sums; exact ints with `k <= 3`, from `n = 48` (library); O(√n) |
+| `floor_div_sum` | the number of divisors of `1, 2, ..., n` summed, `Σ_{j=1..n} n // j` (OEIS A006218) | Dirichlet's hyperbola, `2 · Σ_{j <= √n} n // j − ⌊√n⌋²`, `D(0..4)` from a table; exact ints (library); O(√n) instead of O(n√n) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -565,6 +566,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `totient_chain_lengths`: the chain of 1 seeded with 0 terms (`L = 1` gives `[0, 0]`, not `[0, 1]`).
 - `reciprocal_pair_count`: `τ(n²) // 2` misses `x = y = 2n` (1 gives 0, not 1).
 - `divisor_power_summatory`: block end one past `n // q` (`(2, 0, 1000)` gives 4, not 3).
+- `floor_div_sum`: the hyperbola without the `⌊√n⌋²` square (1 gives 2, not 1).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

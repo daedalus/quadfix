@@ -1954,6 +1954,11 @@ def oracle_divisor_power_summatory(n, k, m):
     return sum(pow(d, k, m) for d in range(1, n + 1) for _i in range(d, n + 1, d)) % m
 
 
+def oracle_floor_div_sum(n):
+    # D(n): the divisor counts of 1..n summed (OEIS A006218): tau(1..4) = 1, 2, 2, 3 gives 8
+    return sum(sum(1 for d in range(1, k + 1) if k % d == 0) for k in range(1, n + 1))
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5276,5 +5281,15 @@ SPECS: dict[str, Spec] = {
         divisor_power_cases,
         lambda n, rng: [(n, 2, 10**9 + 7)],
         ProofDomain(nested=True),
+    ),
+    "floor_div_sum": Spec(
+        "floor_div_sum",
+        1,
+        "the number of divisors of 1, 2, ..., n summed, which is the sum of n // j for j = 1..n",
+        oracle_floor_div_sum,
+        lambda: ((n,) for n in range(-2, 81)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }
