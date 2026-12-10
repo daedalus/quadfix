@@ -113,6 +113,7 @@ SPEC_MECHANISM = {
     "eight_divisor_count": ALGEBRAIC_IDENTITY,
     "gcd_pair_sum": ALGEBRAIC_IDENTITY,
     "coprime_pair_count": ALGEBRAIC_IDENTITY,
+    "range_lcm_sum": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

@@ -13786,3 +13786,76 @@ def coprime_pair_count_with_one_decoy(n):
 
     return sum(phi[1:])
 '''
+
+# ---- range_lcm_sum --------------------------------------------------------
+# Euler p858 G (the commented version): the lcm of every run s1..s2 rebuilt from
+# scratch, O(N^3) lcm steps.
+[[impl]]
+name = "range_lcm_sum_runs"
+spec = "range_lcm_sum"
+decoy = false
+src = '''
+def range_lcm_sum_runs(n):
+    from math import lcm
+
+    total = 0
+    for s1 in range(1, n + 1):
+        for s2 in range(s1, n + 1):
+            g = 1
+            for k in range(s1, s2 + 1):
+                g = lcm(g, k)
+
+            total += g
+
+    return total
+'''
+
+# lcm(s1..s2) = lcm(lcm(s1..s2 - 1), s2): one running lcm for each s1, O(N^2) lcm steps.
+# Exact ints only; anything else keeps the run scan.
+[[impl]]
+name = "range_lcm_sum_running"
+spec = "range_lcm_sum"
+decoy = false
+src = '''
+def range_lcm_sum_running(n):
+    from math import lcm
+
+    if type(n) is not int:
+        total = 0
+        for s1 in range(1, n + 1):
+            for s2 in range(s1, n + 1):
+                g = 1
+                for k in range(s1, s2 + 1):
+                    g = lcm(g, k)
+
+                total += g
+
+        return total
+
+    total = 0
+    for s1 in range(1, n + 1):
+        g = 1
+        for s2 in range(s1, n + 1):
+            g = lcm(g, s2)
+            total += g
+
+    return total
+'''
+
+# A running product instead of the running lcm: equal while the run is pairwise coprime,
+# so 3 still gives 20, but 4 gives 24 for the runs 1..4 and 2..4, not 12 (84, not 60).
+[[impl]]
+name = "range_lcm_sum_product_decoy"
+spec = "range_lcm_sum"
+decoy = true
+src = '''
+def range_lcm_sum_product_decoy(n):
+    total = 0
+    for s1 in range(1, n + 1):
+        g = 1
+        for s2 in range(s1, n + 1):
+            g *= s2
+            total += g
+
+    return total
+'''

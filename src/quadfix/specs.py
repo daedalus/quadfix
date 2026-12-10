@@ -2106,6 +2106,12 @@ def oracle_coprime_pair_count(n):
     return sum(1 for j in range(2, n + 1) for i in range(1, j) if math.gcd(i, j) == 1)
 
 
+def oracle_range_lcm_sum(n):
+    # lcm(s1, s1 + 1, ..., s2) summed over 1 <= s1 <= s2 <= N, each lcm the least common
+    # multiple of the run (Euler 858's G): 3 gives 1 + 2 + 3 + 2 + 6 + 6 = 20
+    return sum(math.lcm(*range(s1, s2 + 1)) for s1 in range(1, n + 1) for s2 in range(s1, n + 1))
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5624,6 +5630,18 @@ SPECS: dict[str, Spec] = {
         # the pair scan runs about 1.3 n^2 lines: 350 stays inside the identify budget
         lambda rng: [(rng.randint(0, 350),) for _ in range(40)],
         lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "range_lcm_sum": Spec(
+        "range_lcm_sum",
+        1,
+        "lcm(s1, ..., s2) summed over 1 <= s1 <= s2 <= N",
+        oracle_range_lcm_sum,
+        lambda: ((n,) for n in range(-2, 31)),
+        # the run scan runs about N^3 / 3 lines: 60 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 60),) for _ in range(40)],
+        # half-size N: the cubic reference stays inside the line budget at the measured sizes
+        lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
     ),
 }
