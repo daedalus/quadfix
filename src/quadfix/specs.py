@@ -1978,6 +1978,12 @@ def oracle_aliquot_sums_upto(n):
     return [sum(d for d in range(1, k) if k % d == 0) for k in range(n + 1)]
 
 
+def oracle_divisor_counts_upto(n):
+    # for k = 0..n the number of divisors of k (tau(0) = 0; Euler 12/179, OEIS A000005):
+    # 6 gives [0, 1, 2, 2, 3, 2, 4]
+    return [sum(1 for d in range(1, k + 1) if k % d == 0) for k in range(n + 1)]
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5329,6 +5335,16 @@ SPECS: dict[str, Spec] = {
         1,
         "for k = 0..n, the sum of the divisors of k below k (0 for k = 0)",
         oracle_aliquot_sums_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "divisor_counts_upto": Spec(
+        "divisor_counts_upto",
+        1,
+        "for k = 0..n, the number of divisors of k (0 for k = 0)",
+        oracle_divisor_counts_upto,
         lambda: ((n,) for n in range(-2, 61)),
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],

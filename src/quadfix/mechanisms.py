@@ -98,6 +98,7 @@ SPEC_MECHANISM = {
     "floor_div_sum": ALGEBRAIC_IDENTITY,
     "block_fill_count": RUNNING_STATE,
     "aliquot_sums_upto": INDEXED_STATE,
+    "divisor_counts_upto": INDEXED_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

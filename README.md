@@ -415,6 +415,7 @@ report gives the largest length that was fully proved.
 | `floor_div_sum` | the number of divisors of `1, 2, ..., n` summed, `Σ_{j=1..n} n // j` (OEIS A006218) | Dirichlet's hyperbola, `2 · Σ_{j <= √n} n // j − ⌊√n⌋²`, `D(0..4)` from a table; exact ints (library); O(√n) instead of O(n√n) |
 | `block_fill_count` | ways to fill a row of `n` cells with blocks at least 3 long, any two separated by an empty cell (`n >= 0`, Euler 114) | `f(i) = f(i-1) + 1 + Σ f(0..i-4)` with the prefix sum carried forward; exact ints, timed (library); O(n) additions instead of a slice sum per step |
 | `aliquot_sums_upto` | for `k = 0..n`, the sum of the divisors of `k` below `k` (0 for `k = 0`, Euler 21/23/95) | divisor sieve, each `d <= n/2` added to `2d, 3d, ...`; exact ints (library); O(n log n) instead of O(n²) |
+| `divisor_counts_upto` | for `k = 0..n`, the number of divisors of `k` (0 for `k = 0`, Euler 12/179, A000005) | divisor sieve, +1 on every multiple of every `d`; exact ints (library); O(n log n) instead of O(n²) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -571,6 +572,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `floor_div_sum`: the hyperbola without the `⌊√n⌋²` square (1 gives 2, not 1).
 - `block_fill_count`: the prefix one index too long, `Σ f(0..i-3)` (3 gives 3, not 2).
 - `aliquot_sums_upto`: each `k` counts itself, σ instead of s (1 gives `[0, 1]`, not `[0, 0]`).
+- `divisor_counts_upto`: Euler 12's `cfac` per `k`, a square root counted twice and 1 given two divisors (1 gives `[0, 2]`, not `[0, 1]`); the sieve stopped at `d <= n/2` (1 gives `[0, 0]`).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
