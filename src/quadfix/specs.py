@@ -2012,6 +2012,18 @@ def oracle_smallest_factor_upto(n):
     return [k if k < 2 else next(d for d in range(2, k + 1) if k % d == 0) for k in range(n + 1)]
 
 
+def oracle_radicals_upto(n):
+    # for k = 0..n the product of the distinct primes dividing k (rad(0) = 0, rad(1) = 1;
+    # Euler 124, OEIS A007947): a prime has exactly two divisors; 6 gives [0, 1, 2, 3, 2, 5, 6]
+    def two_divisors(p):
+        return sum(1 for d in range(1, p + 1) if p % d == 0) == 2
+
+    return [
+        math.prod(p for p in range(2, k + 1) if k % p == 0 and two_divisors(p)) if k else 0
+        for k in range(n + 1)
+    ]
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5416,6 +5428,16 @@ SPECS: dict[str, Spec] = {
         oracle_smallest_factor_upto,
         lambda: ((n,) for n in range(-2, 61)),
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "radicals_upto": Spec(
+        "radicals_upto",
+        1,
+        "for k = 0..n, the product of the distinct primes dividing k (0 for k = 0, 1 for k = 1)",
+        oracle_radicals_upto,
+        lambda: ((n,) for n in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 200),) for _ in range(30)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),
