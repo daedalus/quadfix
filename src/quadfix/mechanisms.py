@@ -111,6 +111,7 @@ SPEC_MECHANISM = {
     "smooth_count": INDEXED_STATE,
     "cube_full_divisor_count": ALGEBRAIC_IDENTITY,
     "eight_divisor_count": ALGEBRAIC_IDENTITY,
+    "gcd_pair_sum": ALGEBRAIC_IDENTITY,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

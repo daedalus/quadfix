@@ -919,6 +919,7 @@ EULER_UNSUPPORTED = [
         "cube_full_divisor_count_cubes_decoy",
     ),
     ("eight_divisor_count", "eight_divisor_count_scan", "eight_divisor_count_fourth_power_decoy"),
+    ("gcd_pair_sum", "gcd_pair_sum_pairs", "gcd_pair_sum_off_diagonal_decoy"),
 ]
 
 

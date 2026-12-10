@@ -2094,6 +2094,12 @@ def oracle_eight_divisor_count(n):
     return sum(1 for k in range(1, n + 1) if divisors(k) == 8)
 
 
+def oracle_gcd_pair_sum(n):
+    # gcd(i, j) summed over 1 <= i <= j <= N, every pair (Euler 625): 2 gives
+    # gcd(1, 1) + gcd(1, 2) + gcd(2, 2) = 4, 10 gives 122
+    return sum(math.gcd(i, j) for j in range(1, n + 1) for i in range(1, j + 1))
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5588,6 +5594,17 @@ SPECS: dict[str, Spec] = {
         oracle_eight_divisor_count,
         lambda: ((n,) for n in range(-2, 141)),
         # the divisor scan runs about N^2 lines: 400 stays inside the identify budget
+        lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "gcd_pair_sum": Spec(
+        "gcd_pair_sum",
+        1,
+        "gcd(i, j) summed over 1 <= i <= j <= N",
+        oracle_gcd_pair_sum,
+        lambda: ((n,) for n in range(-2, 41)),
+        # the pair scan runs about N^2 lines: 400 stays inside the identify budget
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),

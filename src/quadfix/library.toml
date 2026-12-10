@@ -13632,3 +13632,87 @@ def eight_divisor_count_fourth_power_decoy(n):
 
     return count
 '''
+
+# ---- gcd_pair_sum ---------------------------------------------------------
+# Euler p625 G: gcd(i, j) for every pair i <= j, O(N^2 log N).
+[[impl]]
+name = "gcd_pair_sum_pairs"
+spec = "gcd_pair_sum"
+decoy = false
+src = '''
+def gcd_pair_sum_pairs(n):
+    from math import gcd
+
+    total = 0
+    for i in range(1, n + 1):
+        for j in range(i, n + 1):
+            total += gcd(i, j)
+
+    return total
+'''
+
+# The pairs with gcd d are (d·a, d·b), a <= b <= N // d, gcd(a, b) = 1: there are
+# Phi(N // d) = phi(1) + ... + phi(N // d) of them (b = 1 gives the pair (1, 1)).
+# One totient sieve and its prefix sums, then sum d · Phi(N // d), O(N log log N).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "gcd_pair_sum_totient"
+spec = "gcd_pair_sum"
+decoy = false
+src = '''
+def gcd_pair_sum_totient(n):
+    if type(n) is not int:
+        from math import gcd
+
+        total = 0
+        for i in range(1, n + 1):
+            for j in range(i, n + 1):
+                total += gcd(i, j)
+
+        return total
+
+    if n < 1:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    for k in range(2, n + 1):
+        phi[k] += phi[k - 1]
+
+    total = 0
+    for d in range(1, n + 1):
+        total += d * phi[n // d]
+
+    return total
+'''
+
+# The pairs i < j only (the diagonal gcd(i, i) = i dropped): 1 gives 0, not 1.
+[[impl]]
+name = "gcd_pair_sum_off_diagonal_decoy"
+spec = "gcd_pair_sum"
+decoy = true
+src = '''
+def gcd_pair_sum_off_diagonal_decoy(n):
+    if n < 1:
+        return 0
+
+    phi = list(range(n + 1))
+    for p in range(2, n + 1):
+        if phi[p] == p:
+            for m in range(p, n + 1, p):
+                phi[m] -= phi[m] // p
+
+    phi[1] = 0
+    for k in range(2, n + 1):
+        phi[k] += phi[k - 1]
+
+    total = 0
+    for d in range(1, n + 1):
+        total += d * phi[n // d]
+
+    return total
+'''
