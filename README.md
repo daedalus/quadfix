@@ -407,6 +407,7 @@ report gives the largest length that was fully proved.
 | `streak_count` | how many `n` with `1 < n < N` have `streak(n) == s`, `streak(n)` the largest `k` with `i + 1` dividing `n + i` for every `i < k` (`s >= 1`, Euler 601) | `m // lcm(1..s) - m // lcm(1..s+1)` with `m = max(N - 2, 0)`; exact ints, from `N >= s + 6` (library); O(s) |
 | `eulercoin_sum` | sum of the terms `k * inc mod m`, `k = 1..m-1`, smaller than every earlier term (`m >= 2`, `gcd(inc, m) == 1`, Euler 700) | smallest / largest term so far: `lo + hi` is the next record, runs of coins summed as arithmetic series, `hi` grown in one step (Euclid); exact ints, from `m = 10` (library); O(log m) |
 | `prime_pair_connection` | smallest `x * 10^d + p1` (`x >= 0`, `d` the digit count of `p1`) divisible by `p2` (`p1 >= 1`, `p2 >= 1` coprime to 10, Euler 134) | `x = -p1 * (10^d)^-1 mod p2` by three-argument `pow`; exact ints (library); O(log p2) |
+| `totient` | Euler's phi: how many `k` in `1..n` have `gcd(k, n) == 1` (`n >= 1`) | trial factorisation to `√n`, `phi -= phi // p` per prime factor, then the prime left above `√n`; integer division, exact ints (library); O(√n) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -555,6 +556,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `streak_count`: the first term only, `streak(n) >= s` (`(1, 4)` gives 2, not 1).
 - `eulercoin_sum`: stops at the first new maximum instead of growing it (`(2, 5)` gives 2, not 3).
 - `prime_pair_connection`: inverts `10^(d - 1)` instead of `10^d` (`(1, 7)` gives 61, not 21).
+- `totient`: the prime left above `√n` never applied (2 gives 2, not 1).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

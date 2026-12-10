@@ -1914,6 +1914,11 @@ def coprime_to_ten(limit):
     return [m for m in range(1, limit + 1) if m % 2 and m % 5]
 
 
+def oracle_totient(n):
+    # Euler's phi: the k in 1..n with gcd(k, n) == 1; 12 gives 4 (1, 5, 7, 11), n <= 0 gives 0
+    return sum(1 for k in range(1, n + 1) if math.gcd(k, n) == 1)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5169,5 +5174,15 @@ SPECS: dict[str, Spec] = {
         # p2 = 10j + 9 and p1 = 1: x = p2 - j - 1, about 0.9 p2 steps
         lambda n, rng: [(1, 10 * (n // 10) + 9)],
         ProofDomain(nested=True),
+    ),
+    "totient": Spec(
+        "totient",
+        1,
+        "Euler's phi: how many k in 1..n have gcd(k, n) == 1 (n >= 1)",
+        oracle_totient,
+        lambda: ((n,) for n in range(0, 121)),
+        lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

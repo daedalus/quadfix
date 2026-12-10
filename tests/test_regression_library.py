@@ -254,6 +254,7 @@ HAND = [
     ("streak_count", (3, 14), 1),  # only n = 7: 7, 8, 9 by 1, 2, 3; 10 not by 4
     ("eulercoin_sum", (3, 7), 6),  # 3, 6, 2, 5, 1, 4: coins 3, 2, 1
     ("prime_pair_connection", (19, 23), 1219),  # 23 * 53
+    ("totient", (12,), 4),  # 1, 5, 7, 11
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

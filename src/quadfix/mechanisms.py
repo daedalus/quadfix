@@ -90,6 +90,7 @@ SPEC_MECHANISM = {
     "streak_count": ALGEBRAIC_IDENTITY,
     "eulercoin_sum": ALGEBRAIC_IDENTITY,
     "prime_pair_connection": ALGEBRAIC_IDENTITY,
+    "totient": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

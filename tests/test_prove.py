@@ -878,6 +878,7 @@ EULER_UNSUPPORTED = [
         "prime_pair_connection_walk",
         "prime_pair_connection_short_power_decoy",
     ),
+    ("totient", "totient_gcd_count", "totient_no_leftover_decoy"),
 ]
 
 

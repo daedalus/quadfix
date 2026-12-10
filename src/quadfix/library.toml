@@ -11782,3 +11782,71 @@ def prime_pair_connection_short_power_decoy(p1, p2):
     d = len(str(p1))
     return -p1 * pow(10 ** (d - 1), -1, p2) % p2 * 10**d + p1
 '''
+
+# ---- totient -------------------------------------------------------------
+# Euler p69 / p70 calc_phi: a gcd per k in 1..n, O(n log n).
+[[impl]]
+name = "totient_gcd_count"
+spec = "totient"
+decoy = false
+src = '''
+def totient_gcd_count(n):
+    from math import gcd
+
+    return sum(1 for k in range(1, n + 1) if gcd(k, n) == 1)
+'''
+
+# Trial factorisation to sqrt(n): phi -= phi // p per prime factor p, then the one prime left
+# above sqrt(n), O(sqrt n). Integer division throughout (calc_phi_2's `int(n / p)` is a float
+# and drifts above 2^53). Exact ints only (n <= 0 has no k); anything else keeps the count.
+[[impl]]
+name = "totient_trial"
+spec = "totient"
+decoy = false
+src = '''
+def totient_trial(n):
+    if type(n) is not int:
+        from math import gcd
+
+        return sum(1 for k in range(1, n + 1) if gcd(k, n) == 1)
+
+    if n < 1:
+        return 0
+
+    phi = rest = n
+    p = 2
+    while p * p <= rest:
+        if rest % p == 0:
+            while rest % p == 0:
+                rest //= p
+
+            phi -= phi // p
+
+        p += 1
+
+    if rest > 1:
+        phi -= phi // rest
+
+    return phi
+'''
+
+# The prime left above sqrt(n) never applied: 2 gives 2, not 1.
+[[impl]]
+name = "totient_no_leftover_decoy"
+spec = "totient"
+decoy = true
+src = '''
+def totient_no_leftover_decoy(n):
+    phi = rest = n
+    p = 2
+    while p * p <= rest:
+        if rest % p == 0:
+            while rest % p == 0:
+                rest //= p
+
+            phi -= phi // p
+
+        p += 1
+
+    return phi
+'''
