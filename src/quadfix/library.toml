@@ -13942,3 +13942,67 @@ def sum_two_squares_primitive_decoy(n):
 
     return c
 '''
+
+# ---- right_triangle_count -------------------------------------------------
+# Euler p39 search: every a <= b <= c below p tested for a + b + c == p and
+# a^2 + b^2 == c^2, O(p^3).
+[[impl]]
+name = "right_triangle_count_triples"
+spec = "right_triangle_count"
+decoy = false
+src = '''
+def right_triangle_count_triples(p):
+    n = 0
+    for a in range(1, p):
+        for b in range(a, p):
+            for c in range(b, p):
+                if a + b + c == p and a * a + b * b == c * c:
+                    n += 1
+
+    return n
+'''
+
+# c = p - a - b in a^2 + b^2 = c^2 gives b = p (p - 2a) / (2 (p - a)): one candidate b
+# for each a < p / 3, kept when the division is exact and b > a, O(p).
+# Exact ints only; anything else keeps the triple scan.
+[[impl]]
+name = "right_triangle_count_formula"
+spec = "right_triangle_count"
+decoy = false
+src = '''
+def right_triangle_count_formula(p):
+    if type(p) is not int:
+        n = 0
+        for a in range(1, p):
+            for b in range(a, p):
+                for c in range(b, p):
+                    if a + b + c == p and a * a + b * b == c * c:
+                        n += 1
+
+        return n
+
+    n = 0
+    for a in range(1, p // 3 + 1):
+        num, den = p * (p - 2 * a), 2 * (p - a)
+        if num % den == 0 and num // den > a:
+            n += 1
+
+    return n
+'''
+
+# Every a below p, b > a not required: each triangle is counted as (a, b) and (b, a),
+# so 12 gives 2, not 1.
+[[impl]]
+name = "right_triangle_count_unordered_decoy"
+spec = "right_triangle_count"
+decoy = true
+src = '''
+def right_triangle_count_unordered_decoy(p):
+    n = 0
+    for a in range(1, p):
+        num, den = p * (p - 2 * a), 2 * (p - a)
+        if num % den == 0 and num // den > 0:
+            n += 1
+
+    return n
+'''

@@ -279,6 +279,7 @@ HAND = [
     ("coprime_pair_count", (10,), 31),  # phi(2) + ... + phi(10)
     ("range_lcm_sum", (4,), 60),  # 1+2+3+4 + 2+6+12 + 6+12 + 12
     ("sum_two_squares", (25,), 2),  # 0^2 + 5^2, 3^2 + 4^2
+    ("right_triangle_count", (120,), 3),  # Euler 39: (20,48,52) (24,45,51) (30,40,50)
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

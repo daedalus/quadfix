@@ -2120,6 +2120,17 @@ def oracle_sum_two_squares(n):
     return sum(1 for b in range(math.isqrt(n) + 1) for a in range(b + 1) if a * a + b * b == n)
 
 
+def oracle_right_triangle_count(p):
+    # how many right triangles with integer sides a < b < c have perimeter p, every (a, b)
+    # with c = p - a - b tried (Euler 39): 12 gives (3, 4, 5), 120 gives three
+    return sum(
+        1
+        for a in range(1, p)
+        for b in range(a + 1, p)
+        if p - a - b > b and a * a + b * b == (p - a - b) ** 2
+    )
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5661,6 +5672,18 @@ SPECS: dict[str, Spec] = {
         # the pair scan runs about 3 N lines: 20000 stays inside the identify budget
         lambda rng: [(rng.randint(0, 20000),) for _ in range(40)],
         lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "right_triangle_count": Spec(
+        "right_triangle_count",
+        1,
+        "how many integer right triangles a < b < c have perimeter p",
+        oracle_right_triangle_count,
+        # the triple scan runs about p^3 / 3 lines: 70 stays inside the identify budget
+        lambda: ((p,) for p in range(-2, 61)),
+        lambda rng: [(rng.randint(0, 70),) for _ in range(40)],
+        # half-size p: the cubic reference stays inside the line budget at the measured sizes
+        lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
     ),
 }

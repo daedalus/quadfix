@@ -115,6 +115,7 @@ SPEC_MECHANISM = {
     "coprime_pair_count": ALGEBRAIC_IDENTITY,
     "range_lcm_sum": RUNNING_STATE,
     "sum_two_squares": ALGEBRAIC_IDENTITY,
+    "right_triangle_count": ALGEBRAIC_IDENTITY,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,
