@@ -166,6 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Fixed
+- Timed ranking switches off an outer `sys.settrace` tracer (coverage on 3.11) while a call runs: it taxed Python lines but not C builtins, so timed slopes shifted and rewrite decisions flipped on 3.11 CI. `coprime_gcd` is `prefer = true`: the sieve ties it at O(n^2) and its timed slope fell either side run to run
 - `oracle_tree_distance_sums` raises `ValueError` on a parent cycle (`[0]`) instead of looping until memory runs out; this killed CI runners. CI test job: 45 min limit, 60 s per test
 - `prove`: a time limit that fires inside z3 no longer reports a false counterexample (ctypes wraps the timeout as `ArgumentError`, which read as the function raising; `hist_intervals` vs `hist_stack` "differed" on `[4, 4, 3, 3]`, both 12). Anything seen after the deadline is a timeout
 - `floyd_rows` keeps the plain loop up to 4 nodes: at 4 the row form was 1.07–1.13x slower (Rule 33)
