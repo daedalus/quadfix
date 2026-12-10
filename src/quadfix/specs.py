@@ -1851,6 +1851,11 @@ def oracle_odd_sum_subarrays(a):
     return sum(1 for i in range(n) for j in range(i + 1, n + 1) if sum(a[i:j]) % 2 == 1)
 
 
+def oracle_multiples_sum(n):
+    # sum of the k in [0, n) divisible by 3 or 5: 10 gives 3 + 5 + 6 + 9 = 23; n <= 0 gives 0
+    return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
+
+
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
     rows = [[1]]
@@ -5044,5 +5049,15 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(s,) for s in shapes(n, rng)],
         ProofDomain(),
         guarded=True,
+    ),
+    "multiples_sum": Spec(
+        "multiples_sum",
+        1,
+        "sum of the integers k in [0, n) divisible by 3 or 5 (0 for n <= 0)",
+        oracle_multiples_sum,
+        lambda: ((n,) for n in range(-3, 61)),
+        lambda rng: [(rng.randint(0, 3000),) for _ in range(200)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

@@ -249,6 +249,7 @@ HAND = [
     ("kth_largest", ([3, 2, 3, 1], 2), 3),  # duplicates count
     ("subarray_sums_total", ([1, 2, 3],), 20),  # 1 + 2 + 3 + 3 + 5 + 6
     ("odd_sum_subarrays", ([1, 3, 5],), 4),  # [1], [3], [5], [1, 3, 5]
+    ("multiples_sum", (10,), 23),  # 3 + 5 + 6 + 9
     ("binom_sum_incl", (3,), 15),  # 4 + 6 + 4 + 1
     ("binom_sum_excl", (3,), 7),  # rows 0..2: 1 + 2 + 4
     ("binom_sum_pos", (3,), 11),  # 6 + 4 + 1

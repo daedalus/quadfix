@@ -856,6 +856,19 @@ def test_list_problem_proof_reports_unsupported(spec, slow, decoy):
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
 
 
+@pytest.mark.parametrize(
+    "spec, slow, decoy",
+    [
+        ("multiples_sum", "multiples_sum_scan", "multiples_sum_no_overlap_decoy"),
+    ],
+)
+def test_euler_problem_proof_reports_unsupported_not_vacuous(spec, slow, decoy):
+    # range(n), `%` and `//` need concrete values: never a vacuous equivalence that hides the decoy
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.with_int or domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 5).status == "unsupported"
+
+
 def _wrapped_timeout():
     """f whose first call runs until the alarm, which comes out wrapped the way
     ctypes wraps it when it lands inside a z3 call: ctypes.ArgumentError, an

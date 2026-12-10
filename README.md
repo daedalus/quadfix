@@ -402,6 +402,7 @@ report gives the largest length that was fully proved.
 | `kth_largest` | the k-th largest item, duplicates counted (`1 <= k <= len(a)`) | `heapq.nlargest(k, a)[-1]`; from `k = 16`, exact int/bool/non-NaN float items (library); O(n log k) |
 | `subarray_sums_total` | sum of the sums of every non-empty contiguous run | closed form `a[i] · (i + 1) · (n - i)`; exact int/bool items (library); O(n) |
 | `odd_sum_subarrays` | number of non-empty contiguous runs with an odd sum | prefix-parity counts; exact int/bool items (library); O(n) |
+| `multiples_sum` | sum of the integers `k` in `[0, n)` divisible by 3 or 5 (Euler 1) | inclusion–exclusion over three arithmetic series, exact ints (library); O(1) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -545,6 +546,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `kth_largest`: duplicates dropped first (`([1, 1], 2)` raises, not 1).
 - `subarray_sums_total`: one end too few, `(i + 1) · (n - i - 1)` (`[1]` gives 0, not 1).
 - `odd_sum_subarrays`: odd items counted, not odd runs (`[1, 2]` gives 1, not 2).
+- `multiples_sum`: the multiples of 15 never subtracted (16 gives 75, not 60).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

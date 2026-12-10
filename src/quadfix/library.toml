@@ -11450,3 +11450,46 @@ src = '''
 def odd_sum_subarrays_items_decoy(a):
     return sum(1 for x in a if x % 2 == 1)
 '''
+
+# ---- multiples_sum -------------------------------------------------------
+# Euler p1: every k below n tested for 3 or 5, O(n).
+[[impl]]
+name = "multiples_sum_scan"
+spec = "multiples_sum"
+decoy = false
+src = '''
+def multiples_sum_scan(n):
+    return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
+'''
+
+# Inclusion-exclusion over arithmetic series: multiples of 3, plus of 5, minus of 15, O(1).
+# Exact ints only (n <= 0 has no k); anything else keeps the scan.
+[[impl]]
+name = "multiples_sum_closed"
+spec = "multiples_sum"
+decoy = false
+src = '''
+def multiples_sum_closed(n):
+    if type(n) is not int:
+        return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
+
+    if n < 1:
+        return 0
+
+    m3, m5, m15 = (n - 1) // 3, (n - 1) // 5, (n - 1) // 15
+    return (3 * m3 * (m3 + 1) + 5 * m5 * (m5 + 1) - 15 * m15 * (m15 + 1)) // 2
+'''
+
+# Forgets to subtract the multiples of 15, counting them twice: 16 gives 75, not 60.
+[[impl]]
+name = "multiples_sum_no_overlap_decoy"
+spec = "multiples_sum"
+decoy = true
+src = '''
+def multiples_sum_no_overlap_decoy(n):
+    if n < 1:
+        return 0
+
+    m3, m5 = (n - 1) // 3, (n - 1) // 5
+    return (3 * m3 * (m3 + 1) + 5 * m5 * (m5 + 1)) // 2
+'''
