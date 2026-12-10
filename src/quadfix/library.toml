@@ -12982,3 +12982,94 @@ def first_n_primes_small_bound_decoy(n):
 
     return [p for p in range(limit + 1) if flags[p]][:n]
 '''
+
+# ---- smallest_prime_factor_sum -------------------------------------------
+# Euler p521 S: smpf(k) for every k by trial division from 2, O(k) for a prime,
+# O(n^2 / log n) overall.
+[[impl]]
+name = "smallest_prime_factor_sum_trial"
+spec = "smallest_prime_factor_sum"
+decoy = false
+src = '''
+def smallest_prime_factor_sum_trial(n):
+    total = 0
+    for k in range(2, n + 1):
+        d = 2
+        while k % d:
+            d += 1
+
+        total += d
+
+    return total
+'''
+
+# Sieve: each prime p <= sqrt(n) strikes the unstruck multiples from p * p and is their
+# smallest factor; what survives is prime and its own, O(n log log n).
+# Exact ints only; anything else keeps the trial division.
+[[impl]]
+name = "smallest_prime_factor_sum_sieve"
+spec = "smallest_prime_factor_sum"
+decoy = false
+src = '''
+def smallest_prime_factor_sum_sieve(n):
+    if type(n) is not int:
+        total = 0
+        for k in range(2, n + 1):
+            d = 2
+            while k % d:
+                d += 1
+
+            total += d
+
+        return total
+
+    if n < 2:
+        return 0
+
+    flags = bytearray([1]) * (n + 1)
+    total = 0
+    p = 2
+    while p * p <= n:
+        if flags[p]:
+            for m in range(p * p, n + 1, p):
+                if flags[m]:
+                    flags[m] = 0
+                    total += p
+
+        p += 1
+
+    for k in range(2, n + 1):
+        if flags[k]:
+            total += k
+
+    return total
+'''
+
+# 1 counted as its own smallest factor: 1 gives 1, not 0.
+[[impl]]
+name = "smallest_prime_factor_sum_with_one_decoy"
+spec = "smallest_prime_factor_sum"
+decoy = true
+src = '''
+def smallest_prime_factor_sum_with_one_decoy(n):
+    if n < 1:
+        return 0
+
+    flags = bytearray([1]) * (n + 1)
+    total = 0
+    p = 2
+    while p * p <= n:
+        if flags[p]:
+            for m in range(p * p, n + 1, p):
+                if flags[m]:
+                    flags[m] = 0
+                    total += p
+
+        p += 1
+
+    for k in range(1, n + 1):
+        if flags[k]:
+            total += k
+
+    return total
+'''

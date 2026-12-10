@@ -2035,6 +2035,11 @@ def oracle_first_n_primes(n):
     return out
 
 
+def oracle_smallest_prime_factor_sum(n):
+    # the smallest prime factors of 2..n summed (Euler 521): 2 + 3 + 2 + 5 + 2 gives 14 for 6
+    return sum(oracle_smallest_factor_upto(n)[2:])
+
+
 def divisor_power_cases(rng):
     # bounds to 3000, exponents 0..4 (4 has no closed form in the library), fixed and drawn moduli
     return [
@@ -5463,5 +5468,15 @@ SPECS: dict[str, Spec] = {
         # the trip count of `while len(primes) < n` depends on the primes found: symbolic
         # execution on an int n never bounds it, so --prove reports unsupported up front
         ProofDomain(nested=True),
+    ),
+    "smallest_prime_factor_sum": Spec(
+        "smallest_prime_factor_sum",
+        1,
+        "the smallest prime factors of 2..n summed (0 for n < 2)",
+        oracle_smallest_prime_factor_sum,
+        lambda: ((n,) for n in range(-2, 81)),
+        lambda rng: [(rng.randint(0, 600),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

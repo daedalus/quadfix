@@ -105,6 +105,7 @@ SPEC_MECHANISM = {
     "smallest_factor_upto": INDEXED_STATE,
     "radicals_upto": INDEXED_STATE,
     "first_n_primes": INDEXED_STATE,
+    "smallest_prime_factor_sum": INDEXED_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,
