@@ -473,6 +473,42 @@ def test_regression_time_growth_control_keeps_steady_cost():
     assert min(timing["seconds"]) >= sleep
 
 
+def test_regression_time_growth_runs_without_an_outer_tracer():
+    # coverage on 3.11 traces every line with sys.settrace: timed under it, Python lines
+    # cost more than C builtins, timed slopes shift, and rewrites flipped on 3.11 CI
+    def outer(_frame, _event, _arg):
+        return None
+
+    seen = []
+    prev = sys.gettrace()
+    sys.settrace(outer)
+    try:
+        analysis.time_growth(
+            lambda xs: seen.append(sys.gettrace()), lambda n, rng: [([0] * n,)], [10, 20]
+        )
+        after = sys.gettrace()
+    finally:
+        sys.settrace(prev)
+    assert seen and all(t is None for t in seen)
+    assert after is outer
+
+
+def test_regression_time_growth_control_no_outer_tracer():
+    # control: without an outer tracer the timed call sees none and none is left behind
+    seen = []
+    prev = sys.gettrace()
+    sys.settrace(None)
+    try:
+        analysis.time_growth(
+            lambda xs: seen.append(sys.gettrace()), lambda n, rng: [([0] * n,)], [10, 20]
+        )
+        after = sys.gettrace()
+    finally:
+        sys.settrace(prev)
+    assert seen and all(t is None for t in seen)
+    assert after is None
+
+
 def test_regression_unrelated_slice_keeps_its_hint(tmp_path):
     f = analyze_src(
         tmp_path,

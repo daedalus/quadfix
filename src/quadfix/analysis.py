@@ -143,12 +143,15 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
     """Fastest of TIME_REPEATS calls on fresh copies of args; None if one is stopped.
     Repeats end early once the calls so far took `limit`: long calls are not noisy.
     The cycle collector is off while a call runs, as in timeit: its pauses land
-    at random and moved pascal_table's slope by 0.3 run to run."""
+    at random and moved pascal_table's slope by 0.3 run to run. An outer line
+    tracer (coverage on 3.11) is off too: it taxes Python lines, not C builtins."""
     best, spent = float("inf"), 0.0
     for _ in range(TIME_REPEATS):
         args_copy = copy_args(args)
         collecting = gc.isenabled()
         gc.disable()
+        tracer = sys.gettrace()
+        sys.settrace(None)
         start = time.perf_counter()
         try:
             with wall_clock():
@@ -159,6 +162,7 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
             pass
         finally:
             took = time.perf_counter() - start
+            sys.settrace(tracer)
             if collecting:
                 gc.enable()
         best, spent = min(best, took), spent + took

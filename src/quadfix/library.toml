@@ -4655,11 +4655,13 @@ def pascal_short_decoy(n):
 '''
 
 # ---- coprime pairs --------------------------------------------------------
-# A gcd per pair: O(n^2).
+# A gcd per pair: O(n^2). Preferred: the sieve is O(n^2) too (the output), and its
+# timed slope lands either side of this one's run to run (1.95 on 3.11, 2.4 on 3.13).
 [[impl]]
 name = "coprime_gcd"
 spec = "coprime_pairs"
 decoy = false
+prefer = true
 src = '''
 def coprime_gcd(n):
     from math import gcd
