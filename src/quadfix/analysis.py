@@ -36,7 +36,7 @@ from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
 from .sarif import to_sarif_many
-from .specs import SPECS, Counterexample, shapes
+from .specs import SPECS, Counterexample, shapes, widened_cases, widened_positions
 from .targets import (
     BudgetExceeded,
     discover_functions,
@@ -687,17 +687,8 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 ).as_dict()
             if opts.rewrite and faster:
                 try:
-                    new_text = splice_function(src, t.node, rep_src)
-                    edits.append(
-                        (
-                            t.node.start_byte,
-                            t.node.end_byte,
-                            new_text,
-                            t.qualname,
-                            spec_name,
-                            origin,
-                            rep_src,
-                        )
+                    queue_whole_edit(
+                        src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn
                     )
                     originals[t.qualname] = fn
                 except ValueError as exc:
@@ -782,6 +773,117 @@ def write_rewrite(
     return results
 
 
+NAN_MARK = "<nan>"  # every NaN in a widened result compares equal to every other
+
+
+def _nan_marked(x):
+    """x with each NaN float inside lists, tuples and dict values replaced by
+    NAN_MARK: [nan] == [nan] is False for two fresh NaN objects."""
+    if isinstance(x, float):
+        return NAN_MARK if x != x else x
+    # exact types only: a namedtuple or list subclass is compared as it is
+    if type(x) in (list, tuple):
+        return type(x)(_nan_marked(v) for v in x)
+    if type(x) is dict:
+        return {k: _nan_marked(v) for k, v in x.items()}
+    return x
+
+
+def widened_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
+    """(first difference, its item kind, cases compared) between the original
+    and the rewrite on the spec's cases with str, NaN, tuple, set or list items.
+    Spec cases are ints: a rewrite can agree there and still differ here, e.g.
+    a monotonic stack on NaN. A run over budget is inconclusive: a difference."""
+    checked = 0
+    for kind, args in widened_cases(spec):
+        old, _ = trace_run(old_fn, args, budget)
+        new, _ = trace_run(new_fn, args, budget)
+        if is_unknown(old) or is_unknown(new):
+            over = [n for n, b in (("the original", old), ("the rewrite", new)) if is_unknown(b)]
+            note = " and ".join(over) + " exceeded the budget"
+            return Counterexample(args, old[1], new, note), kind, checked
+        if not same_behaviour(_nan_marked(new), _nan_marked(old)):
+            return Counterexample(args, old[1], new), kind, checked
+        checked += 1
+    return None, None, checked
+
+
+def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> None:
+    """Fail the row when the rewrite differs from the original on wider items."""
+    cex, kind, checked = widened_difference(original, fn, SPECS[spec_name], budget)
+    entry["checked"] += checked
+    if cex is None:
+        return
+    entry["verified"] = False
+    entry["counterexample"] = f"original and rewrite differ on {kind.value} items: {cex}"
+
+
+INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original body
+GUARD_ITEM = "_v"  # loop name inside the generated guard
+
+
+def _int_guard(params: list[str]) -> str:
+    # a -> "a.__class__ is list and all(_v.__class__ in (int, bool) for _v in a)"
+    return " and ".join(
+        f"{p}.__class__ is list and all({GUARD_ITEM}.__class__ in (int, bool) "
+        f"for {GUARD_ITEM} in {p})"
+        for p in params
+    )
+
+
+def _first_statement(fn_node):
+    """First body statement after the docstring; ValueError when there is none
+    or the body shares the `def` line (no indentation to insert at)."""
+    body = fn_node.child_by_field_name("body")
+    if body.start_point[0] == fn_node.start_point[0]:
+        raise ValueError("one-line function: no line for the int guard")
+    stmts = body.named_children
+    doc = (
+        stmts[0].type == "expression_statement"
+        and bool(stmts[0].named_children)
+        and stmts[0].named_children[0].type == "string"
+    )
+    if len(stmts) <= doc:
+        raise ValueError("no statement after the docstring for the int guard")
+    return stmts[int(doc)]
+
+
+def guarded_edits(src: str, t, spec_name: str, rep_src: str, origin: str) -> list[tuple]:
+    """The replacement as a module-level helper, plus above the original body
+    `if <every list argument holds exact int/bool items>: return helper(...)`.
+    Spec cases are ints: other items (NaN, sets, str) run the original, unchanged."""
+    first = _first_statement(t.node)
+    params = param_names(t.node)
+    args = params[: len(param_names(ts_function(ts_parse(rep_src))))]
+    guarded = [args[i] for i in widened_positions(SPECS[spec_name]) if i < len(args)]
+    if not guarded:
+        raise ValueError("no list argument to guard")
+
+    name = HELPER_PREFIX + t.qualname.replace(".", "_")
+    pad = " " * first.start_point[1]
+    guard = f"if {_int_guard(guarded)}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
+    pos = top_level_start(t.node)
+    origin = f"{origin}, {INT_GUARD_NOTE}"
+    return [
+        (pos, pos, helper_source(rep_src, name) + "\n\n", t.qualname, spec_name, origin, rep_src),
+        (first.start_byte, first.start_byte, guard, t.qualname, spec_name, origin, ""),
+    ]
+
+
+def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn) -> None:
+    """Splice the replacement in; if it differs from the original on wider
+    items, guard it to int items instead (the original body keeps the rest)."""
+    cex, kind, _checked = widened_difference(fn, rep_fn, SPECS[spec_name], opts.budget)
+    if cex is None:
+        new_text = splice_function(src, t.node, rep_src)
+        edits.append(
+            (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
+        )
+        return
+    edits.extend(guarded_edits(src, t, spec_name, rep_src, origin))
+    dyn["int_guard"] = f"replacement differs on {kind.value} items: {cex}; those keep the original"
+
+
 def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, opts) -> dict:
     """Check one rewritten function: spec tests, growth, and with --prove
     equivalence to the ORIGINAL function (translation validation)."""
@@ -798,6 +900,10 @@ def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, 
         proof=None,
         applied=True,
     )
+
+    # beyond ints: the original is the reference (rule 16: a difference withholds)
+    if cex is None and original is not None:
+        _widened_failure(entry, fn, original, spec_name, opts.budget)
 
     # no --prove, or no original to compare against: tests and growth only
     prove_n = getattr(opts, "prove", None)
@@ -940,6 +1046,8 @@ def print_report(report: dict) -> None:
             print(f"   rewrite skipped: {d['rewrite_skipped']}")
         if "rewrite_refused" in d:
             print(f"   rewrite refused: {d['rewrite_refused']}")
+        if "int_guard" in d:
+            print(f"   int guard: {d['int_guard']}")
         if d.get("proof"):
             print(f"   proof (original vs replacement): {d['proof']['summary']}")
     for r in report["rewrites"]:
