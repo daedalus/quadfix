@@ -7,7 +7,13 @@ import argparse
 import math
 
 import quadfix.acl as acl
-from quadfix.analysis import INT_GUARD_NOTE, _int_guard, _verify_rewritten, widened_difference
+from quadfix.analysis import (
+    INT_GUARD_NOTE,
+    _int_guard,
+    _verify_rewritten,
+    int_tree_source,
+    widened_difference,
+)
 from quadfix.specs import (
     NAN,
     SPECS,
@@ -50,7 +56,9 @@ def test_widen_args_leaves_other_arguments():
     assert widen_args(([True, 0],), Widening.TUPLE) is None
     assert widen_args(([],), Widening.TUPLE) is None
     assert widen_args(([[]],), Widening.TUPLE) is None
-    assert widen_args(([[1], 2],), Widening.TUPLE) is None
+    assert widen_args(([[[]]],), Widening.TUPLE) is None
+    assert widen_args(([1, [2, [True]]],), Widening.TUPLE) is None
+    assert widen_args(([1, ["a"]],), Widening.TUPLE) is None
     assert widen_args(([[1, True]],), Widening.TUPLE) is None
     assert widen_args((b"",), Widening.TUPLE) is None
     assert widen_args((True, 0.5, "a"), Widening.TUPLE) is None
@@ -70,6 +78,23 @@ def test_widen_args_maps_nested_int_lists():
     assert widen_args(([[5]], 0.5), Widening.LIST) == ([[[5]]], 0.5)
 
 
+def test_widen_args_maps_trees():
+    # any depth, levels mixing ints and lists: every int leaf mapped, structure kept
+    assert widen_args(([1, [2, [0]]],), Widening.TUPLE) == ([(1,), [(2,), [(0,)]]],)
+    assert widen_args(([[1], 2],), Widening.LIST) == ([[[1]], [2]],)
+    assert widen_args(([[[3]]],), Widening.TUPLE) == ([[[(3,)]]],)
+
+
+def test_widen_args_deep_tree_without_recursion_limit():
+    deep = [0]
+    for _ in range(5000):
+        deep = [deep]
+    (out,) = widen_args((deep,), Widening.TUPLE)
+    for _ in range(5000):
+        out = out[0]
+    assert out == [(0,)]
+
+
 def test_widen_args_maps_bytes():
     # str: the same text as a str; other kinds: a list of the mapped byte values
     assert widen_args((b"\x02\x00",), Widening.STR) == ("\x02\x00",)
@@ -85,6 +110,7 @@ def test_widened_shapes_report_shapes():
     assert ArgShape.BYTES in widened_shapes(SPECS["hamming_distance"])[0]
     assert widened_shapes(SPECS["window"]) == {0: {ArgShape.FLAT}, 1: {ArgShape.SCALAR}}
     assert widened_shapes(SPECS["gcd"]) == {0: {ArgShape.SCALAR}, 1: {ArgShape.SCALAR}}
+    assert ArgShape.TREE in widened_shapes(SPECS["minimax"])[0]
 
 
 def test_widen_str_keeps_order_and_equality():
@@ -283,6 +309,39 @@ def test_falsification_scalar_closed_form_differs_on_float():
     assert cex is not None and kind is not None
 
 
+def _tree_guard(value) -> bool:
+    namespace: dict = {}
+    exec(int_tree_source("chk"), namespace)  # noqa: S102
+    guard = _int_guard([("t", {ArgShape.TREE})], tree_check="chk")
+    return eval(guard, namespace, {"t": value})
+
+
+def test_int_guard_text_tree():
+    assert _tree_guard([1, [2, [True]], []])
+    assert not _tree_guard([1, [2.0]])
+    assert not _tree_guard([1, [(2,)]])
+    assert not _tree_guard(3)
+
+
+def test_tree_guard_refuses_a_cyclic_list():
+    # a list containing itself is not an int tree: the original runs, nothing hangs
+    loop = [1]
+    loop.append(loop)
+    assert not _tree_guard(loop)
+
+
+def test_tree_guard_deep_without_recursion_limit():
+    deep = [0]
+    for _ in range(5000):
+        deep = [deep]
+    assert _tree_guard(deep)
+
+
+def test_tree_guard_shared_sublist_is_not_a_cycle():
+    shared = [1, 2]
+    assert _tree_guard([shared, shared])
+
+
 def _hamming_reference(a, b):
     # positions where a and b differ, written from the definition
     return sum(1 for i in range(min(len(a), len(b))) if a[i] != b[i]) + abs(len(a) - len(b))
@@ -409,3 +468,15 @@ def test_scalar_guard_keeps_the_original_on_float(tmp_path):
         assert acl.run_safe(original, (case,)) == acl.run_safe(original, (case,))
     for case in cases:
         assert acl.run_safe(rewritten, (case,)) == acl.run_safe(original, (case,)), case
+
+
+def test_tree_guard_keeps_the_original_on_float_leaves(tmp_path):
+    original, rewritten = _guarded_pair(tmp_path, "minimax_plain")
+    namespace: dict = {}
+    exec(compile((tmp_path / "out.py").read_text(), "out", "exec"), namespace)  # noqa: S102
+    assert any(name.endswith("_int_tree") for name in namespace)
+    cases = [[1, [2, [3, 0]]], [[1.0, [NAN]], 2], [[frozenset(), [1]]], [3, [2, [1, [0]]]], 5]
+    for case in cases:  # control first (rule 19)
+        assert repr(acl.run_safe(original, (case,))) == repr(acl.run_safe(original, (case,)))
+    for case in cases:
+        assert repr(acl.run_safe(rewritten, (case,))) == repr(acl.run_safe(original, (case,)))

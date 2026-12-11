@@ -121,8 +121,8 @@ OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 1
 # ---- wider item types --------------------------------------------------
 # Spec cases hold ints; a rewrite verified on them may still differ from the
 # original on other items (a stack assumes a total order, NaN has none). Each
-# kind maps the ints of a flat list, a list of int rows, bytes or a scalar int
-# item by item, so a case keeps its shape.
+# kind maps the ints of a flat list, a list of int rows, a deeper list tree,
+# bytes or a scalar int item by item, so a case keeps its shape.
 STR_SHIFT = 10**20  # ints in (-STR_SHIFT, STR_SHIFT) map to zero-padded digits
 STR_DIGITS = 21  # digits of 2 * STR_SHIFT - 1: equal width keeps the order
 WIDEN_CASES = 300  # exhaustive cases widened per kind: small, cheap, varied
@@ -143,6 +143,7 @@ class ArgShape(Enum):
     NESTED = "nested"  # [[2, 0], [], [1]]: rows of ints
     BYTES = "bytes"  # b"\x02\x00": str -> the same text, others -> a list
     SCALAR = "scalar"  # 3: an exact int argument (a size, a target), mapped alone
+    TREE = "tree"  # [1, [2, [0]]]: lists of any depth, int leaves (game trees)
 
 
 def _widen_item(v: int, kind: Widening):
@@ -162,6 +163,45 @@ def _int_items(x) -> bool:
     return type(x) is list and all(type(v) is int and -STR_SHIFT < v < STR_SHIFT for v in x)
 
 
+def _int_tree(x) -> bool:
+    """x is an acyclic list whose leaves, at any depth, are exact ints in the
+    str map's range, at least one. Iterative: deep trees pass the recursion
+    limit; a list on its own path (a cycle) is not a tree, a shared one is."""
+    on_path, done, found = set(), set(), False
+    stack = [(x, False)]
+    while stack:
+        v, leaving = stack.pop()
+        if leaving:
+            on_path.discard(id(v))
+            done.add(id(v))
+            continue
+        if type(v) is int and -STR_SHIFT < v < STR_SHIFT:
+            found = True
+            continue
+        if type(v) is not list or id(v) in on_path:
+            return False
+        if id(v) not in done:
+            on_path.add(id(v))
+            stack.append((v, True))
+            stack.extend((c, False) for c in v)
+    return found
+
+
+def _widen_tree(x: list, kind: Widening) -> list:
+    # iterative copy with every int leaf mapped: deep trees pass the recursion limit
+    out: list = []
+    stack = [(x, out)]
+    while stack:
+        src, dst = stack.pop()
+        for v in src:
+            if type(v) is list:
+                dst.append([])
+                stack.append((v, dst[-1]))
+            else:
+                dst.append(_widen_item(v, kind))
+    return out
+
+
 def _arg_shape(x) -> ArgShape | None:
     """Shape of an argument widen_args maps, None for anything else (bools,
     floats, strings, empty containers, mixed nesting)."""
@@ -175,6 +215,8 @@ def _arg_shape(x) -> ArgShape | None:
         return ArgShape.FLAT
     if all(_int_items(r) for r in x) and any(x):
         return ArgShape.NESTED
+    if _int_tree(x):
+        return ArgShape.TREE
     return None
 
 
@@ -186,6 +228,8 @@ def _widen_arg(x, kind: Widening):
         return _widen_item(x, kind)
     if shape is ArgShape.NESTED:
         return [[_widen_item(v, kind) for v in r] for r in x]
+    if shape is ArgShape.TREE:
+        return _widen_tree(x, kind)
     if shape is ArgShape.BYTES and kind is Widening.STR:
         return x.decode(BYTES_TEXT)
     return [_widen_item(v, kind) for v in x]
