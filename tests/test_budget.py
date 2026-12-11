@@ -298,3 +298,24 @@ def test_regression_analyze_reports_import_over_budget(isolated_import):
     )
     report = acl.analyze_program(isolated_import, TOP_SPIN, opts)
     assert report["import_error"].startswith("BudgetExceeded")
+
+
+RAISES = "def f(a):\n    raise TypeError('missing keyword argument')\n"
+
+
+def test_regression_fragment_difference_all_raised_is_inconclusive():
+    """Every input raised on both sides: nothing was compared, not 'equal'
+    (gadgets._scan_x86 in the fuzzer was 'verified' this way)."""
+    f = acl.load(RAISES, "frag_raises")
+    cex, checked = acl.fragment_difference(f, f, model, 200)
+    assert cex is not None
+    assert "inconclusive" in str(cex)
+
+
+def test_regression_fragment_difference_some_raised_still_compares():
+    """Control: raising on some inputs is behaviour; one normal return is enough."""
+    src = "def f(a):\n    if not a:\n        raise ValueError('empty')\n    return len(a)\n"
+    f = acl.load(src, "frag_some_raise")
+    cex, checked = acl.fragment_difference(f, f, model, 200)
+    assert cex is None
+    assert checked >= 1

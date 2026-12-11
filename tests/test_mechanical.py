@@ -120,7 +120,10 @@ def test_end_to_end_rewrite_verifies_and_applies(tmp_path):
             "--rewrite",
             str(out),
             "--input-gen",
-            "lambda n, rng: [([rng.randint(0, 1) for _ in range(n)],)]",
+            # a random tree as child lists (parent of j is below j): every call returns
+            "lambda n, rng: [(_tree(n, rng),)] if (_tree := lambda n, rng: "
+            "[[j for j in range(1, n) if p[j] == i] for p in [[0] + [rng.randrange(j) "
+            "for j in range(1, n)]] for i in range(n)]) else []",
         ],
         capture_output=True,
         text=True,
@@ -165,3 +168,89 @@ def test_regression_queue_attr_read_is_not_a_call():
     # (control: QUEUE above still rewrites, so refusal here is the read's doing)
     assert edits_of(ATTR_READ, "queue_list") == []
     assert edits_of(QUEUE, "queue_list") != []
+
+
+STACK = (
+    "def g(a):\n    s = []\n    out = []\n"
+    "    for x in a:\n        s.append(x)\n    while s:\n        out.append(s.pop())\n    return out\n"
+)
+
+
+def test_regression_queue_back_pop_is_not_a_front_op():
+    # `s.pop()` takes the back: a LIFO stack, not a queue. Rewriting it to
+    # `popleft()` reverses the order (two_sat._tarjan in the fuzzer did this).
+    assert edits_of(STACK, "queue_list") == []
+
+
+def test_regression_queue_back_pop_kept_beside_front_pop():
+    # adversarial: both ends used; only the front-op becomes popleft
+    src = (
+        "def g(a):\n    q = []\n    out = []\n    for x in a:\n        q.append(x)\n"
+        "    while q:\n        out.append(q.pop(0))\n        if q:\n            out.append(q.pop())\n"
+        "    return out\n"
+    )
+    rewritten = apply_edits(src, edits_of(src, "queue_list"))
+    assert "q.popleft()" in rewritten and "q.pop()" in rewritten
+    scope = {}
+    exec("from collections import deque\n" + rewritten, scope)
+    for a in ([], [1], [1, 2], [1, 2, 3, 4, 5]):
+        # independent oracle: alternate front and back takes over a list copy
+        rest, want = list(a), []
+        while rest:
+            want.append(rest.pop(0))
+            if rest:
+                want.append(rest.pop())
+        assert scope["g"](a) == want, a
+
+
+def test_regression_counting_while_drops_dead_init_and_blank_line():
+    rewritten = apply_edits(COUNTING, edits_of(COUNTING, "counting_while"))
+    assert "i = 0" not in rewritten
+    assert all(line.strip() for line in rewritten.splitlines()), rewritten
+    scope = {}
+    exec(rewritten, scope)
+    assert [scope["f"](n) for n in (0, 1, 5)] == [sum(range(n)) for n in (0, 1, 5)]
+
+
+def test_regression_counting_while_init_evaluated_once():
+    # adversarial: a start with a side effect must run once, as in the original
+    src = (
+        "def f(n, it):\n    total = 0\n    i = next(it)\n    while i < n:\n"
+        "        total += i\n        i += 1\n    return total\n"
+    )
+    rewritten = apply_edits(src, edits_of(src, "counting_while"))
+    scope = {}
+    exec(rewritten, scope)
+    assert scope["f"](5, iter([2, 100])) == 2 + 3 + 4
+
+
+def test_regression_counting_while_shared_lines_stay_valid():
+    # adversarial: init and increment share their lines with other statements
+    src = (
+        "def f(n):\n    total = 0; i = 0\n    while i < n:\n"
+        "        total += i; i += 1\n    return total\n"
+    )
+    rewritten = apply_edits(src, edits_of(src, "counting_while"))
+    scope = {}
+    exec(rewritten, scope)
+    assert [scope["f"](n) for n in (0, 3)] == [0, 3]
+
+
+def test_regression_counting_while_increment_only_body():
+    src = "def f(n):\n    i = 0\n    while i < n:\n        i += 1\n    return n\n"
+    rewritten = apply_edits(src, edits_of(src, "counting_while"))
+    compile(rewritten, "<test>", "exec")
+
+
+def test_regression_counting_while_init_first_in_body():
+    # the init as the function's first statement is still removed, not left as `pass`
+    src = "def f(n):\n    i = 0\n    while i < n:\n        print(i)\n        i += 1\n"
+    rewritten = apply_edits(src, edits_of(src, "counting_while"))
+    assert rewritten == "def f(n):\n    for i in range(0, n):\n        print(i)\n"
+
+
+def test_regression_counting_while_group_note_names_the_loop():
+    # the report row shows the group's first edit (now the dropped init): it
+    # must still describe the loop rewrite
+    es = edits_of(COUNTING, "counting_while")
+    assert min(es, key=lambda e: e.start).note.startswith("counting `while` over `i`")

@@ -23,9 +23,28 @@ class MechanicalEdit:
     rep_src: str  # import marker consumed by _rewritten_source
 
 
+# a statement that cannot be cut out cleanly becomes this no-op instead
+NO_OP = "pass"
+
+
+def _drop_statement(node, line: int, note: str) -> MechanicalEdit:
+    """Remove a statement: its whole line when it is alone there, else `pass`
+    in its place (`x = 1; i = 0` -> `x = 1; pass`), so no blank line is left
+    and a body never empties."""
+    prev, nxt = node.prev_named_sibling, node.next_named_sibling
+    alone = (prev is None or prev.end_point[0] < node.start_point[0]) and (
+        nxt is None or nxt.start_point[0] > node.end_point[0]
+    )
+    if alone and (prev is not None or nxt is not None):  # a statement stays in the block
+        start = node.start_byte - node.start_point[1]  # the line's indentation
+        return MechanicalEdit(start, node.end_byte + 1, "", line, "counting_while", note, "")
+    return MechanicalEdit(node.start_byte, node.end_byte, NO_OP, line, "counting_while", note, "")
+
+
 def _counting_edits(fn_node) -> list[MechanicalEdit]:
     """`i = a; while i < n: ...; i += 1` -> `for i in range(a, n)`: the
-    header swap the hint prints, plus dropping the increment. Only a literal
+    header swap the hint prints, plus dropping the increment and the now dead
+    init (the range evaluates `a`, once, as the init did). Only a literal
     positive step is mechanical: a variable step is only equivalent when
     positive, which is a fact about values, not syntax."""
     # quadfix false positive: reports O(n^2) for the walk x counting_while, but each
@@ -41,7 +60,14 @@ def _counting_edits(fn_node) -> list[MechanicalEdit]:
         body = node.child_by_field_name("body")
         stmts = [c for c in body.named_children if c.type != "comment"]
         inc = stmts[-1]
+        init = counting.start.parent.parent  # the `i = a` expression statement
         indent = " " * body.start_point[1]
+        # one note for the whole group: the report row shows the first edit's
+        note = (
+            f"counting `while` over `{counting.var}` -> "
+            f"`for {counting.var} in {counting.range_text()}`"
+        )
+        edits.append(_drop_statement(init, init.start_point[0] + 1, note))
         edits.append(
             MechanicalEdit(
                 node.start_byte,
@@ -49,22 +75,11 @@ def _counting_edits(fn_node) -> list[MechanicalEdit]:
                 f"for {counting.var} in {counting.range_text()}:\n{indent}",
                 node.start_point[0] + 1,
                 "counting_while",
-                f"counting `while` over `{counting.var}` -> "
-                f"`for {counting.var} in {counting.range_text()}`",
+                note,
                 "",
             )
         )
-        edits.append(
-            MechanicalEdit(
-                inc.start_byte,
-                inc.end_byte,
-                "",
-                inc.start_point[0] + 1,
-                "counting_while",
-                "drop the increment",
-                "",
-            )
-        )
+        edits.append(_drop_statement(inc, inc.start_point[0] + 1, note))
     return edits
 
 
@@ -193,7 +208,10 @@ def _queue_edits(fn_node) -> list[MechanicalEdit]:
             continue
         name = ts_text(obj)
         method = _front_method(ts_text(func.child_by_field_name("attribute")))
-        if method is not None and name not in bad and name in inits:
+        # `s.pop()` is a back-pop, the same on a deque: only `pop(0)` moves
+        args = positional_args(node)
+        front = bool(args) and args[0].type == "integer" and ts_text(args[0]) == "0"
+        if method is not None and front and name not in bad and name in inits:
             edits.append(_front_call_edit(node, name, method))
     switched: set[str] = set()
     for edit in edits[:]:  # one init switch per container, not per call site
