@@ -235,14 +235,16 @@ A matched fragment is replaced by `out = _quadfix_<spec>(inputs)`, and the
 verified replacement is added once per spec before the first function that uses
 it. A fragment rewrite is checked on the library replacement (specification) and
 on the rewritten enclosing function against the original, on the input model
-(`--input-gen` or the default one); with no model the rewrite is refused. If
+(`--input-gen` or the default one); with no model the rewrite is refused, and
+when no input returns normally on the original (all raise) the check is
+inconclusive and the rewrite withheld. If
 either check fails, all fragment edits for that spec are withheld. `--prove`
 does not cover fragments.
 
 A function that matches no specification can still carry a pattern whose fix
 needs no identification. A counting `while` with a literal step becomes the
-`for`-`range` form, and a list used only as a queue (`append`, `pop(0)`,
-`insert(0, x)` and nothing else — no subscripting, no comparison, not returned
+`for`-`range` form (the dead `i = a` and the `i += k` go), and a list used only as a queue (`append`, `pop(0)`,
+`insert(0, x)`, back-`pop()` kept as is, and nothing else — no subscripting, no comparison, not returned
 and not passed anywhere) becomes a `collections.deque`. Each pattern's edits go
 in as one group and are verified against the original on the input model, like a
 fragment; a group that fails is withheld whole.

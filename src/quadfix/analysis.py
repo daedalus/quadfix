@@ -475,6 +475,8 @@ def fragment_difference(old_fn: Callable, new_fn: Callable, model: Callable, bud
     # FRAGMENT_CHECK_SIZES and the cases the input model returns for each size, not over the
     # analysed program's size; each run is line-budgeted.
     checked = 0
+    returned = False  # some input returned normally on the original, not raised
+    last = ((), ("raise", ""), None)  # the last compared case, for the report
     for n in FRAGMENT_CHECK_SIZES:
         for args in model(n, random.Random(n)):
             old, _ = trace_run(old_fn, args, budget)
@@ -489,6 +491,14 @@ def fragment_difference(old_fn: Callable, new_fn: Callable, model: Callable, bud
             if not same_behaviour(new, old):
                 return Counterexample(args, old[1], new), checked
             checked += 1
+            returned = returned or old[0] == "ok"
+            last = (args, old, new)
+
+    # every input raised on both sides (a missing keyword argument, say), or
+    # there was none: the rewritten code never ran to a result, so nothing was verified
+    if not returned:
+        args, old, new = last
+        return Counterexample(args, old[1], new, "no input returned normally"), checked
     return None, checked
 
 
