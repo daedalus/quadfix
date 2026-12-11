@@ -242,6 +242,26 @@ codes are unchanged. As a pre-commit hook (static analysis only, never `--run`):
     # args: [--fail-on, hidden-cost]   # also block hidden linear work
 ```
 
+### `[tool.quadfix]`: config file
+
+`analyze` reads defaults from `[tool.quadfix]` in the nearest `pyproject.toml`
+(current directory, then its parents), or from `--config FILE`. Keys spell the
+flags without `--`; flags on the command line override them, and `--fail-on`
+adds to the configured kinds.
+
+```toml
+[tool.quadfix]
+fail-on = ["quadratic", "hidden-cost"]
+sizes = [50, 100, 200, 400]
+time-sizes = [500, 1000, 2000, 4000]
+budget = 3000000
+prove-timeout = 60
+```
+
+Nothing that runs the analysed code (`--run`, `--rewrite`, `--prove`) can be set
+from a config file. An unknown key, a wrong type, a non-positive number or an
+unreadable file is a usage error (exit 2). `prove` and `demo` read no config.
+
 ### `--sarif OUT`: code-scanning export
 
 Writes the static findings as a SARIF 2.1.0 log (stdout and exit code unchanged).
@@ -839,6 +859,7 @@ src/quadfix/        the tool, split by concern
   fragments.py      statement runs inside a function (partial matches)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
   sarif.py          SARIF 2.1.0 export of the report
+  config.py         [tool.quadfix] defaults from pyproject.toml
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment

@@ -149,6 +149,7 @@ src/quadfix/        the tool, split by concern
   fragments.py      statement runs inside a function, as callable wrappers
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
   sarif.py          SARIF 2.1.0 export of the report
+  config.py         [tool.quadfix] defaults from pyproject.toml
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment

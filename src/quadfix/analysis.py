@@ -29,6 +29,7 @@ from .air import (
 )
 from .cegis import SKETCHES, cegis
 from .common import copy_args, is_unknown, load, same_behaviour
+from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
@@ -1170,6 +1171,38 @@ def blocking_findings(reports: list[dict], fail_on: set[FailOn]) -> list[str]:
     return found
 
 
+def _report_blocking(reports: list[dict], fail_on: list[FailOn]) -> list[str]:
+    """Print each --fail-on finding to stderr (linter output); return them."""
+    blocking = blocking_findings(reports, set(fail_on))
+    for finding in blocking:
+        print(finding, file=sys.stderr)
+    return blocking
+
+
+def _findings_status(reports: list[dict], fail_on: list[FailOn]) -> int:
+    """1 if a rewrite failed re-verification or a --fail-on finding remains, else 0."""
+    failed = any(not r["verified"] for report in reports for r in report["rewrites"])
+    blocking = _report_blocking(reports, fail_on)
+    return 1 if failed or blocking else 0
+
+
+def _config_defaults(argv: list[str]) -> dict | None:
+    """Defaults from `--config FILE` or the nearest pyproject.toml; None after an error."""
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config")
+    path = pre.parse_known_args(argv)[0].config or find_pyproject(os.getcwd())
+    if path is None:
+        return {}
+
+    try:
+        defaults = config_defaults(load_table(path))
+        defaults["fail_on"] = [FailOn(v) for v in defaults.get("fail_on", [])]
+    except (ConfigError, ValueError) as exc:
+        print(f"acl: {path}: {exc}", file=sys.stderr)
+        return None
+    return defaults
+
+
 def _finish_opts(opts):
     """Parse the size lists and apply implied flags: --rewrite and --prove imply --run."""
     opts.sizes = [int(s) for s in opts.sizes.split(",")]
@@ -1266,6 +1299,15 @@ def run_analyze(argv: list[str]) -> int:
         help="exit 1 if any unsuppressed finding of this kind remains (linter / "
         "pre-commit mode); repeatable",
     )
+    parser.add_argument(
+        "--config",
+        metavar="FILE",
+        help="read [tool.quadfix] defaults from FILE instead of the nearest pyproject.toml",
+    )
+    defaults = _config_defaults(argv)
+    if defaults is None:
+        return 2
+    parser.set_defaults(**defaults)
     opts = _finish_opts(parser.parse_args(argv))
     expansion = expand_paths(opts.files)
     for pattern in expansion.unmatched:
@@ -1279,10 +1321,7 @@ def run_analyze(argv: list[str]) -> int:
     if opts.sarif and reports and not _write_sarif(opts.sarif, reports):
         return 2
     _print_reports(reports, opts.json, many)
-    failed = any(not r["verified"] for report in reports for r in report["rewrites"])
-    blocking = blocking_findings(reports, set(opts.fail_on))
-    for finding in blocking:
-        print(finding, file=sys.stderr)
     if unreadable or expansion.unmatched or not reports:
+        _report_blocking(reports, opts.fail_on)
         return 2
-    return 1 if failed or blocking else 0
+    return _findings_status(reports, opts.fail_on)
