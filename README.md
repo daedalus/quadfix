@@ -43,6 +43,7 @@ python -m quadfix prog.py --rewrite fast.py  # + write a patched, re-verified co
 python -m quadfix prog.py --rewrite fast.py --prove   # + Z3 proof per rewrite
 python -m quadfix prog.py -f two_sum         # one function (repeatable)
 python -m quadfix prog.py --json             # machine-readable report
+python -m quadfix prog.py --format short     # linter output: path:line: rule message
 python -m quadfix prog.py --sarif out.sarif  # + SARIF 2.1.0 log for code scanning
 ```
 
@@ -227,8 +228,58 @@ and not passed anywhere) becomes a `collections.deque`. Each pattern's edits go
 in as one group and are verified against the original on the input model, like a
 fragment; a group that fails is withheld whole.
 
-Exit status: 0 on success, 1 if a rewrite fails re-verification, 2 if the
-file cannot be read.
+Exit status: 0 on success, 1 if a rewrite fails re-verification or a
+`--fail-on` finding remains, 2 if the file cannot be read.
+
+### `--fail-on KIND`: linter / pre-commit mode
+
+`--fail-on quadratic` (an O(n^2)-or-worse function) and `--fail-on hidden-cost`
+(a hidden linear-work line), repeatable, exit 1 when any such finding remains and
+print one `path:line: rule message` line per finding to stderr (stdout under
+`--format short`, which prints them already). Findings in a
+function marked `# quadfix false positive:` do not count. Without the flag, exit
+codes are unchanged. As a pre-commit hook (static analysis only, never `--run`):
+
+```yaml
+- repo: https://github.com/daedalus/quadfix
+  rev: <tag>
+  hooks:
+  - id: quadfix            # quadfix analyze --format short --fail-on quadratic
+    # args: [--fail-on, hidden-cost]   # also block hidden linear work
+```
+
+### `--format short`: linter output
+
+Replaces the report with one line per unsuppressed finding, sorted by line within
+each file, and nothing else (no parse-error notes, no rewrite details):
+
+```
+prog.py:1: quadfix.quadratic `f` is O(n^2)
+prog.py:4: quadfix.hidden-cost `x in out`: membership test on a list scans it
+```
+
+No findings, no output. Exit codes are unchanged. `--json` and `--format short`
+cannot be combined (exit 2). `--format text` is the default report.
+
+### `[tool.quadfix]`: config file
+
+`analyze` reads defaults from `[tool.quadfix]` in the nearest `pyproject.toml`
+(current directory, then its parents), or from `--config FILE`. Keys spell the
+flags without `--`; flags on the command line override them, and `--fail-on`
+adds to the configured kinds.
+
+```toml
+[tool.quadfix]
+fail-on = ["quadratic", "hidden-cost"]
+sizes = [50, 100, 200, 400]
+time-sizes = [500, 1000, 2000, 4000]
+budget = 3000000
+prove-timeout = 60
+```
+
+Nothing that runs the analysed code (`--run`, `--rewrite`, `--prove`) can be set
+from a config file. An unknown key, a wrong type, a non-positive number or an
+unreadable file is a usage error (exit 2). `prove` and `demo` read no config.
 
 ### `--sarif OUT`: code-scanning export
 
@@ -247,8 +298,8 @@ function: one above the `def`, in a nested function, or inside a string is ignor
 
 The static finding itself is unchanged: the bound is still reported, with `suppressed: REASON`
 under it (`suppression` in `--json`). Under `--sarif` the `quadfix.quadratic` result gets an
-`inSource` suppression carrying the reason. Hidden-cost notes, rewrites and exit codes are not
-affected. The annotation is a human claim that quadfix does not verify.
+`inSource` suppression carrying the reason. Under `--fail-on` the function's findings,
+hidden costs included, do not block. Rewrites and other exit codes are not affected. The annotation is a human claim that quadfix does not verify.
 
 ### `--prove [N]`: bounded equivalence proofs (Z3)
 
@@ -829,6 +880,7 @@ src/quadfix/        the tool, split by concern
   fragments.py      statement runs inside a function (partial matches)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
   sarif.py          SARIF 2.1.0 export of the report
+  config.py         [tool.quadfix] defaults from pyproject.toml
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment

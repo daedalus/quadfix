@@ -1,0 +1,6 @@
+- id: quadfix
+  name: quadfix
+  description: Block commits that add unsuppressed quadratic code (static analysis only).
+  entry: quadfix analyze --format short --fail-on quadratic
+  language: python
+  types: [python]

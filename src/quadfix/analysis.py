@@ -12,6 +12,7 @@ import random
 import sys
 import time
 from collections.abc import Callable
+from enum import StrEnum
 
 from .air import (
     AIRExtractor,
@@ -28,6 +29,7 @@ from .air import (
 )
 from .cegis import SKETCHES, cegis
 from .common import copy_args, is_unknown, load, same_behaviour
+from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
@@ -35,7 +37,7 @@ from .mechanical import mechanical_edits
 from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
-from .sarif import to_sarif_many
+from .sarif import QUADRATIC_DEGREE, RULE_HIDDEN, RULE_QUADRATIC, to_sarif_many
 from .specs import SPECS, ArgShape, Counterexample, shapes, widened_cases, widened_shapes
 from .targets import (
     BudgetExceeded,
@@ -1136,10 +1138,22 @@ def _write_sarif(out: str, reports: list[dict]) -> bool:
     return True
 
 
-def _print_reports(reports: list[dict], as_json: bool, many: bool) -> None:
+class OutputFormat(StrEnum):
+    """`--format`: the full report, or one linter line per finding."""
+
+    TEXT = "text"
+    SHORT = "short"
+
+
+def _print_reports(reports: list[dict], as_json: bool, many: bool, fmt: OutputFormat) -> None:
     import json
 
     if not reports:
+        return
+    if fmt is OutputFormat.SHORT:
+        # Every unsuppressed finding, e.g. "prog.py:4: quadfix.hidden-cost `x in out`: ..."
+        for finding in blocking_findings(reports, set(FailOn)):
+            print(finding)
         return
     if as_json:
         print(json.dumps(reports if many else reports[0], indent=2, default=str))
@@ -1148,6 +1162,80 @@ def _print_reports(reports: list[dict], as_json: bool, many: bool) -> None:
         if i:
             print()
         print_report(report)
+
+
+class FailOn(StrEnum):
+    """Finding kinds that `--fail-on` turns into exit status 1 (commit blocking)."""
+
+    QUADRATIC = "quadratic"
+    HIDDEN_COST = "hidden-cost"
+
+
+def _fn_findings(path: str, fn: dict, fail_on: set[FailOn]) -> list[tuple[int, str]]:
+    # (line, text), e.g. (1, "prog.py:1: quadfix.quadratic `f` is O(n^2)")
+    found = []
+    if FailOn.QUADRATIC in fail_on and degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE:
+        found.append(
+            (
+                fn["line"],
+                f"{path}:{fn['line']}: {RULE_QUADRATIC} `{fn['name']}` is {fn['estimated_bound']}",
+            )
+        )
+    if FailOn.HIDDEN_COST in fail_on:
+        found += [
+            (h["line"], f"{path}:{h['line']}: {RULE_HIDDEN} `{h['code']}`: {h['why']}")
+            for h in fn["hidden_costs"]
+        ]
+    return found
+
+
+def blocking_findings(reports: list[dict], fail_on: set[FailOn]) -> list[str]:
+    """One `path:line: rule message` per finding of a `fail_on` kind; a function marked
+    `# quadfix false positive:` contributes none. Sorted by line within each file."""
+    found = []
+    for report in reports:
+        in_file = []
+        for fn in report["functions"]:
+            if fn.get("suppression") is not None:
+                continue
+            in_file += _fn_findings(report["file"], fn, fail_on)
+        found += [text for _, text in sorted(in_file, key=lambda f: f[0])]
+    return found
+
+
+def _report_blocking(reports: list[dict], fail_on: list[FailOn], fmt: OutputFormat) -> list[str]:
+    """Print each --fail-on finding to stderr, unless --format short already printed it
+    to stdout; return them."""
+    blocking = blocking_findings(reports, set(fail_on))
+    if fmt is OutputFormat.SHORT:
+        return blocking
+    for finding in blocking:
+        print(finding, file=sys.stderr)
+    return blocking
+
+
+def _findings_status(reports: list[dict], fail_on: list[FailOn], fmt: OutputFormat) -> int:
+    """1 if a rewrite failed re-verification or a --fail-on finding remains, else 0."""
+    failed = any(not r["verified"] for report in reports for r in report["rewrites"])
+    blocking = _report_blocking(reports, fail_on, fmt)
+    return 1 if failed or blocking else 0
+
+
+def _config_defaults(argv: list[str]) -> dict | None:
+    """Defaults from `--config FILE` or the nearest pyproject.toml; None after an error."""
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config")
+    path = pre.parse_known_args(argv)[0].config or find_pyproject(os.getcwd())
+    if path is None:
+        return {}
+
+    try:
+        defaults = config_defaults(load_table(path))
+        defaults["fail_on"] = [FailOn(v) for v in defaults.get("fail_on", [])]
+    except (ConfigError, ValueError) as exc:
+        print(f"acl: {path}: {exc}", file=sys.stderr)
+        return None
+    return defaults
 
 
 def _finish_opts(opts):
@@ -1231,12 +1319,39 @@ def run_analyze(argv: list[str]) -> int:
         metavar="S",
         help="seconds per proof (default 60); a timeout reports the largest length proved",
     )
-    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="machine-readable output")
+    output.add_argument(
+        "--format",
+        type=OutputFormat,
+        choices=list(OutputFormat),
+        default=OutputFormat.TEXT,
+        help="text: the full report (default); short: one `path:line: rule message` "
+        "line per unsuppressed finding (linter output)",
+    )
     parser.add_argument(
         "--sarif",
         metavar="OUT",
         help="also write the findings as a SARIF 2.1.0 log (code scanning)",
     )
+    parser.add_argument(
+        "--fail-on",
+        action="append",
+        type=FailOn,
+        choices=list(FailOn),
+        default=[],
+        help="exit 1 if any unsuppressed finding of this kind remains (linter / "
+        "pre-commit mode); repeatable",
+    )
+    parser.add_argument(
+        "--config",
+        metavar="FILE",
+        help="read [tool.quadfix] defaults from FILE instead of the nearest pyproject.toml",
+    )
+    defaults = _config_defaults(argv)
+    if defaults is None:
+        return 2
+    parser.set_defaults(**defaults)
     opts = _finish_opts(parser.parse_args(argv))
     expansion = expand_paths(opts.files)
     for pattern in expansion.unmatched:
@@ -1249,8 +1364,8 @@ def run_analyze(argv: list[str]) -> int:
     many = len(opts.files) > 1 or expansion.paths != opts.files
     if opts.sarif and reports and not _write_sarif(opts.sarif, reports):
         return 2
-    _print_reports(reports, opts.json, many)
-    failed = any(not r["verified"] for report in reports for r in report["rewrites"])
+    _print_reports(reports, opts.json, many, opts.format)
     if unreadable or expansion.unmatched or not reports:
+        _report_blocking(reports, opts.fail_on, opts.format)
         return 2
-    return 1 if failed else 0
+    return _findings_status(reports, opts.fail_on, opts.format)

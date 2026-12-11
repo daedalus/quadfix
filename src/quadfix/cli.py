@@ -72,8 +72,9 @@ Laboratory experiment:
     python -m quadfix demo --mutants 25 --seed 7
 
 Exit status: demo - 0 only if every self-check passes; analyze - 0 unless a
-rewrite fails re-verification (1) or the file cannot be read (2); prove - 0
-proved, 1 counterexample, 2 usage error, 3 inconclusive.
+rewrite fails re-verification or a --fail-on finding remains (1) or the file
+cannot be read (2); prove - 0 proved, 1 counterexample, 2 usage error, 3
+inconclusive.
 """
 
 from __future__ import annotations
@@ -85,7 +86,7 @@ from .demo import run_demo
 from .proof import run_prove
 
 USAGE = """usage:
-  quadfix analyze FILE... [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json] ...
+  quadfix analyze FILE... [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json | --format short] ...
   quadfix FILE...             (shorthand for analyze)
   quadfix prove FILE... F G [-n N] [--nonneg]   (Z3 bounded equivalence proof)
   FILE is a file, a glob ("src/**/*.py", quote it), a directory, or - (analyze only).
