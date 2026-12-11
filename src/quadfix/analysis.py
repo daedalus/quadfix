@@ -38,7 +38,15 @@ from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
 from .sarif import QUADRATIC_DEGREE, RULE_HIDDEN, RULE_QUADRATIC, to_sarif_many
-from .specs import SPECS, ArgShape, Counterexample, shapes, widened_cases, widened_shapes
+from .specs import (
+    SPECS,
+    ArgShape,
+    Counterexample,
+    Nodes,
+    shapes,
+    widened_cases,
+    widened_shapes,
+)
 from .targets import (
     BudgetExceeded,
     discover_functions,
@@ -844,18 +852,31 @@ SHAPE_GUARDS = {
         f"{GUARD_ROW}.__class__ is list and {INT_ITEMS.format(GUARD_ROW)} "
         f"for {GUARD_ROW} in {{p}})"
     ),
+    # ints and flat int tuples: [(0, 1), 2] passes, [((0,), (0,))] does not
+    ArgShape.TUPLE_ROWS: (
+        "{p}.__class__ is list and all("
+        f"{GUARD_ROW}.__class__ in (int, bool) or {GUARD_ROW}.__class__ is tuple "
+        f"and {INT_ITEMS.format(GUARD_ROW)} for {GUARD_ROW} in {{p}})"
+    ),
     ArgShape.BYTES: "{p}.__class__ is bytes",
     ArgShape.SCALAR: "{p}.__class__ in (int, bool)",
     # any depth: a module-level checker (int_tree_source) walks it
     ArgShape.TREE: "{p}.__class__ is list and {tree}({p})",
+    ArgShape.TUPLE_TREE: "{p}.__class__ is list and {tuple_tree}({p})",
 }
 INT_TREE_SUFFIX = "_int_tree"  # checker name: the helper's name plus this
+INT_TUPLE_TREE_SUFFIX = "_int_tuple_tree"  # same, for lists of tuples
 
 
-def int_tree_source(name: str) -> str:
-    """A function `name(x)`: x is an acyclic list tree whose leaves are exact
-    int/bool. Iterative (deep trees pass the recursion limit); a list on its
-    own path is a cycle and fails, so the original body handles it."""
+def int_tree_source(name: str, nodes: Nodes = Nodes.LISTS) -> str:
+    """A function `name(x)`: x is an acyclic tree of `nodes` containers whose
+    leaves are exact int/bool. Iterative (deep trees pass the recursion limit);
+    a node on its own path is a cycle and fails, so the original body handles it."""
+    node_test = (
+        "v.__class__ is not list"
+        if nodes is Nodes.LISTS
+        else "v.__class__ is not list and v.__class__ is not tuple"
+    )
     return f"""def {name}(x):
     on_path, done = set(), set()
     stack = [(x, False)]
@@ -866,7 +887,7 @@ def int_tree_source(name: str) -> str:
             done.add(id(v))
         elif v.__class__ in (int, bool):
             continue
-        elif v.__class__ is not list or id(v) in on_path:
+        elif {node_test} or id(v) in on_path:
             return False
         elif id(v) not in done:
             on_path.add(id(v))
@@ -876,14 +897,22 @@ def int_tree_source(name: str) -> str:
 """
 
 
-def _int_guard(params: list[tuple[str, set]], tree_check: str | None = None) -> str:
+def _int_guard(
+    params: list[tuple[str, set]],
+    tree_check: str | None = None,
+    tuple_tree_check: str | None = None,
+) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
-    shape calls `tree_check`, an int_tree_source function."""
+    shape calls `tree_check`, a TUPLE_TREE one `tuple_tree_check`: both
+    int_tree_source functions."""
     parts = []
     for p, shapes_ in params:
         ordered = sorted(shapes_, key=lambda s: s.value)
-        alts = [SHAPE_GUARDS[shape].format(p=p, tree=tree_check) for shape in ordered]
+        alts = [
+            SHAPE_GUARDS[shape].format(p=p, tree=tree_check, tuple_tree=tuple_tree_check)
+            for shape in ordered
+        ]
         parts.append(alts[0] if len(alts) == 1 else "(" + " or ".join(alts) + ")")
     return " and ".join(parts)
 
@@ -921,15 +950,19 @@ def guarded_edits(src: str, t, spec_name: str, rep_src: str, origin: str) -> lis
     name = HELPER_PREFIX + t.qualname.replace(".", "_")
     check = name + INT_TREE_SUFFIX
     pad = " " * first.start_point[1]
-    cond = _int_guard(guarded, tree_check=check)
+    tuple_check = name + INT_TUPLE_TREE_SUFFIX
+    cond = _int_guard(guarded, tree_check=check, tuple_tree_check=tuple_check)
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
     origin = f"{origin}, {INT_GUARD_NOTE}"
 
     # the tree checker goes with the helper, only when a guard calls it
     helpers = helper_source(rep_src, name) + "\n\n"
-    if any(ArgShape.TREE in shapes_ for _p, shapes_ in guarded):
+    used = set().union(*(shapes_ for _p, shapes_ in guarded))
+    if ArgShape.TREE in used:
         helpers += int_tree_source(check) + "\n\n"
+    if ArgShape.TUPLE_TREE in used:
+        helpers += int_tree_source(tuple_check, Nodes.LISTS_AND_TUPLES) + "\n\n"
     return [
         (pos, pos, helpers, t.qualname, spec_name, origin, rep_src),
         (first.start_byte, first.start_byte, guard, t.qualname, spec_name, origin, ""),

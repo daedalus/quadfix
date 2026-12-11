@@ -121,8 +121,8 @@ OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 1
 # ---- wider item types --------------------------------------------------
 # Spec cases hold ints; a rewrite verified on them may still differ from the
 # original on other items (a stack assumes a total order, NaN has none). Each
-# kind maps the ints of a flat list, a list of int rows, a deeper list tree,
-# bytes or a scalar int item by item, so a case keeps its shape.
+# kind maps the ints of a flat list, a list of int rows, a deeper list tree, a
+# list of tuples, bytes or a scalar int item by item, so a case keeps its shape.
 STR_SHIFT = 10**20  # ints in (-STR_SHIFT, STR_SHIFT) map to zero-padded digits
 STR_DIGITS = 21  # digits of 2 * STR_SHIFT - 1: equal width keeps the order
 WIDEN_CASES = 300  # exhaustive cases widened per kind: small, cheap, varied
@@ -144,6 +144,15 @@ class ArgShape(Enum):
     BYTES = "bytes"  # b"\x02\x00": str -> the same text, others -> a list
     SCALAR = "scalar"  # 3: an exact int argument (a size, a target), mapped alone
     TREE = "tree"  # [1, [2, [0]]]: lists of any depth, int leaves (game trees)
+    TUPLE_ROWS = "tuple_rows"  # [(0, 1), 2]: ints and flat int tuples (points, spans)
+    TUPLE_TREE = "tuple_tree"  # [(0, 1), (2, [3])]: a list of tuples/lists, int leaves
+
+
+class Nodes(Enum):
+    """Container types a tree may use below its top-level list."""
+
+    LISTS = (list,)
+    LISTS_AND_TUPLES = (list, tuple)
 
 
 def _widen_item(v: int, kind: Widening):
@@ -163,10 +172,16 @@ def _int_items(x) -> bool:
     return type(x) is list and all(type(v) is int and -STR_SHIFT < v < STR_SHIFT for v in x)
 
 
-def _int_tree(x) -> bool:
-    """x is an acyclic list whose leaves, at any depth, are exact ints in the
-    str map's range, at least one. Iterative: deep trees pass the recursion
-    limit; a list on its own path (a cycle) is not a tree, a shared one is."""
+def _int_row(r) -> bool:
+    # an item of a TUPLE_ROWS list, leaves already checked: an int or a flat tuple
+    return type(r) is int or (type(r) is tuple and all(type(v) is int for v in r))
+
+
+def _int_tree(x, nodes: Nodes = Nodes.LISTS) -> bool:
+    """x is an acyclic tree of `nodes` containers whose leaves, at any depth,
+    are exact ints in the str map's range, at least one. Iterative: deep trees
+    pass the recursion limit; a node on its own path (a cycle) is not a tree,
+    a shared one is."""
     on_path, done, found = set(), set(), False
     stack = [(x, False)]
     while stack:
@@ -178,7 +193,7 @@ def _int_tree(x) -> bool:
         if type(v) is int and -STR_SHIFT < v < STR_SHIFT:
             found = True
             continue
-        if type(v) is not list or id(v) in on_path:
+        if type(v) not in nodes.value or id(v) in on_path:
             return False
         if id(v) not in done:
             on_path.add(id(v))
@@ -188,17 +203,25 @@ def _int_tree(x) -> bool:
 
 
 def _widen_tree(x: list, kind: Widening) -> list:
-    # iterative copy with every int leaf mapped: deep trees pass the recursion limit
+    """Iterative copy with every int leaf mapped: deep trees pass the recursion
+    limit. Tuples are filled as lists, then frozen deepest first: a child
+    placeholder is always created after its parent's, so reversed order works."""
     out: list = []
     stack = [(x, out)]
+    frozen = []  # (parent, index) of each tuple placeholder, parents first
     while stack:
         src, dst = stack.pop()
         for v in src:
-            if type(v) is list:
-                dst.append([])
-                stack.append((v, dst[-1]))
-            else:
+            if type(v) not in Nodes.LISTS_AND_TUPLES.value:
                 dst.append(_widen_item(v, kind))
+                continue
+            dst.append([])
+            stack.append((v, dst[-1]))
+            if type(v) is tuple:
+                frozen.append((dst, len(dst) - 1))
+
+    for parent, i in reversed(frozen):
+        parent[i] = tuple(parent[i])
     return out
 
 
@@ -217,6 +240,8 @@ def _arg_shape(x) -> ArgShape | None:
         return ArgShape.NESTED
     if _int_tree(x):
         return ArgShape.TREE
+    if _int_tree(x, Nodes.LISTS_AND_TUPLES):
+        return ArgShape.TUPLE_ROWS if all(_int_row(r) for r in x) else ArgShape.TUPLE_TREE
     return None
 
 
@@ -228,7 +253,7 @@ def _widen_arg(x, kind: Widening):
         return _widen_item(x, kind)
     if shape is ArgShape.NESTED:
         return [[_widen_item(v, kind) for v in r] for r in x]
-    if shape is ArgShape.TREE:
+    if shape in (ArgShape.TREE, ArgShape.TUPLE_ROWS, ArgShape.TUPLE_TREE):
         return _widen_tree(x, kind)
     if shape is ArgShape.BYTES and kind is Widening.STR:
         return x.decode(BYTES_TEXT)

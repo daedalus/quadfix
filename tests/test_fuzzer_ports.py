@@ -242,12 +242,26 @@ def test_run_identifies_and_rewrites(tmp_path):
         r["function"]: (r["origin"], r["verified"], r["applied"]) for r in report["rewrites"]
     }
     assert applied == {
-        "pareto": ("library pareto_sweep", True, True),
+        "pareto": ("library pareto_sweep, int-guarded", True, True),
         "deviations": ("library center_hoisted", True, True),
     }
     out = (tmp_path / "out.py").read_text()
     assert "sum(entropies)" in out and "for e in entropies:" not in out
     assert "sorted(" in out
+
+    # str points (pareto_sweep raises on them) still reach the user's own body
+    original, rewritten = {}, {}
+    exec(compile(TARGET, "orig", "exec"), original)  # noqa: S102
+    exec(compile(out, "out", "exec"), rewritten)  # noqa: S102
+    cases = [[(1, 2), (2, 1), (0, 0)], [("1", "2"), ("0", "3")]]
+    for case in cases:  # control first (rule 19)
+        assert acl.run_safe(original["pareto"], (case,)) == acl.run_safe(
+            original["pareto"], (case,)
+        )
+    for case in cases:
+        assert acl.run_safe(rewritten["pareto"], (case,)) == acl.run_safe(
+            original["pareto"], (case,)
+        )
 
 
 def test_regression_shapes_serialize_labels_compare_by_equality():

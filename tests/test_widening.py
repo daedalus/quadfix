@@ -9,6 +9,7 @@ import math
 import quadfix.acl as acl
 from quadfix.analysis import (
     INT_GUARD_NOTE,
+    Nodes,
     _int_guard,
     _verify_rewritten,
     int_tree_source,
@@ -85,6 +86,34 @@ def test_widen_args_maps_trees():
     assert widen_args(([[[3]]],), Widening.TUPLE) == ([[[(3,)]]],)
 
 
+def test_widen_args_maps_tuple_trees():
+    # tuples stay tuples, lists stay lists, every int leaf mapped
+    assert widen_args(([(1, 2), (0, 3)],), Widening.TUPLE) == ([((1,), (2,)), ((0,), (3,))],)
+    assert widen_args(([1, (2, [0])],), Widening.LIST) == ([[1], ([2], [[0]])],)
+    zero = widen_args((0,), Widening.STR)[0]
+    assert widen_args(([((1, 0),)],), Widening.STR)[0][0][0][1] == zero
+
+
+def test_widen_args_leaves_other_tuple_arguments():
+    # a top-level tuple, a float or bool leaf, or no int at all: nothing to widen
+    assert widen_args((((1, 2),),), Widening.TUPLE) is None
+    assert widen_args(([(1, 2.0)],), Widening.TUPLE) is None
+    assert widen_args(([(True,)],), Widening.TUPLE) is None
+    assert widen_args(([()],), Widening.TUPLE) is None
+
+
+def test_widen_args_deep_tuple_tree_without_recursion_limit():
+    deep = (0,)
+    for _ in range(5000):
+        deep = (deep,)
+    (out,) = widen_args(([deep],), Widening.TUPLE)
+    out = out[0]
+    for _ in range(5000):
+        assert type(out) is tuple
+        out = out[0]
+    assert out == ((0,),)
+
+
 def test_widen_args_deep_tree_without_recursion_limit():
     deep = [0]
     for _ in range(5000):
@@ -111,6 +140,8 @@ def test_widened_shapes_report_shapes():
     assert widened_shapes(SPECS["window"]) == {0: {ArgShape.FLAT}, 1: {ArgShape.SCALAR}}
     assert widened_shapes(SPECS["gcd"]) == {0: {ArgShape.SCALAR}, 1: {ArgShape.SCALAR}}
     assert ArgShape.TREE in widened_shapes(SPECS["minimax"])[0]
+    assert ArgShape.TUPLE_TREE in widened_shapes(SPECS["expectiminimax"])[0]
+    assert widened_shapes(SPECS["convex_hull"]) == {0: {ArgShape.TUPLE_ROWS}}
 
 
 def test_widen_str_keeps_order_and_equality():
@@ -316,6 +347,43 @@ def _tree_guard(value) -> bool:
     return eval(guard, namespace, {"t": value})
 
 
+def _tuple_tree_guard(value) -> bool:
+    namespace: dict = {}
+    exec(int_tree_source("tchk", Nodes.LISTS_AND_TUPLES), namespace)  # noqa: S102
+    guard = _int_guard([("t", {ArgShape.TUPLE_TREE})], tuple_tree_check="tchk")
+    return eval(guard, namespace, {"t": value})
+
+
+def _tuple_rows_guard(value) -> bool:
+    return eval(_int_guard([("t", {ArgShape.TUPLE_ROWS})]), {}, {"t": value})
+
+
+def test_int_guard_text_tuple_rows():
+    assert _tuple_rows_guard([(1, 2), 3, (True,), ()])
+    assert not _tuple_rows_guard([((0,), (0,))])
+    assert not _tuple_rows_guard([(1, [2])])
+    assert not _tuple_rows_guard([(1, 2.0)])
+    assert not _tuple_rows_guard(((1, 2),))
+
+
+def test_int_guard_text_tuple_tree():
+    assert _tuple_tree_guard([(1, [2, (True,)]), 3])
+    assert _tuple_tree_guard([[1, 2]])
+    assert not _tuple_tree_guard([(1, 2.0)])
+    assert not _tuple_tree_guard(((1, 2),))
+
+
+def test_tuple_tree_guard_refuses_a_cycle_through_a_tuple():
+    inner = [1]
+    inner.append((inner,))
+    assert not _tuple_tree_guard([inner])
+
+
+def test_list_tree_guard_still_refuses_tuples():
+    # a list-only tree checker must not accept what only tuple trees verified
+    assert not _tree_guard([(1, 2)])
+
+
 def test_int_guard_text_tree():
     assert _tree_guard([1, [2, [True]], []])
     assert not _tree_guard([1, [2.0]])
@@ -480,3 +548,46 @@ def test_tree_guard_keeps_the_original_on_float_leaves(tmp_path):
         assert repr(acl.run_safe(original, (case,))) == repr(acl.run_safe(original, (case,)))
     for case in cases:
         assert repr(acl.run_safe(rewritten, (case,))) == repr(acl.run_safe(original, (case,)))
+
+
+def test_tuple_tree_guard_keeps_the_original_on_float_leaves(tmp_path):
+    original, rewritten = _guarded_pair(tmp_path, "expectiminimax_plain")
+    namespace: dict = {}
+    exec(compile((tmp_path / "out.py").read_text(), "out", "exec"), namespace)  # noqa: S102
+    assert any(name.endswith("_int_tuple_tree") for name in namespace)
+    # leaves stay in the spec's -3..3 domain: the int path is only claimed there
+    cases = [[((1, 0),)], [((1, 2.5), (1, NAN))], [((2, 3), (1, [-1, 2]))], [3, [((1, -2),)]], 2]
+    for case in cases:  # control first (rule 19)
+        assert repr(acl.run_safe(original, (case,))) == repr(acl.run_safe(original, (case,)))
+    for case in cases:
+        assert repr(acl.run_safe(rewritten, (case,))) == repr(acl.run_safe(original, (case,)))
+
+
+def test_regression_tuple_rows_guard_rejects_deeper_tuples(tmp_path):
+    # a tree guard let [((0,), (0,))] reach pareto_sweep, which raises: rewrite withheld
+    original, rewritten = _guarded_pair(tmp_path, "pareto_pairs")
+    cases = [[(1, 2), (2, 1), (0, 0)], [((0,), (0,))], [("1", "2")], [(NAN, 1.0)], [(1, [2])]]
+    for case in cases:  # control first (rule 19)
+        assert repr(acl.run_safe(original, (case,))) == repr(acl.run_safe(original, (case,)))
+    for case in cases:
+        assert repr(acl.run_safe(rewritten, (case,))) == repr(acl.run_safe(original, (case,)))
+
+
+def _hull_reference(points):
+    # any deterministic function of the points serves as the control side
+    return sorted(set(points))
+
+
+def test_falsification_tuple_rewrite_differs_on_str_leaves():
+    # int() of every coordinate: equal on ints, a ValueError on the str leaves
+    def int_coords(points):
+        return _hull_reference([(int(x), int(y)) for x, y in points])
+
+    control, _kind, _n = widened_difference(
+        _hull_reference, _hull_reference, SPECS["convex_hull"], BUDGET
+    )
+    assert control is None
+    cex, kind, _checked = widened_difference(
+        _hull_reference, int_coords, SPECS["convex_hull"], BUDGET
+    )
+    assert cex is not None and kind is not None
