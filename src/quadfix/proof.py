@@ -284,6 +284,13 @@ def _expired(deadline: float) -> bool:
     return time.perf_counter() >= deadline
 
 
+def _reraise_early(exc: BaseException, deadline: float) -> None:
+    """The alarm inside a z3 call (solver.add) surfaces as ArgumentError or a
+    half-built object's AttributeError: a timeout only past the deadline."""
+    if not isinstance(exc, ProofTimeout) and not _expired(deadline):
+        raise exc
+
+
 def _observe(fn, args):
     try:
         return ("ok", fn(*args))
@@ -524,10 +531,7 @@ def prove_equivalent(
     except SymbolicUnsupported as exc:
         proof.status, proof.reason = "unsupported", str(exc)
     except (ProofTimeout, ctypes.ArgumentError, AttributeError) as exc:
-        # the alarm inside a z3 call (solver.add) surfaces as ArgumentError or a
-        # half-built object's AttributeError: a timeout only past the deadline
-        if not isinstance(exc, ProofTimeout) and not _expired(deadline):
-            raise
+        _reraise_early(exc, deadline)
         proof.status = "partial" if proof.proved_up_to >= 0 else "timeout"
         proof.reason = f"time limit {timeout:g}s"
     finally:
