@@ -121,10 +121,13 @@ OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 1
 # ---- wider item types --------------------------------------------------
 # Spec cases hold ints; a rewrite verified on them may still differ from the
 # original on other items (a stack assumes a total order, NaN has none). Each
-# kind maps an int list item by item, so a case keeps its shape.
+# kind maps the ints of a flat list, a list of int rows or bytes item by item,
+# so a case keeps its shape.
 STR_SHIFT = 10**20  # ints in (-STR_SHIFT, STR_SHIFT) map to zero-padded digits
 STR_DIGITS = 21  # digits of 2 * STR_SHIFT - 1: equal width keeps the order
 WIDEN_CASES = 300  # exhaustive cases widened per kind: small, cheap, varied
+WIDEN_RANDOM = 100  # random cases added: bytes arguments appear only there
+BYTES_TEXT = "latin-1"  # bytes -> str of the same code points, order kept
 
 
 class Widening(Enum):
@@ -133,6 +136,12 @@ class Widening(Enum):
     TUPLE = "tuple"  # 3 -> (3,): total order, hashable, no arithmetic
     SET = "set"  # 0 -> frozenset(), 3 -> frozenset({3}): a partial order
     LIST = "list"  # 3 -> [3]: total order, unhashable
+
+
+class ArgShape(Enum):
+    FLAT = "flat"  # [2, 0, 1]
+    NESTED = "nested"  # [[2, 0], [], [1]]: rows of ints
+    BYTES = "bytes"  # b"\x02\x00": str -> the same text, others -> a list
 
 
 def _widen_item(v: int, kind: Widening):
@@ -147,32 +156,69 @@ def _widen_item(v: int, kind: Widening):
     return [v]
 
 
-def _widenable(x) -> bool:
-    # a non-empty list of exact ints, each within the str map's range
-    return (
-        type(x) is list
-        and bool(x)
-        and all(type(v) is int and -STR_SHIFT < v < STR_SHIFT for v in x)
-    )
+def _int_items(x) -> bool:
+    # a list of exact ints (bools excluded: 1 == True), each in the str map's range
+    return type(x) is list and all(type(v) is int and -STR_SHIFT < v < STR_SHIFT for v in x)
+
+
+def _arg_shape(x) -> ArgShape | None:
+    """Shape of an argument widen_args maps, None for anything else (scalars,
+    empty containers, mixed nesting)."""
+    if type(x) is bytes:
+        return ArgShape.BYTES if x else None
+    if type(x) is not list or not x:
+        return None
+    if _int_items(x):
+        return ArgShape.FLAT
+    if all(_int_items(r) for r in x) and any(x):
+        return ArgShape.NESTED
+    return None
+
+
+def _widen_arg(x, kind: Widening):
+    shape = _arg_shape(x)
+    if shape is None:
+        return x
+    if shape is ArgShape.NESTED:
+        return [[_widen_item(v, kind) for v in r] for r in x]
+    if shape is ArgShape.BYTES and kind is Widening.STR:
+        return x.decode(BYTES_TEXT)
+    return [_widen_item(v, kind) for v in x]
 
 
 def widen_args(args: tuple, kind: Widening) -> tuple | None:
-    """args with every flat int list mapped to `kind` items; None when no
-    argument is such a list (scalars, nested lists and bools stay)."""
-    if not any(_widenable(x) for x in args):
+    """args with every flat int list, list of int rows and bytes mapped to
+    `kind` items; None when no argument has such a shape."""
+    if all(_arg_shape(x) is None for x in args):
         return None
-    return tuple([_widen_item(v, kind) for v in x] if _widenable(x) else x for x in args)
+    return tuple(_widen_arg(x, kind) for x in args)
+
+
+def _widen_base(spec) -> list[tuple]:
+    # the first exhaustive cases plus seeded random ones (spec.cases is cached)
+    ex, rd = spec.cases()
+    return [args for args, _ in ex[:WIDEN_CASES]] + [args for args, _ in rd[:WIDEN_RANDOM]]
 
 
 def widened_positions(spec) -> list[int]:
-    """Argument positions that widened_cases maps: flat int lists in some case."""
-    base = list(itertools.islice(spec._exhaustive(), WIDEN_CASES))
-    return sorted({i for args in base for i, x in enumerate(args) if _widenable(x)})
+    """Argument positions that widened_cases maps."""
+    return sorted(widened_shapes(spec))
+
+
+def widened_shapes(spec) -> dict[int, set[ArgShape]]:
+    """Argument position -> the shapes widened_cases maps there."""
+    out: dict[int, set[ArgShape]] = {}
+    for args in _widen_base(spec):
+        for i, x in enumerate(args):
+            shape = _arg_shape(x)
+            if shape is not None:
+                out.setdefault(i, set()).add(shape)
+    return out
 
 
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
-    """(kind, args) for the first WIDEN_CASES exhaustive cases of `spec`, per kind."""
-    base = list(itertools.islice(spec._exhaustive(), WIDEN_CASES))
+    """(kind, args) for the spec's widen base (exhaustive, then random), per kind."""
+    base = _widen_base(spec)
     out = []
     for kind in Widening:
         for args in base:

@@ -36,7 +36,7 @@ from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
 from .sarif import to_sarif_many
-from .specs import SPECS, Counterexample, shapes, widened_cases, widened_positions
+from .specs import SPECS, ArgShape, Counterexample, shapes, widened_cases, widened_shapes
 from .targets import (
     BudgetExceeded,
     discover_functions,
@@ -820,15 +820,29 @@ def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> 
 
 INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original body
 GUARD_ITEM = "_v"  # loop name inside the generated guard
-
-
-def _int_guard(params: list[str]) -> str:
+GUARD_ROW = "_r"  # row name inside a nested-list guard
+INT_ITEMS = f"all({GUARD_ITEM}.__class__ in (int, bool) for {GUARD_ITEM} in {{}})"
+SHAPE_GUARDS = {
     # a -> "a.__class__ is list and all(_v.__class__ in (int, bool) for _v in a)"
-    return " and ".join(
-        f"{p}.__class__ is list and all({GUARD_ITEM}.__class__ in (int, bool) "
-        f"for {GUARD_ITEM} in {p})"
-        for p in params
-    )
+    ArgShape.FLAT: "{p}.__class__ is list and " + INT_ITEMS.format("{p}"),
+    # rows of exact ints, each row a list
+    ArgShape.NESTED: (
+        "{p}.__class__ is list and all("
+        f"{GUARD_ROW}.__class__ is list and {INT_ITEMS.format(GUARD_ROW)} "
+        f"for {GUARD_ROW} in {{p}})"
+    ),
+    ArgShape.BYTES: "{p}.__class__ is bytes",
+}
+
+
+def _int_guard(params: list[tuple[str, set]]) -> str:
+    """Condition that every (parameter, shapes) holds exact ints in one of the
+    shapes the spec's cases verified; several shapes join with `or`."""
+    parts = []
+    for p, shapes_ in params:
+        alts = [SHAPE_GUARDS[shape].format(p=p) for shape in sorted(shapes_, key=lambda s: s.value)]
+        parts.append(alts[0] if len(alts) == 1 else "(" + " or ".join(alts) + ")")
+    return " and ".join(parts)
 
 
 def _first_statement(fn_node):
@@ -850,12 +864,13 @@ def _first_statement(fn_node):
 
 def guarded_edits(src: str, t, spec_name: str, rep_src: str, origin: str) -> list[tuple]:
     """The replacement as a module-level helper, plus above the original body
-    `if <every list argument holds exact int/bool items>: return helper(...)`.
+    `if <every list, row list or bytes argument holds exact ints>: return helper(...)`.
     Spec cases are ints: other items (NaN, sets, str) run the original, unchanged."""
     first = _first_statement(t.node)
     params = param_names(t.node)
     args = params[: len(param_names(ts_function(ts_parse(rep_src))))]
-    guarded = [args[i] for i in widened_positions(SPECS[spec_name]) if i < len(args)]
+    positions = widened_shapes(SPECS[spec_name])
+    guarded = [(args[i], positions[i]) for i in sorted(positions) if i < len(args)]
     if not guarded:
         raise ValueError("no list argument to guard")
 
