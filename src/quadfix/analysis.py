@@ -773,6 +773,7 @@ def write_rewrite(
     return results
 
 
+WIDEN_BUDGET = 200_000  # lines per widened run: spec cases are small, stalls stay cheap
 NAN_MARK = "<nan>"  # every NaN in a widened result compares equal to every other
 
 
@@ -793,11 +794,21 @@ def widened_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
     """(first difference, its item kind, cases compared) between the original
     and the rewrite on the spec's cases with str, NaN, tuple, set or list items.
     Spec cases are ints: a rewrite can agree there and still differ here, e.g.
-    a monotonic stack on NaN. A run over budget is inconclusive: a difference."""
+    a monotonic stack on NaN. One side over budget is inconclusive: a
+    difference. Both over budget (`while a != b` on NaN never ends) shows no
+    difference and checks nothing: the rest of that kind is skipped, uncounted,
+    so a stalling original costs two runs, not two per case."""
+    budget = min(budget, WIDEN_BUDGET)
     checked = 0
+    stalled = set()
     for kind, args in widened_cases(spec):
+        if kind in stalled:
+            continue
         old, _ = trace_run(old_fn, args, budget)
         new, _ = trace_run(new_fn, args, budget)
+        if is_unknown(old) and is_unknown(new):
+            stalled.add(kind)
+            continue
         if is_unknown(old) or is_unknown(new):
             over = [n for n, b in (("the original", old), ("the rewrite", new)) if is_unknown(b)]
             note = " and ".join(over) + " exceeded the budget"
@@ -832,6 +843,7 @@ SHAPE_GUARDS = {
         f"for {GUARD_ROW} in {{p}})"
     ),
     ArgShape.BYTES: "{p}.__class__ is bytes",
+    ArgShape.SCALAR: "{p}.__class__ in (int, bool)",
 }
 
 

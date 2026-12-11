@@ -40,25 +40,34 @@ def _library(name):
 
 
 def test_widen_args_maps_flat_int_lists_only():
-    assert widen_args(([2, 0, 1], 3), Widening.TUPLE) == ([(2,), (0,), (1,)], 3)
+    assert widen_args(([2, 0, 1], "k"), Widening.TUPLE) == ([(2,), (0,), (1,)], "k")
     assert widen_args(([5],), Widening.LIST) == ([[5]],)
 
 
 def test_widen_args_leaves_other_arguments():
-    # bools (1 == True), empty containers, mixed nesting and scalars: nothing to widen
+    # bools (1 == True), floats, strings, empty containers, mixed nesting and
+    # ints outside the str map's range: nothing to widen
     assert widen_args(([True, 0],), Widening.TUPLE) is None
     assert widen_args(([],), Widening.TUPLE) is None
     assert widen_args(([[]],), Widening.TUPLE) is None
     assert widen_args(([[1], 2],), Widening.TUPLE) is None
     assert widen_args(([[1, True]],), Widening.TUPLE) is None
     assert widen_args((b"",), Widening.TUPLE) is None
-    assert widen_args((5,), Widening.TUPLE) is None
+    assert widen_args((True, 0.5, "a"), Widening.TUPLE) is None
+    assert widen_args((10**20,), Widening.TUPLE) is None
+
+
+def test_widen_args_maps_scalars():
+    # a scalar int is mapped alone, the list beside it item by item
+    assert widen_args(([2, 0], 3), Widening.TUPLE) == ([(2,), (0,)], (3,))
+    ((nan,), (three,)) = widen_args((0,), Widening.NAN), widen_args((3,), Widening.NAN)
+    assert math.isnan(nan) and three == 3.0 and type(three) is float
 
 
 def test_widen_args_maps_nested_int_lists():
     # rows keep their shape, empty rows included
     assert widen_args(([[2, 0], [], [1]],), Widening.TUPLE) == ([[(2,), (0,)], [], [(1,)]],)
-    assert widen_args(([[5]], 1), Widening.LIST) == ([[[5]]], 1)
+    assert widen_args(([[5]], 0.5), Widening.LIST) == ([[[5]]], 0.5)
 
 
 def test_widen_args_maps_bytes():
@@ -74,6 +83,8 @@ def test_widened_shapes_report_shapes():
     assert widened_positions(SPECS["nearest"]) == [0]
     assert ArgShape.NESTED in widened_shapes(SPECS["minimum_cost_path"])[0]
     assert ArgShape.BYTES in widened_shapes(SPECS["hamming_distance"])[0]
+    assert widened_shapes(SPECS["window"]) == {0: {ArgShape.FLAT}, 1: {ArgShape.SCALAR}}
+    assert widened_shapes(SPECS["gcd"]) == {0: {ArgShape.SCALAR}, 1: {ArgShape.SCALAR}}
 
 
 def test_widen_str_keeps_order_and_equality():
@@ -101,7 +112,8 @@ def test_widened_cases_cover_nested_and_bytes_specs():
 
 
 def test_widened_cases_empty_for_a_scalar_spec():
-    assert widened_cases(SPECS["gcd"]) == []
+    # a str scalar: only int scalars are widened
+    assert widened_cases(SPECS["longest_palindrome"]) == []
 
 
 def test_control_reference_against_itself():
@@ -216,6 +228,59 @@ def test_int_guard_text_nested_and_bytes():
     assert not eval(guard, {}, {"m": [[1.0]], "s": b"ab"})
     assert not eval(guard, {}, {"m": [(1,)], "s": b"ab"})
     assert not eval(guard, {}, {"m": [[1]], "s": "ab"})
+
+
+def test_int_guard_text_scalar():
+    guard = _int_guard([("k", {ArgShape.SCALAR})])
+    assert eval(guard, {}, {"k": 3}) and eval(guard, {}, {"k": True})
+    assert not eval(guard, {}, {"k": 3.0}) and not eval(guard, {}, {"k": "3"})
+
+
+GCD_SUBTRACT = """
+def gcd_subtract(a, b):
+    while a != b:
+        if a > b:
+            a -= b
+        else:
+            b -= a
+    return a
+"""
+# Euclid by subtraction, from the definition: never ends on unequal sets.
+# Loaded like a --run target, so the line budget (not the wall clock) stops it.
+_gcd_reference = acl.load(GCD_SUBTRACT, "gcd_subtract")
+
+
+def test_control_stalling_reference_against_itself():
+    # both sides over budget on sets: skipped, not a difference and not counted
+    cex, kind, checked = widened_difference(_gcd_reference, _gcd_reference, SPECS["gcd"], BUDGET)
+    assert cex is None and kind is None
+    assert checked >= 1
+
+
+def test_adversarial_one_side_stall_is_a_difference():
+    # the rewrite answers where the original never finishes: inconclusive, so a difference
+    def set_shortcut(a, b):
+        if type(a) is frozenset:
+            return a
+        return _gcd_reference(a, b)
+
+    cex, kind, _checked = widened_difference(_gcd_reference, set_shortcut, SPECS["gcd"], BUDGET)
+    assert kind is Widening.SET
+    assert "exceeded the budget" in cex.note
+
+
+def test_falsification_scalar_closed_form_differs_on_float():
+    # range(n) rejects a float n; the closed form computes with it
+    def pair_scan(n):
+        return sum(1 for j in range(n) for _k in range(j + 1))
+
+    def closed(n):
+        return n * (n + 1) // 2 if n > 0 else 0
+
+    control, _kind, _n = widened_difference(pair_scan, pair_scan, SPECS["tri_pairs"], BUDGET)
+    assert control is None
+    cex, kind, _checked = widened_difference(pair_scan, closed, SPECS["tri_pairs"], BUDGET)
+    assert cex is not None and kind is not None
 
 
 def _hamming_reference(a, b):
@@ -335,3 +400,12 @@ def test_nested_guard_keeps_the_original_on_nan(tmp_path):
         assert repr(acl.run_safe(original, (case,))) == repr(acl.run_safe(original, (case,)))
     for case in cases:
         assert repr(acl.run_safe(rewritten, (case,))) == repr(acl.run_safe(original, (case,)))
+
+
+def test_scalar_guard_keeps_the_original_on_float(tmp_path):
+    original, rewritten = _guarded_pair(tmp_path, "tri_pairs_scan")
+    cases = [5, 0, -2, True, 3.0, float("nan"), "3"]
+    for case in cases:  # control first (rule 19)
+        assert acl.run_safe(original, (case,)) == acl.run_safe(original, (case,))
+    for case in cases:
+        assert acl.run_safe(rewritten, (case,)) == acl.run_safe(original, (case,)), case

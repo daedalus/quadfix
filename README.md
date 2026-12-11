@@ -190,13 +190,14 @@ growth measured again:
 Specifications are checked on ints, but your function may also get strings,
 floats or other objects. Before splicing, the replacement is run against your
 original on the specification's cases (the first 300 exhaustive, the first 100
-random) with the ints of every flat list, list of rows and `bytes` argument
-turned into `str`, float with NaN, `tuple`, `frozenset` (a partial order) and
-`list` (unhashable). Under `str`, a `bytes` argument becomes the same text as a
-`str`; under the others, a list of the mapped byte values. If both return the
-same result or raise the same exception every time, the body is replaced. If not (a monotonic stack on NaN, say), the
-replacement goes in as a helper behind an int guard, and your own body stays in
-place for all other items:
+random) with the ints of every flat list, list of rows, `bytes` and scalar int
+argument (a window size, a target, `n`) turned into `str`, float with NaN,
+`tuple`, `frozenset` (a partial order) and `list` (unhashable). Under `str`, a
+`bytes` argument becomes the same text as a `str`; under the others, a list of
+the mapped byte values. If both return the same result or raise the same
+exception every time, the body is replaced. If not (a monotonic stack on NaN,
+say), the replacement goes in as a helper behind an int guard, and your own body
+stays in place for all other items:
 
 ```python
 def skyline_area(heights):
@@ -206,8 +207,12 @@ def skyline_area(heights):
 ```
 
 A list of rows is guarded row by row (`_r.__class__ is list and all(...)`), a
-`bytes` argument by `.__class__ is bytes`. The report says `int guard:` with the
-first difference. A one-line function has no line to put the guard on, so its
+`bytes` argument by `.__class__ is bytes`, a scalar by `.__class__ in (int, bool)`.
+The report says `int guard:` with the first difference. Widened runs get at most
+200,000 lines each. A case where both the original and the replacement run over
+(`while a != b` never ends on NaN) shows no difference; it is not counted, and
+the rest of that item type is skipped. Only one side over the budget counts as a
+difference. A one-line function has no line to put the guard on, so its
 rewrite is refused. After the rewrite, the same comparison runs again, and a
 difference withholds it.
 
@@ -734,9 +739,9 @@ Established for each accepted replacement:
   domain, plus random inputs;
 - a static bound from a sufficient amortization rule, matched by measured growth.
 - with `--rewrite`, the same behaviour as your original on the specification's
-  cases (flat int lists, lists of int rows, `bytes`) mapped to `str`, NaN float,
-  `tuple`, `frozenset` and `list` items, or an int guard that sends every other
-  item to your original body.
+  cases (flat int lists, lists of int rows, `bytes`, scalar ints) mapped to
+  `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
+  sends every other item to your original body.
 
 With `--prove`, additionally:
 
@@ -750,8 +755,9 @@ Not established:
 - **Item types beyond the five widened ones.** A rewrite that matches your original
   on `str`, NaN, `tuple`, `frozenset` and `list` items goes in without a guard, so a
   custom class with its own `<` or `==` (or `Decimal`, a numpy scalar) is not
-  checked. Scalar arguments (a target, a window size), deeper nesting than rows
-  and lists mixing ints with other items are not widened.
+  checked. Deeper nesting than rows and lists mixing ints with other items are
+  not widened. Where your original does not finish on an item type within the
+  widened budget, that type is not compared at all.
 - **Calls that do not finish.** A call stopped by the line budget (`--budget`) or the
   wall-clock limit (20 s) is `unknown`: it equals no result, itself included, so two
   runs that were both stopped are not "the same behaviour". Identification reports it
