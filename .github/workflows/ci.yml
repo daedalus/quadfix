@@ -86,7 +86,7 @@ jobs:
           uv run mypy src/ > "$RUNNER_TEMP/mypy.out" || [ $? -eq 1 ]  # 2 = mypy crashed
           grep ': error:' "$RUNNER_TEMP/mypy.out" \
             | sed -E 's/^([^:]+):[0-9]+: error: /\1: /; s/ on line [0-9]+/ on line N/g' \
-            | sort > "$RUNNER_TEMP/mypy.txt" || true
+            | sort -u > "$RUNNER_TEMP/mypy.txt" || true
           new=$(comm -23 "$RUNNER_TEMP/mypy.txt" .github/mypy-baseline.txt)
           if [ -n "$new" ]; then echo "New mypy errors:"; echo "$new"; exit 1; fi
 
