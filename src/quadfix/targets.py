@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
-from .common import UNKNOWN, copy_args, is_unknown
+from .common import CALL_ERRORS, UNKNOWN, copy_args, is_unknown
 
 TRACKED_FILES: set[str] = set()
 
@@ -159,7 +159,7 @@ def trace_run(fn: Callable, args: tuple, budget: int | None = None, seconds: flo
             result = ("ok", fn(*args))
     except BudgetExceeded:
         result = (UNKNOWN, "BudgetExceeded")
-    except Exception as exc:  # noqa: BLE001
+    except CALL_ERRORS as exc:
         result = ("raise", type(exc).__name__)
     finally:
         sys.settrace(prev)
@@ -284,12 +284,12 @@ def load_target(path: str, src: str, budget: int | None = None, seconds: float |
 def _run_module(code, namespace: dict, budget: int | None, seconds: float | None) -> None:
     """Run module code under trace_run, re-raising its own error with message
     intact; an abort raises BudgetExceeded (e.g. `while True: pass` at top level)."""
-    failure: list[Exception] = []
+    failure: list[BaseException] = []
 
     def run() -> None:
         try:
             exec(code, namespace)  # noqa: S102 - opt-in --run
-        except Exception as exc:
+        except CALL_ERRORS as exc:  # `sys.exit()` at import too: never a half-run module
             failure.append(exc)
             raise
 

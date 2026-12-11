@@ -62,11 +62,17 @@ def copy_args(args: tuple) -> tuple:
     return tuple(copied)
 
 
+# What a call into user code may raise as its behaviour. SystemExit is a
+# BaseException, so `except Exception` let a target's `sys.exit(1)` end quadfix
+# with no report. KeyboardInterrupt stays out: Ctrl-C belongs to the user.
+CALL_ERRORS = (Exception, SystemExit)
+
+
 def run_safe(fn: Callable, args: tuple):
     """Observable behaviour = return value, or the type of the exception raised."""
     try:
         return ("ok", fn(*copy_args(args)))
-    except Exception as exc:  # noqa: BLE001 - exceptions are behaviour here
+    except CALL_ERRORS as exc:  # exceptions are behaviour here
         return ("raise", type(exc).__name__)
 
 
