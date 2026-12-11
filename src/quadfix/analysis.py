@@ -846,15 +846,44 @@ SHAPE_GUARDS = {
     ),
     ArgShape.BYTES: "{p}.__class__ is bytes",
     ArgShape.SCALAR: "{p}.__class__ in (int, bool)",
+    # any depth: a module-level checker (int_tree_source) walks it
+    ArgShape.TREE: "{p}.__class__ is list and {tree}({p})",
 }
+INT_TREE_SUFFIX = "_int_tree"  # checker name: the helper's name plus this
 
 
-def _int_guard(params: list[tuple[str, set]]) -> str:
+def int_tree_source(name: str) -> str:
+    """A function `name(x)`: x is an acyclic list tree whose leaves are exact
+    int/bool. Iterative (deep trees pass the recursion limit); a list on its
+    own path is a cycle and fails, so the original body handles it."""
+    return f"""def {name}(x):
+    on_path, done = set(), set()
+    stack = [(x, False)]
+    while stack:
+        v, leaving = stack.pop()
+        if leaving:
+            on_path.discard(id(v))
+            done.add(id(v))
+        elif v.__class__ in (int, bool):
+            continue
+        elif v.__class__ is not list or id(v) in on_path:
+            return False
+        elif id(v) not in done:
+            on_path.add(id(v))
+            stack.append((v, True))
+            stack.extend((c, False) for c in v)
+    return True
+"""
+
+
+def _int_guard(params: list[tuple[str, set]], tree_check: str | None = None) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
-    shapes the spec's cases verified; several shapes join with `or`."""
+    shapes the spec's cases verified; several shapes join with `or`. A TREE
+    shape calls `tree_check`, an int_tree_source function."""
     parts = []
     for p, shapes_ in params:
-        alts = [SHAPE_GUARDS[shape].format(p=p) for shape in sorted(shapes_, key=lambda s: s.value)]
+        ordered = sorted(shapes_, key=lambda s: s.value)
+        alts = [SHAPE_GUARDS[shape].format(p=p, tree=tree_check) for shape in ordered]
         parts.append(alts[0] if len(alts) == 1 else "(" + " or ".join(alts) + ")")
     return " and ".join(parts)
 
@@ -878,7 +907,8 @@ def _first_statement(fn_node):
 
 def guarded_edits(src: str, t, spec_name: str, rep_src: str, origin: str) -> list[tuple]:
     """The replacement as a module-level helper, plus above the original body
-    `if <every list, row list or bytes argument holds exact ints>: return helper(...)`.
+    `if <every list, row list, tree, bytes or scalar argument holds exact ints>:
+    return helper(...)`.
     Spec cases are ints: other items (NaN, sets, str) run the original, unchanged."""
     first = _first_statement(t.node)
     params = param_names(t.node)
@@ -889,12 +919,19 @@ def guarded_edits(src: str, t, spec_name: str, rep_src: str, origin: str) -> lis
         raise ValueError("no list argument to guard")
 
     name = HELPER_PREFIX + t.qualname.replace(".", "_")
+    check = name + INT_TREE_SUFFIX
     pad = " " * first.start_point[1]
-    guard = f"if {_int_guard(guarded)}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
+    cond = _int_guard(guarded, tree_check=check)
+    guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
     origin = f"{origin}, {INT_GUARD_NOTE}"
+
+    # the tree checker goes with the helper, only when a guard calls it
+    helpers = helper_source(rep_src, name) + "\n\n"
+    if any(ArgShape.TREE in shapes_ for _p, shapes_ in guarded):
+        helpers += int_tree_source(check) + "\n\n"
     return [
-        (pos, pos, helper_source(rep_src, name) + "\n\n", t.qualname, spec_name, origin, rep_src),
+        (pos, pos, helpers, t.qualname, spec_name, origin, rep_src),
         (first.start_byte, first.start_byte, guard, t.qualname, spec_name, origin, ""),
     ]
 
