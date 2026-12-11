@@ -83,6 +83,8 @@ def _report_results(report: dict) -> list[dict]:
 def to_sarif_many(reports: list[dict]) -> dict:
     """One SARIF log, one run, for several `analyze_program` reports: one result per
     quadratic function (at its definition) and one per hidden-cost line, per file."""
+    # quadfix false positive: reports O(n^2) for the nested comprehension, but it flattens each
+    # report's results once: linear in the results.
     from . import __version__  # deferred: the package defines it after its imports
 
     results = [result for report in reports for result in _report_results(report)]

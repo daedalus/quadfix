@@ -556,6 +556,10 @@ def _escapes_function(fn, var: str) -> bool:
 def _dead_after(node, var: str, init) -> bool:
     """No read of `var` can see its value at the end of the loop: a for would
     leave `n`, the while leaves `n + 1`. Conservative; only inside a function."""
+    # quadfix false positive: reports O(n^2) for the sibling walk under the ancestor walk, but the
+    # siblings of different ancestors are disjoint subtrees, and the own_walk of an enclosing loop
+    # repeats at most the nesting depth (CPython allows at most 100 indentation levels): linear in
+    # the function.
     cur = node
     while cur.parent is not None:
         sib = cur.next_named_sibling
@@ -1363,6 +1367,9 @@ class AIRExtractor:
     @staticmethod
     def _caught(block, stop) -> bool:
         """Whether a raise in *block* lands in a handler below loop *stop*."""
+        # quadfix false positive: reports O(n*stop) for the any() inside the ancestor walk, but
+        # any() scans only the direct children of each try ancestor, each ancestor once: linear in
+        # the nesting depth.
         node = block
         while node is not None and not same_node(node, stop):
             parent = node.parent
@@ -1526,6 +1533,10 @@ class AIRExtractor:
     def _pairwise_patterns(self) -> list[tuple[int, str]]:
         """(line, pattern) for pairwise i < j loop nests: pair_sum, pair_eq
         or pair_generic, from what the inner scan compares."""
+        # quadfix false positive: reports O(n^2) for the header split inside the loop over loops,
+        # but the split covers one loop header's variables, and the inner bodies read overlap only
+        # through nesting, at most the nesting depth (CPython allows at most 100 indentation
+        # levels): linear in the function.
         out = []
         for inner in self.loops:
             outer = inner.parent
@@ -1550,6 +1561,9 @@ class AIRExtractor:
     def _backward_scan_lines(self) -> list[int]:
         """Lines of non-amortized while loops that scan backwards for the
         nearest smaller/greater element."""
+        # quadfix false positive: reports O(n^2), but each while walks its own condition and body
+        # once, and those overlap only through nesting, at most the nesting depth (CPython allows at
+        # most 100 indentation levels): linear in the function.
         lines = []
         for w in self.loops:
             if w.kind != "while" or w.amortized:
@@ -1616,6 +1630,9 @@ class AIRExtractor:
         return list(dict.fromkeys(hints))
 
     def run(self) -> AIR:
+        # quadfix false positive: reports O(n^2) for the chains over self.loops and self.hidden, but
+        # each chain is one loop's enclosing loops, at most the nesting depth (CPython allows at
+        # most 100 indentation levels): linear in the loops and hidden costs.
         if self.root.type == "function_definition":
             self.visit(self.body)
         else:
