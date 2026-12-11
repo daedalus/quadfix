@@ -46,7 +46,7 @@ someone else's program unguarded.
 17. Exit codes are API: `quadfix` 0/1/2, `quadfix prove` 0/1/2/3. Changing one is a breaking change.
 18. Every call into user code under `--run` stays line-budgeted.
 19. **Always run the control against itself; it's what exposes a broken oracle.** When a test compares an implementation against a reference, also compare the reference against itself and assert that control passes first. Every decoy must still be caught; every TLA+ `_decoy.cfg` must still report a violation. An oracle that cannot fail on identical inputs is not an oracle.
-20. **Formal models follow the code.** A change to a linear replacement, a decoy or `cegis` updates its hand translation in `formal/tla` / `formal/lean`, then: TLC passes every model and fails every decoy cfg; `lake build` passes with no `sorry` and no axioms beyond `propext` and `Quot.sound`. Turn any counterexample into a `test_regression_<brief_description>` test. Pure helpers and doc-only changes are exempt; say "exempt: pure function" in the commit message.
+20. **Formal models follow the code.** A change to a linear replacement, a decoy or `cegis` updates its hand translation in `formal/tla` / `formal/lean`, then: TLC passes every model and fails every decoy cfg; `lake build` passes with no `sorry` and no axioms beyond `propext` and `Quot.sound`. Turn any counterexample into a `test_regression_<brief_description>` test. Pure helpers and doc-only changes are exempt; say "exempt: pure function" in the commit message. Every time a bug is fixed, ask why the TLA+ models did not find it before, and close that gap in the model.
 
 ### Testing
 
