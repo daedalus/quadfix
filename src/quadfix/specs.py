@@ -3001,6 +3001,7 @@ SPECS: dict[str, Spec] = {
             ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],) for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "window": Spec(
         "window",

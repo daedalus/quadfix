@@ -6,7 +6,7 @@ import quadfix.acl as acl
 from quadfix.cegis import SKETCHES, cegis
 
 # the specs the frontier/resolve pair solved before the new families existed
-LEGACY_SOLVED = ["nearest", "window", "histogram", "prefix_max", "prefix_min", "sliding_window_min"]
+LEGACY_SOLVED = ["window", "histogram", "prefix_max", "prefix_min", "sliding_window_min"]
 
 
 def test_new_families_keep_the_legacy_replacements():
@@ -36,7 +36,7 @@ def test_guarded_specs_keep_the_library_replacement():
     # these specs CEGIS now solves, but their linear forms assume exact int/bool
     # arithmetic: only the guarded library impls (naive scan as fallback)
     # preserve that, so the synthesized form must not take over
-    for spec in ("max_profit", "max_subarray_ninf", "pair_count_diff"):
+    for spec in ("max_profit", "max_subarray_ninf", "pair_count_diff", "nearest"):
         _src, origin = acl.replacement_for(spec)
         assert origin.startswith("library "), (spec, origin)
 

@@ -245,7 +245,7 @@ shortest one.
   function, and the exit status is 1.
 
 ```text
-   rewrote previous_lower (nearest, synthesized by CEGIS): verified on 1393 inputs; now ~n (slope 1.0)
+   rewrote previous_lower (nearest, library nearest_guarded): verified on 1393 inputs; now ~n (slope 1.0)
      proof (original vs rewritten): EQUIVALENT for every integer list of length <= 5 [65 paths, 0.1s]
 ```
 
@@ -297,7 +297,7 @@ report gives the largest length that was fully proved.
 
 | spec | definition | linear replacement |
 |---|---|---|
-| `nearest` | index of the nearest strictly smaller element to the left, or −1 | monotonic stack (CEGIS) |
+| `nearest` | index of the nearest strictly smaller element to the left, or −1 | monotonic stack on exact int/bool or str items, else the scan (library); NaN and sets have no total order |
 | `window` | maximum of every window of size `k` | monotonic deque (CEGIS) |
 | `histogram` | largest rectangle under a histogram | stack, resolve on pop (CEGIS) |
 | `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set (library) |
