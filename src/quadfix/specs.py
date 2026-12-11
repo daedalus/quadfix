@@ -10,6 +10,7 @@ import operator
 import random
 from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import Enum
 from fractions import Fraction
 
 from .common import copy_args, lists, run_safe, same_behaviour
@@ -115,6 +116,70 @@ PARTITION_CUTOFF = 12288  # partition_labels_last: characters below which rindex
 PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 > the cutoff
 FIGURATE_SCALE = 1000  # value per size unit of figurate_intersection: the lists grow as sqrt(value)
 OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
+
+
+# ---- wider item types --------------------------------------------------
+# Spec cases hold ints; a rewrite verified on them may still differ from the
+# original on other items (a stack assumes a total order, NaN has none). Each
+# kind maps an int list item by item, so a case keeps its shape.
+STR_SHIFT = 10**20  # ints in (-STR_SHIFT, STR_SHIFT) map to zero-padded digits
+STR_DIGITS = 21  # digits of 2 * STR_SHIFT - 1: equal width keeps the order
+WIDEN_CASES = 300  # exhaustive cases widened per kind: small, cheap, varied
+
+
+class Widening(Enum):
+    STR = "str"  # 3 -> "100000000000000000003": total order, hashable
+    NAN = "float/NaN"  # 0 -> nan, 3 -> 3.0: NaN breaks the total order
+    TUPLE = "tuple"  # 3 -> (3,): total order, hashable, no arithmetic
+    SET = "set"  # 0 -> frozenset(), 3 -> frozenset({3}): a partial order
+    LIST = "list"  # 3 -> [3]: total order, unhashable
+
+
+def _widen_item(v: int, kind: Widening):
+    if kind is Widening.STR:
+        return str(v + STR_SHIFT).zfill(STR_DIGITS)
+    if kind is Widening.NAN:
+        return NAN if v == 0 else float(v)
+    if kind is Widening.TUPLE:
+        return (v,)
+    if kind is Widening.SET:
+        return frozenset({v}) if v else frozenset()
+    return [v]
+
+
+def _widenable(x) -> bool:
+    # a non-empty list of exact ints, each within the str map's range
+    return (
+        type(x) is list
+        and bool(x)
+        and all(type(v) is int and -STR_SHIFT < v < STR_SHIFT for v in x)
+    )
+
+
+def widen_args(args: tuple, kind: Widening) -> tuple | None:
+    """args with every flat int list mapped to `kind` items; None when no
+    argument is such a list (scalars, nested lists and bools stay)."""
+    if not any(_widenable(x) for x in args):
+        return None
+    return tuple([_widen_item(v, kind) for v in x] if _widenable(x) else x for x in args)
+
+
+def widened_positions(spec) -> list[int]:
+    """Argument positions that widened_cases maps: flat int lists in some case."""
+    base = list(itertools.islice(spec._exhaustive(), WIDEN_CASES))
+    return sorted({i for args in base for i, x in enumerate(args) if _widenable(x)})
+
+
+def widened_cases(spec) -> list[tuple[Widening, tuple]]:
+    """(kind, args) for the first WIDEN_CASES exhaustive cases of `spec`, per kind."""
+    base = list(itertools.islice(spec._exhaustive(), WIDEN_CASES))
+    out = []
+    for kind in Widening:
+        for args in base:
+            wide = widen_args(args, kind)
+            if wide is not None:
+                out.append((kind, wide))
+    return out
 
 
 def oracle_nearest(a):
@@ -3001,6 +3066,7 @@ SPECS: dict[str, Spec] = {
             ([rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],) for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "window": Spec(
         "window",

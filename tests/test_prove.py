@@ -1,6 +1,7 @@
 """Tests for --prove: bounded equivalence proofs with Z3 (pytest -q --timeout=15)."""
 
 import argparse
+import ctypes
 import subprocess
 import sys
 import textwrap
@@ -11,6 +12,7 @@ import pytest
 pytest.importorskip("z3")
 
 import quadfix.acl as acl
+import quadfix.proof as proof_module
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1000,3 +1002,23 @@ def test_regression_exception_before_deadline_is_behaviour():
     p = acl.prove_equivalent(raises, lambda xs: 0, PLAIN, 2, timeout=5.0)
     assert p.status == "counterexample"
     assert p.counterexample == [[]]
+
+
+def _raise_argument_error(*_args, **_kw):
+    # the alarm firing inside a z3 call: ctypes re-raises ProofTimeout as ArgumentError
+    raise ctypes.ArgumentError("argument 2: ProofTimeout:")
+
+
+def test_regression_alarm_inside_z3_reports_timeout(monkeypatch):
+    monkeypatch.setattr(proof_module._PathContext, "__init__", _raise_argument_error)
+    monkeypatch.setattr(proof_module, "_expired", lambda _deadline: True)
+    p = acl.prove_equivalent(lib("nearest_scan"), lib("nearest_stack"), acl.ProofDomain(), 3)
+    assert p.status == "timeout"
+
+
+def test_regression_argument_error_before_deadline_propagates(monkeypatch):
+    # control: before the deadline the same error is a real failure, not a timeout
+    monkeypatch.setattr(proof_module._PathContext, "__init__", _raise_argument_error)
+    monkeypatch.setattr(proof_module, "_expired", lambda _deadline: False)
+    with pytest.raises(ctypes.ArgumentError):
+        acl.prove_equivalent(lib("nearest_scan"), lib("nearest_stack"), acl.ProofDomain(), 3)

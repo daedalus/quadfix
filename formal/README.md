@@ -29,7 +29,7 @@ two ways:
 
 | module | models | checked |
 |---|---|---|
-| `NearestStack` | `nearest_stack` / `nearest_leq_decoy` | output = oracle, monotonic stack, top of stack = answer after the pops, pops + stack = pushes ≤ n, termination |
+| `NearestStack` | `nearest_stack`, `nearest_guarded` (int path) / `nearest_leq_decoy` | output = oracle, monotonic stack, top of stack = answer after the pops, pops + stack = pushes ≤ n, termination |
 | `WindowDeque` | `window_deque` / `window_noexpiry_decoy` | output = oracle for every k, indices increasing and values strictly decreasing, front = window max, pops ≤ n, termination |
 | `HistogramStack` | `hist_stack` / `hist_width_decoy` | best ≤ oracle at every step, best = oracle at the end, heights non-decreasing on the stack, pops ≤ n + 1, termination |
 | `TwoSum` | `two_sum_guarded` (int path) / `two_sum_onepass_decoy` | output = oracle, `last` = last index after pass 1, no pair starts before the scan, termination |
