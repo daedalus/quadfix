@@ -121,8 +121,8 @@ OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 1
 # ---- wider item types --------------------------------------------------
 # Spec cases hold ints; a rewrite verified on them may still differ from the
 # original on other items (a stack assumes a total order, NaN has none). Each
-# kind maps the ints of a flat list, a list of int rows or bytes item by item,
-# so a case keeps its shape.
+# kind maps the ints of a flat list, a list of int rows, bytes or a scalar int
+# item by item, so a case keeps its shape.
 STR_SHIFT = 10**20  # ints in (-STR_SHIFT, STR_SHIFT) map to zero-padded digits
 STR_DIGITS = 21  # digits of 2 * STR_SHIFT - 1: equal width keeps the order
 WIDEN_CASES = 300  # exhaustive cases widened per kind: small, cheap, varied
@@ -142,6 +142,7 @@ class ArgShape(Enum):
     FLAT = "flat"  # [2, 0, 1]
     NESTED = "nested"  # [[2, 0], [], [1]]: rows of ints
     BYTES = "bytes"  # b"\x02\x00": str -> the same text, others -> a list
+    SCALAR = "scalar"  # 3: an exact int argument (a size, a target), mapped alone
 
 
 def _widen_item(v: int, kind: Widening):
@@ -162,8 +163,10 @@ def _int_items(x) -> bool:
 
 
 def _arg_shape(x) -> ArgShape | None:
-    """Shape of an argument widen_args maps, None for anything else (scalars,
-    empty containers, mixed nesting)."""
+    """Shape of an argument widen_args maps, None for anything else (bools,
+    floats, strings, empty containers, mixed nesting)."""
+    if type(x) is int:
+        return ArgShape.SCALAR if -STR_SHIFT < x < STR_SHIFT else None
     if type(x) is bytes:
         return ArgShape.BYTES if x else None
     if type(x) is not list or not x:
@@ -179,6 +182,8 @@ def _widen_arg(x, kind: Widening):
     shape = _arg_shape(x)
     if shape is None:
         return x
+    if shape is ArgShape.SCALAR:
+        return _widen_item(x, kind)
     if shape is ArgShape.NESTED:
         return [[_widen_item(v, kind) for v in r] for r in x]
     if shape is ArgShape.BYTES and kind is Widening.STR:

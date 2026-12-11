@@ -243,13 +243,18 @@ def test_run_identifies_and_rewrites(tmp_path):
     report = acl.analyze_program("t.py", RESCAN_USER, opts(rewrite=str(out)))
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
-    assert report["rewrites"][0]["origin"] == "library single_sum_scan"
+    # range(n) raises on a float n where the scan's `while k < n` does not: int-guarded
+    assert report["rewrites"][0]["origin"] == "library single_sum_scan, int-guarded"
     assert report["rewrites"][0]["verified"]
     ns: dict = {}
     exec(compile(out.read_text(), "fast", "exec"), ns)  # noqa: S102
     fn = ns[ast.parse(RESCAN_USER).body[0].name]
     args = acl.SPECS[SPEC].cases()[1][0][0]
     assert acl.run_safe(fn, args) == acl.run_safe(acl.SPECS[SPEC].oracle, args)
+    user: dict = {}
+    exec(compile(RESCAN_USER, "user", "exec"), user)  # noqa: S102
+    float_args = (-3.0, *args[1:])
+    assert acl.run_safe(fn, float_args) == acl.run_safe(user[fn.__name__], float_args)
 
 
 @pytest.mark.parametrize("source", [POINTER, SCAN_USER, HELPER], ids=["pointer", "scan", "helper"])
