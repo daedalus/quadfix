@@ -1138,10 +1138,22 @@ def _write_sarif(out: str, reports: list[dict]) -> bool:
     return True
 
 
-def _print_reports(reports: list[dict], as_json: bool, many: bool) -> None:
+class OutputFormat(StrEnum):
+    """`--format`: the full report, or one linter line per finding."""
+
+    TEXT = "text"
+    SHORT = "short"
+
+
+def _print_reports(reports: list[dict], as_json: bool, many: bool, fmt: OutputFormat) -> None:
     import json
 
     if not reports:
+        return
+    if fmt is OutputFormat.SHORT:
+        # Every unsuppressed finding, e.g. "prog.py:4: quadfix.hidden-cost `x in out`: ..."
+        for finding in blocking_findings(reports, set(FailOn)):
+            print(finding)
         return
     if as_json:
         print(json.dumps(reports if many else reports[0], indent=2, default=str))
@@ -1159,16 +1171,19 @@ class FailOn(StrEnum):
     HIDDEN_COST = "hidden-cost"
 
 
-def _fn_findings(path: str, fn: dict, fail_on: set[FailOn]) -> list[str]:
-    # e.g. "prog.py:1: quadfix.quadratic `f` is O(n^2)"
+def _fn_findings(path: str, fn: dict, fail_on: set[FailOn]) -> list[tuple[int, str]]:
+    # (line, text), e.g. (1, "prog.py:1: quadfix.quadratic `f` is O(n^2)")
     found = []
     if FailOn.QUADRATIC in fail_on and degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE:
         found.append(
-            f"{path}:{fn['line']}: {RULE_QUADRATIC} `{fn['name']}` is {fn['estimated_bound']}"
+            (
+                fn["line"],
+                f"{path}:{fn['line']}: {RULE_QUADRATIC} `{fn['name']}` is {fn['estimated_bound']}",
+            )
         )
     if FailOn.HIDDEN_COST in fail_on:
         found += [
-            f"{path}:{h['line']}: {RULE_HIDDEN} `{h['code']}`: {h['why']}"
+            (h["line"], f"{path}:{h['line']}: {RULE_HIDDEN} `{h['code']}`: {h['why']}")
             for h in fn["hidden_costs"]
         ]
     return found
@@ -1176,28 +1191,33 @@ def _fn_findings(path: str, fn: dict, fail_on: set[FailOn]) -> list[str]:
 
 def blocking_findings(reports: list[dict], fail_on: set[FailOn]) -> list[str]:
     """One `path:line: rule message` per finding of a `fail_on` kind; a function marked
-    `# quadfix false positive:` contributes none."""
+    `# quadfix false positive:` contributes none. Sorted by line within each file."""
     found = []
     for report in reports:
+        in_file = []
         for fn in report["functions"]:
             if fn.get("suppression") is not None:
                 continue
-            found += _fn_findings(report["file"], fn, fail_on)
+            in_file += _fn_findings(report["file"], fn, fail_on)
+        found += [text for _, text in sorted(in_file, key=lambda f: f[0])]
     return found
 
 
-def _report_blocking(reports: list[dict], fail_on: list[FailOn]) -> list[str]:
-    """Print each --fail-on finding to stderr (linter output); return them."""
+def _report_blocking(reports: list[dict], fail_on: list[FailOn], fmt: OutputFormat) -> list[str]:
+    """Print each --fail-on finding to stderr, unless --format short already printed it
+    to stdout; return them."""
     blocking = blocking_findings(reports, set(fail_on))
+    if fmt is OutputFormat.SHORT:
+        return blocking
     for finding in blocking:
         print(finding, file=sys.stderr)
     return blocking
 
 
-def _findings_status(reports: list[dict], fail_on: list[FailOn]) -> int:
+def _findings_status(reports: list[dict], fail_on: list[FailOn], fmt: OutputFormat) -> int:
     """1 if a rewrite failed re-verification or a --fail-on finding remains, else 0."""
     failed = any(not r["verified"] for report in reports for r in report["rewrites"])
-    blocking = _report_blocking(reports, fail_on)
+    blocking = _report_blocking(reports, fail_on, fmt)
     return 1 if failed or blocking else 0
 
 
@@ -1299,7 +1319,16 @@ def run_analyze(argv: list[str]) -> int:
         metavar="S",
         help="seconds per proof (default 60); a timeout reports the largest length proved",
     )
-    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="machine-readable output")
+    output.add_argument(
+        "--format",
+        type=OutputFormat,
+        choices=list(OutputFormat),
+        default=OutputFormat.TEXT,
+        help="text: the full report (default); short: one `path:line: rule message` "
+        "line per unsuppressed finding (linter output)",
+    )
     parser.add_argument(
         "--sarif",
         metavar="OUT",
@@ -1335,8 +1364,8 @@ def run_analyze(argv: list[str]) -> int:
     many = len(opts.files) > 1 or expansion.paths != opts.files
     if opts.sarif and reports and not _write_sarif(opts.sarif, reports):
         return 2
-    _print_reports(reports, opts.json, many)
+    _print_reports(reports, opts.json, many, opts.format)
     if unreadable or expansion.unmatched or not reports:
-        _report_blocking(reports, opts.fail_on)
+        _report_blocking(reports, opts.fail_on, opts.format)
         return 2
-    return _findings_status(reports, opts.fail_on)
+    return _findings_status(reports, opts.fail_on, opts.format)

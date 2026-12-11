@@ -86,7 +86,7 @@ from .demo import run_demo
 from .proof import run_prove
 
 USAGE = """usage:
-  quadfix analyze FILE... [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json] ...
+  quadfix analyze FILE... [--run] [--rewrite OUT] [--prove [N]] [-f NAME] [--json | --format short] ...
   quadfix FILE...             (shorthand for analyze)
   quadfix prove FILE... F G [-n N] [--nonneg]   (Z3 bounded equivalence proof)
   FILE is a file, a glob ("src/**/*.py", quote it), a directory, or - (analyze only).

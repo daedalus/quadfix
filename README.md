@@ -43,6 +43,7 @@ python -m quadfix prog.py --rewrite fast.py  # + write a patched, re-verified co
 python -m quadfix prog.py --rewrite fast.py --prove   # + Z3 proof per rewrite
 python -m quadfix prog.py -f two_sum         # one function (repeatable)
 python -m quadfix prog.py --json             # machine-readable report
+python -m quadfix prog.py --format short     # linter output: path:line: rule message
 python -m quadfix prog.py --sarif out.sarif  # + SARIF 2.1.0 log for code scanning
 ```
 
@@ -234,7 +235,8 @@ Exit status: 0 on success, 1 if a rewrite fails re-verification or a
 
 `--fail-on quadratic` (an O(n^2)-or-worse function) and `--fail-on hidden-cost`
 (a hidden linear-work line), repeatable, exit 1 when any such finding remains and
-print one `path:line: rule message` line per finding to stderr. Findings in a
+print one `path:line: rule message` line per finding to stderr (stdout under
+`--format short`, which prints them already). Findings in a
 function marked `# quadfix false positive:` do not count. Without the flag, exit
 codes are unchanged. As a pre-commit hook (static analysis only, never `--run`):
 
@@ -242,9 +244,22 @@ codes are unchanged. As a pre-commit hook (static analysis only, never `--run`):
 - repo: https://github.com/daedalus/quadfix
   rev: <tag>
   hooks:
-  - id: quadfix            # quadfix analyze --fail-on quadratic
+  - id: quadfix            # quadfix analyze --format short --fail-on quadratic
     # args: [--fail-on, hidden-cost]   # also block hidden linear work
 ```
+
+### `--format short`: linter output
+
+Replaces the report with one line per unsuppressed finding, sorted by line within
+each file, and nothing else (no parse-error notes, no rewrite details):
+
+```
+prog.py:1: quadfix.quadratic `f` is O(n^2)
+prog.py:4: quadfix.hidden-cost `x in out`: membership test on a list scans it
+```
+
+No findings, no output. Exit codes are unchanged. `--json` and `--format short`
+cannot be combined (exit 2). `--format text` is the default report.
 
 ### `[tool.quadfix]`: config file
 
