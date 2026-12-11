@@ -200,6 +200,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Fixed
+- `--run`: a target that closes or replaces stdin/stdout/stderr (an int path makes `open(1)` close fd 1; `os.dup2`, `sys.stdout = ...`) no longer makes quadfix exit 1 with no output. Each call into user code restores the three fds from private copies kept near the top of the fd range, and the stream objects. Cost: two `fstat` per fd per call, 0.3-1.8% of `--run` time on three targets
 - `mult_builtin` is `prefer = true`: `mult_quarter_square` ties it at slope 0 and, timed flatter on 3.11 and 3.13 CI, took the ranking
 - `ncr_comb` is `prefer = true`: `ncr_gcd` ties it in timed slope (~1.5) and, timed 0.05 flatter on 3.14 CI, took the ranking
 - Timed ranking switches off an outer `sys.settrace` tracer (coverage on 3.11) while a call runs: it taxed Python lines but not C builtins, so timed slopes shifted and rewrite decisions flipped on 3.11 CI. `coprime_gcd` is `prefer = true`: the sieve ties it at O(n^2) and its timed slope fell either side run to run

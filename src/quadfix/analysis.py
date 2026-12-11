@@ -45,6 +45,8 @@ from .targets import (
     load_target,
     parse_errors,
     required_arity,
+    restore_stdio,
+    save_stdio,
     suppression_reason,
     trace_run,
     wall_clock,
@@ -154,6 +156,7 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
         gc.disable()
         tracer = sys.gettrace()
         sys.settrace(None)
+        stdio = save_stdio()  # outside the timed window
         start = time.perf_counter()
         try:
             with wall_clock():
@@ -164,6 +167,7 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
             pass
         finally:
             took = time.perf_counter() - start
+            restore_stdio(stdio)
             sys.settrace(tracer)
             if collecting:
                 gc.enable()
