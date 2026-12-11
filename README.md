@@ -203,8 +203,24 @@ and not passed anywhere) becomes a `collections.deque`. Each pattern's edits go
 in as one group and are verified against the original on the input model, like a
 fragment; a group that fails is withheld whole.
 
-Exit status: 0 on success, 1 if a rewrite fails re-verification, 2 if the
-file cannot be read.
+Exit status: 0 on success, 1 if a rewrite fails re-verification or a
+`--fail-on` finding remains, 2 if the file cannot be read.
+
+### `--fail-on KIND`: linter / pre-commit mode
+
+`--fail-on quadratic` (an O(n^2)-or-worse function) and `--fail-on hidden-cost`
+(a hidden linear-work line), repeatable, exit 1 when any such finding remains and
+print one `path:line: rule message` line per finding to stderr. Findings in a
+function marked `# quadfix false positive:` do not count. Without the flag, exit
+codes are unchanged. As a pre-commit hook (static analysis only, never `--run`):
+
+```yaml
+- repo: https://github.com/daedalus/quadfix
+  rev: <tag>
+  hooks:
+  - id: quadfix            # quadfix analyze --fail-on quadratic
+    # args: [--fail-on, hidden-cost]   # also block hidden linear work
+```
 
 ### `--sarif OUT`: code-scanning export
 
@@ -223,8 +239,8 @@ function: one above the `def`, in a nested function, or inside a string is ignor
 
 The static finding itself is unchanged: the bound is still reported, with `suppressed: REASON`
 under it (`suppression` in `--json`). Under `--sarif` the `quadfix.quadratic` result gets an
-`inSource` suppression carrying the reason. Hidden-cost notes, rewrites and exit codes are not
-affected. The annotation is a human claim that quadfix does not verify.
+`inSource` suppression carrying the reason. Under `--fail-on` the function's findings,
+hidden costs included, do not block. Rewrites and other exit codes are not affected. The annotation is a human claim that quadfix does not verify.
 
 ### `--prove [N]`: bounded equivalence proofs (Z3)
 

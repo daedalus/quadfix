@@ -72,8 +72,9 @@ Laboratory experiment:
     python -m quadfix demo --mutants 25 --seed 7
 
 Exit status: demo - 0 only if every self-check passes; analyze - 0 unless a
-rewrite fails re-verification (1) or the file cannot be read (2); prove - 0
-proved, 1 counterexample, 2 usage error, 3 inconclusive.
+rewrite fails re-verification or a --fail-on finding remains (1) or the file
+cannot be read (2); prove - 0 proved, 1 counterexample, 2 usage error, 3
+inconclusive.
 """
 
 from __future__ import annotations

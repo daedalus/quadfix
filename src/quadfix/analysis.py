@@ -12,6 +12,7 @@ import random
 import sys
 import time
 from collections.abc import Callable
+from enum import StrEnum
 
 from .air import (
     AIRExtractor,
@@ -35,7 +36,7 @@ from .mechanical import mechanical_edits
 from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths
 from .proof import prove_equivalent, require_z3
-from .sarif import to_sarif_many
+from .sarif import QUADRATIC_DEGREE, RULE_HIDDEN, RULE_QUADRATIC, to_sarif_many
 from .specs import SPECS, Counterexample, shapes
 from .targets import (
     BudgetExceeded,
@@ -1027,6 +1028,40 @@ def _print_reports(reports: list[dict], as_json: bool, many: bool) -> None:
         print_report(report)
 
 
+class FailOn(StrEnum):
+    """Finding kinds that `--fail-on` turns into exit status 1 (commit blocking)."""
+
+    QUADRATIC = "quadratic"
+    HIDDEN_COST = "hidden-cost"
+
+
+def _fn_findings(path: str, fn: dict, fail_on: set[FailOn]) -> list[str]:
+    # e.g. "prog.py:1: quadfix.quadratic `f` is O(n^2)"
+    found = []
+    if FailOn.QUADRATIC in fail_on and degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE:
+        found.append(
+            f"{path}:{fn['line']}: {RULE_QUADRATIC} `{fn['name']}` is {fn['estimated_bound']}"
+        )
+    if FailOn.HIDDEN_COST in fail_on:
+        found += [
+            f"{path}:{h['line']}: {RULE_HIDDEN} `{h['code']}`: {h['why']}"
+            for h in fn["hidden_costs"]
+        ]
+    return found
+
+
+def blocking_findings(reports: list[dict], fail_on: set[FailOn]) -> list[str]:
+    """One `path:line: rule message` per finding of a `fail_on` kind; a function marked
+    `# quadfix false positive:` contributes none."""
+    found = []
+    for report in reports:
+        for fn in report["functions"]:
+            if fn.get("suppression") is not None:
+                continue
+            found += _fn_findings(report["file"], fn, fail_on)
+    return found
+
+
 def _finish_opts(opts):
     """Parse the size lists and apply implied flags: --rewrite and --prove imply --run."""
     opts.sizes = [int(s) for s in opts.sizes.split(",")]
@@ -1114,6 +1149,15 @@ def run_analyze(argv: list[str]) -> int:
         metavar="OUT",
         help="also write the findings as a SARIF 2.1.0 log (code scanning)",
     )
+    parser.add_argument(
+        "--fail-on",
+        action="append",
+        type=FailOn,
+        choices=list(FailOn),
+        default=[],
+        help="exit 1 if any unsuppressed finding of this kind remains (linter / "
+        "pre-commit mode); repeatable",
+    )
     opts = _finish_opts(parser.parse_args(argv))
     expansion = expand_paths(opts.files)
     for pattern in expansion.unmatched:
@@ -1128,6 +1172,9 @@ def run_analyze(argv: list[str]) -> int:
         return 2
     _print_reports(reports, opts.json, many)
     failed = any(not r["verified"] for report in reports for r in report["rewrites"])
+    blocking = blocking_findings(reports, set(opts.fail_on))
+    for finding in blocking:
+        print(finding, file=sys.stderr)
     if unreadable or expansion.unmatched or not reports:
         return 2
-    return 1 if failed else 0
+    return 1 if failed or blocking else 0
