@@ -101,3 +101,46 @@ def test_identify_none_for_unknown():
     fn = acl.load(src, "unk")
     spec_name, checked, note = acl.identify(fn, 100_000)
     assert spec_name is None
+
+
+def _nearest_reference(a):
+    # nearest strictly smaller to the left, written from the definition
+    out = []
+    for i in range(len(a)):
+        r = -1
+        for j in range(i):
+            if a[j] < a[i]:
+                r = j
+        out.append(r)
+    return out
+
+
+NAN = float("nan")
+# partial orders (NaN, sets), strings, 1 == True, mixed types, empty, length 1
+NON_INT_NEAREST_CASES = [
+    [1.0, NAN],
+    [NAN, 2.0, 1.0, NAN, 3.0],
+    [{1}, {2}, {1, 2}],
+    [{1, 2}, {1}, {3}],
+    ["b", "a", "c", "ab"],
+    [True, 1, 0, False],
+    [1, "a"],
+    [("a",), (), (1,)],  # () < (1,) holds, ("a",) < (1,) raises
+    [],
+    [NAN],
+]
+
+
+def test_regression_nearest_nan_partial_order():
+    # the synthesized monotonic stack assumed a total order: on NaN or sets it
+    # answered differently from the scan it replaced
+    rep_src, _origin = acl.replacement_for("nearest")
+    rep = acl.load(rep_src, "nearest_rep")
+
+    # control first (rule 19): the reference against itself
+    for case in NON_INT_NEAREST_CASES:
+        assert acl.run_safe(_nearest_reference, (case,)) == acl.run_safe(
+            _nearest_reference, (case,)
+        )
+    for case in NON_INT_NEAREST_CASES:
+        assert acl.run_safe(rep, (case,)) == acl.run_safe(_nearest_reference, (case,)), case

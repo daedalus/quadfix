@@ -34,6 +34,35 @@ def nearest_stack(a):
     return result
 '''
 
+# Monotonic stack on a total order only (exact int/bool, or all exact str);
+# NaN, sets or mixed types keep the full scan: the stack's pops assume
+# not (y >= x) means y < x, and its early stop skips comparisons that raise.
+[[impl]]
+name = "nearest_guarded"
+spec = "nearest"
+decoy = false
+prefer = true
+src = '''
+def nearest_guarded(a):
+    if not (all(x.__class__ in (int, bool) for x in a) or all(x.__class__ is str for x in a)):
+        result = []
+        for i in range(len(a)):
+            r = -1
+            for j in range(i):
+                if a[j] < a[i]:
+                    r = j
+            result.append(r)
+        return result
+    stack = []
+    result = []
+    for i, x in enumerate(a):
+        while stack and a[stack[-1]] >= x:
+            stack.pop()
+        result.append(stack[-1] if stack else -1)
+        stack.append(i)
+    return result
+'''
+
 [[impl]]
 name = "nearest_leq_decoy"
 spec = "nearest"

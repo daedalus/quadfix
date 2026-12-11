@@ -184,8 +184,28 @@ each rewritten function is checked again against its specification and its
 growth measured again:
 
 ```text
-   rewrote skyline_area (histogram, synthesized by CEGIS): verified on 5661 inputs; now ~n (slope 0.99)
+   rewrote skyline_area (histogram, synthesized by CEGIS, int-guarded): verified on 7156 inputs; now ~n (slope 0.99)
 ```
+
+Specifications are checked on ints, but your function may also get strings,
+floats or other objects. Before splicing, the replacement is run against your
+original on the specification's int-list cases with the items turned into
+`str`, float with NaN, `tuple`, `frozenset` (a partial order) and `list`
+(unhashable). If both return the same result or raise the same exception every
+time, the body is replaced. If not (a monotonic stack on NaN, say), the
+replacement goes in as a helper behind an int guard, and your own body stays in
+place for all other items:
+
+```python
+def skyline_area(heights):
+    if heights.__class__ is list and all(_v.__class__ in (int, bool) for _v in heights):
+        return _quadfix_skyline_area(heights)
+    ...  # your original body, unchanged
+```
+
+The report says `int guard:` with the first difference. A one-line function has
+no line to put the guard on, so its rewrite is refused. After the rewrite, the
+same comparison runs again, and a difference withholds it.
 
 A matched fragment is replaced by `out = _quadfix_<spec>(inputs)`, and the
 verified replacement is added once per spec before the first function that uses
@@ -245,7 +265,7 @@ shortest one.
   function, and the exit status is 1.
 
 ```text
-   rewrote previous_lower (nearest, synthesized by CEGIS): verified on 1393 inputs; now ~n (slope 1.0)
+   rewrote previous_lower (nearest, library nearest_guarded, int-guarded): verified on 2888 inputs; now ~n (slope 0.99)
      proof (original vs rewritten): EQUIVALENT for every integer list of length <= 5 [65 paths, 0.1s]
 ```
 
@@ -297,7 +317,7 @@ report gives the largest length that was fully proved.
 
 | spec | definition | linear replacement |
 |---|---|---|
-| `nearest` | index of the nearest strictly smaller element to the left, or −1 | monotonic stack (CEGIS) |
+| `nearest` | index of the nearest strictly smaller element to the left, or −1 | monotonic stack on exact int/bool or str items, else the scan (library); NaN and sets have no total order |
 | `window` | maximum of every window of size `k` | monotonic deque (CEGIS) |
 | `histogram` | largest rectangle under a histogram | stack, resolve on pop (CEGIS) |
 | `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set (library) |
@@ -709,6 +729,9 @@ Established for each accepted replacement:
 - equal output to an independent oracle on every input of a bounded-exhaustive
   domain, plus random inputs;
 - a static bound from a sufficient amortization rule, matched by measured growth.
+- with `--rewrite`, the same behaviour as your original on the specification's
+  int-list cases mapped to `str`, NaN float, `tuple`, `frozenset` and `list`
+  items, or an int guard that sends every other item to your original body.
 
 With `--prove`, additionally:
 
@@ -719,6 +742,10 @@ With `--prove`, additionally:
 
 Not established:
 
+- **Item types beyond the five widened ones.** A rewrite that matches your original
+  on `str`, NaN, `tuple`, `frozenset` and `list` items goes in without a guard, so a
+  custom class with its own `<` or `==` (or `Decimal`, a numpy scalar) is not
+  checked. Nested lists, `bytes` and scalar arguments are not widened.
 - **Calls that do not finish.** A call stopped by the line budget (`--budget`) or the
   wall-clock limit (20 s) is `unknown`: it equals no result, itself included, so two
   runs that were both stopped are not "the same behaviour". Identification reports it
