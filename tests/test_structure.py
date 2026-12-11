@@ -22,6 +22,7 @@ PKG = Path(__file__).resolve().parents[1] / "src" / "quadfix"
 LAYER = {
     "common": 0,
     "paths": 0,
+    "config": 0,
     "specs": 1,
     "library": 1,
     "mechanisms": 1,
