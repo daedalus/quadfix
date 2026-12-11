@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import itertools
+import os
 import signal
 import sys
 import threading
@@ -13,7 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
-from .common import UNKNOWN, copy_args, is_unknown
+from .common import CALL_ERRORS, UNKNOWN, copy_args, is_unknown
 
 TRACKED_FILES: set[str] = set()
 
@@ -64,6 +65,73 @@ def wall_clock(seconds: float | None = None) -> Iterator[None]:
                 signal.setitimer(signal.ITIMER_REAL, left, outer_interval)
 
 
+STDIO_FDS = (0, 1, 2)
+_STDIO_COPIES: dict[int, tuple[int, int, int]] = {}  # fd -> (private dup, st_dev, st_ino)
+
+
+PRIVATE_FD_HEADROOM = 16  # copies sit this far below the fd limit
+PRIVATE_FD_CEILING = 1 << 20  # Linux's default hard limit; RLIM_INFINITY is not an fd
+
+
+def _private_dup(fd: int) -> int:
+    """A copy of fd near the top of the fd range, far above the small ints a
+    generated input hands to `open()` or `os.close()` (fds 3, 4, 5 were hit).
+    Falls back to the lowest free fd where fcntl is missing (Windows)."""
+    try:
+        import fcntl
+        import resource
+    except ImportError:
+        return os.dup(fd)
+
+    soft = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    if soft == resource.RLIM_INFINITY:
+        soft = PRIVATE_FD_CEILING
+    floor = max(soft - PRIVATE_FD_HEADROOM, len(STDIO_FDS))
+    return fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, floor)
+
+
+def save_stdio() -> tuple:
+    """Before a call into user code: the stream objects and the identity of each
+    open stdio fd, with a private copy of the fd kept for restore_stdio. The
+    copy is renewed only when the harness itself moved the fd (pytest capture)."""
+    seen = []
+    for fd in STDIO_FDS:
+        try:
+            st = os.fstat(fd)
+        except OSError:
+            continue  # closed before the call: nothing to give back
+
+        seen.append((fd, st.st_dev, st.st_ino))
+        copy = _STDIO_COPIES.get(fd)
+        if copy is not None and copy[1:] == (st.st_dev, st.st_ino):
+            continue
+
+        if copy is not None:
+            os.close(copy[0])
+        _STDIO_COPIES[fd] = (_private_dup(fd), st.st_dev, st.st_ino)
+    return (sys.stdin, sys.stdout, sys.stderr), seen
+
+
+def restore_stdio(saved: tuple) -> None:
+    """After the call: put back each stdio fd that no longer names its file, and
+    the stream objects. A target handed an int path runs `open(1)`, whose file
+    object closes fd 1; the report then died with EBADF and no output."""
+    streams, seen = saved
+    sys.stdin, sys.stdout, sys.stderr = streams
+    for fd, dev, ino in seen:
+        if not _names_file(fd, dev, ino):
+            os.dup2(_STDIO_COPIES[fd][0], fd)
+
+
+def _names_file(fd: int, dev: int, ino: int) -> bool:
+    """fd is open on the file (dev, ino); False when the call closed or replaced it."""
+    try:
+        st = os.fstat(fd)
+    except OSError:
+        return False
+    return (st.st_dev, st.st_ino) == (dev, ino)
+
+
 def trace_run(fn: Callable, args: tuple, budget: int | None = None, seconds: float | None = None):
     """Run fn under a line tracer that counts lines executed in ACL-compiled or
     tracked code. Returns (behaviour, line_count); aborts past `budget` lines or
@@ -83,6 +151,7 @@ def trace_run(fn: Callable, args: tuple, budget: int | None = None, seconds: flo
         return tracer
 
     args = copy_args(args)
+    stdio = save_stdio()  # before the tracer: the guard's frames stay untraced
     prev = sys.gettrace()
     sys.settrace(tracer)
     try:
@@ -90,10 +159,11 @@ def trace_run(fn: Callable, args: tuple, budget: int | None = None, seconds: flo
             result = ("ok", fn(*args))
     except BudgetExceeded:
         result = (UNKNOWN, "BudgetExceeded")
-    except Exception as exc:  # noqa: BLE001
+    except CALL_ERRORS as exc:
         result = ("raise", type(exc).__name__)
     finally:
         sys.settrace(prev)
+        restore_stdio(stdio)
     return result, count
 
 
@@ -214,12 +284,12 @@ def load_target(path: str, src: str, budget: int | None = None, seconds: float |
 def _run_module(code, namespace: dict, budget: int | None, seconds: float | None) -> None:
     """Run module code under trace_run, re-raising its own error with message
     intact; an abort raises BudgetExceeded (e.g. `while True: pass` at top level)."""
-    failure: list[Exception] = []
+    failure: list[BaseException] = []
 
     def run() -> None:
         try:
             exec(code, namespace)  # noqa: S102 - opt-in --run
-        except Exception as exc:
+        except CALL_ERRORS as exc:  # `sys.exit()` at import too: never a half-run module
             failure.append(exc)
             raise
 

@@ -28,7 +28,7 @@ from .air import (
     ts_walk,
 )
 from .cegis import SKETCHES, cegis
-from .common import copy_args, is_unknown, load, same_behaviour
+from .common import CALL_ERRORS, copy_args, is_unknown, load, same_behaviour
 from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
@@ -53,6 +53,8 @@ from .targets import (
     load_target,
     parse_errors,
     required_arity,
+    restore_stdio,
+    save_stdio,
     suppression_reason,
     trace_run,
     wall_clock,
@@ -162,16 +164,18 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
         gc.disable()
         tracer = sys.gettrace()
         sys.settrace(None)
+        stdio = save_stdio()  # outside the timed window
         start = time.perf_counter()
         try:
             with wall_clock():
                 fn(*args_copy)
         except BudgetExceeded:
             return None
-        except Exception:  # noqa: BLE001
+        except CALL_ERRORS:  # a raise or `sys.exit()` is timed like a return
             pass
         finally:
             took = time.perf_counter() - start
+            restore_stdio(stdio)
             sys.settrace(tracer)
             if collecting:
                 gc.enable()

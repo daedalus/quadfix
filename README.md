@@ -144,6 +144,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
    runaway function is stopped. A call stopped this way is `unknown`, not a result.
    The program's own top-level code runs under the same guards when imported; a
    runaway there is reported as an import error.
+   After each call the harness takes back stdin, stdout and stderr: a function
+   handed an int path (`open(1)` closes fd 1) or one that rebinds `sys.stdout`
+   no longer kills the report. `sys.exit()` in a call is its behaviour
+   (`raise SystemExit`); at import it is an import error. `os._exit()` and
+   signals still end quadfix: they never reach Python's exception handling.
    Line counting cannot see work done inside C builtins (`max` over a slice,
    `list.pop(0)`, `in` on a list). When the static estimate is higher than the
    line counts, the function is also timed at larger sizes (`--time-sizes`): the
