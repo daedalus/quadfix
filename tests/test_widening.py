@@ -20,6 +20,7 @@ from quadfix.specs import (
     SPECS,
     ArgShape,
     Widening,
+    oracle_count_each,
     widen_args,
     widened_cases,
     widened_positions,
@@ -102,6 +103,31 @@ def test_widen_args_leaves_other_tuple_arguments():
     assert widen_args(([()],), Widening.TUPLE) is None
 
 
+def test_widen_args_maps_ints_mixed_with_strings():
+    # the ints are mapped, the strings stay: [1, "a", 0] -> [(1,), "a", (0,)]
+    assert widen_args(([1, "a", 0],), Widening.TUPLE) == ([(1,), "a", (0,)],)
+    assert widen_args(([1, "a"],), Widening.LIST) == ([[1], "a"],)
+    (out,) = widen_args((["a", 0],), Widening.STR)
+    assert out[0] == "a" and out[1] == widen_args((0,), Widening.STR)[0]
+
+
+def test_widen_args_leaves_other_str_mixes():
+    # strings only, a float, bool or huge int beside them: nothing to widen
+    assert widen_args((["a", "b"],), Widening.TUPLE) is None
+    assert widen_args(([1, "a", 2.0],), Widening.TUPLE) is None
+    assert widen_args(([True, "a"],), Widening.TUPLE) is None
+    assert widen_args(([10**30, "a"],), Widening.TUPLE) is None
+    assert widen_args(([1, _Text("a")],), Widening.TUPLE) is None
+
+
+class _Text(str):
+    # a str subclass can override == and hash: not a plain string
+    def __eq__(self, other):
+        return True
+
+    __hash__ = str.__hash__
+
+
 def test_widen_args_deep_tuple_tree_without_recursion_limit():
     deep = (0,)
     for _ in range(5000):
@@ -142,6 +168,7 @@ def test_widened_shapes_report_shapes():
     assert ArgShape.TREE in widened_shapes(SPECS["minimax"])[0]
     assert ArgShape.TUPLE_TREE in widened_shapes(SPECS["expectiminimax"])[0]
     assert widened_shapes(SPECS["convex_hull"]) == {0: {ArgShape.TUPLE_ROWS}}
+    assert ArgShape.INT_STR in widened_shapes(SPECS["count_each"])[0]
 
 
 def test_widen_str_keeps_order_and_equality():
@@ -364,6 +391,19 @@ def test_int_guard_text_tuple_rows():
     assert not _tuple_rows_guard([(1, [2])])
     assert not _tuple_rows_guard([(1, 2.0)])
     assert not _tuple_rows_guard(((1, 2),))
+
+
+def _int_str_guard(value) -> bool:
+    return eval(_int_guard([("t", {ArgShape.INT_STR})]), {}, {"t": value})
+
+
+def test_int_guard_text_int_str():
+    assert _int_str_guard([1, "a", True, ""])
+    assert _int_str_guard([])
+    assert not _int_str_guard([1, "a", 2.0])
+    assert not _int_str_guard([(1,), "a"])
+    assert not _int_str_guard((1, "a"))
+    assert not _int_str_guard([1, _Text("a")])
 
 
 def test_int_guard_text_tuple_tree():
@@ -591,3 +631,18 @@ def test_falsification_tuple_rewrite_differs_on_str_leaves():
         _hull_reference, int_coords, SPECS["convex_hull"], BUDGET
     )
     assert cex is not None and kind is not None
+
+
+def test_falsification_mixed_rewrite_differs_beside_strings():
+    # wrong only where a widened int item sits beside a string
+    def str_blind(a):
+        if any(type(v) is str for v in a) and any(type(v) is tuple for v in a):
+            return [1] * len(a)
+        return oracle_count_each(a)
+
+    spec = SPECS["count_each"]
+    control, _kind, _n = widened_difference(oracle_count_each, oracle_count_each, spec, BUDGET)
+    assert control is None
+    cex, kind, _checked = widened_difference(oracle_count_each, str_blind, spec, BUDGET)
+    assert kind is Widening.TUPLE
+    assert any(type(v) is str for v in cex.args[0])
