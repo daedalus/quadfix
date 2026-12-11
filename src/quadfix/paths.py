@@ -53,6 +53,8 @@ def expand_paths(patterns: list[str]) -> Expansion:
     skipped); a glob (`*`, `?`, `[...]`, `**`) yields its sorted `.py` matches, so
     quoted patterns work where the shell does not expand them. A missing literal
     path is kept so the reader reports it."""
+    # quadfix false positive: reports O(n^2) for the match loop inside the pattern loop, but each
+    # match is visited once, with an O(1) set lookup: linear in the total matches.
     result = Expansion()
     seen = set()
     for pattern in patterns:

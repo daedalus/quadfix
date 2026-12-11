@@ -227,6 +227,9 @@ class CegisResult:
 
 
 def cegis(spec: Spec, sketches: list[Sketch]) -> CegisResult:
+    # quadfix false positive: reports O(n^3) for sketches x holes x counterexamples, but they run
+    # over the fixed SKETCHES registry and the spec's fixed case set, not over the analysed
+    # program's size.
     counterexamples: list[Counterexample] = []
     trace = []
     solutions = []

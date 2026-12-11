@@ -196,6 +196,9 @@ def _body(data: bytes, run) -> str:
 def discover_fragments(src: str, fn_node) -> list[Fragment]:
     """Statement runs inside fn_node (not the whole body) that read inputs and
     leave exactly one live result, ready to be matched against the specs."""
+    # quadfix false positive: reports O(n^2) for the run loop inside the block loop, but the blocks
+    # are disjoint, each statement lies in at most MAX_RUN^2 runs, and set(inputs) runs only once
+    # inputs holds at most MAX_INPUTS names: linear in the function, beyond the cost of _inputs.
     data = src.encode()
     local = set(function_locals(fn_node))
     body = fn_node.child_by_field_name("body")

@@ -94,6 +94,8 @@ def save_stdio() -> tuple:
     """Before a call into user code: the stream objects and the identity of each
     open stdio fd, with a private copy of the fd kept for restore_stdio. The
     copy is renewed only when the harness itself moved the fd (pytest capture)."""
+    # quadfix false positive: reports O(n^2) and a hidden slice copy, but the loop runs over the
+    # three STDIO_FDS and `copy[1:]` slices a 3-tuple: O(1).
     seen = []
     for fd in STDIO_FDS:
         try:

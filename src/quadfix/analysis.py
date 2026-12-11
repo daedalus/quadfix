@@ -131,6 +131,9 @@ def guess_inputs(fn: Callable) -> Callable | None:
 
 
 def measure_target(fn: Callable, model: Callable, sizes: list[int], budget: int) -> dict:
+    # quadfix false positive: reports O(n*model) for the nested loops, but they run over the fixed
+    # measurement sizes and the cases the input model returns for each size, not over the analysed
+    # program's size; each run is line-budgeted.
     costs, used = [], []
     for n in sizes:
         worst, aborted = 0, False
@@ -190,6 +193,9 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 
     done inside C builtins (slices, max over a slice, list.pop(0), `in` on lists).
     Stops once a single call takes longer than `limit` seconds."""
 
+    # quadfix false positive: reports O(n*model) for the nested loops, but they run over the fixed
+    # timing sizes and the cases the input model returns for each size, not over the analysed
+    # program's size; each call runs under wall_clock().
     used, costs = [], []
     for n in sizes:
         worst, aborted = 0.0, False
@@ -350,6 +356,9 @@ def fragment_function(frag: Fragment, params: tuple[str, ...], namespace: dict, 
 def match_fragments(src: str, t, namespace: dict, path: str, budget: int) -> list[dict]:
     """Largest non-overlapping fragments of t that compute a known spec.
     Each is (fragment, params, spec_name, checked, function)."""
+    # quadfix false positive: reports O(n*src) for the nested loops, but discover_fragments yields
+    # at most MAX_FRAGMENTS fragments of at most MAX_INPUTS inputs, which bounds the permutations
+    # and the overlap check over `chosen`; each identify run is line-budgeted.
     matches = []
     for frag in discover_fragments(src, t.node):
         for params in itertools.permutations(frag.inputs):
@@ -812,6 +821,9 @@ def widened_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
     difference. Both over budget (`while a != b` on NaN never ends) shows no
     difference and checks nothing: the rest of that kind is skipped, uncounted,
     so a stalling original costs two runs, not two per case."""
+    # quadfix false positive: reports O(n*spec) for the comprehension inside the loop, but it lists
+    # the two sides once, just before returning; the loop is one pass over the spec's fixed widened
+    # cases, each run line-budgeted.
     budget = min(budget, WIDEN_BUDGET)
     checked = 0
     stalled = set()
@@ -924,6 +936,8 @@ def _int_guard(
     shapes the spec's cases verified; several shapes join with `or`. A TREE
     shape calls `tree_check`, a TUPLE_TREE one `tuple_tree_check`: both
     int_tree_source functions."""
+    # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
+    # subset of the fixed ArgShape enum: linear in the parameters.
     parts = []
     for p, shapes_ in params:
         ordered = sorted(shapes_, key=lambda s: s.value)
@@ -1213,6 +1227,8 @@ def _rewrite_targets(paths: list[str], out: str | None) -> list[str | None]:
 
 def _analyze_files(paths: list[str], opts) -> tuple[list[dict], bool]:
     """(reports, whether any file could not be read), in argument order."""
+    # quadfix false positive: reports O(n*paths) for the copy inside the loop, but copy.copy(opts)
+    # is a shallow copy of the fixed set of options: O(1) per file.
     reports, unreadable = [], False
     for path, target in zip(paths, _rewrite_targets(paths, opts.rewrite)):
         loaded = _read_source(path)
@@ -1292,6 +1308,8 @@ def _fn_findings(path: str, fn: dict, fail_on: set[FailOn]) -> list[tuple[int, s
 def blocking_findings(reports: list[dict], fail_on: set[FailOn]) -> list[str]:
     """One `path:line: rule message` per finding of a `fail_on` kind; a function marked
     `# quadfix false positive:` contributes none. Sorted by line within each file."""
+    # quadfix false positive: reports O(n^2) for sorted() inside the file loop, but each file sorts
+    # only its own findings, so the sorts together cover every finding once: O(F log F).
     found = []
     for report in reports:
         in_file = []

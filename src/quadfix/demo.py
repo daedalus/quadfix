@@ -25,6 +25,9 @@ def holes_str(holes: dict) -> str:
 
 
 def run_demo(argv: list[str]) -> int:
+    # quadfix false positive: reports O(n^3) for the nested loops, but the demo takes no program as
+    # input: every loop runs over the fixed SPECS, LIBRARY_SOURCES and SKETCHES registries and fixed
+    # mutant counts.
     parser = argparse.ArgumentParser(
         prog="quadfix demo", description="Run the built-in laboratory experiment."
     )
