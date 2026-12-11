@@ -41,6 +41,11 @@ def _drop_statement(node, line: int, note: str) -> MechanicalEdit:
     return MechanicalEdit(node.start_byte, node.end_byte, NO_OP, line, "counting_while", note, "")
 
 
+def _init_statement(start):
+    """The `i = a` expression statement around the init value `a`."""
+    return start.parent.parent
+
+
 def _counting_edits(fn_node) -> list[MechanicalEdit]:
     """`i = a; while i < n: ...; i += 1` -> `for i in range(a, n)`: the
     header swap the hint prints, plus dropping the increment and the now dead
@@ -60,7 +65,7 @@ def _counting_edits(fn_node) -> list[MechanicalEdit]:
         body = node.child_by_field_name("body")
         stmts = [c for c in body.named_children if c.type != "comment"]
         inc = stmts[-1]
-        init = counting.start.parent.parent  # the `i = a` expression statement
+        init = _init_statement(counting.start)
         indent = " " * body.start_point[1]
         # one note for the whole group: the report row shows the first edit's
         note = (
