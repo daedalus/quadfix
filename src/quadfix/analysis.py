@@ -852,6 +852,11 @@ SHAPE_GUARDS = {
         f"{GUARD_ROW}.__class__ is list and {INT_ITEMS.format(GUARD_ROW)} "
         f"for {GUARD_ROW} in {{p}})"
     ),
+    # ints beside strings: [1, "a"] passes, [1, "a", 2.0] does not
+    ArgShape.INT_STR: (
+        "{p}.__class__ is list and all("
+        f"{GUARD_ITEM}.__class__ in (int, bool, str) for {GUARD_ITEM} in {{p}})"
+    ),
     # ints and flat int tuples: [(0, 1), 2] passes, [((0,), (0,))] does not
     ArgShape.TUPLE_ROWS: (
         "{p}.__class__ is list and all("

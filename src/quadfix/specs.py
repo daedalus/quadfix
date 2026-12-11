@@ -144,6 +144,7 @@ class ArgShape(Enum):
     BYTES = "bytes"  # b"\x02\x00": str -> the same text, others -> a list
     SCALAR = "scalar"  # 3: an exact int argument (a size, a target), mapped alone
     TREE = "tree"  # [1, [2, [0]]]: lists of any depth, int leaves (game trees)
+    INT_STR = "int_str"  # [1, "a", 0]: ints beside strings (hashable-item specs)
     TUPLE_ROWS = "tuple_rows"  # [(0, 1), 2]: ints and flat int tuples (points, spans)
     TUPLE_TREE = "tuple_tree"  # [(0, 1), (2, [3])]: a list of tuples/lists, int leaves
 
@@ -170,6 +171,12 @@ def _widen_item(v: int, kind: Widening):
 def _int_items(x) -> bool:
     # a list of exact ints (bools excluded: 1 == True), each in the str map's range
     return type(x) is list and all(type(v) is int and -STR_SHIFT < v < STR_SHIFT for v in x)
+
+
+def _int_or_str(x) -> bool:
+    # a list of exact ints in the str map's range and strings, at least one of each
+    ints = [v for v in x if type(v) is not str]
+    return len(ints) < len(x) and bool(ints) and _int_items(ints)
 
 
 def _int_row(r) -> bool:
@@ -234,8 +241,15 @@ def _arg_shape(x) -> ArgShape | None:
         return ArgShape.BYTES if x else None
     if type(x) is not list or not x:
         return None
+    return _list_shape(x)
+
+
+def _list_shape(x: list) -> ArgShape | None:
+    # a non-empty list: flat ints first, then ints beside strings, then nestings
     if _int_items(x):
         return ArgShape.FLAT
+    if _int_or_str(x):
+        return ArgShape.INT_STR
     if all(_int_items(r) for r in x) and any(x):
         return ArgShape.NESTED
     if _int_tree(x):
@@ -255,6 +269,8 @@ def _widen_arg(x, kind: Widening):
         return [[_widen_item(v, kind) for v in r] for r in x]
     if shape in (ArgShape.TREE, ArgShape.TUPLE_ROWS, ArgShape.TUPLE_TREE):
         return _widen_tree(x, kind)
+    if shape is ArgShape.INT_STR:
+        return [v if type(v) is str else _widen_item(v, kind) for v in x]
     if shape is ArgShape.BYTES and kind is Widening.STR:
         return x.decode(BYTES_TEXT)
     return [_widen_item(v, kind) for v in x]
