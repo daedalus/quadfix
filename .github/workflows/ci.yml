@@ -20,6 +20,8 @@ jobs:
       fail-fast: false  # one version's failure must not hide the others'
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}  # uv sync uses the matrix interpreter
 
     steps:
       - uses: actions/checkout@v4
@@ -33,17 +35,17 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
-        run: uv pip install --system -e ".[test]"
+        run: uv sync --locked --extra test
 
       - name: Run tests
         if: matrix.python-version != env.COVERAGE_PYTHON
-        run: pytest --timeout=60 --no-cov
+        run: uv run pytest --timeout=60 --no-cov
 
       - name: Run tests with coverage
         if: matrix.python-version == env.COVERAGE_PYTHON
         env:
           COVERAGE_CORE: sysmon
-        run: pytest --timeout=60 --cov --cov-report=xml --cov-report=term-missing
+        run: uv run pytest --timeout=60 --cov --cov-report=xml --cov-report=term-missing
 
       - name: Upload coverage
         if: matrix.python-version == env.COVERAGE_PYTHON
@@ -69,13 +71,24 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
-        run: uv pip install --system -e ".[lint]"
+        run: uv sync --locked --extra lint
 
       - name: Run ruff format check
-        run: ruff format --check src/ tests/
+        run: uv run ruff format --check src/ tests/
 
       - name: Run ruff check
-        run: ruff check .
+        run: uv run ruff check .
+
+      # Ratchet like lizard below: identity is file + message (line numbers
+      # stripped). Remove fixed errors from .github/mypy-baseline.txt; never add.
+      - name: Run mypy
+        run: |
+          uv run mypy src/ > "$RUNNER_TEMP/mypy.out" || [ $? -eq 1 ]  # 2 = mypy crashed
+          grep ': error:' "$RUNNER_TEMP/mypy.out" \
+            | sed -E 's/^([^:]+):[0-9]+: error: /\1: /; s/ on line [0-9]+/ on line N/g' \
+            | sort -u > "$RUNNER_TEMP/mypy.txt" || true
+          new=$(comm -23 "$RUNNER_TEMP/mypy.txt" .github/mypy-baseline.txt)
+          if [ -n "$new" ]; then echo "New mypy errors:"; echo "$new"; exit 1; fi
 
       # opengrep is not on PyPI: install a pinned release, checksum-verified
       # installer, cosign-verified binary.
@@ -96,20 +109,20 @@ jobs:
         run: ~/.opengrep/cli/latest/opengrep scan --config=auto --severity=ERROR src/
 
       - name: Run vulture (dead code detection)
-        run: vulture --min-confidence 90 src/
+        run: uv run vulture --min-confidence 90 src/
 
       # AGENTS.md: --CCN=15, no new warnings. Ratchet by identity (file + function),
       # not count: a new warning fails even when an old one was fixed. Remove a
       # fixed function from .github/lizard-baseline.txt; never add one.
       - name: Run lizard (code complexity analysis)
         run: |
-          lizard --CCN=15 -w src/ \
+          uv run lizard --CCN=15 -w src/ \
             | sed -E 's/^([^:]+):[0-9]+: warning: ([^ ]+) has .*/\1 \2/' | sort > "$RUNNER_TEMP/lizard.txt" || true
           new=$(comm -23 "$RUNNER_TEMP/lizard.txt" .github/lizard-baseline.txt)
           if [ -n "$new" ]; then echo "New lizard warnings:"; echo "$new"; exit 1; fi
 
       - name: Run impactguard (API impact analysis)
-        run: impactguard extract --strict $(git ls-files 'src/*.py')
+        run: uv run impactguard extract --strict $(git ls-files 'src/*.py')
 
   build:
     runs-on: ubuntu-latest

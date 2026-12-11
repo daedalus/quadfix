@@ -167,6 +167,8 @@ ruff.toml           lint config; per-module ratchet
 ## Code Style
 
 - Format: `ruff format`; lint: `ruff check`. `ruff.toml` ratchets the rules inherited from the old monolith per module: fix one, delete its line; never add one.
+- `mypy src/` and `lizard --CCN=15 -w src/` ratchet in CI against `.github/mypy-baseline.txt` and `.github/lizard-baseline.txt`: no new entries; delete fixed ones.
+- CI installs from `uv.lock` (`uv sync --locked`). After changing dependencies, run `uv lock` and commit it.
 - Verify claims against code: read the source before acting on behaviour, type or API shape.
 - Prefer DP over recursion.
 - Hoist `len(data)` out of scan loops.

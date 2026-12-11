@@ -37,6 +37,7 @@ test = [
 ]
 lint = [
     "ruff",
+    "mypy",
     "vulture",
     "lizard",
     "impactguard",
@@ -57,39 +58,13 @@ packages = ["src/quadfix"]
 [tool.hatch.build.targets.sdist]
 include = ["src/quadfix"]
 
-[tool.ruff]
-line-length = 88
-target-version = "py311"
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "ANN", "TCH", "N", "C4", "ARG"]
-ignore = ["E501"]
-
-[tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401"]
-
-[tool.ruff.lint.pydocstyle]
-convention = "google"
-
-# mypy options are configured inside prospector (see below)
+# Lint config lives in ruff.toml; ruff ignores [tool.ruff] when it exists.
+# mypy runs in CI against .github/mypy-baseline.txt (no new errors).
 [tool.mypy]
 python_version = "3.11"
-strict = true
-warn_return_any = true
+check_untyped_defs = true
+ignore_missing_imports = true
 warn_unused_ignores = true
-
-[tool.prospector]
-output-format = "text"
-strictness = "medium"
-test-warnings = false
-
-[tool.prospector.tools]
-ruff = true
-mypy = true
-pylint = true
-pyflakes = false
-pycodestyle = false
-mccabe = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
