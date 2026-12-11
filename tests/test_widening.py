@@ -1,4 +1,5 @@
-"""Rewrites checked against the original on wider item types (str, NaN, tuple, set, list)."""
+"""Rewrites checked against the original on wider item types (str, NaN, tuple, set, list),
+in flat int lists, nested int lists and bytes."""
 
 from __future__ import annotations
 
@@ -7,7 +8,16 @@ import math
 
 import quadfix.acl as acl
 from quadfix.analysis import INT_GUARD_NOTE, _int_guard, _verify_rewritten, widened_difference
-from quadfix.specs import NAN, SPECS, Widening, widen_args, widened_cases
+from quadfix.specs import (
+    NAN,
+    SPECS,
+    ArgShape,
+    Widening,
+    widen_args,
+    widened_cases,
+    widened_positions,
+    widened_shapes,
+)
 
 BUDGET = 1_000_000
 
@@ -35,11 +45,35 @@ def test_widen_args_maps_flat_int_lists_only():
 
 
 def test_widen_args_leaves_other_arguments():
-    # bools (1 == True), nested lists, empty lists and scalars: nothing to widen
+    # bools (1 == True), empty containers, mixed nesting and scalars: nothing to widen
     assert widen_args(([True, 0],), Widening.TUPLE) is None
-    assert widen_args(([[1]],), Widening.TUPLE) is None
     assert widen_args(([],), Widening.TUPLE) is None
+    assert widen_args(([[]],), Widening.TUPLE) is None
+    assert widen_args(([[1], 2],), Widening.TUPLE) is None
+    assert widen_args(([[1, True]],), Widening.TUPLE) is None
+    assert widen_args((b"",), Widening.TUPLE) is None
     assert widen_args((5,), Widening.TUPLE) is None
+
+
+def test_widen_args_maps_nested_int_lists():
+    # rows keep their shape, empty rows included
+    assert widen_args(([[2, 0], [], [1]],), Widening.TUPLE) == ([[(2,), (0,)], [], [(1,)]],)
+    assert widen_args(([[5]], 1), Widening.LIST) == ([[[5]]], 1)
+
+
+def test_widen_args_maps_bytes():
+    # str: the same text as a str; other kinds: a list of the mapped byte values
+    assert widen_args((b"\x02\x00",), Widening.STR) == ("\x02\x00",)
+    assert widen_args((b"\x02\x00",), Widening.TUPLE) == ([(2,), (0,)],)
+    (out,) = widen_args((b"\x00\x03",), Widening.NAN)
+    assert math.isnan(out[0]) and out[1] == 3.0
+
+
+def test_widened_shapes_report_shapes():
+    assert widened_shapes(SPECS["nearest"]) == {0: {ArgShape.FLAT}}
+    assert widened_positions(SPECS["nearest"]) == [0]
+    assert ArgShape.NESTED in widened_shapes(SPECS["minimum_cost_path"])[0]
+    assert ArgShape.BYTES in widened_shapes(SPECS["hamming_distance"])[0]
 
 
 def test_widen_str_keeps_order_and_equality():
@@ -59,6 +93,11 @@ def test_widen_nan_replaces_zero():
 
 def test_widened_cases_cover_every_kind_for_a_list_spec():
     assert {kind for kind, _args in widened_cases(SPECS["nearest"])} == set(Widening)
+
+
+def test_widened_cases_cover_nested_and_bytes_specs():
+    for spec in ("minimum_cost_path", "hamming_distance"):
+        assert {kind for kind, _args in widened_cases(SPECS[spec])} == set(Widening), spec
 
 
 def test_widened_cases_empty_for_a_scalar_spec():
@@ -164,10 +203,72 @@ def _ge_reference(a):
 
 
 def test_int_guard_text():
-    guard = _int_guard(["a", "b"])
+    guard = _int_guard([("a", {ArgShape.FLAT}), ("b", {ArgShape.FLAT})])
     assert eval(guard, {}, {"a": [1, True], "b": []})
     assert not eval(guard, {}, {"a": [1, 2.0], "b": []})
     assert not eval(guard, {}, {"a": (1,), "b": []})
+
+
+def test_int_guard_text_nested_and_bytes():
+    guard = _int_guard([("m", {ArgShape.NESTED}), ("s", {ArgShape.BYTES, ArgShape.FLAT})])
+    assert eval(guard, {}, {"m": [[1], [], [True]], "s": b"ab"})
+    assert eval(guard, {}, {"m": [], "s": [1]})
+    assert not eval(guard, {}, {"m": [[1.0]], "s": b"ab"})
+    assert not eval(guard, {}, {"m": [(1,)], "s": b"ab"})
+    assert not eval(guard, {}, {"m": [[1]], "s": "ab"})
+
+
+def _hamming_reference(a, b):
+    # positions where a and b differ, written from the definition
+    return sum(1 for i in range(min(len(a), len(b))) if a[i] != b[i]) + abs(len(a) - len(b))
+
+
+def test_control_bytes_reference_against_itself():
+    cex, _kind, checked = widened_difference(
+        _hamming_reference, _hamming_reference, SPECS["hamming_distance"], BUDGET
+    )
+    assert cex is None and checked >= len(Widening)
+
+
+def test_falsification_bytes_only_rewrite_differs_on_str():
+    # bytes.hex exists on bytes only: the str and list forms raise AttributeError
+    def hex_rewrite(a, b):
+        a.hex()
+        return _hamming_reference(a, b)
+
+    cex, kind, _checked = widened_difference(
+        _hamming_reference, hex_rewrite, SPECS["hamming_distance"], BUDGET
+    )
+    assert cex is not None and kind is not None
+
+
+def _min_path_reference(m):
+    # cheapest right/down path, top-left to bottom-right, endpoints counted
+    rows, cols = len(m), len(m[0])
+    best = [[0] * cols for _ in range(rows)]
+    for i in range(rows):
+        for j in range(cols):
+            prev = [best[i - 1][j]] if i else []
+            prev += [best[i][j - 1]] if j else []
+            best[i][j] = m[i][j] + (min(prev) if prev else 0)
+    return best[-1][-1]
+
+
+def test_adversarial_nested_rewrite_raising_differently():
+    # same answer on ints; a ValueError where the original raises TypeError
+    def strict_rewrite(m):
+        if any(type(v) is not int for row in m for v in row):
+            raise ValueError("ints only")
+        return _min_path_reference(m)
+
+    control, _kind, _n = widened_difference(
+        _min_path_reference, _min_path_reference, SPECS["minimum_cost_path"], BUDGET
+    )
+    assert control is None
+    cex, kind, _checked = widened_difference(
+        _min_path_reference, strict_rewrite, SPECS["minimum_cost_path"], BUDGET
+    )
+    assert cex is not None and kind is not None
 
 
 def test_guarded_rewrite_keeps_the_original_on_nan(tmp_path):
@@ -199,3 +300,38 @@ def test_adversarial_one_line_function_is_refused(tmp_path):
     (fn,) = report["functions"]
     assert "int guard" in fn["dynamic"]["rewrite_refused"]
     assert report["rewrites"] == []
+
+
+def _source(name):
+    return next(s for n, _spec, _d, s in acl.LIBRARY_SOURCES if n == name)
+
+
+def _guarded_pair(tmp_path, impl):
+    # (original, rewritten) for a slow library impl used as the user's program
+    src = _source(impl)
+    report, out = _rewrite(tmp_path, src)
+    (row,) = report["rewrites"]
+    assert row["applied"] and row["verified"]
+    assert row["origin"].endswith(INT_GUARD_NOTE)
+    original, rewritten = {}, {}
+    exec(compile(src, "orig.py", "exec"), original)
+    exec(compile(out.read_text(), str(out), "exec"), rewritten)
+    return original[impl], rewritten[impl]
+
+
+def test_bytes_guard_keeps_the_original_on_other_types(tmp_path):
+    original, rewritten = _guarded_pair(tmp_path, "ascii_scan")
+    cases = [b"abc", b"\x80", b"", "abc", [NAN], [1, 200], (1,)]
+    for case in cases:  # control first (rule 19)
+        assert acl.run_safe(original, (case,)) == acl.run_safe(original, (case,))
+    for case in cases:
+        assert acl.run_safe(rewritten, (case,)) == acl.run_safe(original, (case,)), case
+
+
+def test_nested_guard_keeps_the_original_on_nan(tmp_path):
+    original, rewritten = _guarded_pair(tmp_path, "intervals_pairwise")
+    cases = [[[NAN, 1.0], [1.0, 1.0]], [[1, 3], [2, 4]], [[0.5, 1.0], [1.0, 2.0]], [], [[1, 1]]]
+    for case in cases:  # control first (rule 19)
+        assert repr(acl.run_safe(original, (case,))) == repr(acl.run_safe(original, (case,)))
+    for case in cases:
+        assert repr(acl.run_safe(rewritten, (case,))) == repr(acl.run_safe(original, (case,)))
