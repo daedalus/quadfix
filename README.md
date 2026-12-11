@@ -192,7 +192,7 @@ Specifications are checked on ints, but your function may also get strings,
 floats or other objects. Before splicing, the replacement is run against your
 original on the specification's cases (the first 300 exhaustive, the first 100
 random) with the ints of every flat list, list of rows, deeper list tree (a game
-tree `[1, [2, [0]]]`), list of ints beside strings or floats (`[1, "a"]`, `[1, 0.5]`, those kept),
+tree `[1, [2, [0]]]`), list of ints beside strings, floats or both (`[1, "a", 0.5]`, those kept),
 list of int tuples or ints (`[(0, 1), 2]`), tuple tree
 (`[((1, 0),), [2]]`), `bytes` and scalar int argument (a window size, a target,
 `n`) turned into `str`, float with NaN,
@@ -213,7 +213,7 @@ def skyline_area(heights):
 A list of rows is guarded row by row (`_r.__class__ is list and all(...)`), a
 `bytes` argument by `.__class__ is bytes`, a scalar by `.__class__ in (int, bool)`,
 a list of ints and strings by `_v.__class__ in (int, bool, str)` (`float` for
-floats), a list of
+floats, both for both), a list of
 tuples item by item (`[((0,), (0,))]` fails it), a deeper tree by a
 `_quadfix_<name>_int_tree` checker added next to the helper, a tuple tree by
 `_quadfix_<name>_int_tuple_tree`. The checkers walk the tree without recursion
@@ -800,7 +800,7 @@ Established for each accepted replacement:
 - a static bound from a sufficient amortization rule, matched by measured growth.
 - with `--rewrite`, the same behaviour as your original on the specification's
   cases (flat int lists, lists of int rows, deeper int list trees, lists of ints
-  and strings or floats, lists of int tuples, int tuple trees, `bytes`, scalar ints) mapped to
+  and strings and/or floats, lists of int tuples, int tuple trees, `bytes`, scalar ints) mapped to
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
   sends every other item to your original body.
 
@@ -816,8 +816,8 @@ Not established:
 - **Item types beyond the five widened ones.** A rewrite that matches your original
   on `str`, NaN, `tuple`, `frozenset` and `list` items goes in without a guard, so a
   custom class with its own `<` or `==` (or `Decimal`, a numpy scalar) is not
-  checked. Lists mixing ints with both strings and floats, or with `str` or
-  `float` subclasses, are not widened. Where your original does not finish on
+  checked. Lists mixing ints with `str` or `float` subclasses, bools or
+  other items are not widened. Where your original does not finish on
   an item type within the widened budget, that type is not compared at all.
 - **Calls that do not finish.** A call stopped by the line budget (`--budget`) or the
   wall-clock limit (20 s) is `unknown`: it equals no result, itself included, so two

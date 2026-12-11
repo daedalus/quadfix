@@ -112,9 +112,8 @@ def test_widen_args_maps_ints_mixed_with_strings():
 
 
 def test_widen_args_leaves_other_str_mixes():
-    # strings only, a float, bool or huge int beside them: nothing to widen
+    # strings only, a bool or huge int beside them: nothing to widen
     assert widen_args((["a", "b"],), Widening.TUPLE) is None
-    assert widen_args(([1, "a", 2.0],), Widening.TUPLE) is None
     assert widen_args(([True, "a"],), Widening.TUPLE) is None
     assert widen_args(([10**30, "a"],), Widening.TUPLE) is None
     assert widen_args(([1, _Text("a")],), Widening.TUPLE) is None
@@ -138,12 +137,27 @@ def test_widen_args_maps_ints_mixed_with_floats():
 
 
 def test_widen_args_leaves_other_float_mixes():
-    # floats only, a bool, str, float subclass or huge int beside them: nothing to widen
+    # floats only, a bool, float subclass or huge int beside them: nothing to widen
     assert widen_args(([0.5, NAN],), Widening.TUPLE) is None
     assert widen_args(([True, 0.5],), Widening.TUPLE) is None
-    assert widen_args(([1, 0.5, "a"],), Widening.TUPLE) is None
     assert widen_args(([1, _Real(0.5)],), Widening.TUPLE) is None
     assert widen_args(([10**30, 0.5],), Widening.TUPLE) is None
+
+
+def test_widen_args_maps_ints_mixed_with_strings_and_floats():
+    # the ints are mapped, strings and floats stay: [1, "a", 0.5] -> [(1,), "a", 0.5]
+    assert widen_args(([1, "a", 0.5],), Widening.TUPLE) == ([(1,), "a", 0.5],)
+    (out,) = widen_args((["a", NAN, 0],), Widening.LIST)
+    assert out[0] == "a" and out[1] is NAN and out[2] == [0]
+
+
+def test_widen_args_leaves_other_three_way_mixes():
+    # no int, a bool, a subclass or a huge int beside strings and floats: nothing to widen
+    assert widen_args((["a", 0.5],), Widening.TUPLE) is None
+    assert widen_args(([True, "a", 0.5],), Widening.TUPLE) is None
+    assert widen_args(([1, "a", _Real(0.5)],), Widening.TUPLE) is None
+    assert widen_args(([1, _Text("a"), 0.5],), Widening.TUPLE) is None
+    assert widen_args(([10**30, "a", 0.5],), Widening.TUPLE) is None
 
 
 class _Real(float):
@@ -196,6 +210,7 @@ def test_widened_shapes_report_shapes():
     assert widened_shapes(SPECS["convex_hull"]) == {0: {ArgShape.TUPLE_ROWS}}
     assert ArgShape.INT_STR in widened_shapes(SPECS["count_each"])[0]
     assert ArgShape.INT_FLOAT in widened_shapes(SPECS["count_each"])[0]
+    assert ArgShape.INT_STR_FLOAT in widened_shapes(SPECS["count_each"])[0]
     assert widened_shapes(SPECS["min_pair_diff"]) == {0: {ArgShape.FLAT, ArgShape.INT_FLOAT}}
 
 
@@ -445,6 +460,19 @@ def test_int_guard_text_int_float():
     assert not _int_float_guard([(1,), 0.5])
     assert not _int_float_guard((1, 0.5))
     assert not _int_float_guard([1, _Real(0.5)])
+
+
+def _int_str_float_guard(value) -> bool:
+    return eval(_int_guard([("t", {ArgShape.INT_STR_FLOAT})]), {}, {"t": value})
+
+
+def test_int_guard_text_int_str_float():
+    assert _int_str_float_guard([1, "a", 0.5, True, NAN])
+    assert _int_str_float_guard([])
+    assert not _int_str_float_guard([1, "a", 0.5, (1,)])
+    assert not _int_str_float_guard((1, "a", 0.5))
+    assert not _int_str_float_guard([1, _Text("a"), 0.5])
+    assert not _int_str_float_guard([1, "a", _Real(0.5)])
 
 
 def test_int_guard_text_tuple_tree():
@@ -702,3 +730,19 @@ def test_falsification_mixed_rewrite_differs_beside_floats():
     cex, kind, _checked = widened_difference(oracle_count_each, float_blind, spec, BUDGET)
     assert kind is Widening.TUPLE
     assert any(type(v) is float for v in cex.args[0])
+
+
+def test_falsification_mixed_rewrite_differs_beside_strings_and_floats():
+    # wrong only where a widened int item sits beside both a string and a float
+    def three_way_blind(a):
+        kinds = {type(v) for v in a}
+        if {str, float, tuple} <= kinds:
+            return [1] * len(a)
+        return oracle_count_each(a)
+
+    spec = SPECS["count_each"]
+    control, _kind, _n = widened_difference(oracle_count_each, oracle_count_each, spec, BUDGET)
+    assert control is None
+    cex, kind, _checked = widened_difference(oracle_count_each, three_way_blind, spec, BUDGET)
+    assert kind is Widening.TUPLE
+    assert {str, float} <= {type(v) for v in cex.args[0]}
