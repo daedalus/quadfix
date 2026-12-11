@@ -128,6 +128,32 @@ class _Text(str):
     __hash__ = str.__hash__
 
 
+def test_widen_args_maps_ints_mixed_with_floats():
+    # the ints are mapped, the floats stay: [1, 0.5, NAN] -> [(1,), 0.5, NAN]
+    (out,) = widen_args(([1, 0.5, NAN],), Widening.TUPLE)
+    assert out[:2] == [(1,), 0.5] and out[2] is NAN
+    assert widen_args(([0.5, 2],), Widening.LIST) == ([0.5, [2]],)
+    (out,) = widen_args(([-1.5, 0],), Widening.STR)
+    assert out[0] == -1.5 and out[1] == widen_args((0,), Widening.STR)[0]
+
+
+def test_widen_args_leaves_other_float_mixes():
+    # floats only, a bool, str, float subclass or huge int beside them: nothing to widen
+    assert widen_args(([0.5, NAN],), Widening.TUPLE) is None
+    assert widen_args(([True, 0.5],), Widening.TUPLE) is None
+    assert widen_args(([1, 0.5, "a"],), Widening.TUPLE) is None
+    assert widen_args(([1, _Real(0.5)],), Widening.TUPLE) is None
+    assert widen_args(([10**30, 0.5],), Widening.TUPLE) is None
+
+
+class _Real(float):
+    # a float subclass can override == and hash: not a plain float
+    def __eq__(self, other):
+        return True
+
+    __hash__ = float.__hash__
+
+
 def test_widen_args_deep_tuple_tree_without_recursion_limit():
     deep = (0,)
     for _ in range(5000):
@@ -169,6 +195,8 @@ def test_widened_shapes_report_shapes():
     assert ArgShape.TUPLE_TREE in widened_shapes(SPECS["expectiminimax"])[0]
     assert widened_shapes(SPECS["convex_hull"]) == {0: {ArgShape.TUPLE_ROWS}}
     assert ArgShape.INT_STR in widened_shapes(SPECS["count_each"])[0]
+    assert ArgShape.INT_FLOAT in widened_shapes(SPECS["count_each"])[0]
+    assert widened_shapes(SPECS["min_pair_diff"]) == {0: {ArgShape.FLAT, ArgShape.INT_FLOAT}}
 
 
 def test_widen_str_keeps_order_and_equality():
@@ -404,6 +432,19 @@ def test_int_guard_text_int_str():
     assert not _int_str_guard([(1,), "a"])
     assert not _int_str_guard((1, "a"))
     assert not _int_str_guard([1, _Text("a")])
+
+
+def _int_float_guard(value) -> bool:
+    return eval(_int_guard([("t", {ArgShape.INT_FLOAT})]), {}, {"t": value})
+
+
+def test_int_guard_text_int_float():
+    assert _int_float_guard([1, 0.5, True, NAN])
+    assert _int_float_guard([])
+    assert not _int_float_guard([1, 0.5, "a"])
+    assert not _int_float_guard([(1,), 0.5])
+    assert not _int_float_guard((1, 0.5))
+    assert not _int_float_guard([1, _Real(0.5)])
 
 
 def test_int_guard_text_tuple_tree():
@@ -646,3 +687,18 @@ def test_falsification_mixed_rewrite_differs_beside_strings():
     cex, kind, _checked = widened_difference(oracle_count_each, str_blind, spec, BUDGET)
     assert kind is Widening.TUPLE
     assert any(type(v) is str for v in cex.args[0])
+
+
+def test_falsification_mixed_rewrite_differs_beside_floats():
+    # wrong only where a widened int item sits beside a float
+    def float_blind(a):
+        if any(type(v) is float for v in a) and any(type(v) is tuple for v in a):
+            return [1] * len(a)
+        return oracle_count_each(a)
+
+    spec = SPECS["count_each"]
+    control, _kind, _n = widened_difference(oracle_count_each, oracle_count_each, spec, BUDGET)
+    assert control is None
+    cex, kind, _checked = widened_difference(oracle_count_each, float_blind, spec, BUDGET)
+    assert kind is Widening.TUPLE
+    assert any(type(v) is float for v in cex.args[0])
