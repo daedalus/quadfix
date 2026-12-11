@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 183 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 185 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -182,6 +182,8 @@ two ways:
 | `LongestUnique` | `unique_sliding` / `unique_left_back_decoy` | last = latest position of each character, the window has no repeat and its left edge is minimal, best = oracle on every prefix, termination |
 | `ContainerWater` | `container_two_pointer` (int path) / `container_move_taller_decoy` (`ContainerWater_decoy.cfg`), `container_width_decoy` (`ContainerWater_width_decoy.cfg`) | every pair with an end outside `[l, r]` is no better than best, best is some pair's area, output = oracle, termination |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
+| `StdioGuard` | `save_stdio` / `restore_stdio` (`targets.py`) around each user call / no guard (`StdioGuard_decoy.cfg`), copies at the lowest free fds (`StdioGuard_lowcopy_decoy.cfg`), copy never renewed (`StdioGuard_norenew_decoy.cfg`) | between calls every fd the harness set names its file and every stream object is the harness's, restore never `dup2`s from a closed copy, during a call each copy names the file saved for its fd, termination; the harness may move fds between calls (pytest capture), the call may close, repoint or rebind any of fds 0-2 |
+| `CallOutcome` | how a user call's end becomes a behaviour (`trace_run`, `run_safe`, `_run_module`, `analyze_program`) / `except Exception` (`CallOutcome_decoy.cfg`), import not recording `SystemExit` (`CallOutcome_halfrun_decoy.cfg`), `except BaseException` (`CallOutcome_baseexception_decoy.cfg`) | no call ends quadfix but Ctrl-C, a module loads only if its top level returned, the k-th behaviour classifies the k-th call's end, Ctrl-C is never a behaviour, termination |
 | `PowerSwap` | `power_swap_pairs_rolling`, `power_swap_ordered_rolling` / `power_swap_pairs_stale_decoy` (`PowerSwap_decoy.cfg`), `power_swap_ordered_no_diagonal_decoy` (`PowerSwap_diagonal_decoy.cfg`), `power_swap_ordered_once_decoy` (`PowerSwap_once_decoy.cfg`) | the list holds `k ** x` for every `k` above `x` while a row is walked, the running product = `x ** y`, count = the swapping pairs visited so far, count = the pair oracle and `n + 2 * count` = the ordered oracle at the end, termination; one step per list advance, per row entry and per `x`; the diagonal decoy of `power_swap_pairs` (`y` from `x`) is a plain scan, checked in Python |
 | `FallingPathSum` | `falling_deque` / `falling_deque_decoy` (`FallingPathSum_decoy.cfg`) | the deque holds earlier columns in increasing order with strictly increasing `dp` values, its front is the minimum of the last three columns above, `ndp` holds the best sums ending in the current row, output = oracle, termination |
 | `ZArray` | `z_function` / `z_nocap_decoy` (`ZArray_decoy.cfg`) | every stored z = longest common prefix with the prefix, successful comparisons ≤ n, output = oracle, termination |
@@ -206,12 +208,21 @@ two ways:
 covers every 3 × 3 candidate space, every candidate order and every choice of
 failing input.
 
+`StdioGuard` and `CallOutcome` model the `--run` harness, not a replacement: what
+a call into user code may do to the process (close or repoint fds 0-2, rebind
+`sys.stdout`, `sys.exit()`, Ctrl-C) and what the harness must still hold after it.
+Each decoy is a bug that shipped or a near miss; its regression tests are in
+`tests/test_stdio_guard.py` and `tests/test_user_exit.py`. Not modelled:
+`os._exit()`, signals, a call reaching the guard's own copies near the fd limit.
+
 ```bash
 cd formal/tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config NearestStack.cfg NearestStack.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config WindowDeque.cfg WindowDeque.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config HistogramStack.cfg HistogramStack.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cegis.cfg Cegis.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config StdioGuard.cfg StdioGuard.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config CallOutcome.cfg CallOutcome.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TwoSum.cfg TwoSum.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Unique.cfg Unique.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config FilterNotin.cfg FilterNotin.tla
