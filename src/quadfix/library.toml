@@ -9519,6 +9519,7 @@ def subset_sum_rec(arr, required_sum):
 name = "subset_sum_dp"
 spec = "subset_sum"
 decoy = false
+prefer = true
 src = '''
 def subset_sum_dp(arr, required_sum):
     if required_sum < 0:
@@ -9544,6 +9545,91 @@ def subset_sum_greedy_decoy(arr, required_sum):
         if 0 <= x <= remaining:
             remaining -= x
     return remaining == 0
+'''
+
+# Reachable sums as a set pruned to required_sum: cost follows the number of
+# distinct sums, not the target's magnitude, so a huge target costs nothing.
+[[impl]]
+name = "subset_sum_sparse"
+spec = "subset_sum"
+decoy = false
+src = '''
+def subset_sum_sparse(arr, required_sum):
+    if required_sum < 0:
+        return False
+    sums = {0}
+    for x in arr:
+        if x >= 0:
+            sums |= {s + x for s in sums if s + x <= required_sum}
+    return required_sum in sums
+'''
+
+# Meet in the middle: distinct sums of each half, then one lookup per left sum.
+# About 2^(n/2) sums per side instead of 2^n paths, and no target-sized state.
+[[impl]]
+name = "subset_sum_mitm"
+spec = "subset_sum"
+decoy = false
+src = '''
+def subset_sum_mitm(arr, required_sum):
+    if required_sum < 0:
+        return False
+    items = [x for x in arr if x >= 0]
+    half = len(items) // 2
+
+    def sums_of(part):
+        sums = {0}
+        for x in part:
+            sums |= {s + x for s in sums if s + x <= required_sum}
+        return sums
+
+    right = sums_of(items[half:])
+    return any(required_sum - s in right for s in sums_of(items[:half]))
+'''
+
+# Sparse sums that let an element repeat (unbounded fill): [2] for 4 is False
+# (one 2), not True (2 + 2).
+[[impl]]
+name = "subset_sum_sparse_reuse_decoy"
+spec = "subset_sum"
+decoy = true
+src = '''
+def subset_sum_sparse_reuse_decoy(arr, required_sum):
+    if required_sum < 0:
+        return False
+    sums = {0}
+    for x in arr:
+        if x <= 0:
+            continue
+        for s in sorted(sums):
+            t = s + x
+            while t <= required_sum:
+                sums.add(t)
+                t += x
+    return required_sum in sums
+'''
+
+# Meet in the middle without the empty subset on the right: [] for 0 is True
+# (the empty subset), not False.
+[[impl]]
+name = "subset_sum_mitm_nonempty_decoy"
+spec = "subset_sum"
+decoy = true
+src = '''
+def subset_sum_mitm_nonempty_decoy(arr, required_sum):
+    if required_sum < 0:
+        return False
+    items = [x for x in arr if x >= 0]
+    half = len(items) // 2
+
+    def sums_of(part):
+        sums = {0}
+        for x in part:
+            sums |= {s + x for s in sums if s + x <= required_sum}
+        return sums
+
+    right = sums_of(items[half:]) - {0}
+    return any(required_sum - s in right for s in sums_of(items[:half]))
 '''
 
 # ---- is_isomorphic -------------------------------------------------------

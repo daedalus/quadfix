@@ -171,3 +171,78 @@ def test_growth_slow_quadratic_fast_linear():
     fast = measure_growth(lib("subset_sum_dp"), spec, [50, 100, 200, 400])
     assert slow.label == "~n^2"
     assert fast.label == "~n"
+
+
+# -- sparse sums and meet in the middle ----------------------------------------
+SPARSE_IMPLS = ["subset_sum_sparse", "subset_sum_mitm"]
+BIG = 10**12
+
+
+def brute(arr, target):
+    # independent of the library and of the oracle: every mask by hand
+    return any(
+        sum(x for i, x in enumerate(arr) if mask >> i & 1) == target
+        for mask in range(1 << len(arr))
+    )
+
+
+@pytest.mark.parametrize("name", SPARSE_IMPLS)
+def test_sparse_impls_match_brute_force_on_huge_values(name):
+    # values near 10**12: the bitset DP would need a 10**12-bit integer
+    arr = [BIG + 7 * i * i for i in range(9)] + [3, 5, 11]
+    reachable = sum(arr[i] for i in (0, 3, 4, 9, 11))
+    fn = lib(name)
+    assert brute(arr, reachable) is True
+    assert fn(arr, reachable) is True
+    for target in (reachable + 1, reachable - 1, reachable + 2):
+        assert fn(arr, target) is brute(arr, target), target
+    assert fn(arr, 0) is True
+    assert fn(arr, BIG * 100) is False
+
+
+@pytest.mark.parametrize("name", SPARSE_IMPLS)
+def test_sparse_impls_edge_cases(name):
+    fn = lib(name)
+    assert fn([], 0) is True
+    assert fn([], 1) is False
+    assert fn([5], -1) is False  # negative target
+    assert fn([0, 0, 0], 0) is True
+    assert fn([0, 0, 0], 1) is False
+    assert fn([7, 7, 7], 14) is True  # all equal
+    assert fn([7, 7, 7], 21) is True
+    assert fn([7, 7, 7], 22) is False
+    assert fn([True, True], 2) is True  # True == 1
+    assert fn([2], 4) is False  # an element is used at most once
+
+
+# -- falsification: each decoy is kept for a reason ----------------------------
+def test_sparse_decoys_fail_on_their_counterexamples():
+    # reuse: one 2 cannot make 4
+    assert lib("subset_sum_sparse_reuse_decoy")([2], 4) is True
+    assert acl.oracle_is_sum_subset([2], 4) is False
+    # the empty subset: sums to 0 on its own
+    assert lib("subset_sum_mitm_nonempty_decoy")([], 0) is False
+    assert acl.oracle_is_sum_subset([], 0) is True
+
+
+# -- adversarial: a split point between equal halves must not lose a pair -------
+@pytest.mark.parametrize("n", range(0, 9))
+def test_mitm_every_target_at_every_length(n):
+    arr = [3, 3, 5, 8, 8, 13, 21, 21][:n]
+    fn = lib("subset_sum_mitm")
+    for target in range(sum(arr) + 2):
+        assert fn(arr, target) is brute(arr, target), (arr, target)
+
+
+# -- growth: linear on the fixed-target worst shape, and still the DP wins ------
+@pytest.mark.parametrize("name", SPARSE_IMPLS)
+def test_growth_sparse_impls_linear(name):
+    spec = acl.SPECS[SPEC]
+    assert measure_growth(lib(name), spec, [50, 100, 200, 400]).label == "~n"
+
+
+def test_run_still_rewrites_to_the_bitset_dp(tmp_path):
+    out = tmp_path / "fast.py"
+    report = acl.analyze_program("t.py", SOURCE_RECURSIVE, opts(rewrite=str(out)))
+    origin = report["functions"][0]["dynamic"]["replacement"]["origin"]
+    assert origin == "library subset_sum_dp"

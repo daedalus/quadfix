@@ -469,7 +469,7 @@ report gives the largest length that was fully proved.
 | `binary_search` | first index of `t` in the sorted (non-decreasing) list `a`, or `-1` if absent | bisect-left bracket halving (library); O(log n) |
 | `max_non_adjacent_sum` | maximum sum over subsets with no two adjacent (empty subset allowed) | two-variable sweep: best with last taken / skipped (library); O(n) |
 | `word_break` | whether `s` segments into one or more dictionary words (reuse allowed; words non-empty) | reachable-position jumps by dictionary words (library); O(n · words) |
-| `subset_sum` | whether some subset of `arr` sums to `required_sum` (elements and `required_sum` ≥ 0; empty subset sums to 0) | achievable sums as bits of one integer, masked to the target (library); O(n) bitset steps |
+| `subset_sum` | whether some subset of `arr` sums to `required_sum` (elements and `required_sum` ≥ 0; empty subset sums to 0) | achievable sums as bits of one integer, masked to the target (library); O(n) bitset steps; `subset_sum_sparse` (reachable-sum set) and `subset_sum_mitm` (two half-sets, one lookup per sum) are library alternatives for huge targets |
 | `is_isomorphic` | whether `s` and `t` have the same pattern of equalities (`s[i] == s[j]` iff `t[i] == t[j]`) | two dicts: the character map and its inverse (library); O(n) |
 | `h_index` | largest `h` such that at least `h` papers have ≥ `h` citations (citations ≥ 0) | sort, then scan from the largest citation down (library); O(n) after the sort, `timed` |
 | `optimal_merge_cost` | least total cost of merging all files pairwise (a merge costs the sum of the two sizes; sizes ≥ 0) | heap of sizes: repeatedly merge the two smallest (library); O(n log n) |
@@ -645,7 +645,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `binary_search`: last occurrence instead of the first ([1, 1] for 1 gives 1, not 0).
 - `max_non_adjacent_sum`: largest-first greedy ([5, 9, 6] takes 9, optimum 5 + 6 = 11).
 - `word_break`: longest-word-first greedy ("aaaa" with ["aaa", "aa"] strands the last "a": False, not True).
-- `subset_sum`: largest-first greedy fit ([6, 5, 5] for 10 takes 6 and strands 4: False, not True).
+- `subset_sum`: largest-first greedy fit ([6, 5, 5] for 10 takes 6 and strands 4: False, not True); sparse sums that let an element repeat (`[2]` for 4 is False, not True); meet in the middle without the empty subset on one side (`[]` for 0 is True, not False).
 - `is_isomorphic`: forward map only, no inverse check ("ab" / "aa" gives True, not False).
 - `h_index`: strict `<` in the sorted scan ([1, 1] falls through to 2, not 1).
 - `optimal_merge_cost`: merge neighbouring pairs in the given order ([1, 2, 3, 4] merges (1+2) and (3+4) first: 20, not 19).
