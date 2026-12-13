@@ -355,6 +355,8 @@ HAND = [
     ("three_sum", ([0, 0, 0, 0],), [(0, 0, 0)]),  # duplicates count once
     ("rod_cutting", ([1, 5, 8, 9], 4), 10),  # two pieces of 2: 5 + 5; uncut is 9
     ("rod_cutting", ([1, 5, 8, 9], 0), 0),  # the empty rod sells for nothing
+    ("max_square_remainder", (4,), 8),  # Euler 120: even a, a(a - 2)
+    ("max_square_remainder", (7,), 42),  # Euler 120: odd a, a(a - 1)
 ]
 
 

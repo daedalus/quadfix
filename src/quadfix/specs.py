@@ -3370,6 +3370,12 @@ def rod_cutting_worst(n, rng):
     return [([1 + i * i for i in range(n // 2)], n // 2)]
 
 
+def oracle_max_square_remainder(a):
+    # the largest remainder of (a-1)^n + (a+1)^n over n >= 1 (Euler 120):
+    # 3 gives 6, 5 gives 20, 7 gives 42; n = 1..2a + 1 covers the period
+    return max(((a - 1) ** n + (a + 1) ** n) % (a * a) for n in range(1, 2 * a + 2))
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6229,5 +6235,16 @@ SPECS: dict[str, Spec] = {
         # taken job, O(n^2); denser shapes are exponential
         lambda n, rng: [([[0, k + 1, k + 1] for k in range(n)],)],
         ProofDomain(nested=True),
+    ),
+    "max_square_remainder": Spec(
+        "max_square_remainder",
+        1,
+        "largest remainder of (a-1)^n + (a+1)^n mod a^2 over n >= 1 (a >= 3)",
+        oracle_max_square_remainder,
+        # the pow scan runs about a^2 steps per a: 60 stays inside the identify budget
+        lambda: ((a,) for a in range(3, 61)),
+        lambda rng: [(rng.randint(3, 70),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

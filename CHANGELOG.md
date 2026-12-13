@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `max_square_remainder` problem (Euler 120): the largest remainder of `(a-1)^n + (a+1)^n` mod `a^2` over `n >= 1` for `a >= 3`. Reference `max_square_remainder_scan`, the three-argument `pow` scan over `n < a^2`, O(a²). Replacement `max_square_remainder_formula`, the closed form `2a⌊(a-1)/2⌋` (`a(a-1)` odd, `a(a-2)` even), O(1). Decoy `max_square_remainder_floor_decoy`, the wrong floor `2a⌊a/2⌋` (4 gives 16, not 8). `--prove` reports `unsupported` (range over `a*a`), never vacuous. TLA+ model `MaxSquareRemainder` with a decoy cfg
 - Counterexample store hardening: per-spec bounded (64, oldest dropped) with O(1) dedupe instead of an unbounded list scanned linearly; entries snapshot their arguments and carry a `repro` expression; same `record_counterexample` / `counterexamples_for` API
 - Wider CEGIS sketch holes for `two_pointer` (wrong area scores), `bitset` (shift and extract variants) and `merge_scan` (all four comparisons, droppable tails), so each family has falsifiable wrong fillings; tests pin the correct filling per family and one wrong hole that must fail
 - `weighted_interval_scheduling` problem: `weighted_interval_scheduling_rec` (include/skip recursion) to `weighted_interval_scheduling_dp` (sort by finish + bisect, O(n log n)); decoys `_earliest_finish_decoy`, `_strict_decoy`. TLA+ model `WeightedIntervalScheduling` with a decoy cfg

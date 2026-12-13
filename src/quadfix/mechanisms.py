@@ -119,6 +119,7 @@ SPEC_MECHANISM = {
     "right_triangle_count": ALGEBRAIC_IDENTITY,
     "max_window_product": RUNNING_STATE,
     "power_of_two_with_prefix": ALGEBRAIC_IDENTITY,
+    "max_square_remainder": ALGEBRAIC_IDENTITY,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

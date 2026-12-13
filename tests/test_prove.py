@@ -988,6 +988,11 @@ EULER_UNSUPPORTED = [
         "power_of_two_with_prefix_str",
         "power_of_two_with_prefix_from_one_decoy",
     ),
+    (
+        "max_square_remainder",
+        "max_square_remainder_scan",
+        "max_square_remainder_floor_decoy",
+    ),
 ]
 
 
