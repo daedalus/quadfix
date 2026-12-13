@@ -1624,6 +1624,27 @@ def oracle_activity_selection(activities):
     return best
 
 
+def oracle_min_rotation(s):
+    # index of the lexicographically smallest rotation, the smallest index on a tie
+    # (a rotation repeats when s is periodic): "ba" -> 1, "aa" -> 0, "" -> 0
+    return min(range(len(s)), key=lambda i: s[i:] + s[:i], default=0)
+
+
+def oracle_weighted_interval_scheduling(jobs):
+    # largest total profit of pairwise non-overlapping jobs [start, finish, profit);
+    # touching is allowed: [0, 1, 1], [0, 2, 5] gives 5, [0, 1, 1], [1, 2, 1] gives 2
+    best = 0
+    for mask in range(1 << len(jobs)):
+        chosen = [jobs[i] for i in range(len(jobs)) if mask >> i & 1]
+        if all(
+            not (s1 < f2 and s2 < f1)
+            for i, (s1, f1, _p1) in enumerate(chosen)
+            for s2, f2, _p2 in chosen[i + 1 :]
+        ):
+            best = max(best, sum(p for _s, _f, p in chosen))
+    return best
+
+
 def oracle_missing_number(a):
     # the one value of 0..len(a) absent from a: [0, 2] gives 1
     present = set(a)
@@ -2529,6 +2550,17 @@ def activity_selection_cases(rng: random.Random) -> list[tuple]:
             s = rng.randint(0, 6)
             acts.append([s, s + rng.randint(1, 4)])
         cases.append((acts,))
+    return cases
+
+
+def weighted_interval_scheduling_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        jobs = []
+        for _ in range(rng.randint(0, 8)):
+            s = rng.randint(0, 6)
+            jobs.append([s, s + rng.randint(1, 4), rng.randint(0, 9)])
+        cases.append((jobs,))
     return cases
 
 
@@ -6155,6 +6187,47 @@ SPECS: dict[str, Spec] = {
         # exponential in n, so the growth shape halves it (as the cubic
         # references do), the DP is quadratic
         rod_cutting_worst,
+        ProofDomain(nested=True),
+    ),
+    "min_rotation": Spec(
+        "min_rotation",
+        1,
+        "index of the lexicographically smallest rotation of a string, the smallest index on a tie",
+        oracle_min_rotation,
+        lambda: (("".join(t),) for n in range(9) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        # one repeated letter: every rotation ties, so each comparison reads the whole string
+        lambda n, rng: [("a" * n,), ("a" * (n - 1) + "b",)],
+        ProofDomain(nested=True),
+        timed=True,
+    ),
+    "weighted_interval_scheduling": Spec(
+        "weighted_interval_scheduling",
+        1,
+        "largest total profit of pairwise non-overlapping jobs [start, finish, profit);"
+        " touching is allowed",
+        oracle_weighted_interval_scheduling,
+        lambda: (
+            ([list(j) for j in subset],)
+            for k in range(4)
+            for subset in itertools.combinations(
+                (
+                    (0, 1, 1),
+                    (0, 2, 5),
+                    (1, 2, 3),
+                    (0, 3, 2),
+                    (1, 3, 4),
+                    (2, 3, 1),
+                ),
+                k,
+            )
+        ),
+        weighted_interval_scheduling_cases,
+        # every job starts at 0: the include/skip recursion pays a linear skip chain per
+        # taken job, O(n^2); denser shapes are exponential
+        lambda n, rng: [([[0, k + 1, k + 1] for k in range(n)],)],
         ProofDomain(nested=True),
     ),
 }

@@ -14661,3 +14661,171 @@ def rod_cutting_uncut_decoy(prices, n):
         return 0
     return prices[n - 1]
 '''
+
+# ---- min_rotation --------------------------------------------------------
+# Compare every rotation with the best so far: O(n) comparisons of O(n) strings.
+[[impl]]
+name = "min_rotation_all"
+spec = "min_rotation"
+decoy = false
+src = '''
+def min_rotation_all(s):
+    best = 0
+    for i in range(1, len(s)):
+        if s[i:] + s[:i] < s[best:] + s[:best]:
+            best = i
+
+    return best
+'''
+
+# Two candidates i < j and a match length k: on a mismatch the loser and the k positions
+# after it cannot start the smallest rotation, so one pointer jumps past them. O(n).
+[[impl]]
+name = "min_rotation_two_pointer"
+spec = "min_rotation"
+decoy = false
+src = '''
+def min_rotation_two_pointer(s):
+    n = len(s)
+    i, j, k = 0, 1, 0
+    while i < n and j < n and k < n:
+        a = s[(i + k) % n]
+        b = s[(j + k) % n]
+        if a == b:
+            k += 1
+            continue
+
+        if a > b:
+            i += k + 1
+        else:
+            j += k + 1
+
+        if i == j:
+            j += 1
+
+        k = 0
+
+    return min(i, j)
+'''
+
+# Two pointers that return the larger candidate when every rotation ties: "aa" returns 1, not 0.
+[[impl]]
+name = "min_rotation_last_tie_decoy"
+spec = "min_rotation"
+decoy = true
+src = '''
+def min_rotation_last_tie_decoy(s):
+    n = len(s)
+    i, j, k = 0, 1, 0
+    while i < n and j < n and k < n:
+        a = s[(i + k) % n]
+        b = s[(j + k) % n]
+        if a == b:
+            k += 1
+            continue
+
+        if a > b:
+            i += k + 1
+        else:
+            j += k + 1
+
+        if i == j:
+            j += 1
+
+        k = 0
+
+    return max(i, j) if n and k == n else min(i, j)
+'''
+
+# Smallest suffix instead of smallest rotation: "aa" returns 1, not 0.
+[[impl]]
+name = "min_rotation_suffix_decoy"
+spec = "min_rotation"
+decoy = true
+src = '''
+def min_rotation_suffix_decoy(s):
+    return min(range(len(s)), key=lambda i: s[i:], default=0)
+'''
+
+# ---- weighted_interval_scheduling ----------------------------------------
+# Include/skip recursion over the jobs sorted by start, no sharing between states: every
+# job is re-decided from every path that reaches it.
+[[impl]]
+name = "weighted_interval_scheduling_rec"
+spec = "weighted_interval_scheduling"
+decoy = false
+src = '''
+def weighted_interval_scheduling_rec(jobs):
+    ordered = sorted(jobs)
+
+    def rec(i, last):
+        if i == len(ordered):
+            return 0
+
+        best = rec(i + 1, last)
+        s, f, p = ordered[i]
+        if last is None or s >= last:
+            cand = p + rec(i + 1, f)
+            if cand > best:
+                best = cand
+
+        return best
+
+    return rec(0, None)
+'''
+
+# Sort by finish; best[i] is the optimum over the first i jobs. The last compatible job for
+# job i is found by bisect on the finish times: best[i + 1] = max(best[i], best[k] + p).
+[[impl]]
+name = "weighted_interval_scheduling_dp"
+spec = "weighted_interval_scheduling"
+decoy = false
+src = '''
+def weighted_interval_scheduling_dp(jobs):
+    import bisect
+
+    ordered = sorted(jobs, key=lambda j: j[1])
+    ends = [j[1] for j in ordered]
+    best = [0]
+    for i, (s, f, p) in enumerate(ordered):
+        k = bisect.bisect_right(ends, s, 0, i)
+        best.append(max(best[-1], best[k] + p))
+
+    return best[-1]
+'''
+
+# Earliest finish first, profit ignored: [0, 1, 1], [0, 2, 5] takes 1, not 5.
+[[impl]]
+name = "weighted_interval_scheduling_earliest_finish_decoy"
+spec = "weighted_interval_scheduling"
+decoy = true
+src = '''
+def weighted_interval_scheduling_earliest_finish_decoy(jobs):
+    total = 0
+    last = None
+    for s, f, p in sorted(jobs, key=lambda j: j[1]):
+        if last is None or s >= last:
+            total += p
+            last = f
+
+    return total
+'''
+
+# Touching jobs treated as overlapping (strict comparison): [0, 1, 1], [1, 2, 1] gives 1, not 2.
+[[impl]]
+name = "weighted_interval_scheduling_strict_decoy"
+spec = "weighted_interval_scheduling"
+decoy = true
+src = '''
+def weighted_interval_scheduling_strict_decoy(jobs):
+    import bisect
+
+    ordered = sorted(jobs, key=lambda j: j[1])
+    ends = [j[1] for j in ordered]
+    best = [0]
+    for i, (s, f, p) in enumerate(ordered):
+        k = bisect.bisect_left(ends, s, 0, i)
+        best.append(max(best[-1], best[k] + p))
+
+    return best[-1]
+'''

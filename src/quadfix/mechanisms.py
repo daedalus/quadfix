@@ -150,6 +150,7 @@ SPEC_MECHANISM = {
     "merge_intervals": REORDER,
     "merge_two_sorted_lists": RUNNING_STATE,
     "min_pair_diff": REORDER,
+    "min_rotation": RUNNING_STATE,
     "min_shifted": RUNNING_STATE,
     "min_subarray_len": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
@@ -195,6 +196,7 @@ SPEC_MECHANISM = {
     "unique": INDEXED_STATE,
     "unique_intersection": INDEXED_STATE,
     "valid_parentheses": MONOTONIC,
+    "weighted_interval_scheduling": REORDER,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
 }

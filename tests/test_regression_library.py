@@ -187,6 +187,10 @@ HAND = [
     ("min_coins", ([2], 3), -1),  # impossible
     ("activity_selection", ([[0, 10], [1, 2], [3, 4]],), 2),  # the two short ones
     ("activity_selection", ([[1, 2], [2, 3]],), 2),  # touching is compatible
+    ("weighted_interval_scheduling", ([[1, 3, 5], [2, 4, 6], [3, 5, 2]],), 7),  # first + third
+    ("weighted_interval_scheduling", ([[0, 1, 1], [0, 2, 5]],), 5),  # profit beats earliest finish
+    ("min_rotation", ("baba",), 1),  # abab starts at index 1
+    ("min_rotation", ("aa",), 0),  # every rotation ties: the smallest index
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

@@ -523,6 +523,24 @@ def test_activity_selection_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+@pytest.mark.parametrize(
+    "spec, good, decoy",
+    [
+        ("min_rotation", "min_rotation_two_pointer", "min_rotation_suffix_decoy"),
+        (
+            "weighted_interval_scheduling",
+            "weighted_interval_scheduling_dp",
+            "weighted_interval_scheduling_strict_decoy",
+        ),
+    ],
+)
+def test_backlog_specs_proof_reports_unsupported_not_vacuous(spec, good, decoy):
+    # strings and lists of jobs have no prover domain: never a vacuous equivalence
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.nested
+    assert acl.prove_equivalent(lib(good), lib(decoy), domain, 5).status == "unsupported"
+
+
 def test_power_swap_pairs_proof_reports_unsupported_not_vacuous():
     # range(1, n + 1) needs a concrete n: never a vacuous equivalence that hides the decoys
     domain = acl.SPECS["power_swap_pairs"].proof_domain
