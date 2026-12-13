@@ -1238,6 +1238,25 @@ def oracle_mulmod(a, b, m):
     return result
 
 
+def oracle_tree_eval(leaves, tables):
+    # value of the root of a full binary tree in heap order (node i has children 2i+1 and 2i+2;
+    # the last len(leaves) nodes are the leaves): a node is tables[i][left][right]
+    internal = len(tables)
+
+    def value(i):
+        if i >= internal:
+            return leaves[i - internal]
+        return tables[i][value(2 * i + 1)][value(2 * i + 2)]
+
+    return value(0)
+
+
+def oracle_clean_interpolation_sum(coeffs, x, tau, p):
+    # p(x) mod P for the polynomial sum(coeffs[k] * x^k), P an odd prime and len(coeffs) < P: the
+    # value that minus the sum of p(w^j * tau + x) over j = 1..P-1 recovers whatever tau is
+    return sum(c * pow(x, k, p) for k, c in enumerate(coeffs)) % p
+
+
 def oracle_daily_temperatures(a):
     # for each i, how many days until a strictly greater value; 0 if none: [2, 1, 3] gives [2, 1, 0]
     n = len(a)
@@ -3202,6 +3221,67 @@ def oracle_falling_path_sum(c):
         if total < best:
             best = total
     return best
+
+
+def tree_eval_exhaustive():
+    # k = 2: every table on one internal node, five table kinds on every node of height 2
+    tables_2x2 = [[[a, b], [c, d]] for a, b, c, d in itertools.product((0, 1), repeat=4)]
+    kinds = (tables_2x2[6], tables_2x2[1], tables_2x2[3], tables_2x2[5], tables_2x2[15])
+    yield ([0], [])
+    yield ([1], [])
+    for leaves in itertools.product((0, 1), repeat=2):
+        for table in tables_2x2:
+            yield (list(leaves), [table])
+    for leaves in itertools.product((0, 1), repeat=4):
+        for trio in itertools.product(kinds, repeat=3):
+            yield (list(leaves), list(trio))
+
+
+def tree_eval_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        k = rng.randint(1, 4)
+        count = 1 << rng.randint(0, 4)
+        leaves = [rng.randrange(k) for _ in range(count)]
+        tables = [
+            [[rng.randrange(k) for _ in range(k)] for _ in range(k)] for _ in range(count - 1)
+        ]
+        cases.append((leaves, tables))
+    return cases
+
+
+def tree_eval_worst(n, rng):
+    # n leaves rounded down to a power of two (at most 1024), every node xor
+    count = 1 << min(max(n.bit_length() - 1, 0), 10)
+    xor = [[0, 1], [1, 0]]
+    return [([i % 2 for i in range(count)], [xor] * (count - 1))]
+
+
+def clean_interpolation_exhaustive():
+    for p, max_len in ((3, 2), (5, 3), (7, 2)):
+        for length in range(max_len + 1):
+            for coeffs in itertools.product(range(p), repeat=length):
+                for x in range(p):
+                    for tau in range(p):
+                        yield (list(coeffs), x, tau, p)
+
+
+def clean_interpolation_cases(rng: random.Random) -> list[tuple]:
+    primes = (3, 5, 7, 11, 13, 17, 19, 23, 101)
+    cases = []
+    for _ in range(200):
+        p = rng.choice(primes)
+        coeffs = [rng.randrange(p) for _ in range(rng.randint(0, p - 1))]
+        cases.append((coeffs, rng.randrange(p), rng.randrange(p), p))
+    return cases
+
+
+def clean_interpolation_worst(n, rng):
+    # the smallest odd prime above n + 1, so a degree n - 1 polynomial fits
+    p = n + 2
+    while p % 2 == 0 or any(p % d == 0 for d in range(3, int(p**0.5) + 1, 2)):
+        p += 1
+    return [([rng.randrange(p) for _ in range(n)], 3, 5, p)]
 
 
 SPECS: dict[str, Spec] = {
@@ -5961,5 +6041,29 @@ SPECS: dict[str, Spec] = {
         ProofDomain(nested=True),
         # str(2^j) costs O(j) inside a C builtin: the line count misses it
         timed=True,
+    ),
+    "tree_eval": Spec(
+        "tree_eval",
+        2,
+        "value of the root of a full binary tree in heap order: leaves (a power of two of them) and one k x k table per internal node, a node being tables[i][left][right]",
+        oracle_tree_eval,
+        tree_eval_exhaustive,
+        tree_eval_cases,
+        # n leaves (a power of two), every node xor: re-checking both children before using
+        # them calls each child twice per node, 4^h = n^2 calls; one bottom-up pass is linear
+        tree_eval_worst,
+        ProofDomain(nested=True),
+    ),
+    "clean_interpolation_sum": Spec(
+        "clean_interpolation_sum",
+        4,
+        "p(x) mod P for the coefficient list p (constant term first, fewer than P of them) and an odd prime P, however the junk value tau is chosen",
+        oracle_clean_interpolation_sum,
+        clean_interpolation_exhaustive,
+        clean_interpolation_cases,
+        # degree n - 1 over a prime just above n: P - 1 evaluations of an n-term polynomial
+        # (n^2 steps) against one Horner pass
+        clean_interpolation_worst,
+        ProofDomain(nested=True),
     ),
 }

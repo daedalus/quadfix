@@ -553,6 +553,8 @@ report gives the largest length that was fully proved.
 | `mult` | `x * y` for `y >= 0`, by repeated addition | `x * y` (library); `y <= 0` gives 0. The quarter-square identity `((x + y)^2 - (x - y)^2) / 4` is also verified, but `x * y` stays the ranked replacement |
 | `powmod` | `base^exponent mod modulus`, `exponent >= 0`, `modulus >= 1` | three-argument `pow` (library); O(log exponent) |
 | `mulmod` | `a * b mod m`, `b >= 0`, `m >= 1`, by repeated addition | `a * b % m` (library); double-and-add over the bits of `b` is also verified, O(log b) |
+| `tree_eval` | root value of a full binary tree in heap order: `leaves` and one `k × k` table per internal node (`tables[i][left][right]`); the tree-evaluation problem | one bottom-up pass over an array of node values (library); the recursion that re-checks both children before using them calls each child twice per node, `4^h = n²` for `n` leaves |
+| `clean_interpolation_sum` | `p(x) mod P` for a coefficient list (fewer than `P`) and an odd prime `P`, recovered as minus the sum of `p(ωʲ·τ + x)` over the `P − 1` powers of a primitive root `ω`, whatever the junk value `τ` is (the clean-computation identity of the Cook–Mertz tree-evaluation algorithm) | one Horner pass at `x` (library); `P − 1` Horner passes is `O(n²)` |
 | `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (library); O(n) |
 | `valid_parentheses` | is a string over `()[]{}` properly nested | stack of openers (library); the repeated-`replace` form is O(n^2) |
 | `first_missing_positive` | smallest integer >= 1 not in the list | hash set on exact ints (library); the `while k in a` form is O(n^2) |
@@ -729,6 +731,8 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `mult`: low bit read after the shift (`mult(1, 1)` gives 0); loop one addition short (`mult(2, 1)` gives 0).
 - `powmod`: `1` never reduced (`powmod(2, 0, 1)` gives 1); one multiply short (`powmod(2, 1, 5)` gives 1).
 - `mulmod`: double-and-add with the sum never reduced (`mulmod(2, 3, 3)` gives 3); low bit read after the shift (`mulmod(1, 1, 5)` gives 0).
+- `tree_eval`: left and right child swapped in the table lookup (leaves `[0, 1]` under the table `[[0, 0], [1, 1]]` give 1, not 0); one table per level instead of one per node (`[0, 0, 1, 1]` under XOR, XOR, LEFT gives 0, not 1).
+- `clean_interpolation_sum`: the sum without the minus sign (`[1]` over `P = 3` gives 2, not 1); one root of unity too few (the term for `ω^(P−1) = 1` dropped).
 - `daily_temperatures`: equal values counted as greater (`[0, 0]` gives `[1, 0]`); looking left instead of right (`[0, 1]` gives `[0, 0]`).
 - `valid_parentheses`: counting each kind and ignoring order (`")("` gives `True`); no emptiness test at the end (`"("` gives `True`).
 - `first_missing_positive`: counting the distinct positive items (`[2]` gives 2, not 1); searching from 0 (`[]` gives 0).

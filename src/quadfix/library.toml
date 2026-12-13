@@ -14331,3 +14331,148 @@ def power_of_two_with_prefix_from_one_decoy(L, n, limit):
 
     return -1
 '''
+
+# ---- tree_eval -------------------------------------------------------------
+# Check both children before using them, then evaluate them again for the
+# table lookup: four child calls per node, 4^h = n^2 calls for n leaves.
+[[impl]]
+name = "tree_eval_recheck"
+spec = "tree_eval"
+decoy = false
+src = '''
+def tree_eval_recheck(leaves, tables):
+    internal = len(tables)
+
+    def value(i):
+        if i >= internal:
+            return leaves[i - internal]
+        if value(2 * i + 1) is None or value(2 * i + 2) is None:
+            return None
+        return tables[i][value(2 * i + 1)][value(2 * i + 2)]
+
+    return value(0)
+'''
+
+# Node values in one array, internal nodes from the last to the root: every
+# node is read from its two children once, O(n).
+[[impl]]
+name = "tree_eval_bottom_up"
+spec = "tree_eval"
+decoy = false
+src = '''
+def tree_eval_bottom_up(leaves, tables):
+    internal = len(tables)
+    values = [0] * internal + list(leaves)
+    for i in range(internal - 1, -1, -1):
+        values[i] = tables[i][values[2 * i + 1]][values[2 * i + 2]]
+    return values[0]
+'''
+
+# Left and right child swapped in the lookup: leaves [0, 1] under the table
+# [[0, 0], [1, 1]] are 0, the swap gives 1.
+[[impl]]
+name = "tree_eval_swapped_decoy"
+spec = "tree_eval"
+decoy = true
+src = '''
+def tree_eval_swapped_decoy(leaves, tables):
+    internal = len(tables)
+    values = [0] * internal + list(leaves)
+    for i in range(internal - 1, -1, -1):
+        values[i] = tables[i][values[2 * i + 2]][values[2 * i + 1]]
+    return values[0]
+'''
+
+# One table per level (the first of the level) instead of one per node: on
+# four leaves with different tables on the two lower nodes the answer changes.
+[[impl]]
+name = "tree_eval_level_table_decoy"
+spec = "tree_eval"
+decoy = true
+src = '''
+def tree_eval_level_table_decoy(leaves, tables):
+    values = list(leaves)
+    start = len(values) // 2 - 1
+    while len(values) > 1:
+        table = tables[start]
+        values = [table[values[j]][values[j + 1]] for j in range(0, len(values), 2)]
+        start = (start - 1) // 2
+    return values[0]
+'''
+
+# ---- clean_interpolation_sum ----------------------------------------------
+# Minus the sum of p(w^j * tau + x) over every power of a primitive root w:
+# P - 1 Horner passes over the n coefficients, n^2 steps (the powers of w
+# annihilate every tau term, so tau never reaches the answer).
+[[impl]]
+name = "clean_interp_roots"
+spec = "clean_interpolation_sum"
+decoy = false
+src = '''
+def clean_interp_roots(coeffs, x, tau, p):
+    root = next(g for g in range(2, p) if len({pow(g, k, p) for k in range(1, p)}) == p - 1)
+    total = 0
+    power = 1
+    for _ in range(p - 1):
+        power = power * root % p
+        y = (power * tau + x) % p
+        value = 0
+        for c in reversed(coeffs):
+            value = (value * y + c) % p
+        total = (total - value) % p
+    return total
+'''
+
+# One Horner pass at x: tau never matters, O(n).
+[[impl]]
+name = "clean_interp_horner"
+spec = "clean_interpolation_sum"
+decoy = false
+src = '''
+def clean_interp_horner(coeffs, x, tau, p):
+    value = 0
+    for c in reversed(coeffs):
+        value = (value * x + c) % p
+    return value
+'''
+
+# The sum without the minus sign: [1] over P = 3 gives 2 (= -1), not 1.
+[[impl]]
+name = "clean_interp_nosign_decoy"
+spec = "clean_interpolation_sum"
+decoy = true
+src = '''
+def clean_interp_nosign_decoy(coeffs, x, tau, p):
+    root = next(g for g in range(2, p) if len({pow(g, k, p) for k in range(1, p)}) == p - 1)
+    total = 0
+    power = 1
+    for _ in range(p - 1):
+        power = power * root % p
+        y = (power * tau + x) % p
+        value = 0
+        for c in reversed(coeffs):
+            value = (value * y + c) % p
+        total = (total + value) % p
+    return total
+'''
+
+# One root of unity too few (P - 2 terms, the last power w^(P-1) = 1 dropped):
+# [1] over P = 3 gives 2 (= -1), not 1.
+[[impl]]
+name = "clean_interp_short_decoy"
+spec = "clean_interpolation_sum"
+decoy = true
+src = '''
+def clean_interp_short_decoy(coeffs, x, tau, p):
+    root = next(g for g in range(2, p) if len({pow(g, k, p) for k in range(1, p)}) == p - 1)
+    total = 0
+    power = 1
+    for _ in range(p - 2):
+        power = power * root % p
+        y = (power * tau + x) % p
+        value = 0
+        for c in reversed(coeffs):
+            value = (value * y + c) % p
+        total = (total - value) % p
+    return total
+'''

@@ -394,6 +394,24 @@ def test_minimum_cost_path_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_tree_eval_proof_reports_unsupported_not_vacuous():
+    # a list of tables has no prover domain: never a vacuous proof
+    domain = acl.SPECS["tree_eval"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("tree_eval_bottom_up"), lib("tree_eval_swapped_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_clean_interpolation_sum_proof_reports_unsupported_not_vacuous():
+    # a coefficient list with a modulus has no prover domain: never a vacuous proof
+    domain = acl.SPECS["clean_interpolation_sum"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(
+        lib("clean_interp_horner"), lib("clean_interp_nosign_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_longest_palindromic_subsequence_proof_reports_unsupported_not_vacuous():
     # a string argument has no prover domain: never a vacuous proof
     domain = acl.SPECS["longest_palindromic_subsequence_length"].proof_domain

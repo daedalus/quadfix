@@ -295,6 +295,8 @@ HAND = [
     ("mult", (3, 4), 12),
     ("powmod", (3, 4, 5), 1),  # 81 mod 5
     ("mulmod", (3, 4, 5), 2),  # 12 mod 5
+    ("tree_eval", ([0, 1], [[[0, 0], [1, 1]]]), 0),  # table[left][right], not swapped
+    ("clean_interpolation_sum", ([3, 2, 1], 4, 2, 7), 6),  # 3 + 8 + 16 = 27 mod 7
     ("sub_mod", (3, 10), 1),
     ("sub_divmod", (3, 10), (3, 1)),
     ("legendre", (2, 7), 1),  # 3^2 = 9 = 2 mod 7
