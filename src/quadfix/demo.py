@@ -9,7 +9,17 @@ from collections import defaultdict
 
 from .air import extract_air, mutate, normalized_hash, raw_hash, render, ts_parse
 from .cegis import SKETCHES, cegis
-from .common import COMPENSATED_SUM_SINCE, FAILURES, check, run_safe, section, table
+from .common import (
+    COMPENSATED_SUM_SINCE,
+    COUNTEREXAMPLES,
+    FAILURES,
+    check,
+    counterexamples_for,
+    record_counterexample,
+    run_safe,
+    section,
+    table,
+)
 from .growth import Growth, bound_rank, measure_growth
 from .library import LIBRARY_SOURCES, Impl
 from .signatures import behaviour_signature
@@ -78,6 +88,23 @@ def run_demo(argv: list[str]) -> int:
             f"set-rewrite={run_safe(decoy, (case,))[1]!r:11} "
             f"guarded={run_safe(guarded, (case,))[1]!r}"
         )
+
+    # The counterexample store: every decoy's minimal failure is recorded,
+    # and the verified implementations must replay them cleanly (known-bad
+    # inputs are checked before any fresh case is generated).
+    for impl in library:
+        cex = verdicts[impl.name]
+        if impl.decoy and cex is not None and not cex.note:
+            record_counterexample(impl.spec, cex.args, cex.expected, f"decoy {impl.name}")
+    for impl in library:
+        if impl.decoy:
+            continue
+        for bad_args, expected in counterexamples_for(impl.spec):
+            check(
+                run_safe(impl.fn, bad_args) == ("ok", expected),
+                f"{impl.name} must pass the recorded counterexample {bad_args!r}",
+            )
+    print(f"  counterexample store: {len(COUNTEREXAMPLES)} recorded, replayed clean")
 
     # ------------------------------------------------------------------ 3
     section("3. AIR - static structure and bounds (tree-sitter)")
@@ -223,6 +250,10 @@ def run_demo(argv: list[str]) -> int:
             "max_profit",
             "max_subarray_ninf",
             "pair_count_diff",
+            # the two-pointer, bitset-state and merge-scan families
+            "container_water",
+            "subset_sum",
+            "merge_two_sorted_lists",
         }
         # sum() is a plain running total before 3.12, so the running sketch is exact
         | ({"prefix_sums"} if sys.version_info < COMPENSATED_SUM_SINCE else set()),

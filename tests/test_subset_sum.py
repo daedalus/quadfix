@@ -157,7 +157,7 @@ def test_run_rewrites_the_recursion_to_the_bitset_dp(tmp_path):
     report = acl.analyze_program("t.py", SOURCE_RECURSIVE, opts(rewrite=str(out)))
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
-    assert dyn["replacement"]["origin"] == "library subset_sum_dp"
+    assert dyn["replacement"]["origin"] == "synthesized by CEGIS"  # the bitset-state sketch
     namespace = namespace_of(out.read_text())
     assert namespace["can"]([6, 5, 5], 10) is True
     assert namespace["can"]([2, 4, 6, 8], 5) is False
@@ -241,8 +241,8 @@ def test_growth_sparse_impls_linear(name):
     assert measure_growth(lib(name), spec, [50, 100, 200, 400]).label == "~n"
 
 
-def test_run_still_rewrites_to_the_bitset_dp(tmp_path):
+def test_run_still_rewrites_to_a_bitset_form(tmp_path):
     out = tmp_path / "fast.py"
     report = acl.analyze_program("t.py", SOURCE_RECURSIVE, opts(rewrite=str(out)))
     origin = report["functions"][0]["dynamic"]["replacement"]["origin"]
-    assert origin == "library subset_sum_dp"
+    assert origin == "synthesized by CEGIS"  # the bitset-state sketch, not the library DP

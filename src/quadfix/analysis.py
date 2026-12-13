@@ -28,7 +28,16 @@ from .air import (
     ts_walk,
 )
 from .cegis import SKETCHES, cegis
-from .common import CALL_ERRORS, copy_args, is_unknown, load, same_behaviour
+from .common import (
+    CALL_ERRORS,
+    copy_args,
+    counterexamples_for,
+    is_unknown,
+    load,
+    record_counterexample,
+    run_safe,
+    same_behaviour,
+)
 from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
@@ -108,6 +117,7 @@ def identify(
                 notes.append(f"{spec.name}: {over}")
                 break
             if not same_behaviour(got, ("ok", expected)):
+                record_counterexample(spec.name, args, expected, "identify")
                 notes.append(f"not {spec.name}: {Counterexample(args, expected, got)}")
                 break
             checked += 1
@@ -1025,10 +1035,27 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     dyn["int_guard"] = f"replacement differs on {kind.value} items: {cex}; those keep the original"
 
 
+def replay_stored(fn: Callable, spec_name: str) -> Counterexample | None:
+    """First stored counterexample of this spec, from any stage, that fn still
+    fails. Rewrite re-verification replays the known-bad inputs before the
+    full case set, so a regression found anywhere is caught first."""
+    for args, expected in counterexamples_for(spec_name):
+        got = run_safe(fn, args)
+        if not same_behaviour(got, ("ok", expected)):
+            return Counterexample(args, expected, got)
+    return None
+
+
 def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, opts) -> dict:
     """Check one rewritten function: spec tests, growth, and with --prove
     equivalence to the ORIGINAL function (translation validation)."""
-    cex, checked = SPECS[spec_name].verify(fn)
+    cex = replay_stored(fn, spec_name)
+    if cex is not None:
+        checked = 0
+    else:
+        cex, checked = SPECS[spec_name].verify(fn)
+        if cex is not None and not cex.note:
+            record_counterexample(spec_name, cex.args, cex.expected, "rewrite verification")
     growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
     entry = dict(
         function=qualname,

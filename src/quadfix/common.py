@@ -8,8 +8,40 @@ import inspect
 import itertools
 from collections import deque
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
 FAILURES: list[str] = []
+
+
+@dataclass
+class StoredCounterexample:
+    """A known-bad input with its oracle value, kept for later stages to
+    replay before they generate fresh cases (identification mismatches, decoy
+    failures, rewrite re-verification diffs)."""
+
+    spec: str
+    args: tuple
+    expected: object
+    source: str  # the stage that found it, e.g. "identify" / "decoy <name>"
+
+    def __str__(self) -> str:
+        shown = ", ".join(repr(a) for a in self.args)
+        return f"{self.spec}({shown}) = {self.expected!r} [{self.source}]"
+
+
+COUNTEREXAMPLES: list[StoredCounterexample] = []
+
+
+def record_counterexample(spec: str, args: tuple, expected: object, source: str) -> None:
+    """Remember a failing input; identify() records one per spec it rejects."""
+    entry = StoredCounterexample(spec, args, expected, source)
+    if entry not in COUNTEREXAMPLES:
+        COUNTEREXAMPLES.append(entry)
+
+
+def counterexamples_for(spec: str) -> list[tuple]:
+    """(args, expected) recorded for this spec, from any stage."""
+    return [(e.args, e.expected) for e in COUNTEREXAMPLES if e.spec == spec]
 
 
 def check(cond: bool, message: str) -> None:
