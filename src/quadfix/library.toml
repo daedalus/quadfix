@@ -14476,3 +14476,188 @@ def clean_interp_short_decoy(coeffs, x, tau, p):
         total = (total - value) % p
     return total
 '''
+
+# ---- rabin_karp (substring_all impls) ------------------------------------
+# Rolling hash over the text: one multiply-subtract per step, compare on hash
+# equality only after verifying the slice (hash collisions make a verify-less
+# variant a decoy below). O(n + m) expected; non-str input keeps the scan.
+[[impl]]
+name = "substr_rolling"
+spec = "substring_all"
+decoy = false
+src = '''
+def substr_rolling(text, pat):
+    if text.__class__ is not str or pat.__class__ is not str:
+        return [i for i in range(len(text) - len(pat) + 1) if text[i : i + len(pat)] == pat]
+    n, m = len(text), len(pat)
+    if m == 0:
+        return list(range(n + 1))
+    if m > n:
+        return []
+    base, modulus = 256, 1000003
+    pat_hash = 0
+    win_hash = 0
+    for k in range(m):
+        pat_hash = (pat_hash * base + ord(pat[k])) % modulus
+        win_hash = (win_hash * base + ord(text[k])) % modulus
+    result = []
+    shift = pow(base, m - 1, modulus)
+    for i in range(n - m + 1):
+        if win_hash == pat_hash and text[i : i + m] == pat:
+            result.append(i)
+        if i + m < n:
+            win_hash = ((win_hash - ord(text[i]) * shift) * base + ord(text[i + m])) % modulus
+    return result
+'''
+
+# Hash collision treated as a match without the slice verify: text "aa",
+# pat "ab" collides under base 1 mod 2, giving [0, 1] instead of [].
+[[impl]]
+name = "substr_hash_decoy"
+spec = "substring_all"
+decoy = true
+src = '''
+def substr_hash_decoy(text, pat):
+    n, m = len(text), len(pat)
+    if m == 0:
+        return list(range(n + 1))
+    if m > n:
+        return []
+    base, modulus = 1, 2
+    pat_hash = 0
+    win_hash = 0
+    for k in range(m):
+        pat_hash = (pat_hash * base + ord(pat[k])) % modulus
+        win_hash = (win_hash * base + ord(text[k])) % modulus
+    result = []
+    shift = pow(base, m - 1, modulus)
+    for i in range(n - m + 1):
+        if win_hash == pat_hash:
+            result.append(i)
+        if i + m < n:
+            win_hash = ((win_hash - ord(text[i]) * shift) * base + ord(text[i + m])) % modulus
+    return result
+'''
+
+# ---- three_sum -------------------------------------------------------------
+# Every triple of positions, sorted for the deduplication: O(n^3) loops.
+[[impl]]
+name = "three_sum_triples"
+spec = "three_sum"
+decoy = false
+src = '''
+def three_sum_triples(a):
+    n = len(a)
+    out = []
+    seen = set()
+    for i in range(n):
+        for j in range(i + 1, n):
+            for k in range(j + 1, n):
+                t = tuple(sorted((a[i], a[j], a[k])))
+                if sum(t) == 0 and t not in seen:
+                    seen.add(t)
+                    out.append(t)
+    return sorted(out)
+'''
+
+# Sort the distinct values, then walk y from each x with a two-pointer z: the
+# pair scan is linear per x, O(n^2) overall, matching the lis_length tier.
+# lo may reach hi: a value with two copies in a can pair with itself.
+[[impl]]
+name = "three_sum_sorted"
+spec = "three_sum"
+decoy = false
+src = '''
+def three_sum_sorted(a):
+    values = sorted(set(a))
+    out = []
+    for i, x in enumerate(values):
+        lo, hi = i, len(values) - 1
+        while lo <= hi:
+            y, z = values[lo], values[hi]
+            total = x + y + z
+            if total < 0:
+                lo += 1
+            elif total > 0:
+                hi -= 1
+            else:
+                if a.count(x) >= 1 + (x == y) + (x == z) and (
+                    y == x or a.count(y) >= 1 + (y == z)
+                ):
+                    out.append((x, y, z))
+                lo += 1
+                hi -= 1
+    return out
+'''
+
+# No deduplication of the value triples: [0, 0, 0, 0] reports (0, 0, 0)
+# twice (the two-pointer scans every position pair), not once.
+[[impl]]
+name = "three_sum_dup_decoy"
+spec = "three_sum"
+decoy = true
+src = '''
+def three_sum_dup_decoy(a):
+    s = sorted(a)
+    out = []
+    for i, x in enumerate(s):
+        lo, hi = i + 1, len(s) - 1
+        while lo < hi:
+            y, z = s[lo], s[hi]
+            total = x + y + z
+            if total < 0:
+                lo += 1
+            elif total > 0:
+                hi -= 1
+            else:
+                out.append((x, y, z))
+                lo += 1
+                hi -= 1
+    return out
+'''
+
+# ---- rod_cutting -----------------------------------------------------------
+# Recompute every prefix from scratch, like sum(a[:i+1]) per i: each length
+# L gets its own DP over 1..L, sum L^2 = O(n^3) lines (the naive recursion is
+# exponential and unmeasurable; it stays a surface form in the tests).
+[[impl]]
+name = "rod_cutting_recompute"
+spec = "rod_cutting"
+decoy = false
+src = '''
+def rod_cutting_recompute(prices, n):
+    result = 0
+    for length in range(1, n + 1):
+        best = [0] * (length + 1)
+        for total in range(1, length + 1):
+            best[total] = max(best[total - k] + prices[k - 1] for k in range(1, total + 1))
+        result = best[length]
+    return result
+'''
+
+# Bottom-up DP over the total length, every prefix the max over its last cut:
+# O(n^2) lines, one array, no recursion.
+[[impl]]
+name = "rod_cutting_dp"
+spec = "rod_cutting"
+decoy = false
+src = '''
+def rod_cutting_dp(prices, n):
+    best = [0] * (n + 1)
+    for total in range(1, n + 1):
+        best[total] = max(best[total - k] + prices[k - 1] for k in range(1, total + 1))
+    return best[n]
+'''
+
+# Never cut: sell the whole rod at prices[n - 1]: [1, 5, 8, 9], n = 4 gives
+# 9, not 10 (the two-piece cut 2 + 2).
+[[impl]]
+name = "rod_cutting_uncut_decoy"
+spec = "rod_cutting"
+decoy = true
+src = '''
+def rod_cutting_uncut_decoy(prices, n):
+    if n == 0:
+        return 0
+    return prices[n - 1]
+'''

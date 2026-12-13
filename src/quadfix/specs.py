@@ -3284,6 +3284,60 @@ def clean_interpolation_worst(n, rng):
     return [([rng.randrange(p) for _ in range(n)], 3, 5, p)]
 
 
+def oracle_three_sum(a):
+    # every value triple x <= y <= z from three distinct positions with
+    # x + y + z == 0, each distinct value triple once; [] when there is
+    # none. A value may repeat while its copies exist in a. The values of
+    # a must be orderable.
+    counts = {v: a.count(v) for v in set(a)}
+    values = sorted(counts)
+    return [
+        (x, y, z)
+        for i, x in enumerate(values)
+        for y in values[i:]
+        for z in values[values.index(y) :]
+        # each value needs its own position, plus one for each equal neighbour
+        if counts[x] >= 1 + (x == y) + (x == z)
+        and (y == x or counts[y] >= 1 + (y == z))
+        and x + y + z == 0
+    ]
+
+
+def three_sum_worst(n, rng):
+    # every value distinct and positive (n // 4 of them, as the cubic references
+    # halve n): no triple sums to 0, so the sort + two-pointer scan walks every
+    # pair and the triple loop walks all C(n, 3) of them
+    return [(list(range(1, n // 4 + 2)),)]
+
+
+def oracle_rod_cutting(prices, n):
+    # best revenue of a rod of total length n (n >= 0) cut into pieces, each
+    # piece length k sold at prices[k - 1]; the empty rod sells for 0.
+    # From the definition: max over compositions of n of the summed prices.
+    best = [0]
+    for total in range(1, n + 1):
+        best.append(max(best[total - k] + prices[k - 1] for k in range(1, total + 1)))
+    return best[n]
+
+
+def rod_cutting_cases(rng: random.Random) -> list[tuple]:
+    # prices 1..9 (positive, distinct enough to bite), n up to 12: both the
+    # recursion and the DP stay inside the identify line budget
+    cases = []
+    for _ in range(300):
+        length = rng.randint(0, 12)
+        prices = [rng.randint(1, 9) for _ in range(length)]
+        cases.append((prices, rng.randint(0, length)))
+    return cases
+
+
+def rod_cutting_worst(n, rng):
+    # prices that grow with the piece length, n rounded to the shape: the
+    # naive-with-retry recursion is exponential in n, so the growth shape
+    # halves it (as range_lcm_sum and right_triangle_count do for cubics)
+    return [([1 + i * i for i in range(n // 2)], n // 2)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6064,6 +6118,43 @@ SPECS: dict[str, Spec] = {
         # degree n - 1 over a prime just above n: P - 1 evaluations of an n-term polynomial
         # (n^2 steps) against one Horner pass
         clean_interpolation_worst,
+        ProofDomain(nested=True),
+    ),
+    "three_sum": Spec(
+        "three_sum",
+        1,
+        "every value triple x <= y <= z from three distinct positions with "
+        "x + y + z == 0, each distinct value triple once",
+        oracle_three_sum,
+        # lengths 0..4: 781 cases, enough for every count-guard shape; the
+        # random 300 carry the longer lists, and identify() stays fast for the
+        # arity-1 walk of unidentified functions
+        lambda: ((a,) for a in lists((-2, -1, 0, 1, 2), 0, 4)),
+        lambda rng: [
+            ([rng.randint(-6, 6) for _ in range(rng.randint(0, 12))],) for _ in range(300)
+        ],
+        # distinct positive values: no triple sums to 0, so the sort + two-pointer
+        # scan walks every pair and the triple loop walks all triples
+        three_sum_worst,
+        ProofDomain(nonneg=True),
+    ),
+    "rod_cutting": Spec(
+        "rod_cutting",
+        2,
+        "best revenue of a rod of length n cut into pieces, each piece k sold "
+        "at prices[k - 1] (the empty rod sells for 0)",
+        oracle_rod_cutting,
+        lambda: (
+            (list(p), n)
+            for length in range(5)
+            for p in itertools.product((1, 2, 3, 4), repeat=length)
+            for n in range(length + 1)
+        ),
+        rod_cutting_cases,
+        # prices that grow with the piece length: the retry recursion is
+        # exponential in n, so the growth shape halves it (as the cubic
+        # references do), the DP is quadratic
+        rod_cutting_worst,
         ProofDomain(nested=True),
     ),
 }

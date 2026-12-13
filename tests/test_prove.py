@@ -412,6 +412,23 @@ def test_clean_interpolation_sum_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_three_sum_proof_reports_unsupported_not_vacuous():
+    # nonneg domain fills the arity; hashing for the value set is outside the
+    # prover (as for mode): an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["three_sum"].proof_domain
+    assert domain.nonneg and not domain.nested
+    p = acl.prove_equivalent(lib("three_sum_sorted"), lib("three_sum_dup_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_rod_cutting_proof_reports_unsupported_not_vacuous():
+    # a (prices list, n) pair is nested for the prover: never a vacuous proof
+    domain = acl.SPECS["rod_cutting"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("rod_cutting_dp"), lib("rod_cutting_uncut_decoy"), domain, 5)
+    assert p.status == "unsupported"
+
+
 def test_longest_palindromic_subsequence_proof_reports_unsupported_not_vacuous():
     # a string argument has no prover domain: never a vacuous proof
     domain = acl.SPECS["longest_palindromic_subsequence_length"].proof_domain

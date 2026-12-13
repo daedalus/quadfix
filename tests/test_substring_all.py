@@ -148,3 +148,63 @@ def test_z_function_wins_on_a_long_near_match():
     t_fast = time.perf_counter() - t0
     assert got == expected
     assert t_fast < t_slow
+
+
+# -- rabin_karp impls: rolling hash with verify, collision decoy ---------------
+def test_rolling_hash_matches_oracle_on_random_pairs():
+    import random
+
+    rng = random.Random(19)
+    for _ in range(400):
+        text = "".join(rng.choice("ab") for _ in range(rng.randint(0, 60)))
+        pat = "".join(rng.choice("ab") for _ in range(rng.randint(0, 5)))
+        expected = acl.oracle_substring_all(text, pat)
+        assert lib("substr_rolling")(text, pat) == expected, (text, pat)
+
+
+def test_rolling_hash_handles_collisions_by_verifying():
+    # base 1 mod 2 makes every equal-length window hash alike: only the slice
+    # verify keeps substr_rolling exact
+    assert lib("substr_rolling")("aa", "ab") == []
+    assert lib("substr_rolling")("aa", "bb") == []
+    assert acl.oracle_substring_all("aa", "ab") == []
+
+
+def test_hash_collision_decoy_fails_on_its_counterexample():
+    # hash equality treated as a match without the slice verify: ('aa', 'bb')
+    # collides under base 1 mod 2, reporting [0] instead of []
+    assert lib("substr_hash_decoy")("aa", "bb") == [0]
+    assert acl.oracle_substring_all("aa", "bb") == []
+
+
+def test_rolling_hash_non_str_input_keeps_the_scan():
+    # the same fallback as substr_zfunc: non-str inputs take the slice scan
+    got = lib("substr_rolling")(b"abab", b"ab")
+    assert got == [0, 2]
+
+
+def test_run_identifies_a_rabin_karp_user_form():
+    source = (
+        "def rabin_karp(text, pat):\n"
+        "    n, m = len(text), len(pat)\n"
+        "    if m == 0:\n"
+        "        return list(range(n + 1))\n"
+        "    if m > n:\n"
+        "        return []\n"
+        "    base, modulus = 256, 1000003\n"
+        "    ph = wh = 0\n"
+        "    for k in range(m):\n"
+        "        ph = (ph * base + ord(pat[k])) % modulus\n"
+        "        wh = (wh * base + ord(text[k])) % modulus\n"
+        "    out = []\n"
+        "    shift = pow(base, m - 1, modulus)\n"
+        "    for i in range(n - m + 1):\n"
+        "        if wh == ph and text[i : i + m] == pat:\n"
+        "            out.append(i)\n"
+        "        if i + m < n:\n"
+        "            wh = ((wh - ord(text[i]) * shift) * base + ord(text[i + m])) % modulus\n"
+        "    return out\n"
+    )
+    report = acl.analyze_program("t.py", source, opts())
+    fn = next(f for f in report["functions"] if f["name"] == "rabin_karp")
+    assert fn["dynamic"]["identified_as"] == SPEC

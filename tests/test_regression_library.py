@@ -347,6 +347,10 @@ HAND = [
     ("min_subarray_len", ([2, 3, 1, 2, 4, 3], 7), 2),  # [4, 3]
     ("first_unique", ([2, 3, 2, 1, 3],), 3),
     ("expectiminimax", ([((1, [3, 0]), (1, [1, 2]))],), Fraction(1, 2)),  # max(avg(min, min))
+    ("three_sum", ([-1, 0, 1, 2, -1, -4],), [(-1, -1, 2), (-1, 0, 1)]),  # distinct value triples
+    ("three_sum", ([0, 0, 0, 0],), [(0, 0, 0)]),  # duplicates count once
+    ("rod_cutting", ([1, 5, 8, 9], 4), 10),  # two pieces of 2: 5 + 5; uncut is 9
+    ("rod_cutting", ([1, 5, 8, 9], 0), 0),  # the empty rod sells for nothing
 ]
 
 
