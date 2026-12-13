@@ -357,6 +357,8 @@ HAND = [
     ("rod_cutting", ([1, 5, 8, 9], 0), 0),  # the empty rod sells for nothing
     ("max_square_remainder", (4,), 8),  # Euler 120: even a, a(a - 2)
     ("max_square_remainder", (7,), 42),  # Euler 120: odd a, a(a - 1)
+    ("triple_with_sum", (12,), (3, 4, 5)),  # Euler 9: the 3-4-5 perimeter
+    ("triple_with_sum", (1000,), (200, 375, 425)),  # Euler 9: the perimeter-1000 answer
 ]
 
 

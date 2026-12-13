@@ -3376,6 +3376,17 @@ def oracle_max_square_remainder(a):
     return max(((a - 1) ** n + (a + 1) ** n) % (a * a) for n in range(1, 2 * a + 2))
 
 
+def oracle_triple_with_sum(n):
+    # the lexicographically smallest integer right triangle a < b < c with perimeter n
+    # (Euler 9): 12 gives (3, 4, 5), 1000 gives (200, 375, 425)
+    for a in range(1, n):
+        for b in range(a + 1, n):
+            c = n - a - b
+            if c > b and a * a + b * b == c * c:
+                return (a, b, c)
+    return None
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6244,6 +6255,18 @@ SPECS: dict[str, Spec] = {
         # the pow scan runs about a^2 steps per a: 60 stays inside the identify budget
         lambda: ((a,) for a in range(3, 61)),
         lambda rng: [(rng.randint(3, 70),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "triple_with_sum": Spec(
+        "triple_with_sum",
+        1,
+        "the lexicographically smallest integer right triangle a < b < c with perimeter n,"
+        " none if none exists",
+        oracle_triple_with_sum,
+        # the pair scan runs about n^2 / 2 lines: 60 stays inside the identify budget
+        lambda: ((n,) for n in range(-3, 61)),
+        lambda rng: [(rng.randint(-20, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),

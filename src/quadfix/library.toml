@@ -14881,3 +14881,65 @@ src = '''
 def max_square_remainder_floor_decoy(a):
     return 2 * a * (a // 2)
 '''
+
+# ---- triple_with_sum ------------------------------------------------------
+# Euler p9: every pair a < b with c = n - a - b tested for a^2 + b^2 = c^2 and
+# c > b, O(n^2).
+[[impl]]
+name = "triple_with_sum_pairs"
+spec = "triple_with_sum"
+decoy = false
+src = '''
+def triple_with_sum_pairs(n):
+    for a in range(1, n):
+        for b in range(a + 1, n):
+            c = n - a - b
+            if c > b and a * a + b * b == c * c:
+                return (a, b, c)
+
+    return None
+'''
+
+# c = n - a - b in a^2 + b^2 = c^2 gives b = n (n - 2a) / (2 (n - a)): one
+# candidate b for each a < n / 3, kept when the division is exact and b > a, O(n).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "triple_with_sum_formula"
+spec = "triple_with_sum"
+decoy = false
+src = '''
+def triple_with_sum_formula(n):
+    if type(n) is not int:
+        for a in range(1, n):
+            for b in range(a + 1, n):
+                c = n - a - b
+                if c > b and a * a + b * b == c * c:
+                    return (a, b, c)
+
+        return None
+
+    for a in range(1, n // 3 + 1):
+        num, den = n * (n - 2 * a), 2 * (n - a)
+        if num % den == 0 and num // den > a:
+            return (a, num // den, n - a - num // den)
+
+    return None
+'''
+
+# The last triple, not the first: the scan keeps every hit and returns the one
+# with the largest a (60 gives (15, 20, 25), not (10, 24, 26); 12 still gives
+# (3, 4, 5)).
+[[impl]]
+name = "triple_with_sum_last_decoy"
+spec = "triple_with_sum"
+decoy = true
+src = '''
+def triple_with_sum_last_decoy(n):
+    best = None
+    for a in range(1, n // 3 + 1):
+        num, den = n * (n - 2 * a), 2 * (n - a)
+        if num % den == 0 and num // den > a:
+            best = (a, num // den, n - a - num // den)
+
+    return best
+'''

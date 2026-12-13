@@ -993,6 +993,7 @@ EULER_UNSUPPORTED = [
         "max_square_remainder_scan",
         "max_square_remainder_floor_decoy",
     ),
+    ("triple_with_sum", "triple_with_sum_pairs", "triple_with_sum_last_decoy"),
 ]
 
 
