@@ -281,7 +281,10 @@ SKETCHES = [
             "init": ["0", "float('-inf')"],
             "keep": [
                 "max(best, min(a[i], a[j]) * (j - i))",
+                "max(best, max(a[i], a[j]) * (j - i))",
                 "max(best, (a[i] + a[j]) * (j - i))",
+                "max(best, min(a[i], a[j]) * (j - i + 1))",
+                "min(best, min(a[i], a[j]) * (j - i))",
             ],
             "cmp": ["<", "<=", ">", ">="],
             "advance": ["i += 1", "j -= 1"],
@@ -292,20 +295,20 @@ SKETCHES = [
     Sketch(
         "bitset",
         {
-            "shift": ["x"],
+            "shift": ["x", "x + 1"],
             "mask": ["(1 << (t + 1)) - 1", "-1"],
-            "extract": [">> t"],
+            "extract": [">> t", ">> (t + 1)"],
         },
         bitset_template,
     ),
     Sketch(
         "merge_scan",
         {
-            "cmp": ["<", "<="],
+            "cmp": ["<", "<=", ">", ">="],
             "take_a": ["a[i]"],
             "take_b": ["b[j]"],
-            "drain_a": ["a[i:]"],
-            "drain_b": ["b[j:]"],
+            "drain_a": ["a[i:]", "[]"],
+            "drain_b": ["b[j:]", "[]"],
         },
         merge_scan_template,
     ),

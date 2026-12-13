@@ -13,7 +13,7 @@ from dataclasses import dataclass
 FAILURES: list[str] = []
 
 
-@dataclass
+@dataclass(frozen=True)
 class StoredCounterexample:
     """A known-bad input with its oracle value, kept for later stages to
     replay before they generate fresh cases (identification mismatches, decoy
@@ -22,26 +22,73 @@ class StoredCounterexample:
     spec: str
     args: tuple
     expected: object
-    source: str  # the stage that found it, e.g. "identify" / "decoy <name>"
+    source: str  # the stage that found it, e.g. "identify" / "decoy <n>"
 
     def __str__(self) -> str:
         shown = ", ".join(repr(a) for a in self.args)
         return f"{self.spec}({shown}) = {self.expected!r} [{self.source}]"
 
+    @property
+    def repro(self) -> str:
+        return f"quadfix.SPECS[{self.spec!r}].oracle(*{self.args!r})"
 
-COUNTEREXAMPLES: list[StoredCounterexample] = []
+
+STORE_LIMIT = 64  # counterexamples kept per spec; the oldest go first (bounded memory)
+
+
+class CounterexampleStore:
+    """Per spec, an insertion-ordered dict keyed by the input's repr: O(1)
+    dedupe and lookup, at most STORE_LIMIT entries per spec. Iterates, counts
+    and clears like the list it replaces."""
+
+    def __init__(self, limit: int = STORE_LIMIT) -> None:
+        self.limit = limit
+        self._by_spec: dict[str, dict[str, StoredCounterexample]] = {}
+
+    def add(self, entry: StoredCounterexample) -> bool:
+        entries = self._by_spec.setdefault(entry.spec, {})
+        key = repr(entry.args)
+        if key in entries:
+            return False
+
+        entries[key] = entry
+        if len(entries) > self.limit:
+            del entries[next(iter(entries))]
+
+        return True
+
+    def for_spec(self, spec: str) -> list[StoredCounterexample]:
+        return list(self._by_spec.get(spec, {}).values())
+
+    def specs(self) -> list[str]:
+        return [name for name, entries in self._by_spec.items() if entries]
+
+    def __iter__(self):
+        for entries in self._by_spec.values():
+            yield from entries.values()
+
+    def __len__(self) -> int:
+        return sum(len(entries) for entries in self._by_spec.values())
+
+    def __contains__(self, entry: object) -> bool:
+        return isinstance(entry, StoredCounterexample) and entry in self.for_spec(entry.spec)
+
+    def clear(self) -> None:
+        self._by_spec.clear()
+
+
+COUNTEREXAMPLES = CounterexampleStore()
 
 
 def record_counterexample(spec: str, args: tuple, expected: object, source: str) -> None:
-    """Remember a failing input; identify() records one per spec it rejects."""
-    entry = StoredCounterexample(spec, args, expected, source)
-    if entry not in COUNTEREXAMPLES:
-        COUNTEREXAMPLES.append(entry)
+    """Remember a failing input (a snapshot: later mutation of args is not seen);
+    identify() records one per spec it rejects."""
+    COUNTEREXAMPLES.add(StoredCounterexample(spec, copy_args(args), expected, source))
 
 
 def counterexamples_for(spec: str) -> list[tuple]:
-    """(args, expected) recorded for this spec, from any stage."""
-    return [(e.args, e.expected) for e in COUNTEREXAMPLES if e.spec == spec]
+    """(args, expected) recorded for this spec, from any stage, oldest first."""
+    return [(e.args, e.expected) for e in COUNTEREXAMPLES.for_spec(spec)]
 
 
 def check(cond: bool, message: str) -> None:

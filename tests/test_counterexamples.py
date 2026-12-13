@@ -90,3 +90,41 @@ def test_bad_replacement_fails_the_replay():
 
     bad = analysis.replay_stored(decoy, "container_water")
     assert bad is not None
+
+
+# -- bounded, deduplicated, snapshotted ------------------------------------------------
+from quadfix.common import STORE_LIMIT, CounterexampleStore, StoredCounterexample  # noqa: E402
+
+
+def test_store_is_bounded_per_spec_and_drops_the_oldest():
+    store = CounterexampleStore(limit=3)
+    for i in range(10):
+        store.add(StoredCounterexample("s", (i,), i, "t"))
+    store.add(StoredCounterexample("other", (0,), 0, "t"))
+    assert [e.args for e in store.for_spec("s")] == [(7,), (8,), (9,)]
+    assert len(store) == 4 and store.specs() == ["s", "other"]
+    assert STORE_LIMIT >= 1
+
+
+def test_record_snapshots_mutable_args():
+    COUNTEREXAMPLES.clear()
+    args = ([1, 2],)
+    record_counterexample("two_sum", args, None, "identify")
+    args[0].append(3)
+    assert counterexamples_for("two_sum") == [(([1, 2],), None)]
+
+
+def test_repro_names_the_oracle():
+    entry = StoredCounterexample("min_rotation", ("aa",), 0, "t")
+    assert entry.repro == "quadfix.SPECS['min_rotation'].oracle(*('aa',))"
+    assert str(entry) == "min_rotation('aa') = 0 [t]"
+
+
+def test_store_behaves_like_the_list_it_replaces():
+    COUNTEREXAMPLES.clear()
+    assert len(COUNTEREXAMPLES) == 0 and list(COUNTEREXAMPLES) == []
+    record_counterexample("two_sum", ([1], 1), None, "identify")
+    (entry,) = list(COUNTEREXAMPLES)
+    assert entry in COUNTEREXAMPLES
+    COUNTEREXAMPLES.clear()
+    assert entry not in COUNTEREXAMPLES

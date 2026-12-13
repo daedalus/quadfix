@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Counterexample store hardening: per-spec bounded (64, oldest dropped) with O(1) dedupe instead of an unbounded list scanned linearly; entries snapshot their arguments and carry a `repro` expression; same `record_counterexample` / `counterexamples_for` API
+- Wider CEGIS sketch holes for `two_pointer` (wrong area scores), `bitset` (shift and extract variants) and `merge_scan` (all four comparisons, droppable tails), so each family has falsifiable wrong fillings; tests pin the correct filling per family and one wrong hole that must fail
 - `weighted_interval_scheduling` problem: `weighted_interval_scheduling_rec` (include/skip recursion) to `weighted_interval_scheduling_dp` (sort by finish + bisect, O(n log n)); decoys `_earliest_finish_decoy`, `_strict_decoy`. TLA+ model `WeightedIntervalScheduling` with a decoy cfg
 - `min_rotation` problem: `min_rotation_all` to `min_rotation_two_pointer` (O(n), timed); decoys `_last_tie_decoy`, `_suffix_decoy`. TLA+ model `MinRotation` with a decoy cfg
 - CEGIS sketch families `two_pointer` (converging ends, compare, advance one; synthesizes `container_water`'s max-area scan), `bitset` (reachable sums as bits of one integer; synthesizes the `subset_sum` DP shape, so that spec's replacement is now `synthesized by CEGIS`) and `merge_scan` (two cursors, pick the smaller side, drain the rest; synthesizes `merge_two_sorted_lists`). The sketch space grows 253 -> 321 candidates per spec

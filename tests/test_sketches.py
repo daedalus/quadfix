@@ -98,3 +98,58 @@ def test_new_sketches_keep_the_legacy_replacements_stable():
         assert result.solutions, spec  # still solved
         first = result.solutions[0].sketch
         assert first in ("frontier", "resolve", "running", "best", "index"), (spec, first)
+
+
+# falsification (Rule 23): the correct filling of each new family passes its spec (the
+# control, Rule 19), one wrong hole fails it
+def _filled(family, **holes):
+    sketch = next(s for s in SKETCHES if s.name == family)
+    return acl.load(sketch.template(holes), f"test:{family}")
+
+
+def test_correct_fillings_pass_and_wrong_holes_fail():
+    cases = {
+        "two_pointer": (
+            "container_water",
+            dict(
+                init="0",
+                keep="max(best, min(a[i], a[j]) * (j - i))",
+                cmp="<",
+                advance="i += 1",
+                retreat="j -= 1",
+            ),
+            dict(keep="min(best, min(a[i], a[j]) * (j - i))"),  # keeps the smallest area
+        ),
+        "bitset": (
+            "subset_sum",
+            dict(shift="x", mask="(1 << (t + 1)) - 1", extract=">> t"),
+            dict(extract=">> (t + 1)"),  # reads the bit above the target
+        ),
+        "merge_scan": (
+            "merge_two_sorted_lists",
+            dict(
+                cmp="<",
+                take_a="a[i]",
+                take_b="b[j]",
+                drain_a="a[i:]",
+                drain_b="b[j:]",
+            ),
+            dict(drain_a="[]"),  # the tail of a is dropped
+        ),
+    }
+    for family, (spec, good, wrong) in cases.items():
+        assert acl.SPECS[spec].verify(_filled(family, **good))[0] is None, family
+        assert acl.SPECS[spec].verify(_filled(family, **dict(good, **wrong)))[0] is not None, family
+
+
+# adversarial: a spec of the right arity but another function is not solved
+def test_new_families_do_not_solve_other_specs_of_their_arity():
+    for spec, family in (
+        ("two_sum", "bitset"),
+        ("two_sum", "merge_scan"),
+        ("min_coins", "bitset"),
+        ("max_profit", "two_pointer"),
+        ("three_sum", "two_pointer"),
+    ):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert family not in {s.sketch for s in result.solutions}, (spec, family)
