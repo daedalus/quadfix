@@ -151,6 +151,75 @@ def index_template(h: dict) -> str:
     )
 
 
+def two_pointer_template(h: dict) -> str:
+    """Two-pointer sketch: converging ends i < j over a; the compare decides
+    which end moves (i forward on one side, j back on the other, so the pair
+    always converges), the best value seen is kept. Covers the max-area /
+    sorted-pair family (container water) that today only exists as fixed
+    library code."""
+    return (
+        "\n".join(
+            [
+                "def synth(a):",
+                "    i, j = 0, len(a) - 1",
+                f"    best = {h['init']}",
+                "    while i < j:",
+                f"        best = {h['keep']}",
+                f"        if a[i] {h['cmp']} a[j]:",
+                f"            {h['advance']}",
+                "        else:",
+                f"            {h['retreat']}",
+                "    return best",
+            ]
+        )
+        + "\n"
+    )
+
+
+def bitset_template(h: dict) -> str:
+    """Bitset-state sketch: reachable sums as bits of one integer, folded over
+    the values, the target extracted at the end. Lets CEGIS synthesize the
+    subset-sum DP shape rather than only reading it from the library."""
+    return (
+        "\n".join(
+            [
+                "def synth(a, t):",
+                "    bits = 1",
+                "    for x in a:",
+                f"        bits = (bits | (bits << {h['shift']})) & {h['mask']}",
+                f"    return (bits {h['extract']}) & 1 == 1",
+            ]
+        )
+        + "\n"
+    )
+
+
+def merge_scan_template(h: dict) -> str:
+    """Merge-scan sketch: two cursors over sorted inputs, pick the smaller
+    side per step, drain the rest at the end. Covers the merge family
+    (merge_two_sorted_lists) that today only exists as fixed library code."""
+    return (
+        "\n".join(
+            [
+                "def synth(a, b):",
+                "    i = j = 0",
+                "    out = []",
+                "    while i < len(a) and j < len(b):",
+                f"        if a[i] {h['cmp']} b[j]:",
+                f"            out.append({h['take_a']})",
+                "            i += 1",
+                "        else:",
+                f"            out.append({h['take_b']})",
+                "            j += 1",
+                f"    out.extend({h['drain_a']})",
+                f"    out.extend({h['drain_b']})",
+                "    return out",
+            ]
+        )
+        + "\n"
+    )
+
+
 SKETCHES = [
     Sketch(
         "frontier",
@@ -205,6 +274,40 @@ SKETCHES = [
             "target": [False, True],
         },
         index_template,
+    ),
+    Sketch(
+        "two_pointer",
+        {
+            "init": ["0", "float('-inf')"],
+            "keep": [
+                "max(best, min(a[i], a[j]) * (j - i))",
+                "max(best, (a[i] + a[j]) * (j - i))",
+            ],
+            "cmp": ["<", "<=", ">", ">="],
+            "advance": ["i += 1", "j -= 1"],
+            "retreat": ["i += 1", "j -= 1"],
+        },
+        two_pointer_template,
+    ),
+    Sketch(
+        "bitset",
+        {
+            "shift": ["x"],
+            "mask": ["(1 << (t + 1)) - 1", "-1"],
+            "extract": [">> t"],
+        },
+        bitset_template,
+    ),
+    Sketch(
+        "merge_scan",
+        {
+            "cmp": ["<", "<="],
+            "take_a": ["a[i]"],
+            "take_b": ["b[j]"],
+            "drain_a": ["a[i:]"],
+            "drain_b": ["b[j:]"],
+        },
+        merge_scan_template,
     ),
 ]
 

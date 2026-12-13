@@ -68,3 +68,33 @@ def test_solution_sources_parse_as_single_functions():
         for solution in result.solutions:
             fn = acl.ts_function(acl.ts_parse(solution.src))  # must parse, one def
             assert fn is not None
+
+
+# -- the new sketch families (two-pointer, bitset-state, merge-scan) ----------
+def test_two_pointer_sketch_solves_container_water():
+    # the converging-pair scan synthesizes the max-area answer
+    result = cegis(acl.SPECS["container_water"], SKETCHES)
+    assert "two_pointer" in {s.sketch for s in result.solutions}
+
+
+def test_bitset_sketch_solves_subset_sum():
+    # reachable sums as bits of one integer: CEGIS synthesizes the DP shape
+    result = cegis(acl.SPECS["subset_sum"], SKETCHES)
+    assert "bitset" in {s.sketch for s in result.solutions}
+    # subset_sum is unguarded: the synthesized form takes over the replacement
+    _src, origin = acl.replacement_for("subset_sum")
+    assert origin == "synthesized by CEGIS"
+
+
+def test_merge_scan_sketch_solves_merge_two_sorted_lists():
+    result = cegis(acl.SPECS["merge_two_sorted_lists"], SKETCHES)
+    assert "merge_scan" in {s.sketch for s in result.solutions}
+
+
+def test_new_sketches_keep_the_legacy_replacements_stable():
+    # the pre-existing synthesized specs must not change sketch provenance
+    for spec in ("suffix_max", "max_profit", "nearest", "window"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert result.solutions, spec  # still solved
+        first = result.solutions[0].sketch
+        assert first in ("frontier", "resolve", "running", "best", "index"), (spec, first)
