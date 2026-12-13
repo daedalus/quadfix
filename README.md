@@ -447,7 +447,7 @@ report gives the largest length that was fully proved.
 | `lis_length` | length of the longest strictly increasing subsequence | patience sorting with `bisect_left`, numeric lists without NaN (library); O(n log n), not linear |
 | `count_inversions` | number of pairs `i < j` with `a[i] > a[j]` | bottom-up merge sort that counts the jumps, numeric lists without NaN (library); O(n log n) |
 | `min_pair_diff` | smallest `abs(a[j] - a[i])` over `i < j`, `None` without a pair | sort, then neighbours, ints only (library); O(n log n) |
-| `substring_all` | every start of a pattern in a text, overlapping matches, the empty pattern at every position | Z-function over `pat + sentinel + text`, `str` only, timed (library); O(n + m), see the note below |
+| `substring_all` | every start of a pattern in a text, overlapping matches, the empty pattern at every position | Z-function over `pat + sentinel + text`, `str` only, timed (library); O(n + m), see the note below; the Rabin-Karp rolling hash `substr_rolling` is a second linear library impl |
 | `longest_palindrome` | length of the longest palindromic substring | Manacher (library); O(n) |
 | `z_array` | for each position, the length of the longest prefix of the text matching there, 0 at position 0 | Z-function with a capped mirror seed (library); O(n) |
 | `prefix_function` | for each prefix, the length of its longest proper border (pi[0] = 0) | KMP border automaton (library); O(n) |
@@ -555,6 +555,8 @@ report gives the largest length that was fully proved.
 | `mulmod` | `a * b mod m`, `b >= 0`, `m >= 1`, by repeated addition | `a * b % m` (library); double-and-add over the bits of `b` is also verified, O(log b) |
 | `tree_eval` | root value of a full binary tree in heap order: `leaves` and one `k × k` table per internal node (`tables[i][left][right]`); the tree-evaluation problem | one bottom-up pass over an array of node values (library); the recursion that re-checks both children before using them calls each child twice per node, `4^h = n²` for `n` leaves |
 | `clean_interpolation_sum` | `p(x) mod P` for a coefficient list (fewer than `P`) and an odd prime `P`, recovered as minus the sum of `p(ωʲ·τ + x)` over the `P − 1` powers of a primitive root `ω`, whatever the junk value `τ` is (the clean-computation identity of the Cook–Mertz tree-evaluation algorithm) | one Horner pass at `x` (library); `P − 1` Horner passes is `O(n²)` |
+| `three_sum` | every distinct value triple `x ≤ y ≤ z` from three distinct positions with `x + y + z == 0`, each once | sort the distinct values, walk a two-pointer pair per first element, O(n²) (library; Tier-3 precedent); the triple loop is O(n³) |
+| `rod_cutting` | best revenue of a rod of length `n` cut into pieces, piece `k` sold at `prices[k − 1]` (the empty rod sells for 0) | bottom-up DP over the total length, O(n²) (library); recomputing every prefix is O(n³), the naive recursion exponential |
 | `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (library); O(n) |
 | `valid_parentheses` | is a string over `()[]{}` properly nested | stack of openers (library); the repeated-`replace` form is O(n^2) |
 | `first_missing_positive` | smallest integer >= 1 not in the list | hash set on exact ints (library); the `while k in a` form is O(n^2) |
@@ -626,6 +628,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `count_inversions`: neighbours only (`[1, 0, 0]` gives 1, not 2); `<=` on the merge counts equal values (`[0, 0]` gives 1, not 0).
 - `min_pair_diff`: neighbours in the original order (`[1, 9, 2]`); `0` for "no pair" instead of `None`.
 - `substring_all`: resuming after each match, like `str.count`, loses overlaps (`"aaa"`, `"aa"` gives `[0]`); the empty pattern matching nowhere (`"ab"`, `""`).
+- `substring_all` Rabin-Karp: hash equality treated as a match without the slice verify (the collision decoy; `"aa"`, `"bb"` reports `[0]` under base 1 mod 2).
 - `longest_palindrome`: odd centres only (`"aa"` gives 1, not 2); even centres only (`"a"` gives 0, not 1).
 - `z_array`: the mirrored seed copied without the box-end cap (`"aaa"` gives `[0, 2, 2]`, not `[0, 2, 1]`).
 - `prefix_function`: a single fallback step instead of following the link chain (`"aaab"` gives `[0, 1, 2, 1]`, not `[0, 1, 2, 0]`).
@@ -732,6 +735,8 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `powmod`: `1` never reduced (`powmod(2, 0, 1)` gives 1); one multiply short (`powmod(2, 1, 5)` gives 1).
 - `mulmod`: double-and-add with the sum never reduced (`mulmod(2, 3, 3)` gives 3); low bit read after the shift (`mulmod(1, 1, 5)` gives 0).
 - `tree_eval`: left and right child swapped in the table lookup (leaves `[0, 1]` under the table `[[0, 0], [1, 1]]` give 1, not 0); one table per level instead of one per node (`[0, 0, 1, 1]` under XOR, XOR, LEFT gives 0, not 1).
+- `three_sum`: no deduplication of the value triples (`[0, 0, 0, 0]` reports `(0, 0, 0)` twice, not once).
+- `rod_cutting`: never cut, sell the whole rod (`[1, 5, 8, 9]`, `n = 4` gives 9, not 10: two pieces of 2).
 - `clean_interpolation_sum`: the sum without the minus sign (`[1]` over `P = 3` gives 2, not 1); one root of unity too few (the term for `ω^(P−1) = 1` dropped).
 - `daily_temperatures`: equal values counted as greater (`[0, 0]` gives `[1, 0]`); looking left instead of right (`[0, 1]` gives `[0, 0]`).
 - `valid_parentheses`: counting each kind and ignoring order (`")("` gives `True`); no emptiness test at the end (`"("` gives `True`).

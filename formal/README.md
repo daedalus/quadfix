@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 185 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 188 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -199,6 +199,10 @@ two ways:
 | `Mulmod` | `mulmod_double_add` / `mulmod_unreduced_sum_decoy` (`Mulmod_decoy.cfg`) | product kept: (sum + a * remaining bits) = a * b mod m, sum below the modulus, result = oracle, termination; the ranked replacement is `a * b % m`, so the model checks the double-and-add form; the shift-first decoy (`mulmod_shift_first_decoy`) is checked in Python |
 | `TreeEval` | `tree_eval_bottom_up` / `tree_eval_swapped_decoy` (`TreeEval_swap_decoy.cfg`), `tree_eval_level_table_decoy` (`TreeEval_level_decoy.cfg`) | every computed node equals the oracle's recursion, root = oracle, termination |
 | `CleanInterpolationSum` | `clean_interp_roots` / `clean_interp_nosign_decoy` (`CleanInterpolationSum_nosign_decoy.cfg`), `clean_interp_short_decoy` (`CleanInterpolationSum_short_decoy.cfg`) | running total = signed sum of the terms taken so far, result = p(x) for every tau, termination |
+| `ThreeSum` | `three_sum_sorted` / `three_sum_dup_decoy` (`ThreeSum_decoy.cfg`) | emitted triples sum to the target and are sorted, the distinct output triples = the oracle's with no repeats (the decoy keeps them), the value-count guard holds, output = oracle, termination; every list of four values and every target |
+| `RodCutting` | `rod_cutting_dp` / `rod_cutting_uncut_decoy` (`RodCutting_decoy.cfg`) | every filled entry = the composition oracle for its total length, output = oracle (the decoy sells the whole rod), termination; every total length over the price constants |
+| `RabinKarp` | `substr_rolling` / `substr_hash_decoy` (`RabinKarp_decoy.cfg`) | the rolling hash = the true window hash after every roll, emitted starts = the oracle's (the decoy emits a hash collision), termination; the slice verify is folded into the emission condition |
+
 | `DailyTemperatures` | `daily_stack` / `daily_equal_decoy` (`DailyTemperatures_decoy.cfg`) | stack values strictly rise from the top down, every position right of `i` already answered, output = oracle, termination; the left-looking decoy is checked in Python |
 | `ValidParentheses` | `paren_stack` / `paren_no_final_decoy` (`ValidParentheses_decoy.cfg`) | only openers on the stack, a `False` answer is a real mismatch, result = pair-deletion oracle, termination; the count decoy is checked in Python |
 | `FirstMissingPositive` | `missing_set` / `missing_zero_decoy` (`FirstMissingPositive_decoy.cfg`) | set = items read so far, every value below `k` present, `k` = smallest missing, termination; the count decoy is checked in Python |
@@ -508,6 +512,9 @@ java -cp tla2tools.jar tlc2.TLC -config TreeEval_swap_decoy.cfg TreeEval.tla # N
 java -cp tla2tools.jar tlc2.TLC -config TreeEval_level_decoy.cfg TreeEval.tla # NodeExact, one table per level
 java -cp tla2tools.jar tlc2.TLC -config CleanInterpolationSum_nosign_decoy.cfg CleanInterpolationSum.tla # FinalCorrect, c0 = 1 (the sum is -p(x))
 java -cp tla2tools.jar tlc2.TLC -config CleanInterpolationSum_short_decoy.cfg CleanInterpolationSum.tla # FinalCorrect, c0 = 1 (the term for w^(P-1) is missing)
+java -cp tla2tools.jar tlc2.TLC -config ThreeSum_decoy.cfg ThreeSum.tla # FinalCorrect, <<3, 3, 3, 3>> (the value triple emitted twice)
+java -cp tla2tools.jar tlc2.TLC -config RodCutting_decoy.cfg RodCutting.tla # FinalCorrect, upto = 4 on P = <<1, 5, 8, 9>> (9, not 10)
+java -cp tla2tools.jar tlc2.TLC -config RabinKarp_decoy.cfg RabinKarp.tla # FinalCorrect, text <<1, 2, 1, 2>>, pattern <<2, 1>> (hash collision emitted)
 java -cp tla2tools.jar tlc2.TLC -config DailyTemperatures_decoy.cfg DailyTemperatures.tla # FinalCorrect, a = <<0, 0>>
 java -cp tla2tools.jar tlc2.TLC -config ValidParentheses_decoy.cfg ValidParentheses.tla # FinalCorrect, a = <<1>>
 java -cp tla2tools.jar tlc2.TLC -config FirstMissingPositive_decoy.cfg FirstMissingPositive.tla # FinalCorrect, a = <<>>
