@@ -3520,6 +3520,15 @@ def oracle_wildcard_match(s, p):
     return match(0, 0)
 
 
+def oracle_burrows_wheeler_transform(s):
+    # the last column of the rotation matrix: the rotations sorted, ties
+    # (periodic s) by rotation start index: "banana" gives "nnbaaa",
+    # "baa" gives "baa" (order 1, 2, 0)
+    n = len(s)
+    order = sorted(range(n), key=lambda i: (s[i:] + s[:i], i))
+    return "".join(s[i - 1] for i in order)
+
+
 def oracle_lcp_array(s):
     # longest common prefixes of adjacent suffix-array neighbours:
     # "banana" gives [1, 3, 0, 0, 2], "aaa" gives [1, 2]
@@ -6576,6 +6585,21 @@ SPECS: dict[str, Spec] = {
         ],
         # all-equal strings: every substring repeats, the scan hashes them all
         lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "burrows_wheeler_transform": Spec(
+        "burrows_wheeler_transform",
+        1,
+        "the last column of the rotation matrix of s: the rotations sorted, ties (periodic s)"
+        " by rotation start index",
+        oracle_burrows_wheeler_transform,
+        lambda: (("".join(t),) for n in range(9) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        # periodic strings: every rotation of a class walks past the whole of
+        # each greater class, only its own equals stop the walk
+        lambda n, rng: [("ab" * (n // 2),), ("aab" * (n // 3),)],
         ProofDomain(nested=True),
     ),
     "lcp_array": Spec(

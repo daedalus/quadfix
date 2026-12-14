@@ -531,6 +531,11 @@ def test_activity_selection_proof_reports_unsupported_not_vacuous():
         ("lcp_array", "lcp_array_kasai", "lcp_array_slot_decoy"),
         ("wildcard_match", "wildcard_match_greedy", "wildcard_match_emptystar_decoy"),
         (
+            "burrows_wheeler_transform",
+            "bwt_doubling",
+            "bwt_suffix_order_decoy",
+        ),
+        (
             "longest_common_substring",
             "lcs_substr_automaton",
             "lcs_substring_subseq_decoy",

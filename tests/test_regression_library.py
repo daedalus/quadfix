@@ -201,6 +201,8 @@ HAND = [
     ("longest_common_substring", ("abc", "acb"), "a"),  # the subsequence "ab" is not a substring
     ("wildcard_match", ("aab", "*b"), True),  # the star eats "aa"
     ("wildcard_match", ("", "*"), True),  # the star matches the empty run
+    ("burrows_wheeler_transform", ("banana",), "nnbaaa"),  # the classic textbook column
+    ("burrows_wheeler_transform", ("baa",), "baa"),  # rotation order 1, 2, 0
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

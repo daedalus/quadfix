@@ -162,6 +162,7 @@ SPEC_MECHANISM = {
     "longest_repeating_substring": REORDER,
     "longest_common_substring": INDEXED_STATE,
     "wildcard_match": RUNNING_STATE,
+    "burrows_wheeler_transform": REORDER,
     "min_subarray_len": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
     "move_zeroes": REORDER,

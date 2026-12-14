@@ -15925,3 +15925,66 @@ def wildcard_match_emptystar_decoy(s, p):
         prev = cur
     return prev[len(s)]
 '''
+
+# ---- burrows_wheeler_transform ------------------------------------------------
+# Every rotation inserted at its place, each comparison a fresh rotation pair:
+# the walk is visible to the line counter, O(n^2) comparisons.
+[[impl]]
+name = "bwt_insertion"
+spec = "burrows_wheeler_transform"
+decoy = false
+src = '''
+def bwt_insertion(s):
+    n = len(s)
+    order = []
+    for i in range(n):
+        j = len(order)
+        while j > 0 and s[order[j - 1] :] + s[: order[j - 1]] > s[i:] + s[:i]:
+            j -= 1
+        order.insert(j, i)
+    return "".join(s[i - 1] for i in order)
+'''
+
+# Cyclic prefix doubling: rank the first k rotation characters, then re-rank by
+# the pair (rank[i], rank[(i + k) % n]) — stable sorts keep tied rotations in
+# index order. O(n log^2 n).
+[[impl]]
+name = "bwt_doubling"
+spec = "burrows_wheeler_transform"
+decoy = false
+src = '''
+def bwt_doubling(s):
+    n = len(s)
+    sa = list(range(n))
+    rank = [ord(c) for c in s]
+    tmp = [0] * n
+    k = 1
+    while k < n:
+        def key(i):
+            return (rank[i], rank[(i + k) % n])
+
+        sa.sort(key=key)
+        tmp[sa[0]] = 0
+        for pos in range(1, n):
+            tmp[sa[pos]] = tmp[sa[pos - 1]] + (key(sa[pos]) != key(sa[pos - 1]))
+        rank, tmp = tmp, rank
+        if rank[sa[-1]] == n - 1:
+            break
+
+        k *= 2
+
+    return "".join(s[i - 1] for i in sa)
+'''
+
+# Suffixes sorted instead of rotations, no sentinel: the wrap-around reads the
+# wrong predecessor. "baa" gives "aba", not "baa".
+[[impl]]
+name = "bwt_suffix_order_decoy"
+spec = "burrows_wheeler_transform"
+decoy = true
+src = '''
+def bwt_suffix_order_decoy(s):
+    n = len(s)
+    order = sorted(range(n), key=lambda i: s[i:])
+    return "".join(s[i - 1] for i in order)
+'''
