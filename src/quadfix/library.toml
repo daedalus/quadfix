@@ -15587,3 +15587,107 @@ def lcp_array_slot_decoy(s):
             h = 0
     return lcp[: n - 1]
 '''
+
+# ---- longest_repeating_substring ---------------------------------------------
+# Every substring hashed, a second sighting is a repeat: O(n^2) substrings,
+# each hashed against the set.
+[[impl]]
+name = "longest_repeating_hash"
+spec = "longest_repeating_substring"
+decoy = false
+src = '''
+def longest_repeating_hash(s):
+    seen = set()
+    best = ""
+    for i in range(len(s)):
+        for k in range(1, len(s) - i + 1):
+            sub = s[i : i + k]
+            if sub in seen:
+                if len(sub) > len(best) or (len(sub) == len(best) and sub < best):
+                    best = sub
+            else:
+                seen.add(sub)
+    return best
+'''
+
+# The longest repeat is the longest common prefix of two suffixes, so it is the
+# maximum of the lcp array; the first maximum in suffix order is the
+# lexicographically smallest of the longest. Kasai + one scan, O(n).
+[[impl]]
+name = "longest_repeating_sa_lcp"
+spec = "longest_repeating_substring"
+decoy = false
+src = '''
+def longest_repeating_sa_lcp(s):
+    n = len(s)
+    sa = sorted(range(n), key=lambda i: s[i:])
+    rank = [0] * n
+    for pos, i in enumerate(sa):
+        rank[i] = pos
+    lcp = [0] * n
+    h = 0
+    for i in range(n):
+        if rank[i] > 0:
+            j = sa[rank[i] - 1]
+            while i + h < n and j + h < n and s[i + h] == s[j + h]:
+                h += 1
+            lcp[rank[i] - 1] = h
+            if h:
+                h -= 1
+        else:
+            h = 0
+    best = ""
+    for p in range(n - 1):
+        if lcp[p] > len(best):
+            best = s[sa[p] : sa[p] + lcp[p]]
+    return best
+'''
+
+# The second occurrence required to start past the first one, as if overlaps
+# did not count. "aaa" gives "a", not "aa".
+[[impl]]
+name = "longest_repeating_nonoverlap_decoy"
+spec = "longest_repeating_substring"
+decoy = true
+src = '''
+def longest_repeating_nonoverlap_decoy(s):
+    best = ""
+    for i in range(len(s)):
+        for k in range(len(s) - i, len(best), -1):
+            if s.find(s[i : i + k], i + k) != -1 and len(s[i : i + k]) > len(best):
+                best = s[i : i + k]
+                break
+    return best
+'''
+
+# The tie-break kept at >= instead of >: the last of the tied longest repeats
+# wins, the lexicographically largest. "aabb" gives "b", not "a".
+[[impl]]
+name = "longest_repeating_lastmax_decoy"
+spec = "longest_repeating_substring"
+decoy = true
+src = '''
+def longest_repeating_lastmax_decoy(s):
+    n = len(s)
+    sa = sorted(range(n), key=lambda i: s[i:])
+    rank = [0] * n
+    for pos, i in enumerate(sa):
+        rank[i] = pos
+    lcp = [0] * n
+    h = 0
+    for i in range(n):
+        if rank[i] > 0:
+            j = sa[rank[i] - 1]
+            while i + h < n and j + h < n and s[i + h] == s[j + h]:
+                h += 1
+            lcp[rank[i] - 1] = h
+            if h:
+                h -= 1
+        else:
+            h = 0
+    best = ""
+    for p in range(n - 1):
+        if lcp[p] >= len(best) and lcp[p] > 0:
+            best = s[sa[p] : sa[p] + lcp[p]]
+    return best
+'''

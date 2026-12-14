@@ -195,6 +195,8 @@ HAND = [
     ("suffix_array", ("aa",), [1, 0]),  # "a" is a prefix of "aa": the shorter suffix first
     ("lcp_array", ("banana",), [1, 3, 0, 0, 2]),  # a/ana, ana/anana, then mismatches
     ("lcp_array", ("aaa",), [1, 2]),  # "a" vs "aa", "aa" vs "aaa"
+    ("longest_repeating_substring", ("banana",), "ana"),  # positions 1 and 3 overlap
+    ("longest_repeating_substring", ("aaa",), "aa"),  # 0 and 1 overlap
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

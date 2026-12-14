@@ -3472,6 +3472,21 @@ def oracle_suffix_array(s):
     return sorted(range(len(s)), key=lambda i: s[i:])
 
 
+def oracle_longest_repeating_substring(s):
+    # the longest substring occurring at least twice, overlaps allowed, ties to
+    # the lexicographically smallest: "banana" gives "ana" (positions 1 and 3),
+    # "aa" gives "a", "aaa" gives "aa" (0 and 1 overlap)
+    best = ""
+    for i in range(len(s)):
+        for k in range(1, len(s) - i + 1):
+            sub = s[i : i + k]
+            if s.find(sub, i + 1) != -1 and (
+                len(sub) > len(best) or (len(sub) == len(best) and sub < best)
+            ):
+                best = sub
+    return best
+
+
 def oracle_lcp_array(s):
     # longest common prefixes of adjacent suffix-array neighbours:
     # "banana" gives [1, 3, 0, 0, 2], "aaa" gives [1, 2]
@@ -6461,6 +6476,20 @@ SPECS: dict[str, Spec] = {
             ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
         ],
         # all-equal strings: the insertion walk compares every pair up to the end
+        lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "longest_repeating_substring": Spec(
+        "longest_repeating_substring",
+        1,
+        "the longest substring of s occurring at least twice (occurrences may overlap), the"
+        " lexicographically smallest on ties, empty if none",
+        oracle_longest_repeating_substring,
+        lambda: (("".join(t),) for n in range(9) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        # all-equal strings: every substring repeats, the scan hashes them all
         lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
         ProofDomain(nested=True),
     ),
