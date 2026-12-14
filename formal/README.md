@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 198 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 199 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -212,6 +212,7 @@ two ways:
 | `LongestCommonSubstring` | `lcs_substr_automaton` / `lcs_substr_nofallback_decoy` (`LongestCommonSubstring_decoy.cfg`) | the automaton built as in `DistinctSubstrings`, the feed's `l` is the longest suffix of the b prefix read so far that occurs in `a`, the running best = the definitional oracle of that prefix, result = oracle, termination; binary strings of length <= 4 each; the subsequence decoy (`lcs_substring_subseq_decoy`) is checked in Python |
 | `WildcardMatch` | `wildcard_match_greedy` / the trailing-star skip dropped (`WildcardMatch_decoy.cfg`) | without a remembered star the consumed prefixes matched exactly (M(1,1) = M(i,j)), with one the answer survives in the current position plus every retry the star can still make, in the tail only stars may remain, verdict = the recursive definition M, termination; binary texts of length <= 4, patterns of length <= 3 over {literal, literal, ?, *}; the empty-star decoy (`wildcard_match_emptystar_decoy`) is checked in Python |
 | `BurrowsWheeler` | `bwt_doubling` / `bwt_suffix_order_decoy` (`BurrowsWheeler_decoy.cfg`) | the rank orders the first k characters of every rotation (tied rotations keep equal ranks, the index tiebreak lives in the stable order), result = the rotation-sort oracle, termination; binary strings of length <= 8 |
+| `MultiPatternSearch` | `multi_pattern_aho` / `multi_pattern_skip_decoy` (`MultiPatternSearch_decoy.cfg`) | node = the longest trie suffix of the text so far, every emitted pair a true occurrence, result = the every-occurrence oracle, termination; binary texts of length <= 4, pattern sets over binary words of length <= 2; the decoy branch models the per-pattern skip scan exactly (the resumption after the hit's end) |
 | `TreeEval` | `tree_eval_bottom_up` / `tree_eval_swapped_decoy` (`TreeEval_swap_decoy.cfg`), `tree_eval_level_table_decoy` (`TreeEval_level_decoy.cfg`) | every computed node equals the oracle's recursion, root = oracle, termination |
 | `CleanInterpolationSum` | `clean_interp_roots` / `clean_interp_nosign_decoy` (`CleanInterpolationSum_nosign_decoy.cfg`), `clean_interp_short_decoy` (`CleanInterpolationSum_short_decoy.cfg`) | running total = signed sum of the terms taken so far, result = p(x) for every tau, termination |
 | `ThreeSum` | `three_sum_sorted` / `three_sum_dup_decoy` (`ThreeSum_decoy.cfg`) | emitted triples sum to the target and are sorted, the distinct output triples = the oracle's with no repeats (the decoy keeps them), the value-count guard holds, output = oracle, termination; every list of four values and every target |

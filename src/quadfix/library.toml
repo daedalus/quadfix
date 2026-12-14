@@ -15988,3 +15988,89 @@ def bwt_suffix_order_decoy(s):
     order = sorted(range(n), key=lambda i: s[i:])
     return "".join(s[i - 1] for i in order)
 '''
+
+# ---- multi_pattern_search ---------------------------------------------------
+# Every distinct pattern scanned at every position, a fresh slice pair per
+# comparison: O(n * patterns) positions paid, the slices hidden in C.
+[[impl]]
+name = "multi_pattern_scan"
+spec = "multi_pattern_search"
+decoy = false
+src = '''
+def multi_pattern_scan(s, words):
+    out = []
+    for w in set(words):
+        for i in range(len(s) - len(w) + 1):
+            if s[i : i + len(w)] == w:
+                out.append((i, w))
+    out.sort()
+    return out
+'''
+
+# Aho-Corasick: the patterns become a goto trie, the BFS fails it, one pass
+# over s follows goto/fail and the output chains emit every hit.
+# O(n + total pattern length + hits log hits).
+[[impl]]
+name = "multi_pattern_aho"
+spec = "multi_pattern_search"
+decoy = false
+src = '''
+def multi_pattern_aho(s, words):
+    children = [{}]
+    hits = [set()]
+    for w in set(words):
+        node = 0
+        for ch in w:
+            nxt = children[node].get(ch)
+            if nxt is None:
+                children.append({})
+                hits.append(set())
+                nxt = len(children) - 1
+                children[node][ch] = nxt
+            node = nxt
+        hits[node].add(w)
+    fail = [0] * len(children)
+    queue = []
+    for nxt in children[0].values():
+        queue.append(nxt)
+    for node in queue:
+        for ch, nxt in children[node].items():
+            f = fail[node]
+            while f and ch not in children[f]:
+                f = fail[f]
+            fail[nxt] = children[f].get(ch, 0)
+            hits[nxt] |= hits[fail[nxt]]
+            queue.append(nxt)
+    result = []
+    node = 0
+    for i, ch in enumerate(s):
+        while node and ch not in children[node]:
+            node = fail[node]
+        node = children[node].get(ch, 0)
+        for w in hits[node]:
+            result.append((i - len(w) + 1, w))
+    result.sort()
+    return result
+'''
+
+# After a hit the scan resumes past the hit's end, so an occurrence that
+# overlaps it is never seen: ("aaa", ["aa"]) reports (0, "aa"), not
+# (0, "aa") and (1, "aa").
+[[impl]]
+name = "multi_pattern_skip_decoy"
+spec = "multi_pattern_search"
+decoy = true
+src = '''
+def multi_pattern_skip_decoy(s, words):
+    out = []
+    for w in set(words):
+        i = 0
+        while i <= len(s) - len(w):
+            if s[i : i + len(w)] == w:
+                out.append((i, w))
+                i += len(w)
+            else:
+                i += 1
+    out.sort()
+    return out
+'''

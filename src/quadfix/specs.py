@@ -3543,6 +3543,15 @@ def oracle_lcp_array(s):
     return out
 
 
+def oracle_multi_pattern_search(s, words):
+    # every occurrence of every distinct non-empty pattern as a (start,
+    # pattern) pair, sorted: ("aaa", ["aa"]) gives [(0, "aa"), (1, "aa")] (the
+    # occurrences overlap); a pattern listed twice is one pattern
+    return sorted(
+        (i, w) for w in set(words) for i in range(len(s) - len(w) + 1) if s[i : i + len(w)] == w
+    )
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6613,6 +6622,39 @@ SPECS: dict[str, Spec] = {
         ],
         # all-equal strings: every adjacent pair expands to the shorter suffix's length
         lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "multi_pattern_search": Spec(
+        "multi_pattern_search",
+        2,
+        "every occurrence of every distinct non-empty pattern of words in s, as (start,"
+        " pattern) pairs sorted by start then pattern",
+        oracle_multi_pattern_search,
+        # every text over {a, b} up to 3 long, every word list up to 2 long over
+        # the same alphabet with repeats (a repeat is one pattern)
+        lambda: (
+            (s, list(words))
+            for n in range(4)
+            for s in ("".join(t) for t in itertools.product("ab", repeat=n))
+            for k in range(3)
+            for words in itertools.product(("a", "b", "aa", "ab"), repeat=k)
+        ),
+        lambda rng: [
+            (
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 24))),
+                [
+                    "".join(rng.choice("abc") for _ in range(rng.randint(1, 3)))
+                    for _ in range(rng.randint(0, 5))
+                ],
+            )
+            for _ in range(300)
+        ],
+        # n distinct single characters absent from an all-a text: the per-pattern
+        # scan pays positions x patterns, the automaton one trie plus one pass
+        lambda n, rng: [
+            ("a" * n, [chr(0x400 + j) for j in range(n)]),
+            ("ab" * (n // 2), [chr(0x400 + j) + "c" for j in range(n // 2)]),
+        ],
         ProofDomain(nested=True),
     ),
 }

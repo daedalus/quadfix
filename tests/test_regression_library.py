@@ -203,6 +203,12 @@ HAND = [
     ("wildcard_match", ("", "*"), True),  # the star matches the empty run
     ("burrows_wheeler_transform", ("banana",), "nnbaaa"),  # the classic textbook column
     ("burrows_wheeler_transform", ("baa",), "baa"),  # rotation order 1, 2, 0
+    (
+        "multi_pattern_search",
+        ("abcbabc", ["abc", "b"]),
+        [(0, "abc"), (1, "b"), (3, "b"), (4, "abc"), (5, "b")],
+    ),  # both patterns, sorted by start
+    ("multi_pattern_search", ("aaa", ["aa"]), [(0, "aa"), (1, "aa")]),  # the occurrences overlap
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

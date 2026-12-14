@@ -536,6 +536,11 @@ def test_activity_selection_proof_reports_unsupported_not_vacuous():
             "bwt_suffix_order_decoy",
         ),
         (
+            "multi_pattern_search",
+            "multi_pattern_aho",
+            "multi_pattern_skip_decoy",
+        ),
+        (
             "longest_common_substring",
             "lcs_substr_automaton",
             "lcs_substring_subseq_decoy",
