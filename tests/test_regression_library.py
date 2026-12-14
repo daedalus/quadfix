@@ -361,6 +361,7 @@ HAND = [
     ("triple_with_sum", (1000,), (200, 375, 425)),  # Euler 9: the perimeter-1000 answer
     ("abundant_sum_free", (24,), 23),  # Euler 23: only 24 = 12 + 12 is a sum below 25
     ("abundant_sum_free", (30,), 28),  # Euler 23: 24 and 30 = 12 + 18 covered
+    ("balanced_mobius_ranges", (10,), -39),  # Euler 464: the interval balances of mu
 ]
 
 

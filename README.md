@@ -536,6 +536,7 @@ report gives the largest length that was fully proved.
 | `max_square_remainder` | the largest remainder of `(a-1)^n + (a+1)^n` over `n >= 1` mod `a^2`, `a >= 3` (Euler 120) | `2a·⌊(a-1)/2⌋`, `a(a-1)` for odd `a` and `a(a-2)` for even; exact ints (library); O(1) instead of O(a²) |
 | `triple_with_sum` | the lexicographically smallest integer right triangle `a < b < c` with perimeter `n`, none if none exists (Euler 9) | `b = n(n - 2a) / (2(n - a))`, one candidate for each `a < n/3`; exact ints (library); O(n) instead of O(n²) |
 | `abundant_sum_free` | how many `k` in `1..l` are not the sum of two abundant numbers (Euler 23) | proper divisor sums sieved, the abundant numbers as bits of one integer, the covered sums by one shift-OR each (library); O(l log l) instead of O(l²) |
+| `balanced_mobius_ranges` | the balance of every interval `[a, b]` with `2 <= a <= b <= n` summed: the `mu = +1` count minus the `mu = -1` count (Euler 464) | prefix counts of the two mobius signs, two subtractions per pair (library); O(n²) instead of O(n³) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
@@ -722,6 +723,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `max_square_remainder`: the wrong floor `2a·⌊a/2⌋` (4 gives 16, not 8).
 - `triple_with_sum`: the last triple, not the first (60 gives `(15, 20, 25)`, not `(10, 24, 26)`).
 - `abundant_sum_free`: the covered `k` counted, not the free ones, the dropped `not` (1 gives 0, not 1; 24 gives 1, not 23).
+- `balanced_mobius_ranges`: the prefix one index short, the range `[a + 1, b]` drops `m = a` (2 gives 0, not -1; 4 gives -2, not -7).
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).

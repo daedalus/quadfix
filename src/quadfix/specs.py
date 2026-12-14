@@ -3396,6 +3396,30 @@ def oracle_abundant_sum_free(L):
     return sum(1 for k in range(1, L + 1) if k not in sums)
 
 
+def _mobius(m):
+    # mu(m): 0 when a square divides m, else (-1)^k for k distinct prime factors
+    k, factors, d = m, 0, 2
+    while d * d <= k:
+        if k % d == 0:
+            k //= d
+            if k % d == 0:
+                return 0
+            factors += 1
+        d += 1
+    if k > 1:
+        factors += 1
+    return -1 if factors % 2 else 1
+
+
+def oracle_balanced_mobius_ranges(n):
+    # the balance of every interval [a, b] with 2 <= a <= b <= n, summed: the numbers
+    # with mu = +1 minus those with mu = -1 (Euler 464's PN(a, b)): 2 gives -1,
+    # 10 gives -39
+    return sum(
+        _mobius(m) for a in range(2, n + 1) for b in range(a, n + 1) for m in range(a, b + 1)
+    )
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6289,6 +6313,19 @@ SPECS: dict[str, Spec] = {
         lambda: ((L,) for L in range(-3, 61)),
         lambda rng: [(rng.randint(-10, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "balanced_mobius_ranges": Spec(
+        "balanced_mobius_ranges",
+        1,
+        "the balance of every interval [a, b] with 2 <= a <= b <= n, summed: the numbers"
+        " with mu = +1 minus those with mu = -1 (Euler 464)",
+        oracle_balanced_mobius_ranges,
+        # the rescan runs about n^3 / 6 lines: 42 stays inside the identify budget
+        lambda: ((n,) for n in range(-2, 43)),
+        lambda rng: [(rng.randint(2, 50),) for _ in range(40)],
+        # half-size n: the cubic reference stays inside the line budget at the measured sizes
+        lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
     ),
 }

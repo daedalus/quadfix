@@ -122,6 +122,7 @@ SPEC_MECHANISM = {
     "max_square_remainder": ALGEBRAIC_IDENTITY,
     "triple_with_sum": ALGEBRAIC_IDENTITY,
     "abundant_sum_free": INDEXED_STATE,
+    "balanced_mobius_ranges": INDEXED_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

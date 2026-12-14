@@ -15049,3 +15049,158 @@ def abundant_sum_free_covered_decoy(l):
 
     return free
 '''
+
+# ---- balanced_mobius_ranges -----------------------------------------------
+# Euler p464: the mu table by trial division, then every interval [a, b] with
+# 2 <= a <= b <= n rescanned for its balance (the mu = +1 count minus the
+# mu = -1 count), O(n^3).
+[[impl]]
+name = "balanced_mobius_ranges_scan"
+spec = "balanced_mobius_ranges"
+decoy = false
+src = '''
+def balanced_mobius_ranges_scan(n):
+    mu = [0] * (n + 1)
+    for m in range(1, n + 1):
+        k, factors, d = m, 0, 2
+        while d * d <= k:
+            if k % d == 0:
+                k //= d
+                if k % d == 0:
+                    factors = -1
+                    break
+
+                factors += 1
+
+            d += 1
+
+        if factors >= 0:
+            if k > 1:
+                factors += 1
+
+            mu[m] = -1 if factors % 2 else 1
+
+    total = 0
+    for a in range(2, n + 1):
+        for b in range(a, n + 1):
+            for m in range(a, b + 1):
+                total += mu[m]
+
+    return total
+'''
+
+# Prefix counts of mu = +1 and mu = -1: the balance of [a, b] is two subtractions,
+# one (a, b) pair at a time, O(n^2). Exact ints only; anything else keeps the
+# rescan.
+[[impl]]
+name = "balanced_mobius_ranges_prefix"
+spec = "balanced_mobius_ranges"
+decoy = false
+src = '''
+def balanced_mobius_ranges_prefix(n):
+    if type(n) is not int or n < 2:
+        total = 0
+        mu = [0] * (n + 1)
+        for m in range(1, n + 1):
+            k, factors, d = m, 0, 2
+            while d * d <= k:
+                if k % d == 0:
+                    k //= d
+                    if k % d == 0:
+                        factors = -1
+                        break
+
+                    factors += 1
+
+                d += 1
+
+            if factors >= 0:
+                if k > 1:
+                    factors += 1
+
+                mu[m] = -1 if factors % 2 else 1
+
+        for a in range(2, n + 1):
+            for b in range(a, n + 1):
+                for m in range(a, b + 1):
+                    total += mu[m]
+
+        return total
+
+    mu = [0] * (n + 1)
+    mu[1] = 1
+    for m in range(2, n + 1):
+        k, factors, d = m, 0, 2
+        while d * d <= k:
+            if k % d == 0:
+                k //= d
+                if k % d == 0:
+                    factors = -1
+                    break
+
+                factors += 1
+
+            d += 1
+
+        if factors >= 0:
+            if k > 1:
+                factors += 1
+
+            mu[m] = -1 if factors % 2 else 1
+
+    pos = [0] * (n + 1)
+    neg = [0] * (n + 1)
+    for m in range(1, n + 1):
+        pos[m] = pos[m - 1] + (1 if mu[m] == 1 else 0)
+        neg[m] = neg[m - 1] + (1 if mu[m] == -1 else 0)
+
+    total = 0
+    for a in range(2, n + 1):
+        for b in range(a, n + 1):
+            total += (pos[b] - pos[a - 1]) - (neg[b] - neg[a - 1])
+
+    return total
+'''
+
+# The prefix one index short: the range [a + 1, b] drops m = a (2 gives 0,
+# not -1; 4 gives -2, not -7).
+[[impl]]
+name = "balanced_mobius_ranges_short_decoy"
+spec = "balanced_mobius_ranges"
+decoy = true
+src = '''
+def balanced_mobius_ranges_short_decoy(n):
+    mu = [0] * (n + 1)
+    mu[1] = 1
+    for m in range(2, n + 1):
+        k, factors, d = m, 0, 2
+        while d * d <= k:
+            if k % d == 0:
+                k //= d
+                if k % d == 0:
+                    factors = -1
+                    break
+
+                factors += 1
+
+            d += 1
+
+        if factors >= 0:
+            if k > 1:
+                factors += 1
+
+            mu[m] = -1 if factors % 2 else 1
+
+    pos = [0] * (n + 1)
+    neg = [0] * (n + 1)
+    for m in range(1, n + 1):
+        pos[m] = pos[m - 1] + (1 if mu[m] == 1 else 0)
+        neg[m] = neg[m - 1] + (1 if mu[m] == -1 else 0)
+
+    total = 0
+    for a in range(2, n + 1):
+        for b in range(a, n + 1):
+            total += (pos[b] - pos[a]) - (neg[b] - neg[a])
+
+    return total
+'''

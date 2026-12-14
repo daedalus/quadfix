@@ -995,6 +995,11 @@ EULER_UNSUPPORTED = [
     ),
     ("triple_with_sum", "triple_with_sum_pairs", "triple_with_sum_last_decoy"),
     ("abundant_sum_free", "abundant_sum_free_pairs", "abundant_sum_free_covered_decoy"),
+    (
+        "balanced_mobius_ranges",
+        "balanced_mobius_ranges_scan",
+        "balanced_mobius_ranges_short_decoy",
+    ),
 ]
 
 
