@@ -199,6 +199,8 @@ HAND = [
     ("longest_repeating_substring", ("aaa",), "aa"),  # 0 and 1 overlap
     ("longest_common_substring", ("banana", "ananas"), "anana"),  # banana[1:6] = ananas[0:5]
     ("longest_common_substring", ("abc", "acb"), "a"),  # the subsequence "ab" is not a substring
+    ("wildcard_match", ("aab", "*b"), True),  # the star eats "aa"
+    ("wildcard_match", ("", "*"), True),  # the star matches the empty run
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

@@ -161,6 +161,7 @@ SPEC_MECHANISM = {
     "lcp_array": RUNNING_STATE,
     "longest_repeating_substring": REORDER,
     "longest_common_substring": INDEXED_STATE,
+    "wildcard_match": RUNNING_STATE,
     "min_subarray_len": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
     "move_zeroes": REORDER,

@@ -15849,3 +15849,79 @@ def lcs_substring_subseq_decoy(a, b):
                 table[i + 1][j + 1] = longer
     return table[rows - 1][cols - 1]
 '''
+
+# ---- wildcard_match -----------------------------------------------------------
+# The two-row table: every prefix pair of s and p decided once,
+# O(len(s) * len(p)) cells.
+[[impl]]
+name = "wildcard_match_dp"
+spec = "wildcard_match"
+decoy = false
+src = '''
+def wildcard_match_dp(s, p):
+    prev = [False] * (len(s) + 1)
+    prev[0] = True
+    for j in range(len(p)):
+        cur = [False] * (len(s) + 1)
+        if p[j] == "*":
+            cur[0] = prev[0]
+        for i in range(len(s)):
+            if p[j] == "*":
+                cur[i + 1] = cur[i] or prev[i + 1]
+            elif p[j] == "?" or p[j] == s[i]:
+                cur[i + 1] = prev[i]
+        prev = cur
+    return prev[len(s)]
+'''
+
+# One star remembered: on a mismatch the star eats one more character and the
+# scan resumes right after it. Linear on every input without pathological
+# backtracking, O(len(s) * len(p)) in the worst case.
+[[impl]]
+name = "wildcard_match_greedy"
+spec = "wildcard_match"
+decoy = false
+src = '''
+def wildcard_match_greedy(s, p):
+    i = j = 0
+    star = -1
+    mark = 0
+    while i < len(s):
+        if j < len(p) and (p[j] == "?" or p[j] == s[i]):
+            i += 1
+            j += 1
+        elif j < len(p) and p[j] == "*":
+            star = j
+            mark = i
+            j += 1
+        elif star != -1:
+            j = star + 1
+            mark += 1
+            i = mark
+        else:
+            return False
+    while j < len(p) and p[j] == "*":
+        j += 1
+    return j == len(p)
+'''
+
+# The star required to eat at least one character, the empty run dropped.
+# ("", "*") gives False, not True.
+[[impl]]
+name = "wildcard_match_emptystar_decoy"
+spec = "wildcard_match"
+decoy = true
+src = '''
+def wildcard_match_emptystar_decoy(s, p):
+    prev = [False] * (len(s) + 1)
+    prev[0] = True
+    for j in range(len(p)):
+        cur = [False] * (len(s) + 1)
+        for i in range(len(s)):
+            if p[j] == "*":
+                cur[i + 1] = cur[i] or prev[i]
+            elif p[j] == "?" or p[j] == s[i]:
+                cur[i + 1] = prev[i + 1]
+        prev = cur
+    return prev[len(s)]
+'''

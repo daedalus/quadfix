@@ -3500,6 +3500,26 @@ def oracle_longest_common_substring(a, b):
     return best
 
 
+def oracle_wildcard_match(s, p):
+    # "?" matches one character, "*" any run including the empty one, and the
+    # whole of s must match: ("ab", "a?") is True, ("baa", "a*") is False
+    memo = {}
+
+    def match(i, j):
+        if (i, j) in memo:
+            return memo[(i, j)]
+        if j == len(p):
+            result = i == len(s)
+        elif p[j] == "*":
+            result = match(i, j + 1) or (i < len(s) and match(i + 1, j))
+        else:
+            result = i < len(s) and (p[j] == "?" or p[j] == s[i]) and match(i + 1, j + 1)
+        memo[(i, j)] = result
+        return result
+
+    return match(0, 0)
+
+
 def oracle_lcp_array(s):
     # longest common prefixes of adjacent suffix-array neighbours:
     # "banana" gives [1, 3, 0, 0, 2], "aaa" gives [1, 2]
@@ -6490,6 +6510,34 @@ SPECS: dict[str, Spec] = {
         ],
         # all-equal strings: the insertion walk compares every pair up to the end
         lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "wildcard_match": Spec(
+        "wildcard_match",
+        2,
+        "whether p matches all of s, with ? standing for one character and * for any"
+        " run including the empty one",
+        oracle_wildcard_match,
+        lambda: (
+            ("".join(s), "".join(p))
+            for n in range(5)
+            for s in itertools.product("ab", repeat=n)
+            for m in range(4)
+            for p in itertools.product("ab*?", repeat=m)
+        ),
+        lambda rng: [
+            (
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 20))),
+                "".join(rng.choice("abc*?") for _ in range(rng.randint(0, 20))),
+            )
+            for _ in range(300)
+        ],
+        # one star mid-pattern and many stars: the table pays every cell, the
+        # two-pointer one step per character
+        lambda n, rng: [
+            ("a" * n, "a" * (n // 2) + "*" + "a" * (n // 2)),
+            ("a" * n, "*a" * (n // 2)),
+        ],
         ProofDomain(nested=True),
     ),
     "longest_common_substring": Spec(
