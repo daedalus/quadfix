@@ -166,6 +166,7 @@ SPEC_MECHANISM = {
     "multi_pattern_search": INDEXED_STATE,
     "median_pairwise_product": REORDER,
     "hybrid_integer_count": INDEXED_STATE,
+    "assignment_max": INDEXED_STATE,
     "min_subarray_len": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
     "move_zeroes": REORDER,

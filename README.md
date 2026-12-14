@@ -478,6 +478,7 @@ report gives the largest length that was fully proved.
 | `multi_pattern_search` | every occurrence of every distinct non-empty pattern of `words` in `s`, as (start, pattern) pairs sorted by start then pattern | Aho-Corasick: the patterns a goto trie, the BFS fail links, one pass emits the output chains (library); O(n + total pattern length + hits log hits) |
 | `median_pairwise_product` | the median of all n² ordered-pair products `a[i] * a[j]` (i = j included, both orders; items >= 0, non-empty), the upper middle when n² is even | binary search on the value, the pairs below it counted by two pointers over the sorted list (library); O(n log n + n log V) |
 | `hybrid_integer_count` | the number of `p^q * q^p <= n` over primes `p < q` (Euler 800's `C(n)`: `C(800) = 2`) | sieve of the primes up to `bit_length(n)`, then two pointers on `q*log(p) + p*log(q) <= log(n)` with the boundary re-checked on the exact integers (library); O(n log log n) |
+| `assignment_max` | the largest total of one entry per row of `grid`, all in distinct columns (rectangular, rows <= columns; 0 when empty) | bitmask DP over the column subsets, each entry the max over dropping one set bit (library); O(2^k · k) |
 | `missing_number` | the one value of `0..len(a)` absent from `a` (each other value once) | xor fold: `result ^= i ^ v` (library); O(n), `timed` |
 | `binary_search` | first index of `t` in the sorted (non-decreasing) list `a`, or `-1` if absent | bisect-left bracket halving (library); O(log n) |
 | `max_non_adjacent_sum` | maximum sum over subsets with no two adjacent (empty subset allowed) | two-variable sweep: best with last taken / skipped (library); O(n) |
@@ -675,6 +676,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `multi_pattern_search`: after a hit the scan resumes after the hit's end, so the overlapping occurrence is missed ((`"aaa"`, `["aa"]`) gives `[(0, "aa")]`, not `[(0, "aa"), (1, "aa")]`).
 - `median_pairwise_product`: the lower middle taken for even counts ([0, 1, 2, 3] gives 1, not 2; at n = 2 the two `xy` copies always fill both middles).
 - `hybrid_integer_count`: the raw float log without the exact-integer guard (3^13 * 13^3 = 3502727631 gives 11, not 12: the two logs round 3.55e-15 above the bound and drop the boundary pair).
+- `assignment_max`: greedy by row, each row keeping its own best free column ([[3, 2], [3, 1]] gives 4, not 5).
 - `missing_number`: top of the range taken as `len(a) - 1` in the sum formula ([0, 2] gives -1, not 1).
 - `binary_search`: last occurrence instead of the first ([1, 1] for 1 gives 1, not 0).
 - `max_non_adjacent_sum`: largest-first greedy ([5, 9, 6] takes 9, optimum 5 + 6 = 11).

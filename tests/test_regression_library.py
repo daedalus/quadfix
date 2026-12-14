@@ -222,6 +222,12 @@ HAND = [
         (3502727631,),
         12,
     ),  # 3^13 * 13^3: the float decoy drops it and gives 11
+    ("assignment_max", ([[3, 2], [3, 1]],), 5),  # 3 + 2; the greedy-by-row takes 3 + 1
+    (
+        "assignment_max",
+        ([[1, 2, 3], [6, 5, 4], [7, 8, 9]],),
+        17,
+    ),  # 2 + 6 + 9
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

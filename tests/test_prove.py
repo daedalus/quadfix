@@ -541,6 +541,11 @@ def test_activity_selection_proof_reports_unsupported_not_vacuous():
             "multi_pattern_skip_decoy",
         ),
         (
+            "assignment_max",
+            "assignment_max_dp",
+            "assignment_max_greedy_decoy",
+        ),
+        (
             "longest_common_substring",
             "lcs_substr_automaton",
             "lcs_substring_subseq_decoy",

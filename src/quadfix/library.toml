@@ -16254,3 +16254,91 @@ def hybrid_integer_count_float_decoy(n):
         total += j - idx
     return total
 '''
+
+# ---- assignment_max ---------------------------------------------------------
+# The p345b shape: the permutation tree in plain Python - every partial
+# column assignment extended row by row, P(k, m) leaves. O(k^m).
+[[impl]]
+name = "assignment_max_perms"
+spec = "assignment_max"
+decoy = false
+src = '''
+def assignment_max_perms(grid):
+    m = len(grid)
+    if m == 0:
+        return 0
+    k = len(grid[0])
+    best = None
+    partials = [([], 0)]
+    for i in range(m):
+        nxt = []
+        for cols, total in partials:
+            for c in range(k):
+                if c not in cols:
+                    nxt.append((cols + [c], total + grid[i][c]))
+        partials = nxt
+    for cols, total in partials:
+        if best is None or total > best:
+            best = total
+    return best
+'''
+
+# The bitmask DP over the column subsets: best[mask] is the best total for the
+# first popcount(mask) rows using exactly the columns of mask (None when those
+# rows do not exist). One pass over the 2^k masks, each dropping one set bit.
+# O(2^k * k).
+[[impl]]
+name = "assignment_max_dp"
+spec = "assignment_max"
+decoy = false
+src = '''
+def assignment_max_dp(grid):
+    m = len(grid)
+    if m == 0:
+        return 0
+    k = len(grid[0])
+    best = [0] + [None] * ((1 << k) - 1)
+    for mask in range(1, 1 << k):
+        row = bin(mask).count("1") - 1
+        if row >= m:
+            continue
+        top = None
+        mm = mask
+        while mm:
+            low = mm & -mm
+            c = low.bit_length() - 1
+            prev = best[mask ^ low]
+            if prev is not None:
+                cand = prev + grid[row][c]
+                if top is None or cand > top:
+                    top = cand
+            mm ^= low
+        best[mask] = top
+    out = None
+    for mask in range(1 << k):
+        if bin(mask).count("1") == m and best[mask] is not None:
+            if out is None or best[mask] > out:
+                out = best[mask]
+    return out
+'''
+
+# Greedy by row: each row keeps its own best free column. [[3, 2], [3, 1]]
+# takes 3 + 1 = 4, not the optimum 5 (3 + 2).
+[[impl]]
+name = "assignment_max_greedy_decoy"
+spec = "assignment_max"
+decoy = true
+src = '''
+def assignment_max_greedy_decoy(grid):
+    total = 0
+    used = set()
+    for row in grid:
+        best_c = None
+        for c in range(len(row)):
+            if c not in used and (best_c is None or row[c] > row[best_c]):
+                best_c = c
+        if best_c is not None:
+            used.add(best_c)
+            total += row[best_c]
+    return total
+'''

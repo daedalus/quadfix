@@ -3458,6 +3458,17 @@ def oracle_median_pairwise_product(a):
     return products[len(products) // 2]
 
 
+def oracle_assignment_max(grid):
+    # the largest total of one entry per row, all in distinct columns
+    # (rows <= columns; Euler 345's max-cost assignment): [[3, 2], [3, 1]]
+    # gives 5 (3 + 2), the greedy-by-row takes 3 + 1
+    if not grid:
+        return 0
+    k = len(grid[0])
+    m = len(grid)
+    return max(sum(grid[i][p[i]] for i in range(m)) for p in itertools.permutations(range(k), m))
+
+
 def oracle_hybrid_integer_count(n):
     # Euler 800's C(n): the number of p^q * q^p <= n over primes p < q;
     # C(800) = 2 (2^3 * 3^2 = 72 and 2^5 * 5^2 = 800)
@@ -6738,5 +6749,30 @@ SPECS: dict[str, Spec] = {
         # pay ~n^2.5 lines, the sieve plus two pointers ~n
         lambda n, rng: [(1 << n,)],
         ProofDomain(with_int=True),
+    ),
+    "assignment_max": Spec(
+        "assignment_max",
+        1,
+        "the largest total of one entry per row of grid, all in distinct columns"
+        " (a rectangular matrix with at most as many rows as columns; 0 when empty)",
+        oracle_assignment_max,
+        # every matrix up to 3x3 over 0..2 with rows <= columns
+        lambda: (
+            ([list(row) for row in rows],)
+            for m in range(4)
+            for k in range(m, 4)
+            for rows in itertools.product(itertools.product((0, 1, 2), repeat=k), repeat=m)
+        ),
+        lambda rng: [
+            ([[rng.randint(0, 9) for _ in range(m + w)] for _ in range(m)],)
+            for m, w in ((rng.randint(1, 4), rng.randint(0, 2)) for _ in range(300))
+        ],
+        # a fixed 12-column matrix widened from 2 rows at n = 50 to 5 rows at
+        # n = 200: the permutation tree pays P(12, rows) nodes, the DP one pass
+        # over the 4096 column subsets
+        lambda n, rng: [
+            ([[(r * 7 + c * 3) % 10 for c in range(12)] for r in range(min(5, 1 + n // 50))],)
+        ],
+        ProofDomain(nested=True),
     ),
 }
