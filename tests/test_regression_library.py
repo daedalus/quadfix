@@ -209,6 +209,12 @@ HAND = [
         [(0, "abc"), (1, "b"), (3, "b"), (4, "abc"), (5, "b")],
     ),  # both patterns, sorted by start
     ("multi_pattern_search", ("aaa", ["aa"]), [(0, "aa"), (1, "aa")]),  # the occurrences overlap
+    ("median_pairwise_product", ([1, 2, 3],), 3),  # [1, 2, 2, 3, 3, 4, 6, 6, 9]: the exact middle
+    (
+        "median_pairwise_product",
+        ([0, 1, 2, 3],),
+        2,
+    ),  # index 8 of the 16 products; the decoy's index 7 is 1
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

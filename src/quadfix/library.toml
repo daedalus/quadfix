@@ -16074,3 +16074,67 @@ def multi_pattern_skip_decoy(s, words):
     out.sort()
     return out
 '''
+
+# ---- median_pairwise_product ------------------------------------------------
+# All n^2 ordered-pair products materialised, then one sort: the median is the
+# upper middle, index n^2 // 2. O(n^2 log n) on the clock.
+[[impl]]
+name = "median_pairwise_product_all"
+spec = "median_pairwise_product"
+decoy = false
+src = '''
+def median_pairwise_product_all(a):
+    products = []
+    for x in a:
+        for y in a:
+            products.append(x * y)
+    products.sort()
+    return products[len(products) // 2]
+'''
+
+# Binary search on the value: count the pairs with product <= mid by two
+# pointers over the sorted list (the threshold only moves left as x grows),
+# and close on the rank-th smallest product. O(n log n + n log V).
+[[impl]]
+name = "median_pairwise_product_search"
+spec = "median_pairwise_product"
+decoy = false
+src = '''
+def median_pairwise_product_search(a):
+    b = sorted(a)
+    n = len(b)
+    rank = n * n // 2 + 1
+    lo = 0
+    hi = b[-1] * b[-1]
+    while lo < hi:
+        mid = (lo + hi) // 2
+        count = 0
+        j = n - 1
+        for x in b:
+            while j >= 0 and x * b[j] > mid:
+                j -= 1
+            if j < 0:
+                break
+            count += j + 1
+        if count >= rank:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+'''
+
+# The lower middle taken for even counts, index (n^2 - 1) // 2: the classic
+# off-by-one. [0, 1, 2, 3] gives 1, not 2.
+[[impl]]
+name = "median_pairwise_product_lower_decoy"
+spec = "median_pairwise_product"
+decoy = true
+src = '''
+def median_pairwise_product_lower_decoy(a):
+    products = []
+    for x in a:
+        for y in a:
+            products.append(x * y)
+    products.sort()
+    return products[(len(products) - 1) // 2]
+'''

@@ -1130,6 +1130,23 @@ def test_mtf_proof_finds_the_decoy_counterexample():
     assert p.counterexample == [[1]]
 
 
+def test_median_pairwise_product_proof_finds_the_decoy_counterexample():
+    # the lower middle differs from the upper exactly on even n: the prover
+    # reaches both functions over the non-negative list domain and reports
+    # one such list (which one varies), never a vacuous proof
+    domain = acl.SPECS["median_pairwise_product"].proof_domain
+    assert domain.nonneg
+    p = acl.prove_equivalent(
+        lib("median_pairwise_product_all"),
+        lib("median_pairwise_product_lower_decoy"),
+        domain,
+        5,
+    )
+    assert p.status == "counterexample"
+    args = p.counterexample[0]
+    assert len(args) == 4 and all(x >= 0 for x in args)
+
+
 def test_unmtf_proof_reports_unsupported_not_vacuous():
     # the alphabet read at a symbolic index is outside the prover: an honest
     # unsupported, never a vacuous proof

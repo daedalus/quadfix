@@ -3448,6 +3448,16 @@ def oracle_balanced_mobius_ranges(n):
     )
 
 
+def oracle_median_pairwise_product(a):
+    # the median of all n^2 ordered-pair products a[i] * a[j] (i = j included,
+    # both orders; items >= 0, the list non-empty): the upper middle when n^2
+    # is even - [0, 1, 2, 3] gives 2, [1, 2, 3] gives 3 (Euler 793's M, whose
+    # counts are always odd, keeps the same convention)
+    products = [x * y for x in a for y in a]
+    products.sort()
+    return products[len(products) // 2]
+
+
 def oracle_longest_prime_run_sum(a, L):
     # the sum of the first longest run of consecutive items with a prime total <= L
     # (Euler 50): [2, 3, 5] with L = 10 gives 5 ([2, 3]; the whole run sums to the
@@ -6656,5 +6666,18 @@ SPECS: dict[str, Spec] = {
             ("ab" * (n // 2), [chr(0x400 + j) + "c" for j in range(n // 2)]),
         ],
         ProofDomain(nested=True),
+    ),
+    "median_pairwise_product": Spec(
+        "median_pairwise_product",
+        1,
+        "the median of all n^2 ordered-pair products a[i] * a[j] (i = j included, both"
+        " orders; items >= 0, the list non-empty), the upper middle when n^2 is even",
+        oracle_median_pairwise_product,
+        lambda: ((list(a),) for n in range(1, 5) for a in itertools.product((0, 1, 2), repeat=n)),
+        lambda rng: [([rng.randint(0, 9) for _ in range(rng.randint(1, 12))],) for _ in range(300)],
+        # a small value range: the binary search runs a handful of rounds, each
+        # one sweep of the two pointers; the all-pairs form still pays n^2
+        lambda n, rng: [([0, 1, 2] * (n // 3 + 1),)],
+        ProofDomain(nonneg=True),
     ),
 }

@@ -476,6 +476,7 @@ report gives the largest length that was fully proved.
 | `wildcard_match` | whether `p` matches all of `s`, with `?` standing for one character and `*` for any run including the empty one | two pointers with the last star remembered, on a mismatch the star eats one more character (library); linear outside pathological backtracking |
 | `burrows_wheeler_transform` | the last column of the rotation matrix of `s`: the rotations sorted, ties (periodic `s`) by rotation start index | prefix doubling over the rotations: re-rank by `(rank[i], rank[(i + k) mod n])`, the ranked length doubles per round (library); O(n log^2 n) |
 | `multi_pattern_search` | every occurrence of every distinct non-empty pattern of `words` in `s`, as (start, pattern) pairs sorted by start then pattern | Aho-Corasick: the patterns a goto trie, the BFS fail links, one pass emits the output chains (library); O(n + total pattern length + hits log hits) |
+| `median_pairwise_product` | the median of all n² ordered-pair products `a[i] * a[j]` (i = j included, both orders; items >= 0, non-empty), the upper middle when n² is even | binary search on the value, the pairs below it counted by two pointers over the sorted list (library); O(n log n + n log V) |
 | `missing_number` | the one value of `0..len(a)` absent from `a` (each other value once) | xor fold: `result ^= i ^ v` (library); O(n), `timed` |
 | `binary_search` | first index of `t` in the sorted (non-decreasing) list `a`, or `-1` if absent | bisect-left bracket halving (library); O(log n) |
 | `max_non_adjacent_sum` | maximum sum over subsets with no two adjacent (empty subset allowed) | two-variable sweep: best with last taken / skipped (library); O(n) |
@@ -671,6 +672,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `wildcard_match`: the star required to eat at least one character, the empty run dropped (`("", "*")` gives False, not True).
 - `burrows_wheeler_transform`: the plain suffixes sorted instead of the rotations, no sentinel (`"baa"` gives `"aba"`, not `"baa"`).
 - `multi_pattern_search`: after a hit the scan resumes after the hit's end, so the overlapping occurrence is missed ((`"aaa"`, `["aa"]`) gives `[(0, "aa")]`, not `[(0, "aa"), (1, "aa")]`).
+- `median_pairwise_product`: the lower middle taken for even counts ([0, 1, 2, 3] gives 1, not 2; at n = 2 the two `xy` copies always fill both middles).
 - `missing_number`: top of the range taken as `len(a) - 1` in the sum formula ([0, 2] gives -1, not 1).
 - `binary_search`: last occurrence instead of the first ([1, 1] for 1 gives 1, not 0).
 - `max_non_adjacent_sum`: largest-first greedy ([5, 9, 6] takes 9, optimum 5 + 6 = 11).
