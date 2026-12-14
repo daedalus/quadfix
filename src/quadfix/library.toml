@@ -16138,3 +16138,119 @@ def median_pairwise_product_lower_decoy(a):
     products.sort()
     return products[(len(products) - 1) // 2]
 '''
+
+# ---- hybrid_integer_count ----------------------------------------------------
+# The p800 shape: a double loop over (p, q) with a trial-division is_prime on
+# both, every pair checked by one exact big-int comparison. O(Q^2.5).
+[[impl]]
+name = "hybrid_integer_count_scan"
+spec = "hybrid_integer_count"
+decoy = false
+src = '''
+def hybrid_integer_count_scan(n):
+    total = 0
+    q = 2
+    while (1 << q) * q * q <= n:
+        p = 2
+        while p < q and p ** q * q ** p <= n:
+            prime_p = True
+            d = 2
+            while d * d <= p:
+                if p % d == 0:
+                    prime_p = False
+                d += 1
+            prime_q = True
+            d = 2
+            while d * d <= q:
+                if q % d == 0:
+                    prime_q = False
+                d += 1
+            if prime_p and prime_q:
+                total += 1
+            p += 1
+        q += 1
+    return total
+'''
+
+# The sieve of the primes up to bit_length(n) (2^q <= n bounds every q), then
+# two pointers on q*log(p) + p*log(q) <= log(n): the threshold only moves left
+# as p grows. A float comparison decides only outside a 1e-9 band; inside it,
+# the exact integers re-check the boundary. O(pi(n) + n log log n).
+[[impl]]
+name = "hybrid_integer_count_sieve"
+spec = "hybrid_integer_count"
+decoy = false
+src = '''
+def hybrid_integer_count_sieve(n):
+    from math import log
+
+    top = n.bit_length()
+    sieve = bytearray([1]) * (top + 1)
+    sieve[0] = 0
+    sieve[1] = 0
+    d = 2
+    while d * d <= top:
+        if sieve[d]:
+            sieve[d * d :: d] = bytearray(len(range(d * d, top + 1, d)))
+        d += 1
+    primes = [i for i in range(2, top + 1) if sieve[i]]
+
+    bound = log(n)
+    total = 0
+    j = len(primes) - 1
+    for idx in range(len(primes)):
+        p = primes[idx]
+        if j <= idx:
+            break
+        while j > idx:
+            q = primes[j]
+            lhs = q * log(p) + p * log(q)
+            if lhs > bound + 1e-9:
+                j -= 1
+                continue
+            if lhs > bound - 1e-9 and q ** p * p ** q > n:
+                j -= 1
+                continue
+            break
+        total += j - idx
+    return total
+'''
+
+# The same two pointers with the raw float comparison: at 3^13 * 13^3 =
+# 3502727631 the two logs round 3.55e-15 above the bound, so the pair exactly
+# at the boundary is dropped and the count is one short.
+[[impl]]
+name = "hybrid_integer_count_float_decoy"
+spec = "hybrid_integer_count"
+decoy = true
+src = '''
+def hybrid_integer_count_float_decoy(n):
+    from math import log
+
+    top = n.bit_length()
+    sieve = bytearray([1]) * (top + 1)
+    sieve[0] = 0
+    sieve[1] = 0
+    d = 2
+    while d * d <= top:
+        if sieve[d]:
+            sieve[d * d :: d] = bytearray(len(range(d * d, top + 1, d)))
+        d += 1
+    primes = [i for i in range(2, top + 1) if sieve[i]]
+
+    bound = log(n)
+    total = 0
+    j = len(primes) - 1
+    for idx in range(len(primes)):
+        p = primes[idx]
+        if j <= idx:
+            break
+        while j > idx:
+            q = primes[j]
+            if q * log(p) + p * log(q) > bound:
+                j -= 1
+                continue
+            break
+        total += j - idx
+    return total
+'''

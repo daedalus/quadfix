@@ -1147,6 +1147,16 @@ def test_median_pairwise_product_proof_finds_the_decoy_counterexample():
     assert len(args) == 4 and all(x >= 0 for x in args)
 
 
+def test_hybrid_integer_count_proof_reports_timeout_not_vacuous():
+    # the reference's `while (1 << q) * q * q <= n` branches on the symbolic n
+    # at every q: the search never ends, and the honest answer is a timeout,
+    # never "proved" (the decoy's float log rounds the boundary its own way)
+    domain = acl.SPECS["hybrid_integer_count"].proof_domain
+    assert domain.with_int
+    slow, decoy = lib("hybrid_integer_count_scan"), lib("hybrid_integer_count_float_decoy")
+    assert acl.prove_equivalent(slow, decoy, domain, 5, timeout=2.0).status == "timeout"
+
+
 def test_unmtf_proof_reports_unsupported_not_vacuous():
     # the alphabet read at a symbolic index is outside the prover: an honest
     # unsupported, never a vacuous proof

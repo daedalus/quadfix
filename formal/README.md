@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 200 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 201 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -214,6 +214,7 @@ two ways:
 | `BurrowsWheeler` | `bwt_doubling` / `bwt_suffix_order_decoy` (`BurrowsWheeler_decoy.cfg`) | the rank orders the first k characters of every rotation (tied rotations keep equal ranks, the index tiebreak lives in the stable order), result = the rotation-sort oracle, termination; binary strings of length <= 8 |
 | `MultiPatternSearch` | `multi_pattern_aho` / `multi_pattern_skip_decoy` (`MultiPatternSearch_decoy.cfg`) | node = the longest trie suffix of the text so far, every emitted pair a true occurrence, result = the every-occurrence oracle, termination; binary texts of length <= 4, pattern sets over binary words of length <= 2; the decoy branch models the per-pattern skip scan exactly (the resumption after the hit's end) |
 | `MedianPairwiseProduct` | `median_pairwise_product_search` / `median_pairwise_product_lower_decoy` (`MedianPairwiseProduct_decoy.cfg`) | the bracket holds (count(hi) >= rank, count(lo-1) < rank), result = the rank-th smallest product = the sorted-products oracle, termination; sorted lists of length <= 5 over 0..3 (the sort is trivial, checked in Python); the two-pointer count is the closed cardinality |
+| `HybridIntegerCount` | `hybrid_integer_count_sieve` / the boundary pair dropped (`HybridIntegerCount_decoy.cfg`) | everything above the pointer was excluded for the current head and every later one, total never exceeds the oracle, result = the every-prime-pair oracle, termination; every bound n in 2..1500; the model decoy compares strictly (the same boundary drop the library's float decoy commits by rounding - checked in Python); the guard's exact comparison is the machine's own Valid |
 | `TreeEval` | `tree_eval_bottom_up` / `tree_eval_swapped_decoy` (`TreeEval_swap_decoy.cfg`), `tree_eval_level_table_decoy` (`TreeEval_level_decoy.cfg`) | every computed node equals the oracle's recursion, root = oracle, termination |
 | `CleanInterpolationSum` | `clean_interp_roots` / `clean_interp_nosign_decoy` (`CleanInterpolationSum_nosign_decoy.cfg`), `clean_interp_short_decoy` (`CleanInterpolationSum_short_decoy.cfg`) | running total = signed sum of the terms taken so far, result = p(x) for every tau, termination |
 | `ThreeSum` | `three_sum_sorted` / `three_sum_dup_decoy` (`ThreeSum_decoy.cfg`) | emitted triples sum to the target and are sorted, the distinct output triples = the oracle's with no repeats (the decoy keeps them), the value-count guard holds, output = oracle, termination; every list of four values and every target |

@@ -165,6 +165,7 @@ SPEC_MECHANISM = {
     "burrows_wheeler_transform": REORDER,
     "multi_pattern_search": INDEXED_STATE,
     "median_pairwise_product": REORDER,
+    "hybrid_integer_count": INDEXED_STATE,
     "min_subarray_len": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
     "move_zeroes": REORDER,

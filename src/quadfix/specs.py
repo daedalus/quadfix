@@ -3458,6 +3458,19 @@ def oracle_median_pairwise_product(a):
     return products[len(products) // 2]
 
 
+def oracle_hybrid_integer_count(n):
+    # Euler 800's C(n): the number of p^q * q^p <= n over primes p < q;
+    # C(800) = 2 (2^3 * 3^2 = 72 and 2^5 * 5^2 = 800)
+    count = 0
+    q = 2
+    while (1 << q) * q * q <= n:
+        for p in range(2, q):
+            if oracle_is_prime(p) and oracle_is_prime(q) and p**q * q**p <= n:
+                count += 1
+        q += 1
+    return count
+
+
 def oracle_longest_prime_run_sum(a, L):
     # the sum of the first longest run of consecutive items with a prime total <= L
     # (Euler 50): [2, 3, 5] with L = 10 gives 5 ([2, 3]; the whole run sums to the
@@ -6679,5 +6692,51 @@ SPECS: dict[str, Spec] = {
         # one sweep of the two pointers; the all-pairs form still pays n^2
         lambda n, rng: [([0, 1, 2] * (n // 3 + 1),)],
         ProofDomain(nonneg=True),
+    ),
+    "hybrid_integer_count": Spec(
+        "hybrid_integer_count",
+        1,
+        "the number of p^q * q^p <= n over primes p < q (Euler 800's C(n): C(800) = 2)",
+        oracle_hybrid_integer_count,
+        # every bound up to 120 plus the exact hybrid boundaries and the float
+        # traps around them (3^13 * 13^3 is where an unguarded float log errs)
+        lambda: (
+            (n,)
+            for n in [
+                *range(2, 121),
+                6271,
+                6272,
+                6273,
+                30374,
+                30375,
+                30376,
+                247807,
+                247808,
+                247809,
+                3502727630,
+                3502727631,
+                3502727632,
+                451508436991,
+                451508436992,
+                451508436993,
+            ]
+        ),
+        lambda rng: [
+            (
+                rng.choice(
+                    (
+                        rng.randint(2, 10**7),
+                        (lambda p, q: p**q * q**p + rng.randint(-2, 2))(
+                            *sorted(rng.sample((2, 3, 5, 7, 11, 13), 2))
+                        ),
+                    )
+                ),
+            )
+            for _ in range(300)
+        ],
+        # a power-of-two bound: the reference's double loop and trial divisions
+        # pay ~n^2.5 lines, the sieve plus two pointers ~n
+        lambda n, rng: [(1 << n,)],
+        ProofDomain(with_int=True),
     ),
 }

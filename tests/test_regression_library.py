@@ -215,6 +215,13 @@ HAND = [
         ([0, 1, 2, 3],),
         2,
     ),  # index 8 of the 16 products; the decoy's index 7 is 1
+    ("hybrid_integer_count", (72,), 1),  # 2^3 * 3^2 counts at the boundary
+    ("hybrid_integer_count", (800,), 2),  # Euler 800's given value: 72 and 800
+    (
+        "hybrid_integer_count",
+        (3502727631,),
+        12,
+    ),  # 3^13 * 13^3: the float decoy drops it and gives 11
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence
