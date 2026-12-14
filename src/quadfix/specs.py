@@ -3471,12 +3471,15 @@ def oracle_assignment_max(grid):
 
 def oracle_hybrid_integer_count(n):
     # Euler 800's C(n): the number of p^q * q^p <= n over primes p < q;
-    # C(800) = 2 (2^3 * 3^2 = 72 and 2^5 * 5^2 = 800)
+    # C(800) = 2 (2^3 * 3^2 = 72 and 2^5 * 5^2 = 800); p^q * q^p grows in p,
+    # so the inner scan stops at the first pair over n
     count = 0
     q = 2
     while (1 << q) * q * q <= n:
         for p in range(2, q):
-            if oracle_is_prime(p) and oracle_is_prime(q) and p**q * q**p <= n:
+            if p**q * q**p > n:
+                break
+            if oracle_is_prime(p) and oracle_is_prime(q):
                 count += 1
         q += 1
     return count
@@ -6756,12 +6759,15 @@ SPECS: dict[str, Spec] = {
         "the largest total of one entry per row of grid, all in distinct columns"
         " (a rectangular matrix with at most as many rows as columns; 0 when empty)",
         oracle_assignment_max,
-        # every matrix up to 3x3 over 0..2 with rows <= columns
+        # every matrix up to 3x3 with rows <= columns: three values for the
+        # small shapes, two for the 2x3 and 3x3 blocks (three everywhere
+        # would make 20k cases)
         lambda: (
             ([list(row) for row in rows],)
             for m in range(4)
             for k in range(m, 4)
-            for rows in itertools.product(itertools.product((0, 1, 2), repeat=k), repeat=m)
+            for alphabet in ((0, 1, 2) if m * k <= 4 else (0, 1),)
+            for rows in itertools.product(itertools.product(alphabet, repeat=k), repeat=m)
         ),
         lambda rng: [
             ([[rng.randint(0, 9) for _ in range(m + w)] for _ in range(m)],)
