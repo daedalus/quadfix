@@ -19,9 +19,13 @@ PROVE_SUITES = ["tests/test_extra.py", "tests/test_integration.py"]
 @pytest.mark.timeout(120)  # a child pytest plus two CLI subprocesses
 def test_regression_z3_tests_skip_without_z3(tmp_path):
     """A blocked z3 import must skip the Z3-dependent tests, never fail them."""
-    # z3.py raising ImportError on PYTHONPATH shadows an installed z3, so the
-    # control runs identically with Z3 (CI, the test extra) and without it.
-    (tmp_path / "z3.py").write_text('raise ImportError("z3 absent: skip-policy control")\n')
+    # z3.py raising ModuleNotFoundError on PYTHONPATH shadows an installed z3,
+    # so the control runs identically with Z3 (CI, the test extra) and without
+    # it. pytest's importorskip skips only on ModuleNotFoundError (9.1+); a
+    # plain ImportError would model a broken install and must keep failing.
+    (tmp_path / "z3.py").write_text(
+        'raise ModuleNotFoundError("No module named \'z3\'", name="z3")\n'
+    )
     result = subprocess.run(
         [
             sys.executable,
