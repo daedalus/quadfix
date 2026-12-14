@@ -320,7 +320,9 @@ function: one above the `def`, in a nested function, or inside a string is ignor
 The static finding itself is unchanged: the bound is still reported, with `suppressed: REASON`
 under it (`suppression` in `--json`). Under `--sarif` the `quadfix.quadratic` result gets an
 `inSource` suppression carrying the reason. Under `--fail-on` the function's findings,
-hidden costs included, do not block. Rewrites and other exit codes are not affected. The annotation is a human claim that quadfix does not verify.
+hidden costs included, do not block, and other exit codes are not affected. Under `--run` the
+function is not processed any further: no identification probes, no growth measurement, no
+replacement check and no rewrite -- only the static finding above is kept. The annotation is a human claim that quadfix does not verify.
 
 ### `--prove [N]`: bounded equivalence proofs (Z3)
 

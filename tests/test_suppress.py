@@ -121,3 +121,38 @@ def test_module_level_annotation_suppresses_module_loops(tmp_path, capsys):
     )
     fns = _report(tmp_path, src, capsys)
     assert fns["<module>"]["suppression"] == REASON
+
+
+def _report_run(tmp_path, src, capsys, *extra):
+    prog = tmp_path / "prog.py"
+    prog.write_text(src, encoding="utf-8")
+    run_analyze([str(prog), "--run", "--json", *extra])
+    return json.loads(capsys.readouterr().out)
+
+
+def test_suppression_skips_dynamic_but_keeps_static(tmp_path, capsys):
+    """`--run` must not execute or measure a suppressed function; the static
+    finding (bound, hidden costs) is kept. The unannotated twin is the control:
+    it shows `--run` really does process functions in this file."""
+    src = _src([f"{TAG} {REASON}"], name="f") + "\n\n" + _src(name="g")
+    fns = {f["name"]: f for f in _report_run(tmp_path, src, capsys)["functions"]}
+    assert fns["f"]["suppression"] == REASON
+    assert fns["f"]["estimated_bound"] == fns["g"]["estimated_bound"]
+    # lines differ (f precedes g in the file); code and why must match
+    assert [(h["code"], h["why"]) for h in fns["f"]["hidden_costs"]] == [
+        (h["code"], h["why"]) for h in fns["g"]["hidden_costs"]
+    ]
+    assert fns["f"]["dynamic"] is None
+    assert "growth" in fns["g"]["dynamic"]
+
+
+def test_suppression_skips_rewrite(tmp_path, capsys):
+    """Adversarial: the annotation must not leak -- `g` is rewritten, the
+    suppressed `f` keeps its original body."""
+    src = _src([f"{TAG} {REASON}"], name="f") + "\n\n" + _src(name="g")
+    out = tmp_path / "out.py"
+    report = _report_run(tmp_path, src, capsys, "--rewrite", str(out))
+    assert len([r for r in report["rewrites"] if r["applied"]]) == 1
+    text = out.read_text(encoding="utf-8")
+    assert text.count("if x in out:") == 1  # f untouched
+    assert text.count("seen = set()") == 1  # g rewritten

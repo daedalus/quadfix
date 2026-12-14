@@ -226,6 +226,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diagonal decoys; `ProofDomain.with_int` lets `--prove` check them over one
   symbolic integer instead of vacuously over lists
 
+### Changed
+- A `# quadfix false positive:` annotation now also skips all later `--run` processing of the function: no identification probes, no growth measurement or timing, no replacement verification, no fragments/mechanical pass and no `--rewrite`, instead of running the full dynamic pipeline on a finding already dismissed. The static finding (bound, hidden costs, hints) is unchanged, so `--json`, `--sarif` suppressions and `--fail-on` see the same report; only `dynamic` stays `null`
+
 ### Fixed
 - Z3 is optional (Rule 10) but six prove tests failed instead of skipping on a bare install without `z3-solver` (CI never saw it: the `test` extra installs Z3): `test_extra.py`'s `test_prove_subcommand_near`, `test_prove_subcommand_counters` and `test_prove_hashing_unsupported`, and `test_integration.py`'s `test_analyze_prove`, `test_prove_equivalent` and `test_prove_counterexample` now start with `pytest.importorskip("z3")`; the usage-error prove tests keep running everywhere. `tests/test_z3_optional.py` blocks the z3 import (a `z3.py` that raises `ImportError` on `PYTHONPATH`, so it also runs with Z3 installed) and asserts the prove tests skip, never fail, without it
 - `--rewrite` list-as-queue rewrite turned a back-pop `s.pop()` into `s.popleft()`, reversing a stack (LIFO -> FIFO); only `pop(0)` / `insert(0, x)` are rewritten now

@@ -629,6 +629,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
     for t in targets:
         air = AIRExtractor(t.node, t.qualname).run()
+        suppression = suppression_reason(t.node)
         entry = dict(
             name=t.qualname,
             line=air.line,
@@ -637,7 +638,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             amortized_loops=sum(l["amortized"] for l in air.loops),
             nested_loop_bound=air.naive_bound,
             estimated_bound=air.bound,
-            suppression=suppression_reason(t.node),
+            suppression=suppression,
             amortization=air.evidence,
             hidden_costs=air.hidden,
             hints=air.hints,
@@ -645,6 +646,12 @@ def analyze_program(path: str, src: str, opts) -> dict:
             dynamic=None,
         )
         report["functions"].append(entry)
+        if suppression is not None:
+            # `# quadfix false positive:`: the static finding above stands, but
+            # nothing later runs on this function -- no probes, no growth
+            # measurement, no rewrite. The annotation claims the finding is not
+            # real, so executing the function would only spend the line budget.
+            continue
         if namespace is None or t.qualname == "<module>":
             continue
         dyn: dict = {}
