@@ -3487,6 +3487,19 @@ def oracle_longest_repeating_substring(s):
     return best
 
 
+def oracle_longest_common_substring(a, b):
+    # the longest string occurring in both, ties to the lexicographically
+    # smallest: "abab" / "baba" gives "aba", "banana" / "ananas" gives "anana",
+    # "abc" / "acb" gives "a"
+    best = ""
+    for i in range(len(a)):
+        for k in range(1, len(a) - i + 1):
+            sub = a[i : i + k]
+            if sub in b and (len(sub) > len(best) or (len(sub) == len(best) and sub < best)):
+                best = sub
+    return best
+
+
 def oracle_lcp_array(s):
     # longest common prefixes of adjacent suffix-array neighbours:
     # "banana" gives [1, 3, 0, 0, 2], "aaa" gives [1, 2]
@@ -6477,6 +6490,30 @@ SPECS: dict[str, Spec] = {
         ],
         # all-equal strings: the insertion walk compares every pair up to the end
         lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "longest_common_substring": Spec(
+        "longest_common_substring",
+        2,
+        "the longest string occurring in both a and b, the lexicographically smallest on"
+        " ties, empty if none",
+        oracle_longest_common_substring,
+        lambda: (
+            ("".join(a), "".join(b))
+            for n in range(5)
+            for a in itertools.product("ab", repeat=n)
+            for m in range(5)
+            for b in itertools.product("ab", repeat=m)
+        ),
+        lambda rng: [
+            (
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 20))),
+                "".join(rng.choice("abc") for _ in range(rng.randint(0, 20))),
+            )
+            for _ in range(300)
+        ],
+        # all-equal pairs: every table cell extends the run
+        lambda n, rng: [("a" * n, "a" * n), ("ab" * (n // 2), "ba" * (n // 2))],
         ProofDomain(nested=True),
     ),
     "longest_repeating_substring": Spec(

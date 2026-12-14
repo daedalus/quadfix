@@ -472,6 +472,7 @@ report gives the largest length that was fully proved.
 | `suffix_array` | start indices of the suffixes of `s` in lexicographic order (a shorter suffix that is a prefix of a longer one comes first) | prefix doubling: re-rank by `(rank[i], rank[i + k])`, the ranked length doubles per round (library); O(n log^2 n) |
 | `lcp_array` | lengths of the longest common prefixes of adjacent suffix-array neighbours of `s` | Kasai: walk the suffixes in text order, carry `h` minus one per step (library); O(n) |
 | `longest_repeating_substring` | the longest substring of `s` occurring at least twice (overlaps allowed), the lexicographically smallest on ties | the first maximum of the Kasai lcp array (library); O(n) |
+| `longest_common_substring` | the longest string occurring in both `a` and `b`, the lexicographically smallest on ties | the suffix automaton of `a`, `b` streamed through it (library); O(len(a) + len(b)) |
 | `missing_number` | the one value of `0..len(a)` absent from `a` (each other value once) | xor fold: `result ^= i ^ v` (library); O(n), `timed` |
 | `binary_search` | first index of `t` in the sorted (non-decreasing) list `a`, or `-1` if absent | bisect-left bracket halving (library); O(log n) |
 | `max_non_adjacent_sum` | maximum sum over subsets with no two adjacent (empty subset allowed) | two-variable sweep: best with last taken / skipped (library); O(n) |
@@ -663,6 +664,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `suffix_array`: the doubling rank pair read cyclically, as if sorting rotations (`"aa"` gives `[0, 1]`, not `[1, 0]`).
 - `lcp_array`: the LCP stored per text position instead of per sorted position (`"aaa"` gives `[2, 1]`, not `[1, 2]`).
 - `longest_repeating_substring`: the second occurrence required past the first, as if overlaps did not count (`"aaa"` gives `"a"`, not `"aa"`); the last of the tied longest repeats kept (`"aabb"` gives `"b"`, not `"a"`).
+- `longest_common_substring`: the feed restarted at the root on every mismatch, the suffix-link walk dropped ((`"aba"`, `"bab"`) gives `"ba"`, not `"ab"`); the subsequence table instead of the substring one ((`"abc"`, `"acb"`) gives `"ab"`, not `"a"`).
 - `missing_number`: top of the range taken as `len(a) - 1` in the sum formula ([0, 2] gives -1, not 1).
 - `binary_search`: last occurrence instead of the first ([1, 1] for 1 gives 1, not 0).
 - `max_non_adjacent_sum`: largest-first greedy ([5, 9, 6] takes 9, optimum 5 + 6 = 11).

@@ -15691,3 +15691,161 @@ def longest_repeating_lastmax_decoy(s):
             best = s[sa[p] : sa[p] + lcp[p]]
     return best
 '''
+
+# ---- longest_common_substring -------------------------------------------------
+# The classic longest-common-suffix table: every prefix pair of a and b paid
+# once, O(len(a) * len(b)) cells.
+[[impl]]
+name = "lcs_substr_dp"
+spec = "longest_common_substring"
+decoy = false
+src = '''
+def lcs_substr_dp(a, b):
+    best = ""
+    table = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a)):
+        for j in range(len(b)):
+            if a[i] == b[j]:
+                table[i + 1][j + 1] = table[i][j] + 1
+                run = a[i + 1 - table[i + 1][j + 1] : i + 1]
+                if len(run) > len(best) or (len(run) == len(best) and run < best):
+                    best = run
+    return best
+'''
+
+# The suffix automaton of a (one state per endpos class), b streamed through
+# it keeping the longest match that ends at each position. O(len(a) + len(b)).
+[[impl]]
+name = "lcs_substr_automaton"
+spec = "longest_common_substring"
+decoy = false
+src = '''
+def lcs_substr_automaton(a, b):
+    nxt = [{}]
+    link = [-1]
+    length = [0]
+    last = 0
+    for ch in a:
+        cur = len(length)
+        nxt.append({})
+        length.append(length[last] + 1)
+        link.append(-1)
+        p = last
+        while p != -1 and ch not in nxt[p]:
+            nxt[p][ch] = cur
+            p = link[p]
+        if p == -1:
+            link[cur] = 0
+        else:
+            q = nxt[p][ch]
+            if length[p] + 1 == length[q]:
+                link[cur] = q
+            else:
+                clone = len(length)
+                nxt.append(dict(nxt[q]))
+                length.append(length[p] + 1)
+                link.append(link[q])
+                while p != -1 and nxt[p].get(ch) == q:
+                    nxt[p][ch] = clone
+                    p = link[p]
+                link[q] = clone
+                link[cur] = clone
+        last = cur
+    best = ""
+    v = 0
+    l = 0
+    for pos, ch in enumerate(b):
+        while v != 0 and ch not in nxt[v]:
+            v = link[v]
+            l = length[v]
+        if ch in nxt[v]:
+            v = nxt[v][ch]
+            l += 1
+        else:
+            v = 0
+            l = 0
+        run = b[pos + 1 - l : pos + 1]
+        if len(run) > len(best) or (len(run) == len(best) and run < best):
+            best = run
+    return best
+'''
+
+# The feed restarted at the root on every mismatch, the suffix-link walk
+# dropped. ("aba", "bab") gives "ba", not "ab".
+[[impl]]
+name = "lcs_substr_nofallback_decoy"
+spec = "longest_common_substring"
+decoy = true
+src = '''
+def lcs_substr_nofallback_decoy(a, b):
+    nxt = [{}]
+    link = [-1]
+    length = [0]
+    last = 0
+    for ch in a:
+        cur = len(length)
+        nxt.append({})
+        length.append(length[last] + 1)
+        link.append(-1)
+        p = last
+        while p != -1 and ch not in nxt[p]:
+            nxt[p][ch] = cur
+            p = link[p]
+        if p == -1:
+            link[cur] = 0
+        else:
+            q = nxt[p][ch]
+            if length[p] + 1 == length[q]:
+                link[cur] = q
+            else:
+                clone = len(length)
+                nxt.append(dict(nxt[q]))
+                length.append(length[p] + 1)
+                link.append(link[q])
+                while p != -1 and nxt[p].get(ch) == q:
+                    nxt[p][ch] = clone
+                    p = link[p]
+                link[q] = clone
+                link[cur] = clone
+        last = cur
+    best = ""
+    v = 0
+    l = 0
+    for pos, ch in enumerate(b):
+        if ch in nxt[v]:
+            v = nxt[v][ch]
+            l += 1
+        else:
+            v = 0
+            l = 0
+            if ch in nxt[v]:
+                v = nxt[v][ch]
+                l = 1
+        run = b[pos + 1 - l : pos + 1]
+        if len(run) > len(best) or (len(run) == len(best) and run < best):
+            best = run
+    return best
+'''
+
+# The subsequence table, not the substring one: a skip keeps the run alive.
+# ("abc", "acb") gives "ab", not "a".
+[[impl]]
+name = "lcs_substring_subseq_decoy"
+spec = "longest_common_substring"
+decoy = true
+src = '''
+def lcs_substring_subseq_decoy(a, b):
+    rows = len(a) + 1
+    cols = len(b) + 1
+    table = [[""] * cols for _ in range(rows)]
+    for i in range(rows - 1):
+        for j in range(cols - 1):
+            if a[i] == b[j]:
+                table[i + 1][j + 1] = table[i][j] + a[i]
+            else:
+                longer = table[i][j + 1]
+                if len(table[i + 1][j]) > len(longer):
+                    longer = table[i + 1][j]
+                table[i + 1][j + 1] = longer
+    return table[rows - 1][cols - 1]
+'''

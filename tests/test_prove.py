@@ -530,6 +530,11 @@ def test_activity_selection_proof_reports_unsupported_not_vacuous():
         ("suffix_array", "suffix_array_doubling", "suffix_array_cyclic_decoy"),
         ("lcp_array", "lcp_array_kasai", "lcp_array_slot_decoy"),
         (
+            "longest_common_substring",
+            "lcs_substr_automaton",
+            "lcs_substring_subseq_decoy",
+        ),
+        (
             "longest_repeating_substring",
             "longest_repeating_sa_lcp",
             "longest_repeating_nonoverlap_decoy",

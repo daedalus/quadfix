@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 195 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 196 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -209,6 +209,7 @@ two ways:
 | `SuffixArray` | `suffix_array_doubling` / `suffix_array_cyclic_decoy` (`SuffixArray_decoy.cfg`) | the rank orders the first k characters of every suffix (the -1 padding puts a prefix first), result = oracle, termination; binary strings of length <= 8 |
 | `LcpArray` | `lcp_array_kasai` / `lcp_array_slot_decoy` (`LcpArray_decoy.cfg`) | every stored value is zero or the true adjacent LCP (Kasai's rank lemma: the walk from the carried h cannot overshoot or stop short), result = oracle, termination; binary strings of length <= 8 |
 | `LongestRepeating` | `longest_repeating_sa_lcp` / `longest_repeating_lastmax_decoy` (`LongestRepeating_decoy.cfg`) | every stored value is zero or the true adjacent LCP, result = the definitional longest repeated substring, termination; binary strings of length <= 8; the non-overlap decoy (`longest_repeating_nonoverlap_decoy`) is a plain scan, checked in Python |
+| `LongestCommonSubstring` | `lcs_substr_automaton` / `lcs_substr_nofallback_decoy` (`LongestCommonSubstring_decoy.cfg`) | the automaton built as in `DistinctSubstrings`, the feed's `l` is the longest suffix of the b prefix read so far that occurs in `a`, the running best = the definitional oracle of that prefix, result = oracle, termination; binary strings of length <= 4 each; the subsequence decoy (`lcs_substring_subseq_decoy`) is checked in Python |
 | `TreeEval` | `tree_eval_bottom_up` / `tree_eval_swapped_decoy` (`TreeEval_swap_decoy.cfg`), `tree_eval_level_table_decoy` (`TreeEval_level_decoy.cfg`) | every computed node equals the oracle's recursion, root = oracle, termination |
 | `CleanInterpolationSum` | `clean_interp_roots` / `clean_interp_nosign_decoy` (`CleanInterpolationSum_nosign_decoy.cfg`), `clean_interp_short_decoy` (`CleanInterpolationSum_short_decoy.cfg`) | running total = signed sum of the terms taken so far, result = p(x) for every tau, termination |
 | `ThreeSum` | `three_sum_sorted` / `three_sum_dup_decoy` (`ThreeSum_decoy.cfg`) | emitted triples sum to the target and are sorted, the distinct output triples = the oracle's with no repeats (the decoy keeps them), the value-count guard holds, output = oracle, termination; every list of four values and every target |

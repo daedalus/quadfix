@@ -160,6 +160,7 @@ SPEC_MECHANISM = {
     "suffix_array": REORDER,
     "lcp_array": RUNNING_STATE,
     "longest_repeating_substring": REORDER,
+    "longest_common_substring": INDEXED_STATE,
     "min_subarray_len": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
     "move_zeroes": REORDER,
