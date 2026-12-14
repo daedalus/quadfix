@@ -362,6 +362,12 @@ HAND = [
     ("abundant_sum_free", (24,), 23),  # Euler 23: only 24 = 12 + 12 is a sum below 25
     ("abundant_sum_free", (30,), 28),  # Euler 23: 24 and 30 = 12 + 18 covered
     ("balanced_mobius_ranges", (10,), -39),  # Euler 464: the interval balances of mu
+    ("longest_prime_run_sum", ([2, 3, 5], 10), 5),  # Euler 50: [2, 3], not the composite whole
+    (
+        "longest_prime_run_sum",
+        ([0, 0, 2, 1], 3),
+        3,
+    ),  # Euler 50: the whole run [0, 0, 2, 1] sums to the prime 3
 ]
 
 

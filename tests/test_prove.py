@@ -845,6 +845,16 @@ def test_range_bound_problem_proof_reports_unsupported_not_vacuous(spec, slow, d
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
 
 
+def test_longest_prime_run_sum_proof_reports_unsupported_not_vacuous():
+    # range() over the symbolic len(a) and slice sums inside the loop: an honest
+    # "unsupported", never a vacuous equivalence
+    domain = acl.SPECS["longest_prime_run_sum"].proof_domain
+    assert domain.with_target or domain.nonneg
+    slow = lib("longest_prime_run_sum_scan")
+    decoy = lib("longest_prime_run_sum_first_decoy")
+    assert acl.prove_equivalent(slow, decoy, domain, 4).status == "unsupported"
+
+
 @pytest.mark.parametrize(
     "spec, slow, decoy",
     [

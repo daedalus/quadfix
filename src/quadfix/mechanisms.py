@@ -123,6 +123,7 @@ SPEC_MECHANISM = {
     "triple_with_sum": ALGEBRAIC_IDENTITY,
     "abundant_sum_free": INDEXED_STATE,
     "balanced_mobius_ranges": INDEXED_STATE,
+    "longest_prime_run_sum": RUNNING_STATE,
     "filter_in": INDEXED_STATE,
     "filter_notin": INDEXED_STATE,
     "first_missing_positive": INDEXED_STATE,

@@ -19,7 +19,7 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 192 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 190 model cfgs (3–796k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
@@ -153,6 +153,7 @@ two ways:
 | `TripleSum` | `triple_with_sum_formula` / `triple_with_sum_last_decoy` (`TripleSum_decoy.cfg`) | the formula's `b` is the only side pairing with `a`, the record is a triangle of `n` when the scan stops on it, output = oracle (`<<0, 0, 0>>` = none), termination; every `n <= 130` |
 | `AbundantSumFree` | `abundant_sum_free_bitset` / `abundant_sum_free_covered_decoy` (`AbundantSumFree_decoy.cfg`) | after divisor `d - 1` every entry sums the divisors of `m` below `d`, the entries are the proper divisor sums, the mask = the abundant numbers, the covered set = their pairwise sums within `l`, output = oracle, termination; every `l <= 24` |
 | `BalancedMobiusRanges` | `balanced_mobius_ranges_prefix` / `balanced_mobius_ranges_short_decoy` (`BalancedMobiusRanges_decoy.cfg`) | entries below the scan cursor are the exact `mu = +1` / `mu = -1` prefixes, the rest 0; the prefixes exact once it ends, output = oracle (the summed interval balances), termination; every `n <= 12` |
+| `LongestPrimeRunSum` | `longest_prime_run_sum_running` / `longest_prime_run_sum_first_decoy` (`LongestPrimeRunSum_decoy.cfg`) | the record is the total of a qualifying run, output = the first longest run's total = oracle (`-1` = none), termination; every list over `0..3` of length `<= 4`, every `L <= 12` |
 | `PrimesUpto` | `primes_eratosthenes` / striking from `p` (`PrimesUpto_decoy.cfg`) | a prime is never struck, struck numbers are composite, flags = the oracle's primes when the loop ends, termination; the trial-division branch below 16 is the reference loop and is not modelled |
 | `TransitiveClosure` | `closure_bitset` / `closure_swapped_order_decoy` (`TransitiveClosure_decoy.cfg`) | rows at stage k + 1 above the cursor and stage k below it (the Warshall recurrence), final rows = the oracle's walks of >= 1 edges, termination; rows are sets of columns, the big-int OR is a union |
 | `MaxSubarrayNinf` | `subninf_kadane` (int path) / `subninf_zero_decoy` (`MaxSubarrayNinf_decoy.cfg`) | `-inf` until an element is scanned, best = oracle on every prefix, run = best run ending at the last element, termination |
@@ -470,6 +471,7 @@ java -cp tla2tools.jar tlc2.TLC -config MaxSquareRemainder_decoy.cfg MaxSquareRe
 java -cp tla2tools.jar tlc2.TLC -config TripleSum_decoy.cfg TripleSum.tla # FinalCorrect, n = 60 (last (15, 20, 25), oracle (10, 24, 26))
 java -cp tla2tools.jar tlc2.TLC -config AbundantSumFree_decoy.cfg AbundantSumFree.tla # FinalCorrect, l = 1 (covered 0, oracle 1)
 java -cp tla2tools.jar tlc2.TLC -config BalancedMobiusRanges_decoy.cfg BalancedMobiusRanges.tla # FinalCorrect, n = 2 (short 0, oracle -1)
+java -cp tla2tools.jar tlc2.TLC -config LongestPrimeRunSum_decoy.cfg LongestPrimeRunSum.tla # FinalCorrect, a = <<2, 1>>, L = 3 (first 2, oracle 3)
 java -cp tla2tools.jar tlc2.TLC -config PrimesUpto_decoy.cfg PrimesUpto.tla # PrimesKept, n = 4
 java -cp tla2tools.jar tlc2.TLC -config TransitiveClosure_decoy.cfg TransitiveClosure.tla # FinalCorrect, a 3-cycle
 java -cp tla2tools.jar tlc2.TLC -config MaxSubarrayNinf_decoy.cfg MaxSubarrayNinf.tla # BestIsOracle, the empty list

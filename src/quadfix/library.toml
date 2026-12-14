@@ -15204,3 +15204,120 @@ def balanced_mobius_ranges_short_decoy(n):
 
     return total
 '''
+
+# ---- longest_prime_run_sum ------------------------------------------------
+# Euler p50: every run's total recomputed by a slice sum, O(n^3) on the clock
+# (the sums hide in C).
+[[impl]]
+name = "longest_prime_run_sum_scan"
+spec = "longest_prime_run_sum"
+decoy = false
+src = '''
+def longest_prime_run_sum_scan(a, L):
+    best = None
+    best_len = 0
+    for i in range(len(a)):
+        for k in range(1, len(a) - i + 1):
+            total = sum(a[i : i + k])
+            if total > L:
+                break
+
+            d = 2
+            while d * d <= total:
+                if total % d == 0:
+                    break
+
+                d += 1
+
+            if k > best_len and total >= 2 and d * d > total:
+                best_len = k
+                best = total
+
+    return best
+'''
+
+# One running total per start, the early break when it passes L, primality by
+# trial division only when the run would improve, O(n^2). Exact lists and
+# ints only; anything else keeps the slice scan.
+[[impl]]
+name = "longest_prime_run_sum_running"
+spec = "longest_prime_run_sum"
+decoy = false
+src = '''
+def longest_prime_run_sum_running(a, L):
+    if type(a) is not list or type(L) is not int:
+        best = None
+        best_len = 0
+        for i in range(len(a)):
+            for k in range(1, len(a) - i + 1):
+                total = sum(a[i : i + k])
+                if total > L:
+                    break
+
+                d = 2
+                while d * d <= total:
+                    if total % d == 0:
+                        break
+
+                    d += 1
+
+                if k > best_len and total >= 2 and d * d > total:
+                    best_len = k
+                    best = total
+
+        return best
+
+    best = None
+    best_len = 0
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            if total > L:
+                break
+
+            length = j - i + 1
+            if length > best_len and total >= 2:
+                d = 2
+                while d * d <= total:
+                    if total % d == 0:
+                        break
+
+                    d += 1
+
+                if d * d > total:
+                    best_len = length
+                    best = total
+
+    return best
+'''
+
+# The first qualifying run, not the longest ([2, 1] with L = 3 gives [2] = 2,
+# not the whole-run 3).
+[[impl]]
+name = "longest_prime_run_sum_first_decoy"
+spec = "longest_prime_run_sum"
+decoy = true
+src = '''
+def longest_prime_run_sum_first_decoy(a, L):
+    best = None
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total += a[j]
+            if total > L:
+                break
+
+            if total >= 2 and best is None:
+                d = 2
+                while d * d <= total:
+                    if total % d == 0:
+                        break
+
+                    d += 1
+
+                if d * d > total:
+                    best = total
+
+    return best
+'''

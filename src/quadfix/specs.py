@@ -3420,6 +3420,23 @@ def oracle_balanced_mobius_ranges(n):
     )
 
 
+def oracle_longest_prime_run_sum(a, L):
+    # the sum of the first longest run of consecutive items with a prime total <= L
+    # (Euler 50): [2, 3, 5] with L = 10 gives 5 ([2, 3]; the whole run sums to the
+    # composite 10), [0, 0, 2, 1] with L = 3 gives 3 (the whole run)
+    best = None
+    best_len = 0
+    for i in range(len(a)):
+        for k in range(1, len(a) - i + 1):
+            total = sum(a[i : i + k])
+            if total > L:
+                break
+            if k > best_len and oracle_is_prime(total):
+                best_len = k
+                best = total
+    return best
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6327,5 +6344,21 @@ SPECS: dict[str, Spec] = {
         # half-size n: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+    ),
+    "longest_prime_run_sum": Spec(
+        "longest_prime_run_sum",
+        2,
+        "the sum of the first longest run of consecutive items (items >= 0) with a prime"
+        " total <= L, none if no run qualifies (Euler 50)",
+        oracle_longest_prime_run_sum,
+        lambda: ((a, L) for a in lists((0, 1, 2, 3), 0, 4) for L in range(0, 13)),
+        lambda rng: [
+            (a, rng.randint(0, 30))
+            for a in ([rng.randint(0, 9) for _ in range(rng.randint(0, 12))] for _ in range(300))
+        ],
+        # runs of ones up to n / 64: the slice sums hide in C, so the clock pays n^3
+        lambda n, rng: [([1] * n, n // 64)],
+        ProofDomain(with_target=True),
+        timed=True,
     ),
 }
