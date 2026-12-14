@@ -15510,3 +15510,80 @@ def suffix_array_cyclic_decoy(s):
 
     return sa
 '''
+
+# ---- lcp_array ---------------------------------------------------------------
+# Every adjacent suffix-array pair expanded from its first character: on
+# all-equal strings the walk re-reads almost the whole string per pair, O(n^2).
+[[impl]]
+name = "lcp_array_pairwise"
+spec = "lcp_array"
+decoy = false
+src = '''
+def lcp_array_pairwise(s):
+    sa = sorted(range(len(s)), key=lambda i: s[i:])
+    lcp = []
+    for pos in range(len(sa) - 1):
+        a, b = sa[pos], sa[pos + 1]
+        h = 0
+        while a + h < len(s) and b + h < len(s) and s[a : a + h + 1] == s[b : b + h + 1]:
+            h += 1
+        lcp.append(h)
+    return lcp
+'''
+
+# Kasai: walk the suffixes in text order and carry h, minus one per step — the
+# prefix below h is shared with the previous pair by the rank lemma, so the
+# total walk is O(n).
+[[impl]]
+name = "lcp_array_kasai"
+spec = "lcp_array"
+decoy = false
+src = '''
+def lcp_array_kasai(s):
+    n = len(s)
+    sa = sorted(range(n), key=lambda i: s[i:])
+    rank = [0] * n
+    for pos, i in enumerate(sa):
+        rank[i] = pos
+    lcp = [0] * n
+    h = 0
+    for i in range(n):
+        if rank[i] > 0:
+            j = sa[rank[i] - 1]
+            while i + h < n and j + h < n and s[i + h] == s[j + h]:
+                h += 1
+            lcp[rank[i] - 1] = h
+            if h:
+                h -= 1
+        else:
+            h = 0
+    return lcp[: n - 1]
+'''
+
+# The LCP stored per text position (the suffix start) instead of per sorted
+# position, truncated back to n - 1. "aaa" gives [2, 1], not [1, 2].
+[[impl]]
+name = "lcp_array_slot_decoy"
+spec = "lcp_array"
+decoy = true
+src = '''
+def lcp_array_slot_decoy(s):
+    n = len(s)
+    sa = sorted(range(n), key=lambda i: s[i:])
+    rank = [0] * n
+    for pos, i in enumerate(sa):
+        rank[i] = pos
+    lcp = [0] * n
+    h = 0
+    for i in range(n):
+        if rank[i] > 0:
+            j = sa[rank[i] - 1]
+            while i + h < n and j + h < n and s[i + h] == s[j + h]:
+                h += 1
+            lcp[i] = h
+            if h:
+                h -= 1
+        else:
+            h = 0
+    return lcp[: n - 1]
+'''

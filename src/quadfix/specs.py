@@ -3472,6 +3472,20 @@ def oracle_suffix_array(s):
     return sorted(range(len(s)), key=lambda i: s[i:])
 
 
+def oracle_lcp_array(s):
+    # longest common prefixes of adjacent suffix-array neighbours:
+    # "banana" gives [1, 3, 0, 0, 2], "aaa" gives [1, 2]
+    sa = sorted(range(len(s)), key=lambda i: s[i:])
+    out = []
+    for pos in range(len(sa) - 1):
+        a, b = sa[pos], sa[pos + 1]
+        h = 0
+        while a + h < len(s) and b + h < len(s) and s[a + h] == s[b + h]:
+            h += 1
+        out.append(h)
+    return out
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6447,6 +6461,19 @@ SPECS: dict[str, Spec] = {
             ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
         ],
         # all-equal strings: the insertion walk compares every pair up to the end
+        lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "lcp_array": Spec(
+        "lcp_array",
+        1,
+        "lengths of the longest common prefixes of adjacent suffix-array neighbours of s",
+        oracle_lcp_array,
+        lambda: (("".join(t),) for n in range(9) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        # all-equal strings: every adjacent pair expands to the shorter suffix's length
         lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
         ProofDomain(nested=True),
     ),

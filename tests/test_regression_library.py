@@ -193,6 +193,8 @@ HAND = [
     ("min_rotation", ("aa",), 0),  # every rotation ties: the smallest index
     ("suffix_array", ("banana",), [5, 3, 1, 0, 4, 2]),  # a, ana, anana, banana, na, nana
     ("suffix_array", ("aa",), [1, 0]),  # "a" is a prefix of "aa": the shorter suffix first
+    ("lcp_array", ("banana",), [1, 3, 0, 0, 2]),  # a/ana, ana/anana, then mismatches
+    ("lcp_array", ("aaa",), [1, 2]),  # "a" vs "aa", "aa" vs "aaa"
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

@@ -528,6 +528,7 @@ def test_activity_selection_proof_reports_unsupported_not_vacuous():
     [
         ("min_rotation", "min_rotation_two_pointer", "min_rotation_suffix_decoy"),
         ("suffix_array", "suffix_array_doubling", "suffix_array_cyclic_decoy"),
+        ("lcp_array", "lcp_array_kasai", "lcp_array_slot_decoy"),
         (
             "weighted_interval_scheduling",
             "weighted_interval_scheduling_dp",
