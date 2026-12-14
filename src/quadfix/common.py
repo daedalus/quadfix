@@ -197,6 +197,9 @@ def load(src: str, tag: str) -> Callable:
 
 
 def lists(alphabet: tuple, lo: int, hi: int) -> Iterable[list]:
+    # quadfix false positive: reports O(alphabet*hi), but the product is the
+    # bounded-exhaustive enumeration itself: a spec's case list, exponential by
+    # design over tiny alphabets and lengths.
     for n in range(lo, hi + 1):
         for t in itertools.product(alphabet, repeat=n):
             yield list(t)

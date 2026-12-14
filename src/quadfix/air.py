@@ -98,35 +98,46 @@ def is_field(node, field: str) -> bool:
     return node.parent is not None and same_node(node.parent.child_by_field_name(field), node)
 
 
-def is_variable(node) -> bool:
-    """An identifier that names a variable (not `obj.attr` or `f(name=...)`)."""
-    if node.type != "identifier" or node.parent is None:
+def _variable_under(node, parent) -> bool:
+    """is_variable with the parent handed in by the caller: Node.parent costs
+    O(depth) in py-tree-sitter, so a walk that classifies every node makes deep
+    expressions quadratic if it looks the parent up per node."""
+    if node.type != "identifier" or parent is None:
         return False
-    p = node.parent
-    if p.type == "attribute" and is_field(node, "attribute"):
+    if parent.type == "attribute" and same_node(parent.child_by_field_name("attribute"), node):
         return False
-    if p.type == "keyword_argument" and is_field(node, "name"):
+    if parent.type == "keyword_argument" and same_node(parent.child_by_field_name("name"), node):
         return False
-    if p.type == "function_definition" and is_field(node, "name"):
+    if parent.type == "function_definition" and same_node(parent.child_by_field_name("name"), node):
         return False
     return True
+
+
+def is_variable(node) -> bool:
+    """An identifier that names a variable (not `obj.attr` or `f(name=...)`)."""
+    return _variable_under(node, node.parent)
 
 
 BINDERS = {"assignment": "left", "for_statement": "left", "for_in_clause": "left"}
 
 
-def is_store(node) -> bool:
-    """`x` in `x = ...`, `for x in`, `(a, b) = ...`: a plain binding, not a read."""
+def _store_under(node, parent) -> bool:
+    """is_store with the immediate parent handed in by the caller."""
     top = node
-    while top.parent is not None and top.parent.type in PATTERN_TYPES:
-        top = top.parent
-    parent = top.parent
+    while parent is not None and parent.type in PATTERN_TYPES:
+        top = parent
+        parent = parent.parent
     if parent is None:
         return False
     field = BINDERS.get(parent.type)
     if parent.type == "named_expression":
         field = "name"
-    return field is not None and is_field(top, field)
+    return field is not None and same_node(parent.child_by_field_name(field), top)
+
+
+def is_store(node) -> bool:
+    """`x` in `x = ...`, `for x in`, `(a, b) = ...`: a plain binding, not a read."""
+    return _store_under(node, node.parent)
 
 
 def identifiers_in(node) -> set[str]:
@@ -336,7 +347,11 @@ def _loop_transfers(node) -> set[str]:
 
 
 def function_locals(fn) -> list[str]:
+    # quadfix false positive: reports O(n*fn) for the walk times the target
+    # identifiers, but each binder's targets are yielded once and membership is a
+    # set: one visit per node, linear in the function.
     names = param_names(fn)
+    seen = set(names)  # membership in a set, not a scan of the list
     binders = {
         "assignment": "left",
         "augmented_assignment": "left",
@@ -348,7 +363,8 @@ def function_locals(fn) -> list[str]:
         field_name = binders.get(n.type)
         if field_name:
             for name in target_identifiers(n.child_by_field_name(field_name)):
-                if name not in names:
+                if name not in seen:
+                    seen.add(name)
                     names.append(name)
     return names
 
@@ -956,6 +972,7 @@ SWAP_TEMP = "temp"
 SWAP_BLOCKS = {"block", "module"}
 ORDERING = {"<", ">", "<=", ">="}
 ELEMENT_RE = re.compile(r"([A-Za-z_]\w*)\[[\w+-]+\]")  # `a[j+1]`, not `m[i][j]` or `a[j // 2]`
+SUBSCRIPT_NAME_RE = re.compile(r"\b([A-Za-z_]\w*)\[")  # every `name[` in a comparison
 SORT_HINT = (
     "swap-based comparison sort over `{base}` -> `sorted({base})` or `{base}.sort()` is "
     "O(n log n); counting sort is O(n + range) for bounded ints"
@@ -1043,14 +1060,17 @@ def _same_array(x: str, y: str) -> str | None:
     return mx.group(1) if mx and my and mx.group(1) == my.group(1) else None
 
 
-def _orders(root, base: str) -> bool:
-    """Does the code compare an element of `base` with <, >, <= or >=?"""
-    return any(
-        n.type == "comparison_operator"
-        and any(c.type in ORDERING for c in n.children)
-        and re.search(rf"\b{re.escape(base)}\[", ts_text(n))
-        for n in own_walk(root)
-    )
+def _swap_scan(body) -> tuple[list, set[str]]:
+    """(swap blocks, every array compared with an ordering operator) in one walk
+    over the body: one membership test per candidate, not a body walk per one."""
+    compared: set[str] = set()
+    blocks = []
+    for n in own_walk(body):
+        if n.type in SWAP_BLOCKS:
+            blocks.append(n)
+        elif n.type == "comparison_operator" and any(c.type in ORDERING for c in n.children):
+            compared.update(SUBSCRIPT_NAME_RE.findall(ts_text(n)))
+    return blocks, compared
 
 
 class AIRExtractor:
@@ -1504,12 +1524,18 @@ class AIRExtractor:
 
     def _swap_hints(self) -> list[str]:
         """XOR and temporary-variable swaps, and swap-based comparison sorts (bubble/selection/insertion)."""
+        # quadfix false positive: reports O(n^2) for the block walk times the
+        # statements, but swaps_in reads one block's direct statements once, so each
+        # statement is visited once, and `base in compared` is a set lookup: linear.
         hints: list[str] = []
         # two loops that really cost a factor each (heap sifts amortize or use a heap)
         nested = not self.heap and any(
             sum(1 for c in l.chain() if not c.amortized) >= 2 for l in self.loops
         )
-        for block in (n for n in own_walk(self.body) if n.type in SWAP_BLOCKS):
+        # swap blocks and every array compared with an ordering operator, in one
+        # walk: one membership test per candidate, not a body walk per candidate
+        blocks, compared = _swap_scan(self.body)
+        for block in blocks:
             for stmt, x, y, kind in swaps_in(block):
                 line = line_of(stmt)
                 # an XOR swap is wrong for aliases and non-ints whatever surrounds it
@@ -1519,7 +1545,7 @@ class AIRExtractor:
                     hints.append(f"line {line}: " + TEMP_HINT.format(x=x, y=y))
                 base = _same_array(x, y)
                 # compare-and-swap in a loop nest: the comparison sort the specs know
-                if nested and base and _orders(self.body, base):
+                if nested and base and base in compared:
                     hints.append(f"line {line}: " + SORT_HINT.format(base=base))
         return hints
 
@@ -1592,6 +1618,9 @@ class AIRExtractor:
         return sorted(tags)
 
     def _hints(self) -> list[str]:
+        # quadfix false positive: reports O(n^2) for the hidden costs times the
+        # aggregates, but the aggregates are indexed by line and each hidden cost
+        # does one dict lookup: linear in the hidden costs.
         hints = [
             f"line {l.line}: {COUNTING_NAME} over `{l.counting.var}` -> "
             f"`for {l.counting.var} in {l.counting.range_text()}`{l.counting.step_condition()}"
@@ -1610,10 +1639,14 @@ class AIRExtractor:
                 f"it O(n) overall{pattern_evidence('backward_scan')}"
             )
         seen_fixes: set = set()
-        aggregates = [h for h in self.hidden if AGGREGATE_RE.match(h["code"])]
+        # aggregates indexed by line: one lookup per hidden cost, not a scan of all
+        aggregates: dict[int, list[str]] = {}
+        for h in self.hidden:
+            if AGGREGATE_RE.match(h["code"]):
+                aggregates.setdefault(h["line"], []).append(h["code"])
         for h in self.hidden:
             if "slice" in h["why"] and any(
-                a["line"] == h["line"] and h["code"] in a["code"] for a in aggregates
+                h["code"] in code for code in aggregates.get(h["line"], ())
             ):
                 continue  # max(a[i:j]): one hint covers both
             pattern = hidden_pattern(h)

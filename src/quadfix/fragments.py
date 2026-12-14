@@ -8,9 +8,12 @@ from dataclasses import dataclass
 
 from .air import (
     COMPREHENSIONS,
+    DEF_TYPES,
     POP_METHODS,
     PUSH_METHODS,
     _loop_transfers,
+    _store_under,
+    _variable_under,
     function_locals,
     is_store,
     is_variable,
@@ -54,12 +57,40 @@ class Fragment:
         return f"def {WRAPPER_NAME}({', '.join(params)}):\n{self.body}    return {self.output}\n"
 
 
+def _id_pairs(node):
+    """(identifier, its parent) for every identifier in node's own statements,
+    in document order; the parent comes from the walk itself: Node.parent costs
+    O(depth) in py-tree-sitter, so looking it up per node makes deep expressions
+    quadratic."""
+    # quadfix false positive: reports O(n^2) for the while loop times the child
+    # generator, but it is a worklist: each node is pushed exactly once (when its
+    # parent is popped) and popped exactly once, and the generator yields one
+    # node's own children, so the pushes total the node count: linear.
+    stack = [(node, node.parent)]
+    while stack:
+        n, parent = stack.pop()
+        if n.type == "identifier":
+            yield n, parent
+        elif n.type not in DEF_TYPES:
+            kids = n.children
+            if kids:
+                stack.extend((c, n) for c in reversed(kids))
+
+
 def _loads(node) -> set[str]:
-    return {ts_text(n) for n in own_walk(node) if is_variable(n) and not is_store(n)}
+    return {
+        ts_text(c)
+        for c, parent in _id_pairs(node)
+        if _variable_under(c, parent) and not _store_under(c, parent)
+    }
 
 
 def _stores(node) -> set[str]:
-    return {ts_text(n) for n in own_walk(node) if is_variable(n) and is_store(n)}
+    return {
+        ts_text(c)
+        for c, parent in _id_pairs(node)
+        if _variable_under(c, parent) and _store_under(c, parent)
+    }
 
 
 def _mutated(node) -> set[str]:
@@ -166,6 +197,9 @@ def _read_outside(reads: list[int], start: int, end: int) -> bool:
 def _inputs(run, local: set[str]) -> list[str]:
     """Locals read before the run itself binds them, in order of first use.
     A name bound inside a statement (`for x in xs`) is local to it."""
+    # quadfix false positive: reports O(n*local) and a hidden sorted(), but the set
+    # intersection iterates the smaller side (one statement's names) and the sorted
+    # orders those names only: linear in the names mentioned.
     bound: set[str] = set()
     inputs: list[str] = []
     in_inputs: set[str] = set()
@@ -181,18 +215,18 @@ def _inputs(run, local: set[str]) -> list[str]:
 
 def _by_first_use(stmt, names: set[str]) -> list[str]:
     """`names` in the order the statement first mentions them: one walk, stopped
-    as soon as every name has been seen."""
+    as soon as every name has been seen; the parents come from the walk itself
+    (Node.parent costs O(depth) in py-tree-sitter)."""
     if len(names) < MIN_SORTED:
         return list(names)
     first: dict[str, int] = {}
-    for n in own_walk(stmt):
-        if not is_variable(n):
+    for c, parent in _id_pairs(stmt):
+        name = ts_text(c)
+        if not _variable_under(c, parent) or name not in names or name in first:
             continue
-        name = ts_text(n)
-        if name in names and name not in first:
-            first[name] = n.start_byte
-            if len(first) == len(names):
-                break
+        first[name] = c.start_byte
+        if len(first) == len(names):
+            break
     return sorted(names, key=first.__getitem__)
 
 

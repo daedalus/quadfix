@@ -3542,7 +3542,7 @@ def oracle_longest_common_substring(a, b):
 def oracle_wildcard_match(s, p):
     # "?" matches one character, "*" any run including the empty one, and the
     # whole of s must match: ("ab", "a?") is True, ("baa", "a*") is False
-    memo = {}
+    memo: dict[tuple[int, int], bool] = {}
 
     def match(i, j):
         if (i, j) in memo:
@@ -6742,8 +6742,8 @@ SPECS: dict[str, Spec] = {
                 rng.choice(
                     (
                         rng.randint(2, 10**7),
-                        (lambda p, q: p**q * q**p + rng.randint(-2, 2))(
-                            *sorted(rng.sample((2, 3, 5, 7, 11, 13), 2))
+                        (lambda pq: pq[0] ** pq[1] * pq[1] ** pq[0] + rng.randint(-2, 2))(
+                            sorted(rng.sample((2, 3, 5, 7, 11, 13), 2))
                         ),
                     )
                 ),

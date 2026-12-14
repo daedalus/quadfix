@@ -446,6 +446,8 @@ def _explore(f, g, args, assumptions, deadline, proof):
 def _second_args(domain: ProofDomain, n: int, target):
     """What the second argument ranges over: a window k in 1..n+1, a symbolic
     target, or one symbolic list of each length 0..n; (None,) when absent."""
+    # quadfix false positive: reports O(n^2), but the rows are the bounded proof's
+    # own enumeration: every list of each length up to max_n, by design.
     if domain.with_list:
         return [[SymInt(z3.Int(f"b{j}")) for j in range(m)] for m in range(n + 1)]
     return range(1, n + 2) if domain.with_k else (target,)
@@ -478,6 +480,8 @@ def prove_equivalent(
     argument), or on one symbolic integer argument when domain.with_int (with
     the domain's (g, f) callables trailing it when domain.with_funcs), or
     return the smallest counterexample."""
+    # quadfix false positive: reports O(n*max_n), but the loop over lengths is the
+    # bounded proof itself: every input list up to max_n, by design.
     global _PATH
     require_z3()
     start = time.perf_counter()
