@@ -56,6 +56,7 @@ def test_analyze_run():
 
 
 def test_analyze_prove():
+    pytest.importorskip("z3")
     out = _run(
         str(SAMPLE),
         "--run",
@@ -89,12 +90,14 @@ def test_demo_show_source():
 
 
 def test_prove_equivalent():
+    pytest.importorskip("z3")
     out = _run("prove", str(PROTO), "nearest_smaller", "nearest_smaller_brute", "-n", "4")
     assert out.returncode == 0
     assert "EQUIVALENT" in out.stdout
 
 
 def test_prove_counterexample():
+    pytest.importorskip("z3")
     out = _run("prove", str(PROTO), "largest_rectangle", "largest_rectangle_brute", "-n", "2")
     assert out.returncode == 1
     assert "raises ValueError" in out.stdout

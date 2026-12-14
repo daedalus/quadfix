@@ -216,6 +216,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Fixed
+- Z3 is optional (Rule 10) but six prove tests failed instead of skipping on a bare install without `z3-solver` (CI never saw it: the `test` extra installs Z3): `test_extra.py`'s `test_prove_subcommand_near`, `test_prove_subcommand_counters` and `test_prove_hashing_unsupported`, and `test_integration.py`'s `test_analyze_prove`, `test_prove_equivalent` and `test_prove_counterexample` now start with `pytest.importorskip("z3")`; the usage-error prove tests keep running everywhere. `tests/test_z3_optional.py` blocks the z3 import (a `z3.py` that raises `ImportError` on `PYTHONPATH`, so it also runs with Z3 installed) and asserts the prove tests skip, never fail, without it
 - `--rewrite` list-as-queue rewrite turned a back-pop `s.pop()` into `s.popleft()`, reversing a stack (LIFO -> FIFO); only `pop(0)` / `insert(0, x)` are rewritten now
 - `--rewrite` counting-`while` rewrite left the dead `i = a` init (evaluated twice when `a` has side effects) and a whitespace-only line where `i += k` was; both are now removed (`pass` when the statement shares its line or empties the body)
 - Fragment and mechanical rewrite checks reported "verified" when every input raised on both sides (e.g. a missing keyword-only argument); that is now inconclusive and the rewrite is withheld

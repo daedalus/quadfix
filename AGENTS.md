@@ -124,7 +124,7 @@ the checklist below in full.
 | `pip install -r requirements.txt` | tree-sitter, tree-sitter-python |
 | `pip install -r requirements-smt.txt` | Optional z3-solver (`--prove`) |
 | `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install` | Dev tools and hooks |
-| `python3 -m pytest -q --timeout=15 tests` | Test suite (`test_prove.py` skips without Z3) |
+| `python3 -m pytest -q --timeout=15 tests` | Test suite (prove tests skip without Z3) |
 | `ruff format .` / `ruff check .` | Format / lint |
 | `python -m quadfix samples/sample.py [--run] [--rewrite OUT] [--prove]` | Analyze a program |
 | `python -m quadfix prove FILE F G [-n N]` | Bounded equivalence proof |

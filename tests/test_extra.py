@@ -6,11 +6,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_prove_subcommand_near():
     """prove nearest_smaller vs nearest_smaller_brute exercises Z3 symbolic path."""
+    pytest.importorskip("z3")
     proto = str(ROOT / "prototypes" / "02_monotonic_frontiers.py")
     result = subprocess.run(
         [
@@ -34,6 +37,7 @@ def test_prove_subcommand_near():
 
 def test_prove_subcommand_counters():
     """prove largest_rectangle exercises Z3 counterexample path."""
+    pytest.importorskip("z3")
     proto = str(ROOT / "prototypes" / "02_monotonic_frontiers.py")
     result = subprocess.run(
         [
@@ -76,6 +80,7 @@ def test_prove_subcommand_usage():
 
 def test_prove_hashing_unsupported():
     """prove dup_pairs vs dup_guarded hits the unsupported Z3 code path."""
+    pytest.importorskip("z3")
     import quadfix.acl as acl
 
     src1 = next(s for n, _s, _d, s in acl.LIBRARY_SOURCES if n == "dup_pairs")
