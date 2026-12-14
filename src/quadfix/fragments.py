@@ -21,6 +21,7 @@ from .air import (
 
 WRAPPER_NAME = "__quadfix_fragment"
 MAX_RUN = 12  # longest statement run tried per block
+MIN_SORTED = 2  # fewer names than this have no order to sort
 MAX_FRAGMENTS = 200  # candidate runs per function
 MAX_INPUTS = 2  # specs take at most two arguments
 LOOPS = {"for_statement", "while_statement"} | COMPREHENSIONS
@@ -170,9 +171,7 @@ def _inputs(run, local: set[str]) -> list[str]:
     in_inputs: set[str] = set()
     for stmt in run:
         stores = _stores(stmt)
-        for name in sorted(
-            _loads(stmt) & local - bound - stores, key=lambda s: _first_use(stmt, s)
-        ):
+        for name in _by_first_use(stmt, _loads(stmt) & local - bound - stores):
             if name not in in_inputs:
                 in_inputs.add(name)
                 inputs.append(name)
@@ -180,8 +179,21 @@ def _inputs(run, local: set[str]) -> list[str]:
     return inputs
 
 
-def _first_use(stmt, name: str) -> int:
-    return next(n.start_byte for n in own_walk(stmt) if is_variable(n) and ts_text(n) == name)
+def _by_first_use(stmt, names: set[str]) -> list[str]:
+    """`names` in the order the statement first mentions them: one walk, stopped
+    as soon as every name has been seen."""
+    if len(names) < MIN_SORTED:
+        return list(names)
+    first: dict[str, int] = {}
+    for n in own_walk(stmt):
+        if not is_variable(n):
+            continue
+        name = ts_text(n)
+        if name in names and name not in first:
+            first[name] = n.start_byte
+            if len(first) == len(names):
+                break
+    return sorted(names, key=first.__getitem__)
 
 
 def _body(data: bytes, run) -> str:

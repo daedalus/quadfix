@@ -9,7 +9,16 @@ import pytest
 
 import quadfix.acl as acl
 import quadfix.fragments as fragments
-from quadfix.air import PARSER, is_store, is_variable, own_walk, ts_text
+from quadfix.air import (
+    PARSER,
+    function_locals,
+    is_store,
+    is_variable,
+    own_walk,
+    ts_function,
+    ts_parse,
+    ts_text,
+)
 
 EMBEDDED = """\
 def report(xs, label):
@@ -283,3 +292,66 @@ def test_liveness_index_matches_walk_on_edge_cases():
 @pytest.mark.parametrize("path", CORPUS, ids=lambda p: p.name)
 def test_liveness_index_matches_walk_on_real_code(path):
     assert disagreements(indexed, path.read_text(encoding="utf-8")) == []
+
+
+INPUT_ORDER = """\
+def f(zeta, alpha, mid):
+    total = zeta + alpha
+    for i in mid:
+        total += alpha + i
+    return total
+"""
+
+INPUT_NESTED = """\
+def g(a, b, c):
+    x = [b for _ in range(3)] + [a]
+    y = c
+    return x, y
+"""
+
+
+def _reference_inputs(run, local):
+    """The first-use order, derived one name at a time from a fresh walk."""
+    bound: set[str] = set()
+    inputs: list[str] = []
+    for stmt in run:
+        stores = fragments._stores(stmt)
+        names = fragments._loads(stmt) & local - bound - stores
+
+        def first(name, stmt=stmt):
+            return next(
+                n.start_byte for n in own_walk(stmt) if is_variable(n) and ts_text(n) == name
+            )
+
+        inputs += [n for n in sorted(names, key=first) if n not in inputs]
+        bound |= stores
+    return inputs
+
+
+def _run_and_locals(src):
+    fn = ts_function(ts_parse(src))
+    body = fn.child_by_field_name("body")
+    return list(body.named_children[:-1]), set(function_locals(fn))
+
+
+def test_inputs_follow_first_use_not_alphabet():
+    run, local = _run_and_locals(INPUT_ORDER)
+    assert _reference_inputs(run, local) == ["zeta", "alpha", "mid"]  # control: the reference
+    assert fragments._inputs(run, local) == ["zeta", "alpha", "mid"]
+
+
+@pytest.mark.parametrize("src", [INPUT_ORDER, INPUT_NESTED])
+def test_inputs_match_the_per_name_reference(src):
+    run, local = _run_and_locals(src)
+    assert fragments._inputs(run, local) == _reference_inputs(run, local)
+
+
+def test_inputs_order_within_one_statement_is_source_order():
+    run, local = _run_and_locals(INPUT_NESTED)
+    assert fragments._inputs(run[:1], local) == ["b", "a"]
+
+
+def test_inputs_single_and_empty_statements():
+    run, local = _run_and_locals("def h(a):\n    b = 1\n    c = a\n    return c\n")
+    assert fragments._inputs(run[:1], local) == []  # nothing read before it is bound
+    assert fragments._inputs(run[1:], local) == ["a"]
