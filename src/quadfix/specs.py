@@ -185,6 +185,8 @@ MIXED_KEPT = {
 
 def _ints_beside(x, kept: tuple) -> bool:
     # exact ints in the str map's range and exact `kept` items, at least one of each
+    # quadfix false positive: reports a membership test on a list inside the comprehension,
+    # but `kept` holds at most two types (MIXED_KEPT), so it is O(1) per item: linear in x.
     ints = [v for v in x if type(v) not in kept]
     return len(ints) < len(x) and bool(ints) and _int_items(ints)
 
