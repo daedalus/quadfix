@@ -354,6 +354,7 @@ HELPER_PREFIX = "_quadfix_"  # module-level function a call site delegates to
 FRAGMENT_CHECK_SIZES = [1, 2, 3, 5, 8, 13, 21, 34, 55]
 SLOPE_MARGIN = 0.3  # a replacement must beat the original by this much
 NO_REASON = "no reason given"  # a false-positive tag with no text after it
+SUPPRESSED_BOUND = "suppressed"  # bound of a `# quadfix false positive:` function: never analyzed
 
 
 def fragment_function(frag: Fragment, params: tuple[str, ...], namespace: dict, tag: str):
@@ -628,8 +629,30 @@ def analyze_program(path: str, src: str, opts) -> dict:
     prove_n = getattr(opts, "prove", None)
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
     for t in targets:
-        air = AIRExtractor(t.node, t.qualname).run()
         suppression = suppression_reason(t.node)
+        if suppression is not None:
+            # `# quadfix false positive:`: skip all later --run processing entirely;
+            # only the static finding stands (bound, hidden costs, hints are set to
+            # minimal values below). The annotation claims the finding is not real,
+            # so executing the function would only spend the line budget.
+            entry = dict(
+                name=t.qualname,
+                line=t.node.start_point[0] + 1 if t.node.start_point else 0,
+                params=[],
+                loops=0,
+                amortized_loops=0,
+                nested_loop_bound=SUPPRESSED_BOUND,
+                estimated_bound=SUPPRESSED_BOUND,
+                suppression=suppression,
+                amortization=[],
+                hidden_costs=[],
+                hints=[],
+                caveats=[],
+                dynamic=None,
+            )
+            report["functions"].append(entry)
+            continue
+        air = AIRExtractor(t.node, t.qualname).run()
         entry = dict(
             name=t.qualname,
             line=air.line,
@@ -646,12 +669,6 @@ def analyze_program(path: str, src: str, opts) -> dict:
             dynamic=None,
         )
         report["functions"].append(entry)
-        if suppression is not None:
-            # `# quadfix false positive:`: the static finding above stands, but
-            # nothing later runs on this function -- no probes, no growth
-            # measurement, no rewrite. The annotation claims the finding is not
-            # real, so executing the function would only spend the line budget.
-            continue
         if namespace is None or t.qualname == "<module>":
             continue
         dyn: dict = {}
@@ -1158,6 +1175,11 @@ def print_report(report: dict) -> None:
     for f in report["functions"]:
         params = ", ".join(f["params"]) or "-"
         print(f"\n-- {f['name']}  (line {f['line']})  params: {params}")
+        if f.get("suppression") is not None:
+            # Suppressed function: only the static finding stands (minimal entry).
+            # No bounds line, no hidden costs, no dynamic.
+            print(f"   suppressed: {f['suppression'] or NO_REASON}")
+            continue
         print(
             f"   loops: {f['loops']} ({f['amortized_loops']} amortized)   "
             f"nested-loop bound: {f['nested_loop_bound']}   "

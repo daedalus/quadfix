@@ -35,17 +35,21 @@ def _quadratic(results):
     return [r for r in results if r["ruleId"] == "quadfix.quadratic"]
 
 
-def test_annotation_is_reported_with_its_reason(tmp_path, capsys):
+def test_annotation_skips_all_processing(tmp_path, capsys):
+    """An annotated function is not analyzed at all: no bound, no hidden
+    costs, only the suppression entry in the report."""
     fns = _report(tmp_path, _src([f"{TAG} {REASON}"]), capsys)
     assert fns["f"]["suppression"] == REASON
-    assert fns["f"]["estimated_bound"] != "O(n)"  # the static finding itself is kept
+    assert fns["f"]["estimated_bound"] == "suppressed"
+    assert fns["f"]["nested_loop_bound"] == "suppressed"
+    assert fns["f"]["loops"] == 0
+    assert fns["f"]["hidden_costs"] == []
+    assert fns["f"]["dynamic"] is None
 
 
-def test_annotation_becomes_a_sarif_suppression(tmp_path):
-    (result,) = _quadratic(_sarif(tmp_path, _src([f"{TAG} {REASON}"])))
-    (suppression,) = result["suppressions"]
-    assert suppression["kind"] == "inSource"
-    assert suppression["justification"] == REASON
+def test_suppressed_function_emits_no_sarif_results(tmp_path):
+    """Nothing was analyzed, so there is no finding to suppress in SARIF."""
+    assert _sarif(tmp_path, _src([f"{TAG} {REASON}"])) == []
 
 
 def test_reason_continues_on_following_comment_lines(tmp_path, capsys):
@@ -53,17 +57,19 @@ def test_reason_continues_on_following_comment_lines(tmp_path, capsys):
     assert fns["f"]["suppression"] == "the inner loop is capped"
 
 
-def test_empty_reason_still_suppresses_without_a_justification(tmp_path):
-    (result,) = _quadratic(_sarif(tmp_path, _src([TAG])))
-    (suppression,) = result["suppressions"]
-    assert "justification" not in suppression
+def test_empty_reason_still_suppresses(tmp_path, capsys):
+    fns = _report(tmp_path, _src([TAG]), capsys)
+    assert fns["f"]["suppression"] == ""
+    assert fns["f"]["estimated_bound"] == "suppressed"
 
 
 def test_text_report_shows_the_suppression(tmp_path, capsys):
     prog = tmp_path / "prog.py"
     prog.write_text(_src([f"{TAG} {REASON}"]), encoding="utf-8")
     run_analyze([str(prog)])
-    assert f"suppressed: {REASON}" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"suppressed: {REASON}" in out
+    assert "loops:" not in out  # not analyzed: no bounds line
 
 
 def test_unannotated_function_is_not_suppressed(tmp_path, capsys):
@@ -121,6 +127,7 @@ def test_module_level_annotation_suppresses_module_loops(tmp_path, capsys):
     )
     fns = _report(tmp_path, src, capsys)
     assert fns["<module>"]["suppression"] == REASON
+    assert fns["<module>"]["estimated_bound"] == "suppressed"
 
 
 def _report_run(tmp_path, src, capsys, *extra):
@@ -130,19 +137,18 @@ def _report_run(tmp_path, src, capsys, *extra):
     return json.loads(capsys.readouterr().out)
 
 
-def test_suppression_skips_dynamic_but_keeps_static(tmp_path, capsys):
-    """`--run` must not execute or measure a suppressed function; the static
-    finding (bound, hidden costs) is kept. The unannotated twin is the control:
-    it shows `--run` really does process functions in this file."""
+def test_suppression_skips_all_processing(tmp_path, capsys):
+    """Neither static nor `--run` processing touches a suppressed function.
+    The unannotated twin is the control for both: it shows static analysis
+    and `--run` really do process functions in this file."""
     src = _src([f"{TAG} {REASON}"], name="f") + "\n\n" + _src(name="g")
     fns = {f["name"]: f for f in _report_run(tmp_path, src, capsys)["functions"]}
     assert fns["f"]["suppression"] == REASON
-    assert fns["f"]["estimated_bound"] == fns["g"]["estimated_bound"]
-    # lines differ (f precedes g in the file); code and why must match
-    assert [(h["code"], h["why"]) for h in fns["f"]["hidden_costs"]] == [
-        (h["code"], h["why"]) for h in fns["g"]["hidden_costs"]
-    ]
+    assert fns["f"]["estimated_bound"] == "suppressed"
+    assert fns["f"]["hidden_costs"] == []
     assert fns["f"]["dynamic"] is None
+    assert fns["g"]["estimated_bound"] == "O(n^2)"
+    assert fns["g"]["hidden_costs"] != []
     assert "growth" in fns["g"]["dynamic"]
 
 
