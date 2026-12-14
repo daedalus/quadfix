@@ -166,6 +166,8 @@ SPEC_MECHANISM = {
     "nearest": MONOTONIC,
     "next_greater_element": MONOTONIC,
     "normalized": RUNNING_STATE,
+    "mtf": INDEXED_STATE,
+    "unmtf": INDEXED_STATE,
     "overlap_count": REORDER,
     "paint_spans": OUTPUT_BOUND,
     "pair_count_diff": INDEXED_STATE,

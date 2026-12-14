@@ -368,6 +368,10 @@ HAND = [
         ([0, 0, 2, 1], 3),
         3,
     ),  # Euler 50: the whole run [0, 0, 2, 1] sums to the prime 3
+    ("mtf", (b"\x05\x05\x05",), b"\x05\x00\x00"),  # rank 5 once, then it is at the front
+    ("mtf", (b"\x00\x01\x00",), b"\x00\x01\x01"),  # 1 moves ahead of 0, so 0 is now second
+    ("unmtf", (b"\x00\x01\x01",), b"\x00\x01\x00"),  # the inverse of the line above
+    ("unmtf", (b"\x03\x00\x03",), b"\x03\x03\x02"),  # 3 moves to the front: the old 2 is third
 ]
 
 

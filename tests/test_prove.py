@@ -1097,3 +1097,20 @@ def test_regression_argument_error_before_deadline_propagates(monkeypatch):
     monkeypatch.setattr(proof_module, "_expired", lambda _deadline: False)
     with pytest.raises(ctypes.ArgumentError):
         acl.prove_equivalent(lib("nearest_scan"), lib("nearest_stack"), acl.ProofDomain(), 3)
+
+
+def test_mtf_proof_finds_the_decoy_counterexample():
+    # the rank taken after the move is always 0: at [1] the scan says 1, the decoy 0
+    domain = acl.SPECS["mtf"].proof_domain
+    p = acl.prove_equivalent(lib("mtf_scan"), lib("mtf_after_decoy"), domain, 5)
+    assert p.status == "counterexample"
+    assert p.counterexample == [[1]]
+
+
+def test_unmtf_proof_reports_unsupported_not_vacuous():
+    # the alphabet read at a symbolic index is outside the prover: an honest
+    # unsupported, never a vacuous proof
+    domain = acl.SPECS["unmtf"].proof_domain
+    assert not domain.nested
+    p = acl.prove_equivalent(lib("unmtf_scan"), lib("unmtf_keep_decoy"), domain, 5)
+    assert p.status == "unsupported"

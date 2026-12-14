@@ -416,6 +416,8 @@ report gives the largest length that was fully proved.
 | `levenshtein_coarse` | number of differing 64-element blocks | slice compare per block (library); already linear |
 | `hamming_distance` | positions where equal-length sequences differ | none: the definition is already linear |
 | `ascii_valid` | is every byte below `0x80` (strict US-ASCII)? | `bytes.isascii()`; the scan is already linear, so this is a constant-factor win (library) |
+| `mtf` | move-to-front encoding of bytes: each byte's rank in the recency order, then it moves to the front | `list.index` for the rank and `pop` + `insert` for the move, both C memmoves (library); the shift loop is the quadratic reference |
+| `unmtf` | inverse move-to-front: each index selects from the recency order, which moves to the front | `pop` + `insert`, one C memmove per step (library); the shift loop is the quadratic reference |
 | `reversal_distance` | fewest signed reversals sorting a signed permutation of `1..n` | Hannenhalli–Pevzner, components by the `interleave` stack (library) |
 | `edge_components` | seeds linked by shared edges, as smallest seed index | union-find over first owners (library) |
 | `tree_distance_sums` | per node of a parent-array tree, sum of distances to all nodes | subtree sizes, then rerooting (library) |

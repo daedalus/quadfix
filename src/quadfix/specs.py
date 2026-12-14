@@ -520,6 +520,34 @@ def oracle_ascii_valid(data: bytes) -> bool:
     return all(b < ASCII_LIMIT for b in data)
 
 
+MTF_ALPHABET = 256  # move-to-front over every byte value: list(range(256))
+
+
+def oracle_mtf(r) -> bytes:
+    """Move-to-front encoding: for each byte, its index in the alphabet (front
+    first), then move it to the front. Front-to-back, from the definition."""
+    alpha = list(range(MTF_ALPHABET))
+    out = bytearray()
+    for b in r:
+        i = alpha.index(b)
+        out.append(i)
+        del alpha[i]
+        alpha.insert(0, b)
+    return bytes(out)
+
+
+def oracle_unmtf(r) -> bytes:
+    """Inverse of move-to-front: for each index, the byte there (front first),
+    then move it to the front. Any index >= 256 raises IndexError."""
+    alpha = list(range(MTF_ALPHABET))
+    out = bytearray()
+    for i in r:
+        b = alpha.pop(i)
+        out.append(b)
+        alpha.insert(0, b)
+    return bytes(out)
+
+
 def oracle_levenshtein_coarse(a, b) -> int:
     """Number of 64-element blocks that differ, over the longer input.
 
@@ -6360,5 +6388,45 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([1] * n, n // 64)],
         ProofDomain(with_target=True),
         timed=True,
+    ),
+    "mtf": Spec(
+        "mtf",
+        1,
+        "move-to-front encoding of bytes: each byte's rank in the recency order, then it moves to the front",
+        oracle_mtf,
+        # every byte list over a 2-value alphabet up to 6 long, the extremes covered
+        lambda: ((bytes(a),) for a in lists((0, 255), 0, 6)),
+        # few distinct values, so ranks stay small and repeats exercise the move
+        lambda rng: [
+            (bytes(rng.choice((0, 1, 2, 3, 7, 128, 255)) for _ in range(rng.randint(0, 40))),)
+            for _ in range(300)
+        ],
+        # a cycle through every value: ranks climb to 255 and the alphabet churns
+        lambda n, rng: [
+            (bytes(range(MTF_ALPHABET)) * (n // MTF_ALPHABET + 1),),
+            (bytes(rng.randrange(MTF_ALPHABET) for _ in range(n)),),
+        ],
+        # the prover's integer list maps to bytes by val % 256: ranks are index()
+        # walks the prover cannot follow (mtf_index's index raises ValueError
+        # where the scan's counter raises IndexError), so --prove honestly
+        # reports unsupported at a real length, never a vacuous proof
+        ProofDomain(),
+    ),
+    "unmtf": Spec(
+        "unmtf",
+        1,
+        "inverse move-to-front decoding: each index selects from the recency order, which moves to the front",
+        oracle_unmtf,
+        # indices below the alphabet size: every list over {0, 1} up to 6 long
+        lambda: ((bytes(a),) for a in lists((0, 1), 0, 6)),
+        # small indices keep the walk exact; a repeat moves the selected byte to the front
+        lambda rng: [
+            (bytes(rng.randrange(4) for _ in range(rng.randint(0, 40))),) for _ in range(300)
+        ],
+        # index 0 every time: the alphabet never moves, every pop is at the front
+        lambda n, rng: [
+            (bytes([0]) * n,),
+            (bytes(rng.randrange(MTF_ALPHABET) for _ in range(n)),),
+        ],
     ),
 }

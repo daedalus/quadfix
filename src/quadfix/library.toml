@@ -15323,3 +15323,110 @@ def longest_prime_run_sum_first_decoy(a, L):
 
     return best
 '''
+
+# ---- move-to-front (MTF) ----------------------------------------------
+# The definition in the library's usual quadratic shape: find the rank, then
+# shift the whole prefix right by one to open a slot at the front.
+[[impl]]
+name = "mtf_scan"
+spec = "mtf"
+decoy = false
+src = '''
+def mtf_scan(r):
+    alpha = list(range(256))
+    out = bytearray()
+    for b in r:
+        i = alpha.index(b)
+        out.append(i)
+        for j in range(i, 0, -1):
+            alpha[j] = alpha[j - 1]
+        alpha[0] = b
+    return bytes(out)
+'''
+
+# The rank comes from list.index (C), the move is pop + insert (C): the same
+# O(alphabet) work per byte, without the Python-level loops.
+[[impl]]
+name = "mtf_index"
+spec = "mtf"
+decoy = false
+prefer = true
+src = '''
+def mtf_index(r):
+    alpha = list(range(256))
+    out = bytearray()
+    for b in r:
+        i = alpha.index(b)
+        out.append(i)
+        alpha.insert(0, alpha.pop(i))
+    return bytes(out)
+'''
+
+# Rank taken after the move instead of before: every output is 0.
+[[impl]]
+name = "mtf_after_decoy"
+spec = "mtf"
+decoy = true
+src = '''
+def mtf_after_decoy(r):
+    alpha = list(range(256))
+    out = bytearray()
+    for b in r:
+        alpha.insert(0, alpha.pop(alpha.index(b)))
+        out.append(alpha.index(b))
+    return bytes(out)
+'''
+
+# The inverse, in the same quadratic shape: the pop shifts the prefix left,
+# the insert shifts it right again.
+[[impl]]
+name = "unmtf_scan"
+spec = "unmtf"
+decoy = false
+src = '''
+def unmtf_scan(r):
+    alpha = list(range(256))
+    out = bytearray()
+    for i in r:
+        b = alpha[i]
+        out.append(b)
+        for j in range(i, 0, -1):
+            alpha[j] = alpha[j - 1]
+        alpha[0] = b
+    return bytes(out)
+'''
+
+# pop returns the byte and shifts the rest left in C, insert moves it back:
+# one C memmove per step instead of a Python loop.
+[[impl]]
+name = "unmtf_pop"
+spec = "unmtf"
+decoy = false
+prefer = true
+src = '''
+def unmtf_pop(r):
+    alpha = list(range(256))
+    out = bytearray()
+    for i in r:
+        b = alpha.pop(i)
+        out.append(b)
+        alpha.insert(0, b)
+    return bytes(out)
+'''
+
+# Moves the byte to the front but keeps its old copy: the alphabet grows by one
+# per step, so later indices select the wrong byte ([0, 0] gives 0, then 1).
+[[impl]]
+name = "unmtf_keep_decoy"
+spec = "unmtf"
+decoy = true
+src = '''
+def unmtf_keep_decoy(r):
+    alpha = list(range(256))
+    out = bytearray()
+    for i in r:
+        b = alpha[i]
+        out.append(b)
+        alpha.insert(0, b)
+    return bytes(out)
+'''
