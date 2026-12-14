@@ -3387,6 +3387,15 @@ def oracle_triple_with_sum(n):
     return None
 
 
+def oracle_abundant_sum_free(L):
+    # how many k in 1..L are not the sum of two abundant numbers, an abundant number
+    # having proper divisors that sum past it (Euler 23): 24 = 12 + 12 is the first
+    # such sum, so 23 gives 23; 28123 gives 1456 and every larger number is a sum
+    abundant = [k for k in range(1, L + 1) if sum(d for d in range(1, k) if k % d == 0) > k]
+    sums = {x + y for x in abundant for y in abundant if x + y <= L}
+    return sum(1 for k in range(1, L + 1) if k not in sums)
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6267,6 +6276,18 @@ SPECS: dict[str, Spec] = {
         # the pair scan runs about n^2 / 2 lines: 60 stays inside the identify budget
         lambda: ((n,) for n in range(-3, 61)),
         lambda rng: [(rng.randint(-20, 70),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "abundant_sum_free": Spec(
+        "abundant_sum_free",
+        1,
+        "how many k in 1..l are not the sum of two abundant numbers (Euler 23)",
+        oracle_abundant_sum_free,
+        # the divisor scan plus the pair marking runs about l^2 / 2 lines: 60 stays
+        # inside the identify budget
+        lambda: ((L,) for L in range(-3, 61)),
+        lambda rng: [(rng.randint(-10, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
     ),

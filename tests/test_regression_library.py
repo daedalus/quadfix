@@ -359,6 +359,8 @@ HAND = [
     ("max_square_remainder", (7,), 42),  # Euler 120: odd a, a(a - 1)
     ("triple_with_sum", (12,), (3, 4, 5)),  # Euler 9: the 3-4-5 perimeter
     ("triple_with_sum", (1000,), (200, 375, 425)),  # Euler 9: the perimeter-1000 answer
+    ("abundant_sum_free", (24,), 23),  # Euler 23: only 24 = 12 + 12 is a sum below 25
+    ("abundant_sum_free", (30,), 28),  # Euler 23: 24 and 30 = 12 + 18 covered
 ]
 
 

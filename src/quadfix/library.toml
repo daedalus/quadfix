@@ -14943,3 +14943,109 @@ def triple_with_sum_last_decoy(n):
 
     return best
 '''
+
+# ---- abundant_sum_free ----------------------------------------------------
+# Euler p23: the abundant numbers below l found by trial division, their
+# pairwise sums marked in a set, the numbers left out counted, O(l^2).
+[[impl]]
+name = "abundant_sum_free_pairs"
+spec = "abundant_sum_free"
+decoy = false
+src = '''
+def abundant_sum_free_pairs(l):
+    abundant = []
+    for k in range(1, l + 1):
+        if sum(d for d in range(1, k) if k % d == 0) > k:
+            abundant.append(k)
+
+    sums = set()
+    for x in abundant:
+        for y in abundant:
+            if x + y <= l:
+                sums.add(x + y)
+
+    free = 0
+    for k in range(1, l + 1):
+        if k not in sums:
+            free += 1
+
+    return free
+'''
+
+# The proper divisor sums by sieve, the abundant numbers as bits of one
+# integer, the covered sums by one shift-OR per abundant x, O(l log l).
+# Exact ints only; anything else keeps the pair scan.
+[[impl]]
+name = "abundant_sum_free_bitset"
+spec = "abundant_sum_free"
+decoy = false
+src = '''
+def abundant_sum_free_bitset(l):
+    if type(l) is not int:
+        abundant = []
+        for k in range(1, l + 1):
+            if sum(d for d in range(1, k) if k % d == 0) > k:
+                abundant.append(k)
+
+        sums = set()
+        for x in abundant:
+            for y in abundant:
+                if x + y <= l:
+                    sums.add(x + y)
+
+        free = 0
+        for k in range(1, l + 1):
+            if k not in sums:
+                free += 1
+
+        return free
+
+    sums = [0] * (l + 1)
+    for d in range(1, l // 2 + 1):
+        for m in range(2 * d, l + 1, d):
+            sums[m] += d
+
+    abundant_mask = 0
+    for k in range(1, l + 1):
+        if sums[k] > k:
+            abundant_mask |= 1 << k
+
+    covered = 0
+    for x in range(1, l + 1):
+        if sums[x] > x:
+            covered |= abundant_mask << x
+
+    free = 0
+    for k in range(1, l + 1):
+        if not covered >> k & 1:
+            free += 1
+
+    return free
+'''
+
+# The covered k counted, not the free ones (the dropped "not"): 12 gives 0,
+# not 12; 24 gives 1, not 23.
+[[impl]]
+name = "abundant_sum_free_covered_decoy"
+spec = "abundant_sum_free"
+decoy = true
+src = '''
+def abundant_sum_free_covered_decoy(l):
+    abundant = []
+    for k in range(1, l + 1):
+        if sum(d for d in range(1, k) if k % d == 0) > k:
+            abundant.append(k)
+
+    sums = set()
+    for x in abundant:
+        for y in abundant:
+            if x + y <= l:
+                sums.add(x + y)
+
+    free = 0
+    for k in range(1, l + 1):
+        if k in sums:
+            free += 1
+
+    return free
+'''
