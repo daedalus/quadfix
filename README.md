@@ -469,6 +469,7 @@ report gives the largest length that was fully proved.
 | `activity_selection` | maximum number of pairwise non-overlapping activities `[start, finish)`; touching allowed | sort by finish, scan (library); O(n log n) |
 | `weighted_interval_scheduling` | largest total profit of pairwise non-overlapping jobs `[start, finish, profit)`; touching allowed | sort by finish, `best[i + 1] = max(best[i], best[k] + p)` with `k` found by bisect (library); O(n log n) |
 | `min_rotation` | index of the lexicographically smallest rotation of a string, the smallest index on a tie | two candidates and a match length, the loser jumps past the matched run (library, timed); O(n) |
+| `suffix_array` | start indices of the suffixes of `s` in lexicographic order (a shorter suffix that is a prefix of a longer one comes first) | prefix doubling: re-rank by `(rank[i], rank[i + k])`, the ranked length doubles per round (library); O(n log^2 n) |
 | `missing_number` | the one value of `0..len(a)` absent from `a` (each other value once) | xor fold: `result ^= i ^ v` (library); O(n), `timed` |
 | `binary_search` | first index of `t` in the sorted (non-decreasing) list `a`, or `-1` if absent | bisect-left bracket halving (library); O(log n) |
 | `max_non_adjacent_sum` | maximum sum over subsets with no two adjacent (empty subset allowed) | two-variable sweep: best with last taken / skipped (library); O(n) |
@@ -657,6 +658,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `activity_selection`: earliest-start greedy ([(0, 10), (1, 2), (3, 4)] takes 1, optimum 2).
 - `weighted_interval_scheduling`: earliest-finish greedy that ignores profit (`[0, 1, 1], [0, 2, 5]` takes 1, optimum 5); touching jobs treated as overlapping (`[0, 1, 1], [1, 2, 1]` gives 1, not 2).
 - `min_rotation`: the larger candidate returned when every rotation ties (`"aa"` gives 1); smallest suffix instead of smallest rotation (`"aa"` gives 1).
+- `suffix_array`: the doubling rank pair read cyclically, as if sorting rotations (`"aa"` gives `[0, 1]`, not `[1, 0]`).
 - `missing_number`: top of the range taken as `len(a) - 1` in the sum formula ([0, 2] gives -1, not 1).
 - `binary_search`: last occurrence instead of the first ([1, 1] for 1 gives 1, not 0).
 - `max_non_adjacent_sum`: largest-first greedy ([5, 9, 6] takes 9, optimum 5 + 6 = 11).

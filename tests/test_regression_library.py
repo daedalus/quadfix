@@ -191,6 +191,8 @@ HAND = [
     ("weighted_interval_scheduling", ([[0, 1, 1], [0, 2, 5]],), 5),  # profit beats earliest finish
     ("min_rotation", ("baba",), 1),  # abab starts at index 1
     ("min_rotation", ("aa",), 0),  # every rotation ties: the smallest index
+    ("suffix_array", ("banana",), [5, 3, 1, 0, 4, 2]),  # a, ana, anana, banana, na, nana
+    ("suffix_array", ("aa",), [1, 0]),  # "a" is a prefix of "aa": the shorter suffix first
     ("missing_number", ([0, 1, 3, 4],), 2),
     ("missing_number", ([],), 0),  # the range 0..0 holds only 0
     ("binary_search", ([1, 1, 2], 1), 0),  # first occurrence

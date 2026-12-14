@@ -157,6 +157,7 @@ SPEC_MECHANISM = {
     "min_pair_diff": REORDER,
     "min_rotation": RUNNING_STATE,
     "min_shifted": RUNNING_STATE,
+    "suffix_array": REORDER,
     "min_subarray_len": RUNNING_STATE,
     "min_window": OUTPUT_BOUND,
     "move_zeroes": REORDER,

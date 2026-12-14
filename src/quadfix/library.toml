@@ -15430,3 +15430,83 @@ def unmtf_keep_decoy(r):
         alpha.insert(0, b)
     return bytes(out)
 '''
+
+# ---- suffix_array -----------------------------------------------------------
+# Every suffix inserted at its place, each comparison a fresh slice pair: the
+# walk is visible to the line counter, O(n^2) comparisons.
+[[impl]]
+name = "suffix_array_insertion"
+spec = "suffix_array"
+decoy = false
+src = '''
+def suffix_array_insertion(s):
+    sa = []
+    for i in range(len(s)):
+        j = len(sa)
+        while j > 0 and s[sa[j - 1] :] > s[i:]:
+            j -= 1
+        sa.insert(j, i)
+    return sa
+'''
+
+# Prefix doubling: rank the first k characters, then re-rank by the pair
+# (rank[i], rank[i + k]) — the second half of each 2k prefix is itself a ranked
+# k prefix, so the ranked length doubles per round. O(n log^2 n).
+[[impl]]
+name = "suffix_array_doubling"
+spec = "suffix_array"
+decoy = false
+src = '''
+def suffix_array_doubling(s):
+    n = len(s)
+    sa = list(range(n))
+    rank = [ord(c) for c in s]
+    tmp = [0] * n
+    k = 1
+    while k < n:
+        def key(i):
+            return (rank[i], rank[i + k] if i + k < n else -1)
+
+        sa.sort(key=key)
+        tmp[sa[0]] = 0
+        for pos in range(1, n):
+            tmp[sa[pos]] = tmp[sa[pos - 1]] + (key(sa[pos]) != key(sa[pos - 1]))
+        rank, tmp = tmp, rank
+        if rank[sa[-1]] == n - 1:
+            break
+
+        k *= 2
+
+    return sa
+'''
+
+# The rank pair read cyclically, as if sorting rotations: the shorter suffix
+# loses its out-of-range edge and all-tied strings stay in index order.
+# "aa" returns [0, 1], not [1, 0].
+[[impl]]
+name = "suffix_array_cyclic_decoy"
+spec = "suffix_array"
+decoy = true
+src = '''
+def suffix_array_cyclic_decoy(s):
+    n = len(s)
+    sa = list(range(n))
+    rank = [ord(c) for c in s]
+    tmp = [0] * n
+    k = 1
+    while k < n:
+        def key(i):
+            return (rank[i], rank[(i + k) % n])
+
+        sa.sort(key=key)
+        tmp[sa[0]] = 0
+        for pos in range(1, n):
+            tmp[sa[pos]] = tmp[sa[pos - 1]] + (key(sa[pos]) != key(sa[pos - 1]))
+        rank, tmp = tmp, rank
+        if rank[sa[-1]] == n - 1:
+            break
+
+        k *= 2
+
+    return sa
+'''

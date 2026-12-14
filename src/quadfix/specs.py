@@ -3465,6 +3465,13 @@ def oracle_longest_prime_run_sum(a, L):
     return best
 
 
+def oracle_suffix_array(s):
+    # start indices of the suffixes in lexicographic order: "banana" gives
+    # [5, 3, 1, 0, 4, 2] (a, ana, anana, banana, na, nana); suffixes of one
+    # string differ in length, so no two of them are equal
+    return sorted(range(len(s)), key=lambda i: s[i:])
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -6428,5 +6435,19 @@ SPECS: dict[str, Spec] = {
             (bytes([0]) * n,),
             (bytes(rng.randrange(MTF_ALPHABET) for _ in range(n)),),
         ],
+    ),
+    "suffix_array": Spec(
+        "suffix_array",
+        1,
+        "start indices of the suffixes of s in lexicographic order (a shorter suffix that is"
+        " a prefix of a longer one comes first)",
+        oracle_suffix_array,
+        lambda: (("".join(t),) for n in range(9) for t in itertools.product("ab", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("abc") for _ in range(rng.randint(0, 30))),) for _ in range(300)
+        ],
+        # all-equal strings: the insertion walk compares every pair up to the end
+        lambda n, rng: [("a" * n,), ("ab" * (n // 2),)],
+        ProofDomain(nested=True),
     ),
 }
