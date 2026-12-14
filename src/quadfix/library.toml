@@ -14680,10 +14680,12 @@ def min_rotation_all(s):
 
 # Two candidates i < j and a match length k: on a mismatch the loser and the k positions
 # after it cannot start the smallest rotation, so one pointer jumps past them. O(n).
+# prefer: the O(n^2) slicing above hides in C, so the clocks can't tell the two apart.
 [[impl]]
 name = "min_rotation_two_pointer"
 spec = "min_rotation"
 decoy = false
+prefer = true
 src = '''
 def min_rotation_two_pointer(s):
     n = len(s)

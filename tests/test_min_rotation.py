@@ -132,6 +132,18 @@ def test_periodic_strings_return_the_first_rotation():
 
 
 # -- wiring --------------------------------------------------------------------
+def test_regression_noisy_clocks_prefer_the_linear_form():
+    # the O(n^2) slicing hides in C: both slopes read ~n, so the static bound breaks the tie
+    from quadfix.analysis import _pick_ranked
+    from quadfix.growth import bound_rank
+
+    ranked = [
+        (1.05, bound_rank("O(n^2)"), "min_rotation_all", ""),
+        (1.30, bound_rank("O(n)"), "min_rotation_two_pointer", ""),
+    ]
+    assert _pick_ranked(ranked)[2] == "min_rotation_two_pointer"
+
+
 def test_run_rewrites_the_character_compare_loop(tmp_path):
     # the quadratic cost is visible to the line counter here; a form whose cost hides in
     # string comparison (compare_loop) is identified but not rewritten unless timing shows it
