@@ -3585,7 +3585,7 @@ def oracle_multi_pattern_search(s, words):
     # pattern) pair, sorted: ("aaa", ["aa"]) gives [(0, "aa"), (1, "aa")] (the
     # occurrences overlap); a pattern listed twice is one pattern
     return sorted(
-        (i, w) for w in set(words) for i in range(len(s) - len(w) + 1) if s[i : i + len(w)] == w
+        (i, w) for w in set(words) for i in range(len(s) - len(w) + 1) if s.startswith(w, i)
     )
 
 
