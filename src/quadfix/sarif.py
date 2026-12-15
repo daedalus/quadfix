@@ -9,7 +9,6 @@ SARIF_VERSION = "2.1.0"
 INFORMATION_URI = "https://github.com/daedalus/quadfix"
 STDIN_URI = "stdin"
 QUADRATIC_DEGREE = 2
-SUPPRESSION_KIND = "inSource"  # a `# quadfix false positive:` comment
 
 RULE_QUADRATIC = "quadfix.quadratic"
 RULE_HIDDEN = "quadfix.hidden-cost"
@@ -45,13 +44,6 @@ def _result(rule_id: str, uri: str, line: int, text: str) -> dict:
             )
         ],
     )
-
-
-def _suppressions(reason: str) -> list[dict]:
-    suppression = dict(kind=SUPPRESSION_KIND)
-    if reason:
-        suppression["justification"] = reason
-    return [suppression]
 
 
 def _quadratic_text(fn: dict) -> str:
