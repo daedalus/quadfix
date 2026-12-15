@@ -1,12 +1,14 @@
 """Non-termination under --run: an aborted call is `unknown`, never a behaviour.
 
 Whether a function halts is undecidable, so every call into user code runs
-under a budget and the abort means "don't know". Two guards: a line budget
-(code the tracer sees) and a wall-clock backstop (code it does not).
+under a budget and the abort means "don't know". Three guards: a line budget
+(code the tracer sees), a wall-clock backstop (code it does not) and a memory
+cap (what a C call allocates before returning).
 """
 
 from __future__ import annotations
 
+import os
 import signal
 import sys
 import threading
@@ -17,6 +19,11 @@ import pytest
 
 import quadfix.acl as acl
 from quadfix import targets
+
+try:
+    import resource
+except ImportError:  # Windows: no rlimits, so the memory cap steps aside
+    resource = None
 
 UNTRACKED_FILE = "/nonexistent/untracked_runaway.py"  # the line tracer skips it
 
@@ -319,3 +326,66 @@ def test_regression_fragment_difference_some_raised_still_compares():
     cex, checked = acl.fragment_difference(f, f, model, 200)
     assert cex is None
     assert checked >= 1
+
+
+# ---- gap 4: a memory backstop for what a C call allocates --------------------
+#
+# The line tracer counts Python lines and the wall clock raises between
+# bytecodes: neither stops `open(3, "rb").read()` on /dev/urandom, which
+# allocated until the OOM killer took the process (quadfix on itself).
+
+READ_ALL = "def f(path):\n    with open(path, 'rb') as fh:\n        return fh.read()\n"
+MEMORY = 8 * 1024 * 1024  # small headroom: the test reads a few MiB, not a few hundred
+NEEDS_CAP = pytest.mark.skipif(
+    resource is None
+    or not hasattr(resource, "RLIMIT_AS")
+    or not os.path.exists("/proc/self/statm"),
+    reason="the memory cap needs RLIMIT_AS and /proc/self/statm (Linux)",
+)
+
+
+def sparse_file(tmp_path, size: int) -> str:
+    """A file of `size` bytes that costs no disk: reading it still allocates `size`."""
+    path = tmp_path / "sparse.bin"
+    with open(path, "wb") as fh:
+        fh.truncate(size)
+    return str(path)
+
+
+@NEEDS_CAP
+def test_regression_memory_budget_stops_a_big_read(tmp_path):
+    read_all = acl.load(READ_ALL, "memory_read")
+    got, _ = acl.trace_run(read_all, (sparse_file(tmp_path, 16 * MEMORY),), 1000, memory=MEMORY)
+    assert acl.is_unknown(got)
+
+
+@NEEDS_CAP
+def test_regression_memory_budget_control_small_read_is_ok(tmp_path):
+    """Control: a read under the headroom is still an ordinary behaviour."""
+    path = tmp_path / "small.bin"
+    path.write_bytes(b"x" * 1024)
+    read_all = acl.load(READ_ALL, "memory_read_small")
+    got, _ = acl.trace_run(read_all, (str(path),), 1000, memory=MEMORY)
+    assert got == ("ok", b"x" * 1024)
+
+
+GREEDY = (
+    "def f(path):\n"
+    "    with open(path, 'rb') as fh:\n"
+    "        try:\n"
+    "            fh.read()\n"
+    "        except MemoryError:\n"
+    "            return 'capped'\n"
+    "        return 'read it all'\n"
+)
+
+
+@NEEDS_CAP
+def test_regression_memory_budget_holds_when_target_catches_memory_error(tmp_path):
+    """Adversarial: a target's own `except MemoryError` sees the abort, and the
+    process limit is handed back afterwards (the next call reads normally)."""
+    greedy = acl.load(GREEDY, "memory_swallow")
+    before = resource.getrlimit(resource.RLIMIT_AS)
+    got, _ = acl.trace_run(greedy, (sparse_file(tmp_path, 16 * MEMORY),), 1000, memory=MEMORY)
+    assert got == ("ok", "capped")
+    assert resource.getrlimit(resource.RLIMIT_AS) == before

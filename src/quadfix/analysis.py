@@ -60,6 +60,7 @@ from .targets import (
     BudgetExceeded,
     discover_functions,
     load_target,
+    memory_cap,
     parse_errors,
     required_arity,
     restore_stdio,
@@ -180,9 +181,11 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
         stdio = save_stdio()  # outside the timed window
         start = time.perf_counter()
         try:
-            with wall_clock():
+            with wall_clock(), memory_cap():
                 fn(*args_copy)
         except BudgetExceeded:
+            return None
+        except MemoryError:  # an allocation abort is no duration, like a timeout
             return None
         except CALL_ERRORS:  # a raise or `sys.exit()` is timed like a return
             pass

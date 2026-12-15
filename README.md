@@ -140,8 +140,9 @@ with syntax errors, because tree-sitter recovers and the report says where.
    static finding is never suppressed by it.
 1. **Growth.** It counts executed lines on five adversarial input shapes and fits
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
-   under a line budget (`--budget`) and a wall-clock backstop (20 s per call), so a
-   runaway function is stopped. A call stopped this way is `unknown`, not a result.
+   under a line budget (`--budget`), a wall-clock backstop (20 s per call) and a
+   memory cap (256 MiB per call), so a runaway function is stopped. A call stopped
+   this way is `unknown`, not a result.
    The program's own top-level code runs under the same guards when imported; a
    runaway there is reported as an import error.
    After each call the harness takes back stdin, stdout and stderr: a function
@@ -878,14 +879,16 @@ Not established:
   checked. Lists mixing ints with `str` or `float` subclasses, bools or
   other items are not widened. Where your original does not finish on
   an item type within the widened budget, that type is not compared at all.
-- **Calls that do not finish.** A call stopped by the line budget (`--budget`) or the
-  wall-clock limit (20 s) is `unknown`: it equals no result, itself included, so two
-  runs that were both stopped are not "the same behaviour". Identification reports it
-  as inconclusive and a rewrite whose check hit it is withheld. The line budget counts
-  tracked Python only. The wall-clock backstop stops runaway Python anywhere, but it
-  needs `SIGALRM` and the main thread (so not Windows and not worker threads), and it
-  cannot interrupt one long call into C (a huge `pow`, `sum(range(10**12))`) before
-  that call returns.
+- **Calls that do not finish.** A call stopped by the line budget (`--budget`), the
+  wall-clock limit (20 s) or the memory cap (256 MiB) is `unknown`: it equals no
+  result, itself included, so two runs that were both stopped are not "the same
+  behaviour". Identification reports it as inconclusive and a rewrite whose check hit
+  it is withheld. The line budget counts tracked Python only. The wall-clock backstop
+  stops runaway Python anywhere, but it needs `SIGALRM` and the main thread (so not
+  Windows and not worker threads), and it cannot interrupt one long call into C
+  (a huge `pow`, `sum(range(10**12))`) before that call returns. The memory cap stops
+  that call's allocations (reading an endless fd, a huge list); it needs `RLIMIT_AS`
+  (not Windows) and is a backstop, not a sandbox.
 - **`--prove` on list-of-lists inputs.** `concat_reversed` takes a list of lists, which the
   integer-list prover cannot reach; `--prove` reports it as not provable rather than
   proving it vacuously.

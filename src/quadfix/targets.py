@@ -65,6 +65,54 @@ def wall_clock(seconds: float | None = None) -> Iterator[None]:
                 signal.setitimer(signal.ITIMER_REAL, left, outer_interval)
 
 
+CALL_MEMORY = 256 * 1024 * 1024  # address-space headroom for one call into user code
+
+
+def _address_space() -> int | None:
+    """Bytes of address space the process has mapped (Linux), None where unknown."""
+    try:
+        with open("/proc/self/statm", encoding="ascii") as fh:
+            pages = int(fh.read().split()[0])
+        return pages * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+@contextmanager
+def memory_cap(limit: int | None = None) -> Iterator[None]:
+    """Abort allocations past `limit` bytes of headroom with MemoryError. The line
+    tracer counts Python lines and the wall clock fires between bytecodes, so one
+    C call that allocates (`open(fd, "rb").read()` on an endless fd) ran until the
+    OOM killer took the process. Steps aside where RLIMIT_AS or /proc is missing;
+    a backstop, not a sandbox: user code can still raise its own soft limit."""
+    limit = CALL_MEMORY if limit is None else limit
+    try:
+        import resource
+    except ImportError:  # Windows: no rlimits
+        yield
+        return
+    if not hasattr(resource, "RLIMIT_AS"):
+        yield
+        return
+    current = _address_space()
+    if current is None:
+        yield
+        return
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    cap = current + limit
+    for bound in (soft, hard):  # never raise the caller's own limit
+        if bound != resource.RLIM_INFINITY:
+            cap = min(cap, bound)
+    if cap <= current:  # the caller's limit is already tighter than the headroom
+        yield
+        return
+    resource.setrlimit(resource.RLIMIT_AS, (cap, hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
+
+
 STDIO_FDS = (0, 1, 2)
 _STDIO_COPIES: dict[int, tuple[int, int, int]] = {}  # fd -> (private dup, st_dev, st_ino)
 
@@ -134,11 +182,18 @@ def _names_file(fd: int, dev: int, ino: int) -> bool:
     return (st.st_dev, st.st_ino) == (dev, ino)
 
 
-def trace_run(fn: Callable, args: tuple, budget: int | None = None, seconds: float | None = None):
+def trace_run(
+    fn: Callable,
+    args: tuple,
+    budget: int | None = None,
+    seconds: float | None = None,
+    memory: int | None = None,
+):
     """Run fn under a line tracer that counts lines executed in ACL-compiled or
-    tracked code. Returns (behaviour, line_count); aborts past `budget` lines or
-    `seconds` of wall clock (default CALL_SECONDS) with behaviour
-    ("unknown", "BudgetExceeded"): the abort is no answer, and equals nothing."""
+    tracked code. Returns (behaviour, line_count); aborts past `budget` lines,
+    `seconds` of wall clock (default CALL_SECONDS) or `memory` bytes of address
+    space (default CALL_MEMORY) with behaviour ("unknown", ...): the abort is no
+    answer, and equals nothing."""
     count = 0
 
     def tracer(frame, event, _arg):
@@ -157,10 +212,12 @@ def trace_run(fn: Callable, args: tuple, budget: int | None = None, seconds: flo
     prev = sys.gettrace()
     sys.settrace(tracer)
     try:
-        with wall_clock(seconds):
+        with wall_clock(seconds), memory_cap(memory):
             result = ("ok", fn(*args))
     except BudgetExceeded:
         result = (UNKNOWN, "BudgetExceeded")
+    except MemoryError:
+        result = (UNKNOWN, "MemoryError")
     except CALL_ERRORS as exc:
         result = ("raise", type(exc).__name__)
     finally:
