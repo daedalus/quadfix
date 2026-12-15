@@ -335,16 +335,22 @@ def widened_cases(spec) -> list[tuple[Widening, tuple]]:
 
 def oracle_nearest(a):
     # r_i = max{ j < i : a_j < a_i }, or -1 if no such j
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [max((j for j in range(i) if a[j] < a[i]), default=-1) for i in range(len(a))]
 
 
 def oracle_window(a, k):
     # maximum of every length-k window a[i..i+k-1]; empty when k > len(a)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [max(a[i : i + k]) for i in range(len(a) - k + 1)]
 
 
 def oracle_histogram(h):
     # max over intervals [i, j] of min(h[i..j]) * (j - i + 1); 0 for empty input
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(
         (min(h[i : j + 1]) * (j - i + 1) for i in range(len(h)) for j in range(i, len(h))),
         default=0,
@@ -353,27 +359,37 @@ def oracle_histogram(h):
 
 def oracle_duplicate(a):
     # exists i < j with a[i] == a[j]  (Python ==, so NaN != NaN, 1 == True)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return any(a[i] == a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
 
 
 def oracle_two_sum(a, t):
     # lexicographically first (i, j), i < j, with a[i] + a[j] == t; None if none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     pairs = ((i, j) for i in range(len(a)) for j in range(i + 1, len(a)))
     return next(((i, j) for i, j in pairs if a[i] + a[j] == t), None)
 
 
 def oracle_unique(a):
     # a[i] for every i with no j < i where a[j] is a[i] or a[j] == a[i] (list `in`)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [a[i] for i in range(len(a)) if not any(a[j] is a[i] or a[j] == a[i] for j in range(i))]
 
 
 def oracle_filter_notin(a, b):
     # a[i] for every i with no j where b[j] is a[i] or b[j] == a[i] (list `not in`)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [x for x in a if not any(y is x or y == x for y in b)]
 
 
 def oracle_unique_intersection(a, b):
     # first occurrences in a (list `in`: `is` or ==) that also have an equal item in b
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [
         a[i]
         for i in range(len(a))
@@ -384,16 +400,22 @@ def oracle_unique_intersection(a, b):
 
 def oracle_concat_reversed(chunks):
     # x_n ++ ... ++ x_2 ++ x_1: chunks last to first, items inside a chunk keep their order
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [item for chunk in reversed(chunks) for item in chunk]
 
 
 def oracle_drain(a):
     # ((0 + a[0]) + a[1]) + ...: front to back, so float rounding order is fixed
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return functools.reduce(operator.add, a, 0)
 
 
 def oracle_window_sum(a, k):
     # sum() of every length-k window a[i..i+k-1]; empty when k > len(a)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [sum(a[i : i + k]) for i in range(len(a) - k + 1)]
 
 
@@ -402,6 +424,8 @@ def oracle_interleave(a):
     # labels interleave: p < q < r < s with a[p] == a[r] and a[q] == a[s]
     # (e.g. [0, 1, 0, 1]). Each position maps to the smallest position of its
     # component. Bader, Moret, Yan (2001): overlap-graph components.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     comp = list(range(n))
 
@@ -422,27 +446,37 @@ def oracle_interleave(a):
 
 def oracle_sliding_window_min(a, k):
     # minimum of every length-k window a[i..i+k-1]; empty when k > len(a)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [min(a[i : i + k]) for i in range(len(a) - k + 1)]
 
 
 def oracle_merge_two_sorted_lists(a, b):
     # every element of a and b, in sorted order
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sorted(a + b)
 
 
 def oracle_prefix_max(a):
     # max(a[0..i]) for every i
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [max(a[: i + 1]) for i in range(len(a))]
 
 
 def oracle_majority_vote(a):
     # the element occurring more than n/2 times, or None
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return next((x for x in a if a.count(x) > len(a) // 2), None)
 
 
 def oracle_cycle_detection(a):
     # start of the cycle in the functional graph i -> a[i]; -1 if it ends
     # (including the empty input, where the walk has no node to start from)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     if n == 0:
         return -1
@@ -458,17 +492,23 @@ def oracle_cycle_detection(a):
 
 def oracle_counting_sort(a):
     # a sorted copy
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sorted(a)
 
 
 def oracle_next_greater_element(a):
     # for each i, the value a[j] of the smallest j > i with a[j] > a[i]; -1 if none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     return [next((a[j] for j in range(i + 1, n) if a[j] > a[i]), -1) for i in range(n)]
 
 
 def oracle_levenshtein(a, b) -> int:
     """Edit distance (insert, delete, substitute; cost 1), by the classic DP."""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n, m = len(a), len(b)
     if n == 0:
         return m
@@ -491,19 +531,27 @@ def oracle_levenshtein(a, b) -> int:
 
 # Kept for API compatibility: one problem, one oracle (oracle_levenshtein).
 def oracle_levenshtein_dp(a: bytes, b: bytes) -> int:
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return oracle_levenshtein(a, b)
 
 
 def oracle_levenshtein_myers(a: bytes, b: bytes) -> int:
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return oracle_levenshtein(a, b)
 
 
 def oracle_levenshtein_numpy(a: bytes, b: bytes) -> int:
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return oracle_levenshtein(a, b)
 
 
 def oracle_hamming_distance(a: bytes, b: bytes) -> int:
     """Number of positions where equal-length sequences differ."""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if len(a) != len(b):
         raise ValueError("length mismatch")
     return sum(x != y for x, y in zip(a, b, strict=True))
@@ -519,6 +567,8 @@ def _ascii_buffer(rng, n: int, with_high_byte: bool) -> bytes:
 
 def oracle_ascii_valid(data: bytes) -> bool:
     """Strict US-ASCII: every byte has its high bit clear (below 0x80)."""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return all(b < ASCII_LIMIT for b in data)
 
 
@@ -528,6 +578,8 @@ MTF_ALPHABET = 256  # move-to-front over every byte value: list(range(256))
 def oracle_mtf(r) -> bytes:
     """Move-to-front encoding: for each byte, its index in the alphabet (front
     first), then move it to the front. Front-to-back, from the definition."""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     alpha = list(range(MTF_ALPHABET))
     out = bytearray()
     for b in r:
@@ -541,6 +593,8 @@ def oracle_mtf(r) -> bytes:
 def oracle_unmtf(r) -> bytes:
     """Inverse of move-to-front: for each index, the byte there (front first),
     then move it to the front. Any index >= 256 raises IndexError."""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     alpha = list(range(MTF_ALPHABET))
     out = bytearray()
     for i in r:
@@ -556,6 +610,8 @@ def oracle_levenshtein_coarse(a, b) -> int:
     A coarse diff for inputs too long for the DP table: block i compares
     a[64 i : 64 (i + 1)] with b[64 i : 64 (i + 1)]; a missing block is empty.
     """
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = max(len(a), len(b))
     return sum(
         1 for s in range(0, n, COARSE_BLOCK) if a[s : s + COARSE_BLOCK] != b[s : s + COARSE_BLOCK]
@@ -564,6 +620,8 @@ def oracle_levenshtein_coarse(a, b) -> int:
 
 def oracle_levenshtein_similarity(a: bytes, b: bytes) -> float:
     """Normalised similarity 1 − dist/max_len."""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if not a and not b:
         return 1.0
     dist = oracle_levenshtein(a, b)
@@ -590,12 +648,16 @@ def reversal_table(n: int) -> dict[tuple, int]:
 
 def oracle_reversal_distance(p):
     # fewest reversals (each flips the signs of its span) taking p to +1..+n
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return reversal_table(len(p))[tuple(p)]
 
 
 def oracle_edge_components(edges):
     # seeds i, j are linked when they share an edge (list `in`); each seed maps
     # to the smallest seed of its component. [[1], [1, 2], [2]] -> [0, 0, 0]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(edges)
     comp = list(range(n))
     for i, j in itertools.combinations(range(n), 2):
@@ -607,6 +669,8 @@ def oracle_edge_components(edges):
 
 def oracle_tree_distance_sums(parents):
     # per node, the sum of path lengths to every node of the tree
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def path(i):
         out = [i]
         while parents[out[-1]] >= 0:
@@ -625,12 +689,16 @@ def oracle_tree_distance_sums(parents):
 
 def oracle_paint_spans(spans):
     # byte b goes to the first span (off, size) with off <= b < off + size; -1 if none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     end = max((o + s for o, s in spans), default=0)
     return [next((j for j, (o, s) in enumerate(spans) if o <= b < o + s), -1) for b in range(end)]
 
 
 def oracle_overlap_count(windows):
     # per window [s, s + w), how many other windows share at least one point
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [
         sum(1 for j, (t, v) in enumerate(windows) if j != i and max(s, t) < min(s + w, t + v))
         for i, (s, w) in enumerate(windows)
@@ -640,6 +708,8 @@ def oracle_overlap_count(windows):
 def oracle_subtree_shapes(parents, labels):
     # shape(i) = (labels[i], shapes of i's children in index order); per node,
     # the smallest node with the same shape
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(parents)
 
     def shape(i):
@@ -651,11 +721,15 @@ def oracle_subtree_shapes(parents, labels):
 
 def oracle_centered(a):
     # each element minus the mean of all of them
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [x - sum(a) / len(a) for x in a]
 
 
 def oracle_pareto_front(points):
     # indices of points (x, y) that no other point dominates (>= in both, > in one)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [
         i
         for i, (x, y) in enumerate(points)
@@ -666,73 +740,101 @@ def oracle_pareto_front(points):
 def oracle_tri_pairs(n):
     # |{(k, j) : 0 <= k <= j < n}| = C(n + 1, 2): pairs with repetition from
     # max(n, 0) values; 0 when n <= 0, where range(n) is empty
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return math.comb(max(n, 0) + 1, 2)
 
 
 def oracle_tri_pairs_incl(n):
     # |{(k, j) : 0 <= k <= j <= n}| = C(n + 2, 2): pairs with repetition from
     # max(n + 1, 0) values; 0 when n < 0, where range(n + 1) is empty
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return math.comb(max(n + 1, 0) + 1, 2)
 
 
 def oracle_prefix_sums(a):
     # sum() of every prefix a[0..i]: the running total, float rounding included
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [sum(a[: i + 1]) for i in range(len(a))]
 
 
 def oracle_suffix_max(a):
     # maximum of every suffix a[i..n-1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [max(a[i:]) for i in range(len(a))]
 
 
 def oracle_prefix_min(a):
     # minimum of every prefix a[0..i]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [min(a[: i + 1]) for i in range(len(a))]
 
 
 def oracle_filter_in(a, b):
     # a[i] for every i with some j where b[j] is a[i] or b[j] == a[i] (list `in`)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [x for x in a if any(y is x or y == x for y in b)]
 
 
 def oracle_subset_check(a, b):
     # every a[i] has some j with b[j] is a[i] or b[j] == a[i] (list `in`)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return all(any(y is x or y == x for y in b) for x in a)
 
 
 def oracle_count_each(a):
     # for every i, the number of j with a[j] is a[i] or a[j] == a[i] (list.count)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [sum(1 for y in a if y is x or y == x) for x in a]
 
 
 def oracle_normalized(a):
     # each element divided by the sum of all of them; ZeroDivisionError on a zero sum
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [x / sum(a) for x in a]
 
 
 def oracle_min_shifted(a):
     # each element minus the minimum of all of them
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [x - min(a) for x in a]
 
 
 def oracle_max_scaled(a):
     # each element divided by the maximum of all of them; ZeroDivisionError on a zero max
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [x / max(a) for x in a]
 
 
 def oracle_single_sum(n, g, f):
     # sum of f(k, j) over the staircase region 0 <= k < n, k <= j < g(k);
     # a row with g(k) <= k holds no terms, and n <= 0 is empty
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(f(k, j) for k in range(n) for j in range(k, g(k)))
 
 
 def oracle_convolution(n, M, f, g):
     # sum of f(n - m) * g(m) over the window -M <= m <= M; empty (0) when M < 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(f(n - m) * g(m) for m in range(-M, M + 1))
 
 
 def oracle_convolution_delta(n, M, f, g):
     # (f * g)(n + 1) - (f * g)(n) over the same window, as two separate sums
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     upper = sum(f(n + 1 - m) * g(m) for m in range(-M, M + 1))
     lower = sum(f(n - m) * g(m) for m in range(-M, M + 1))
     return upper - lower
@@ -839,11 +941,15 @@ def fold_sum(xs):
 
 def oracle_max_profit(a):
     # max(0, a[j] - a[i]) over i < j: the best single buy-then-sell, 0 when no trade gains
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max([0, *(a[j] - a[i] for i in range(len(a)) for j in range(i + 1, len(a)))])
 
 
 def oracle_max_subarray(a):
     # largest sum of a non-empty contiguous run a[i:j]; 0 for the empty list
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(
         (fold_sum(a[i:j]) for i in range(len(a)) for j in range(i + 1, len(a) + 1)), default=0
     )
@@ -851,17 +957,23 @@ def oracle_max_subarray(a):
 
 def oracle_subarray_sum_k(a, k):
     # number of non-empty contiguous runs a[i:j] whose sum is k
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for i in range(len(a)) for j in range(i + 1, len(a) + 1) if fold_sum(a[i:j]) == k)
 
 
 def oracle_pair_count_diff(a, k):
     # number of index pairs i < j with a[j] - a[i] == k
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if a[j] - a[i] == k)
 
 
 def oracle_longest_consecutive(a):
     # longest r such that x, x + 1, ..., x + r - 1 are all in a for some x in a; membership
     # as list `in` (`is` or ==), repeats count once, 0 for the empty list
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def present(v):
         return any(y is v or y == v for y in a)
 
@@ -876,12 +988,16 @@ def oracle_longest_consecutive(a):
 
 def oracle_prepend_build(pieces):
     # x_n + ... + x_1: what `acc = c + acc` builds from "" (a str; other items raise)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return "".join(pieces[::-1])
 
 
 def oracle_lis_length(a):
     # longest strictly increasing subsequence, by DP on the end index; 0 for the empty list.
     # Comparison is `<`: NaN extends nothing and is extended by nothing
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = []
     for i, x in enumerate(a):
         best.append(1 + max((best[j] for j in range(i) if a[j] < x), default=0))
@@ -890,11 +1006,15 @@ def oracle_lis_length(a):
 
 def oracle_count_inversions(a):
     # number of index pairs i < j with a[i] > a[j]; equal values and NaN never count
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if a[i] > a[j])
 
 
 def oracle_min_pair_diff(a):
     # smallest |a[j] - a[i]| over i < j; None when there is no pair
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return min(
         (abs(a[j] - a[i]) for i in range(len(a)) for j in range(i + 1, len(a))), default=None
     )
@@ -903,6 +1023,8 @@ def oracle_min_pair_diff(a):
 def oracle_z_array(s):
     # z[i] = longest prefix of s matching s[i:], the whole of s at i = 0 by convention 0:
     # "aabcaabxaa" -> [0, 1, 0, 0, 3, 1, 0, 0, 2, 1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     out = [0] * len(s)
     for i in range(1, len(s)):
         k = 0
@@ -915,6 +1037,8 @@ def oracle_z_array(s):
 def oracle_prefix_function(s):
     # pi[i] = length of the longest proper border of s[:i+1] (equal proper prefix
     # and suffix): "ababaca" -> [0, 0, 1, 2, 3, 0, 1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     out = []
     for i in range(len(s)):
         best = 0
@@ -929,6 +1053,8 @@ def oracle_palindrome_radii(s):
     # d1[i] = number of odd palindromes centred at i (radius incl. centre);
     # d2[i] = number of even palindromes centred between i-1 and i:
     # "abba" -> ([1, 1, 1, 1], [0, 0, 2, 0]), "aaa" -> ([1, 2, 1], [0, 1, 1])
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(s)
     odd = [0] * n
     even = [0] * n
@@ -949,6 +1075,8 @@ def oracle_palindrome_radii(s):
 def oracle_lcs_length(a, b):
     # longest common subsequence length, by the two-row DP definition (row i
     # over b's prefix, column per a): ("abcde", "ace") -> 3 ("ac" in "abc" -> 2)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     prev = [0] * (len(a) + 1)
     for j in range(1, len(b) + 1):
         cur = [0] * (len(a) + 1)
@@ -964,6 +1092,8 @@ def oracle_lcs_length(a, b):
 def oracle_distinct_substrings(s):
     # number of distinct non-empty substrings, by enumeration of the set:
     # "aba" -> 5 ("a", "b", "ab", "ba", "aba")
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     seen = set()
     for i in range(len(s)):
         for j in range(i + 1, len(s) + 1):
@@ -973,6 +1103,8 @@ def oracle_distinct_substrings(s):
 
 def oracle_minimax(t, is_max=True):
     # game-tree value under optimal play: [[1, 9], [2, 3]] -> max(min(1,9), min(2,3)) = 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if isinstance(t, int):
         return t
     values = [oracle_minimax(child, not is_max) for child in t]
@@ -1039,6 +1171,8 @@ def _sorted_game_tree(leaves):
 def oracle_alpha_beta(t, alpha, beta):
     # fail-hard alpha-beta contract: the game-tree value clamped to [alpha, beta]:
     # ([5, [1, 2], 3], 0, 3) -> clamp(5, 0, 3) = 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(alpha, min(beta, oracle_minimax(t)))
 
 
@@ -1047,6 +1181,8 @@ def oracle_expectiminimax(t, is_max=True):
     # of their children; integer weights are normalized by the sum of all weights.
     # root maximises, levels alternate min/max/chance, chance nodes pass the
     # is_max parity through unchanged.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if isinstance(t, int):
         return t
     if isinstance(t, tuple):
@@ -1135,11 +1271,15 @@ def _random_alpha_beta_cases(rng):
 def oracle_substring_all(text, pat):
     # every start i with text[i:i + len(pat)] == pat, overlapping ones included (str.find
     # convention: the empty pattern matches at every position 0..len(text))
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [i for i in range(len(text) - len(pat) + 1) if text[i : i + len(pat)] == pat]
 
 
 def oracle_longest_palindrome(s):
     # length of the longest substring equal to its reverse; 0 for ""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(
         (j - i for i in range(len(s)) for j in range(i + 1, len(s) + 1) if s[i:j] == s[i:j][::-1]),
         default=0,
@@ -1148,6 +1288,8 @@ def oracle_longest_palindrome(s):
 
 def oracle_ncr(n, r):
     # C(n, r) from Pascal's rule, defined for 0 <= r <= n: C(4, 2) = 6
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     row = [1]
     for _ in range(n):
         row = [1, *(row[i] + row[i + 1] for i in range(len(row) - 1)), 1]
@@ -1156,6 +1298,8 @@ def oracle_ncr(n, r):
 
 def oracle_factorial(n):
     # n! from n! = n * (n - 1)!, 0! = 1: 5! = 120
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     table = [1]
     for k in range(1, n + 1):
         table.append(k * table[-1])
@@ -1164,6 +1308,8 @@ def oracle_factorial(n):
 
 def oracle_fibonacci(n):
     # F(0) = 0, F(1) = 1, F(k) = F(k-1) + F(k-2): the table built from the recurrence
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     table = [0, 1]
     for k in range(2, n + 1):
         table.append(table[k - 1] + table[k - 2])
@@ -1172,12 +1318,16 @@ def oracle_fibonacci(n):
 
 def oracle_primes_upto(n):
     # p is prime iff it has exactly two divisors in 1..p: primes up to 10 are [2, 3, 5, 7]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [p for p in range(2, n + 1) if sum(p % d == 0 for d in range(1, p + 1)) == 2]
 
 
 def oracle_euler_quadratic_primes(m):
     # over a, b in [-l, l): the pair whose n^2 + a*n + b is prime for n = 0..k-1 with k largest
     # (first pair in a-major order on ties); (0, 0, 0) when no pair gives even one prime
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def prime(x):
         return x >= 2 and all(x % d for d in range(2, math.isqrt(x) + 1))
 
@@ -1195,6 +1345,8 @@ def oracle_euler_quadratic_primes(m):
 def oracle_integer_period(xs):
     # smallest p in 1..n-1 with xs[j] == xs[j + p] for every valid j (a partial last cycle is allowed);
     # None when no such p exists (including lists shorter than 2)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(xs)
     for p in range(1, n):
         if all(xs[j] == xs[j + p] for j in range(n - p)):
@@ -1204,6 +1356,8 @@ def oracle_integer_period(xs):
 
 def oracle_transitive_closure(graph):
     # reach[i][j] = 1 iff a path of >= 1 edges leads i -> j: a lone node without a self loop reaches nothing
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(graph)
     out = []
     for source in range(n):
@@ -1221,6 +1375,8 @@ def oracle_transitive_closure(graph):
 
 def oracle_floyd_warshall(dist):
     # shortest path lengths, by Bellman-Ford from each source: n relaxation rounds suffice
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(dist)
     out = []
     for source in range(n):
@@ -1237,23 +1393,31 @@ def oracle_floyd_warshall(dist):
 
 def oracle_matrix_multiply(a, b):
     # C[i][j] = sum over k of A[i][k] * B[k][j]: [[1, 2], [3, 4]] squared is [[7, 10], [15, 22]]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     return [[sum(a[i][k] * b[k][j] for k in range(n)) for j in range(n)] for i in range(n)]
 
 
 def oracle_gcd(a, b):
     # the largest d dividing both, for a, b >= 1: gcd(12, 18) = 6
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(d for d in range(1, min(a, b) + 1) if a % d == 0 and b % d == 0)
 
 
 def oracle_mult(x, y):
     # x added y times, for y >= 0: 3 * 4 = 3 + 3 + 3 + 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(x for _ in range(y))
 
 
 def oracle_powmod(base, exponent, modulus):
     # base multiplied exponent times, reduced at every step, for exponent >= 0 and modulus >= 1:
     # 3^4 mod 5 = 1; 1 % modulus makes any exponent mod 1 give 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     result = 1 % modulus
     for _ in range(exponent):
         result = result * base % modulus
@@ -1262,6 +1426,8 @@ def oracle_powmod(base, exponent, modulus):
 
 def oracle_mulmod(a, b, m):
     # a added b times, reduced at every step, for b >= 0 and m >= 1: 3 * 4 mod 5 = 2; b = 0 gives 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     result = 0
     for _ in range(b):
         result = (result + a) % m
@@ -1271,6 +1437,8 @@ def oracle_mulmod(a, b, m):
 def oracle_tree_eval(leaves, tables):
     # value of the root of a full binary tree in heap order (node i has children 2i+1 and 2i+2;
     # the last len(leaves) nodes are the leaves): a node is tables[i][left][right]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     internal = len(tables)
 
     def value(i):
@@ -1284,6 +1452,8 @@ def oracle_tree_eval(leaves, tables):
 def oracle_clean_interpolation_sum(coeffs, x, tau, p):
     # p(x) mod P for the polynomial sum(coeffs[k] * x^k), P an odd prime and len(coeffs) < P: the
     # value that minus the sum of p(w^j * tau + x) over j = 1..P-1 recovers whatever tau is
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(c * pow(x, k, p) for k, c in enumerate(coeffs)) % p
 
 
@@ -1291,6 +1461,8 @@ def oracle_clean_product_roots(xs, taus, p):
     # prod(x) mod P for two value lists of equal length (fewer than P - 1 of them, P an odd
     # prime): the value that minus the sum of prod_i(w^j * tau_i + x_i) over j = 1..P-1
     # recovers whatever the junk values taus are
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     total = 1
     for x in xs:
         total = total * x % p
@@ -1299,12 +1471,16 @@ def oracle_clean_product_roots(xs, taus, p):
 
 def oracle_daily_temperatures(a):
     # for each i, how many days until a strictly greater value; 0 if none: [2, 1, 3] gives [2, 1, 0]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     return [next((j - i for j in range(i + 1, n) if a[j] > a[i]), 0) for i in range(n)]
 
 
 def oracle_valid_parentheses(s):
     # delete adjacent matched pairs `()`, `[]`, `{}` until none is left: valid iff nothing remains
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     while True:
         shorter = s.replace("()", "").replace("[]", "").replace("{}", "")
         if shorter == s:
@@ -1314,6 +1490,8 @@ def oracle_valid_parentheses(s):
 
 def oracle_first_missing_positive(a):
     # smallest integer >= 1 that is not an item of a (list membership): [3, 1, 2] gives 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     k = 1
     while any(x is k or x == k for x in a):
         k += 1
@@ -1322,16 +1500,22 @@ def oracle_first_missing_positive(a):
 
 def oracle_first_unique(a):
     # index of the first item that occurs exactly once in a (list equality); -1 if none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return next((i for i, x in enumerate(a) if sum(1 for y in a if y is x or y == x) == 1), -1)
 
 
 def oracle_move_zeroes(a):
     # items that are not 0 keep their order, then the items equal to 0 (0, False, 0.0) in order
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [x for x in a if x != 0] + [x for x in a if x == 0]
 
 
 def oracle_min_subarray_len(a, t):
     # length of the shortest contiguous non-empty run of a summing to at least t; 0 if none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return min(
         (j - i for i in range(len(a)) for j in range(i + 1, len(a) + 1) if sum(a[i:j]) >= t),
         default=0,
@@ -1340,22 +1524,30 @@ def oracle_min_subarray_len(a, t):
 
 def oracle_sub_mod(a, n):
     # the r in 0..a-1 with a | (n - r), for a >= 1 and n >= 0: 10 mod 3 = 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return next(r for r in range(a) if (n - r) % a == 0)
 
 
 def oracle_sub_divmod(d, n):
     # the (q, r) with n == q * d + r and 0 <= r < d, for d >= 1 and n >= 0: (3, 10) -> (3, 1)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return next((q, n - q * d) for q in range(n + 1) if 0 <= n - q * d < d)
 
 
 def oracle_legendre(p, q):
     # 0 when q divides p, 1 when p is a square modulo q, else -1: (2 | 7) = 1 since 3^2 = 9 = 2 mod 7
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     squares = {x * x % q for x in range(q)}
     return 0 if p % q == 0 else 1 if p % q in squares else -1
 
 
 def oracle_prime_factors(n):
     # smallest divisor >= 2 taken out repeatedly, for n >= 2: 12 -> [2, 2, 3]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     out = []
     while n > 1:
         d = next(d for d in range(2, n + 1) if n % d == 0)
@@ -1380,6 +1572,8 @@ def legendre_worst(n):
 
 def oracle_pow10(x, p):
     # x with p - 1 zeros appended in decimal, for p >= 1; x for p <= 1: (7, 3) -> 700
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return int(str(x) + "0" * (p - 1))
 
 
@@ -1391,6 +1585,8 @@ def oracle_tchoukaillon(n):
     # M(N, K) = sum_{j=0..N-1} M(N - 1, K - j), with M(0, 0) = 1 and
     # M(0, K) = 0 for K > 0. First terms: 1, 2, 9, 49, 285, 1717, 10569, ...
     # Independent of the tchoukaillon_loop library impl, which is the OEIS Python code.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if n < 0:
         raise ValueError("tchoukaillon is defined for n >= 0")
     if n == 0:
@@ -1528,6 +1724,8 @@ def tree_shapes(n: int, rng: random.Random) -> list[list]:
 
 def oracle_max_subarray_ninf(a):
     # largest sum of a non-empty contiguous run, folded left to right; -inf for []
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(
         (
             functools.reduce(operator.add, a[i:j], 0)
@@ -1540,6 +1738,8 @@ def oracle_max_subarray_ninf(a):
 
 def oracle_max_product(a):
     # largest product of a non-empty contiguous run, folded left to right; -inf for []
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(
         (
             functools.reduce(operator.mul, a[i:j], 1)
@@ -1552,6 +1752,8 @@ def oracle_max_product(a):
 
 def oracle_closest_pair(a):
     # smallest |a[i] - a[j]| over i < j; inf without a pair
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return min(
         (abs(a[i] - a[j]) for i in range(len(a)) for j in range(i + 1, len(a))),
         default=math.inf,
@@ -1560,6 +1762,8 @@ def oracle_closest_pair(a):
 
 def oracle_palindrome_str(s):
     # the longest substring equal to its reverse, the leftmost one on a tie; "" for ""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = ""
     for i in range(len(s)):
         for j in range(i + 1, len(s) + 1):
@@ -1570,11 +1774,15 @@ def oracle_palindrome_str(s):
 
 def oracle_pascal_table(n):
     # C[i][j] = i choose j for j <= i, 0 above the diagonal: n + 1 rows of n + 1 entries
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [[math.comb(i, j) if j <= i else 0 for j in range(n + 1)] for i in range(n + 1)]
 
 
 def oracle_coprime_pairs(n):
     # (i, j) with 1 <= i < j <= n sharing no divisor above 1, by i then j
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [
         (i, j)
         for i in range(1, n + 1)
@@ -1585,6 +1793,8 @@ def oracle_coprime_pairs(n):
 
 def oracle_congruent_pairs(a, modulus):
     # (i, j) with i < j and modulus dividing a[i] - a[j], by i then j
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [
         (i, j) for i in range(len(a)) for j in range(i + 1, len(a)) if (a[i] - a[j]) % modulus == 0
     ]
@@ -1592,6 +1802,8 @@ def oracle_congruent_pairs(a, modulus):
 
 def oracle_goldbach_pairs(n):
     # (p, q) with p <= q, p + q == n and both prime, by p
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def prime(m):
         return m > 1 and all(m % d for d in range(2, m))
 
@@ -1601,6 +1813,8 @@ def oracle_goldbach_pairs(n):
 def oracle_convex_hull(points):
     # vertices counter-clockwise from the least point, points in general position:
     # an edge p -> q has every other point strictly on its left
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     pts = sorted(set(points))
     if len(pts) <= 1:
         return pts
@@ -1623,11 +1837,15 @@ def oracle_convex_hull(points):
 
 def oracle_distance_matrix(points):
     # squared Euclidean distance between every two points
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [[(p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for q in points] for p in points]
 
 
 def oracle_knapsack(weights, values, capacity):
     # best total value of a subset of items whose weights sum to at most capacity
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(weights)
     return max(
         sum(values[i] for i in range(n) if mask >> i & 1)
@@ -1639,6 +1857,8 @@ def oracle_knapsack(weights, values, capacity):
 def oracle_min_coins(coins, amount):
     # fewest coins (unlimited supply) summing to amount; -1 if impossible.
     # A non-positive denomination can never be in a minimum: [2, 0] for 4 is 2.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     usable = sorted({c for c in coins if c >= 1})
     if amount == 0:
         return 0
@@ -1652,6 +1872,8 @@ def oracle_min_coins(coins, amount):
 def oracle_activity_selection(activities):
     # largest subset of pairwise non-overlapping activities; touching is allowed:
     # [0, 10], [1, 2], [3, 4] gives 2 (the two short ones)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = 0
     for mask in range(1 << len(activities)):
         chosen = [activities[i] for i in range(len(activities)) if mask >> i & 1]
@@ -1667,12 +1889,16 @@ def oracle_activity_selection(activities):
 def oracle_min_rotation(s):
     # index of the lexicographically smallest rotation, the smallest index on a tie
     # (a rotation repeats when s is periodic): "ba" -> 1, "aa" -> 0, "" -> 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return min(range(len(s)), key=lambda i: s[i:] + s[:i], default=0)
 
 
 def oracle_weighted_interval_scheduling(jobs):
     # largest total profit of pairwise non-overlapping jobs [start, finish, profit);
     # touching is allowed: [0, 1, 1], [0, 2, 5] gives 5, [0, 1, 1], [1, 2, 1] gives 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = 0
     for mask in range(1 << len(jobs)):
         chosen = [jobs[i] for i in range(len(jobs)) if mask >> i & 1]
@@ -1687,12 +1913,16 @@ def oracle_weighted_interval_scheduling(jobs):
 
 def oracle_missing_number(a):
     # the one value of 0..len(a) absent from a: [0, 2] gives 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     present = set(a)
     return next(x for x in range(len(a) + 1) if x not in present)
 
 
 def oracle_binary_search(a, t):
     # first index of t in the sorted list a, or -1 if absent: [1, 1], 1 gives 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     for i, v in enumerate(a):
         if v == t:
             return i
@@ -1702,6 +1932,8 @@ def oracle_binary_search(a, t):
 def oracle_max_non_adjacent_sum(a):
     # best sum over subsets with no two adjacent (empty subset allowed):
     # [2, 7, 9, 3, 1] gives 12, all-negative gives 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = 0
     for mask in range(1 << len(a)):
         if any(mask >> i & 1 and mask >> (i + 1) & 1 for i in range(len(a) - 1)):
@@ -1715,10 +1947,14 @@ def oracle_max_non_adjacent_sum(a):
 def oracle_word_break(s, words):
     # s segments into one or more dictionary words (reuse allowed):
     # "aaaa" with ["aaa", "aa"] is True (aa + aa), "" is False
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     wordset = set(words)
     n = len(s)
 
     def can(i):
+        # quadfix false positive: part of the oracle above: the brute-force
+        # reference definition by design.
         if i == n:
             return True
         return any(s[i:j] in wordset and can(j) for j in range(i + 1, n + 1))
@@ -1729,6 +1965,8 @@ def oracle_word_break(s, words):
 def oracle_is_sum_subset(arr, required_sum):
     # whether some subset of arr sums to required_sum (the empty subset sums to 0):
     # [2, 4, 6, 8], 14 is True (6 + 8), [6, 5, 5], 10 is True (5 + 5)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return any(
         sum(arr[i] for i in range(len(arr)) if mask >> i & 1) == required_sum
         for mask in range(1 << len(arr))
@@ -1737,6 +1975,8 @@ def oracle_is_sum_subset(arr, required_sum):
 
 def oracle_is_isomorphic(s, t):
     # s and t have the same equality pattern: "egg"/"add" is True, "ab"/"aa" False
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if len(s) != len(t):
         return False
     return all((s[i] == s[j]) == (t[i] == t[j]) for i in range(len(s)) for j in range(len(s)))
@@ -1745,12 +1985,16 @@ def oracle_is_isomorphic(s, t):
 def oracle_h_index(a):
     # largest h with at least h papers at >= h citations: [3, 0, 6, 1, 5] gives 3,
     # [1, 1] gives 1 (domain: citations >= 0)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(h for h in range(len(a) + 1) if sum(1 for c in a if c >= h) >= h)
 
 
 def oracle_mode(a):
     # distinct values with maximal frequency, sorted: [2, 3, 4, 2, 2] gives [2];
     # empty gives [] (domain: orderable, hashable values)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if not a:
         return []
     top = max(a.count(x) for x in a)
@@ -1760,6 +2004,8 @@ def oracle_mode(a):
 def oracle_search_sorted_matrix(mat, t):
     # (row, col) of t, 0-based, or (-1, -1) if absent; rows and columns are
     # non-decreasing with distinct entries: [[1, 3], [2, 4]] gives (1, 0) for 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     for r in range(len(mat)):
         for c in range(len(mat[r])):
             if mat[r][c] == t:
@@ -1841,11 +2087,15 @@ def oracle_sudoku(grid):
     # the completion of the puzzle (0 = empty), or None if the givens
     # conflict or no completion exists; search is row-major, digits ascending,
     # so the result is the lexicographically first completion
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     g = [row[:] for row in grid]
     s = len(g)
     b = int(s**0.5)
 
     def ok(r, c, v):
+        # quadfix false positive: part of the oracle above: the brute-force
+        # reference definition by design.
         for i in range(s):
             if g[r][i] == v or g[i][c] == v:
                 return False
@@ -1866,6 +2116,8 @@ def oracle_sudoku(grid):
                     return None
 
     def dfs():
+        # quadfix false positive: part of the oracle above: the brute-force
+        # reference definition by design.
         for r in range(s):
             for c in range(s):
                 if g[r][c] == 0:
@@ -1883,6 +2135,8 @@ def oracle_sudoku(grid):
 
 def oracle_remove_digit(n):
     # largest value after deleting one digit of |n| (domain: |n| >= 10)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     s = str(abs(n))
     return max(int(s[:i] + s[i + 1 :]) for i in range(len(s)))
 
@@ -1890,6 +2144,8 @@ def oracle_remove_digit(n):
 def oracle_largest_divisible_chain_length(a):
     # length of the longest subset in which every two elements divide or are
     # divided by each other (domain: positive ints)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = 0
     for r in range(len(a) + 1):
         for sub in itertools.combinations(a, r):
@@ -1902,6 +2158,8 @@ def oracle_largest_divisible_chain_length(a):
 def oracle_minimum_cost_path(m):
     # cheapest right/down path sum from the top-left to the bottom-right cell
     # (both endpoints counted); domain: a non-empty matrix of ints
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     rows, cols = len(m), len(m[0])
 
     def rec(i, j):
@@ -1920,6 +2178,8 @@ def oracle_osa_distance(a, b):
     # optimal string alignment distance: Levenshtein distance plus an
     # adjacent transposition at cost 1, each substring edited at most once
     # (not true Damerau-Levenshtein: "CA" -> "ABC" is 3 here, 2 there)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     memo: dict[tuple[int, int], int] = {}
 
     def rec(i, j):
@@ -1946,6 +2206,8 @@ def oracle_osa_distance(a, b):
 
 def oracle_min_palindrome_cuts(s):
     # minimum cuts partitioning s into palindromes (pieces - 1); "" needs none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     memo: dict[tuple[int, int], int] = {}
 
     def rec(i, j):
@@ -1963,6 +2225,8 @@ def oracle_min_palindrome_cuts(s):
 def oracle_partition_count(n):
     # number of partitions of n into positive parts, order irrelevant
     # (n >= 0; the empty partition counts once, so p(0) = 1)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     count = 0
 
     def rec(remaining, largest):
@@ -1980,6 +2244,8 @@ def oracle_partition_count(n):
 def oracle_longest_palindromic_subsequence_length(s):
     # length of the longest palindromic subsequence ("" -> 0): enumerate
     # every subsequence by mask and keep the longest palindrome
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = 0
     for mask in range(1 << len(s)):
         sub = "".join(s[i] for i in range(len(s)) if mask & (1 << i))
@@ -1991,6 +2257,8 @@ def oracle_longest_palindromic_subsequence_length(s):
 def oracle_josephus(n, k):
     # last person standing when, counting from person 1, every k-th person is
     # eliminated (n >= 1, k >= 1): (7, 3) gives 4, (2, 1) gives 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     circle = list(range(1, n + 1))
     i = 0
     while len(circle) > 1:
@@ -2004,7 +2272,11 @@ def oracle_optimal_merge_cost(files):
     # of the two sizes), by trying every first merge: [1, 2, 3, 4] costs 19
     # (1+2=3, 3+3=6, 6+4=10); sizes >= 0
     @functools.cache
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def best(state):
+        # quadfix false positive: part of the oracle above: the brute-force
+        # reference definition by design.
         n = len(state)
         if n <= 1:
             return 0
@@ -2030,12 +2302,16 @@ def oracle_optimal_merge_cost(files):
 
 def oracle_is_prime(n):
     # exactly two divisors (1 and itself): 49 has divisors 1, 7, 49; n < 2 has fewer
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for d in range(1, n + 1) if n % d == 0) == 2
 
 
 def oracle_discrete_log(g, h, p):
     # smallest x in [0, p) with g^x mod p == h, None if none (p >= 2): 3^4 = 81 = 4 * 17 + 13,
     # so (3, 13, 17) gives 4; an unreduced h (h >= p or h < 0) never matches
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return next((x for x in range(p) if pow(g, x, p) == h), None)
 
 
@@ -2046,12 +2322,16 @@ def _same(x, y):
 
 def oracle_remove_all(a, x):
     # the items of a that are not x (list equality), in order: ([1, 2, 1], 1) gives [2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [y for y in a if not _same(y, x)]
 
 
 def oracle_first_positions(a, queries):
     # for each query, the index of its first occurrence in a (list equality); -1 if absent:
     # ([5, 6, 5], [5, 7]) gives [0, -1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [next((i for i, y in enumerate(a) if _same(y, q)), -1) for q in queries]
 
 
@@ -2059,6 +2339,8 @@ def oracle_partition_labels(s):
     # sizes of the most pieces s splits into with no character in two pieces: a cut after i is
     # allowed iff i lies inside no character's span [first, last), counted with a difference
     # array; "abac" gives [3, 1] (the span of "a" is [0, 2))
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     inside = [0] * (len(s) + 1)
     for c in set(s):
         inside[s.find(c)] += 1
@@ -2075,6 +2357,8 @@ def oracle_partition_labels(s):
 def oracle_pivot_index(a):
     # smallest i with the items left of i summing to the items right of i; -1 if none:
     # [1, 7, 3, 6, 5, 6] gives 3 (1 + 7 + 3 = 5 + 6)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     for i in range(n):
         if sum(a[j] for j in range(i)) == sum(a[j] for j in range(i + 1, n)):
@@ -2084,12 +2368,16 @@ def oracle_pivot_index(a):
 
 def oracle_subarray_min_sum(a):
     # sum of min(a[i:j]) over every non-empty contiguous run: [3, 1, 2] gives 3+1+2+1+1+1 = 9
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     return sum(min(a[i:j]) for i in range(n) for j in range(i + 1, n + 1))
 
 
 def oracle_max_width_ramp(a):
     # largest j - i with i <= j and a[i] <= a[j]; 0 for the empty list: [6, 0, 8, 2, 1, 5] gives 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     return max((j - i for i in range(n) for j in range(i, n) if a[i] <= a[j]), default=0)
 
@@ -2097,6 +2385,8 @@ def oracle_max_width_ramp(a):
 def oracle_distinct_in_windows(a, k):
     # number of distinct items (list equality) in each length-k window, k >= 1:
     # ([1, 2, 1, 3], 2) gives [2, 2, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     out = []
     for i in range(len(a) - k + 1):
         w = a[i : i + k]
@@ -2107,6 +2397,8 @@ def oracle_distinct_in_windows(a, k):
 def oracle_anagram_starts(s, p):
     # every i where s[i : i + len(p)] holds each character as often as p does:
     # ("cbaebabacd", "abc") gives [0, 6]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     m = len(p)
     return [
         i
@@ -2118,6 +2410,8 @@ def oracle_anagram_starts(s, p):
 def oracle_group_anagrams(words):
     # words with the same letter counts in one group; groups by first appearance, words in order:
     # ["eat", "tea", "tan"] gives [["eat", "tea"], ["tan"]]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     groups = []
     for w in words:
         same = [g for g in groups if all(g[0].count(c) == w.count(c) for c in set(g[0] + w))]
@@ -2131,28 +2425,38 @@ def oracle_group_anagrams(words):
 def oracle_kth_largest(a, k):
     # the item v with fewer than k items above it and at least k at or above it (1 <= k <= len(a)):
     # ([3, 2, 3, 1], 2) gives 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return next(v for v in a if sum(x > v for x in a) < k <= sum(x >= v for x in a))
 
 
 def oracle_subarray_sums_total(a):
     # sum of sum(a[i:j]) over every non-empty contiguous run: [1, 2] gives 1 + 2 + 3 = 6
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     return sum(sum(a[i:j]) for i in range(n) for j in range(i + 1, n + 1))
 
 
 def oracle_odd_sum_subarrays(a):
     # number of non-empty contiguous runs with an odd sum: [1, 2] gives 2 ([1] and [1, 2])
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(a)
     return sum(1 for i in range(n) for j in range(i + 1, n + 1) if sum(a[i:j]) % 2 == 1)
 
 
 def oracle_multiples_sum(n):
     # sum of the k in [0, n) divisible by 3 or 5: 10 gives 3 + 5 + 6 + 9 = 23; n <= 0 gives 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(k for k in range(n) if k % 3 == 0 or k % 5 == 0)
 
 
 def oracle_figurate_intersection(n):
     # x <= n with x = T(i) = P(j) = H(k) for some i, j, k >= 1, ascending: 40755 gives [1, 40755]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def upto(f):
         k, out = 1, set()
         while f(k) <= n:
@@ -2176,12 +2480,16 @@ def streak(n):
 
 def oracle_streak_count(s, n_max):
     # how many n with 1 < n < n_max have streak(n) == s (Euler 601): (3, 14) gives 1 (n = 7)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for n in range(2, n_max) if streak(n) == s)
 
 
 def oracle_eulercoin_sum(inc, mod):
     # sum of the terms k * inc mod m (k = 1..m-1) smaller than every earlier term (Euler 700):
     # (2, 5) walks 2, 4, 1, 3 and gives 2 + 1 = 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best, total = mod, 0
     for k in range(1, mod):
         v = k * inc % mod
@@ -2199,6 +2507,8 @@ def eulercoin_cases(rng):
 def oracle_prime_pair_connection(p1, p2):
     # smallest x * 10^d + p1 (x >= 0, d the digit count of p1) divisible by p2 (Euler 134):
     # (19, 23) gives 1219 = 23 * 53. x runs through every residue below p2, so None past it
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     step = 10 ** len(str(p1))
     return next((x * step + p1 for x in range(p2) if (x * step + p1) % p2 == 0), None)
 
@@ -2210,12 +2520,16 @@ def coprime_to_ten(limit):
 
 def oracle_totient(n):
     # Euler's phi: the k in 1..n with gcd(k, n) == 1; 12 gives 4 (1, 5, 7, 11), n <= 0 gives 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for k in range(1, n + 1) if math.gcd(k, n) == 1)
 
 
 def oracle_binom_prime_factor_sum(n, r):
     # sum of the prime factors of C(n, r) with multiplicity (Euler 231), 0 <= r <= n:
     # C(10, 3) = 120 = 2^3 * 3 * 5 gives 14
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     c, total, d = math.comb(n, r), 0, 2
     while c > 1:
         while c % d == 0:
@@ -2227,6 +2541,8 @@ def oracle_binom_prime_factor_sum(n, r):
 def oracle_totient_chain_lengths(limit):
     # for n = 0..L the number of terms in n, phi(n), phi(phi(n)), ..., 1 (0 for n = 0)
     # (Euler 214): 5, 4, 2, 1 makes [0, 1, 2, 3, 3, 4] for L = 5
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     out = [0]
     for n in range(1, limit + 1):
         length, m = 1, n
@@ -2239,17 +2555,23 @@ def oracle_totient_chain_lengths(limit):
 def oracle_reciprocal_pair_count(n):
     # pairs 1 <= x <= y with 1/x + 1/y = 1/n (Euler 108): x runs over n+1..2n and
     # y = n x / (x - n) must be whole; 4 gives 3 (5 + 20, 6 + 12, 8 + 8), n <= 0 gives 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for x in range(n + 1, 2 * n + 1) if n * x % (x - n) == 0)
 
 
 def oracle_divisor_power_summatory(n, k, m):
     # sum over i = 1..n of sigma_k(i) = sum of d^k over the divisors d of i, mod M (Euler 401),
     # walked as every pair (d, i = d * q <= n): (6, 2, 10^9) gives 1 + 5 + 10 + 21 + 26 + 50 = 113
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(pow(d, k, m) for d in range(1, n + 1) for _i in range(d, n + 1, d)) % m
 
 
 def oracle_floor_div_sum(n):
     # D(n): the divisor counts of 1..n summed (OEIS A006218): tau(1..4) = 1, 2, 2, 3 gives 8
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(sum(1 for d in range(1, k + 1) if k % d == 0) for k in range(1, n + 1))
 
 
@@ -2259,6 +2581,8 @@ BLOCK_MIN = 3  # shortest block of block_fill_count (Euler 114)
 def oracle_block_fill_count(n):
     # rows of n cells, each filled or empty, every maximal filled run at least 3 long (Euler 114):
     # 0/1 rows read by an automaton on the open run length (capped at 3); 7 gives 17
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     open_runs = [1] + [0] * BLOCK_MIN  # rows so far ending in a run of length 0, 1, 2, >= 3
     for _ in range(n):
         closed = open_runs[0] + open_runs[BLOCK_MIN]
@@ -2269,24 +2593,32 @@ def oracle_block_fill_count(n):
 def oracle_aliquot_sums_upto(n):
     # for k = 0..n the sum of the divisors of k below k (s(0) = 0; Euler 21/23/95):
     # 6 gives [0, 0, 1, 1, 3, 1, 6] (6 = 1 + 2 + 3 is perfect)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [sum(d for d in range(1, k) if k % d == 0) for k in range(n + 1)]
 
 
 def oracle_divisor_counts_upto(n):
     # for k = 0..n the number of divisors of k (tau(0) = 0; Euler 12/179, OEIS A000005):
     # 6 gives [0, 1, 2, 2, 3, 2, 4]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [sum(1 for d in range(1, k + 1) if k % d == 0) for k in range(n + 1)]
 
 
 def oracle_divisor_square_sums_upto(n):
     # for k = 0..n the squares of the divisors of k summed (sigma_2(0) = 0; Euler 211,
     # OEIS A001157): 4 gives [0, 1, 5, 10, 21]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [sum(d * d for d in range(1, k + 1) if k % d == 0) for k in range(n + 1)]
 
 
 def oracle_totients_upto(n):
     # for k = 0..n Euler's phi(k) (phi(0) = 0; Euler 69/70/72, OEIS A000010):
     # 6 gives [0, 1, 1, 2, 2, 4, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [oracle_totient(k) for k in range(n + 1)]
 
 
@@ -2294,6 +2626,8 @@ def oracle_mobius_upto(n):
     # for k = 0..n the Moebius function from its defining sum: mu(1) = 1 and the mu(d) over
     # the divisors d of k > 1 sum to 0 (mu(0) = 0; Euler 193/464, OEIS A008683):
     # 6 gives [0, 1, -1, -1, 0, -1, 1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     mu = [0] * (n + 1)
     for k in range(1, n + 1):
         mu[k] = 1 if k == 1 else -sum(mu[d] for d in range(1, k) if k % d == 0)
@@ -2303,12 +2637,16 @@ def oracle_mobius_upto(n):
 def oracle_smallest_factor_upto(n):
     # for k = 0..n the smallest prime factor of k, k itself for k < 2 (OEIS A020639):
     # the smallest divisor above 1 is prime; 6 gives [0, 1, 2, 3, 2, 5, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [k if k < 2 else next(d for d in range(2, k + 1) if k % d == 0) for k in range(n + 1)]
 
 
 def oracle_radicals_upto(n):
     # for k = 0..n the product of the distinct primes dividing k (rad(0) = 0, rad(1) = 1;
     # Euler 124, OEIS A007947): a prime has exactly two divisors; 6 gives [0, 1, 2, 3, 2, 5, 6]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def two_divisors(p):
         return sum(1 for d in range(1, p + 1) if p % d == 0) == 2
 
@@ -2321,6 +2659,8 @@ def oracle_radicals_upto(n):
 def oracle_first_n_primes(n):
     # the first n primes in order, k prime iff no d in 2..isqrt(k) divides it (Euler 7,
     # OEIS A000040): 5 gives [2, 3, 5, 7, 11], n <= 0 gives []
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     out, k = [], 2
     while len(out) < n:
         if all(k % d for d in range(2, math.isqrt(k) + 1)):
@@ -2331,18 +2671,24 @@ def oracle_first_n_primes(n):
 
 def oracle_smallest_prime_factor_sum(n):
     # the smallest prime factors of 2..n summed (Euler 521): 2 + 3 + 2 + 5 + 2 gives 14 for 6
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(oracle_smallest_factor_upto(n)[2:])
 
 
 def oracle_squarefree_count(n):
     # how many k in 1..n no square d^2 > 1 divides (Euler 193, OEIS A013928 shifted):
     # 10 gives 7 (4, 8 and 9 are not squarefree)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for k in range(1, n + 1) if all(k % (d * d) for d in range(2, math.isqrt(k) + 1)))
 
 
 def oracle_semiprime_count(n):
     # how many k <= n are p * q for primes p <= q (Euler 187, OEIS A072000): factorisation is
     # unique, so count the prime pairs; 10 gives 4 (4, 6, 9, 10)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     primes = [p for p in range(2, n // 2 + 1) if all(p % d for d in range(2, math.isqrt(p) + 1))]
     return sum(1 for i, p in enumerate(primes) for q in primes[i:] if p * q <= n)
 
@@ -2350,6 +2696,8 @@ def oracle_semiprime_count(n):
 def oracle_smooth_count(limit, bound):
     # how many k in 1..L have every prime factor <= B (1 included; Euler 204): k is B-smooth
     # when dividing out every d in 2..B leaves 1; (15, 3) gives 1, 2, 3, 4, 6, 8, 9, 12 = 8
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     count = 0
     for k in range(1, limit + 1):
         m = k
@@ -2363,7 +2711,11 @@ def oracle_smooth_count(limit, bound):
 def oracle_cube_full_divisor_count(n):
     # S(N): for every k in 1..N its cube-full divisors counted, d cube-full when every prime
     # in d appears at least cubed (1 included; Euler 694): 16 gives 16 + 2 + 1 = 19 (1, 8, 16)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def cube_full(d):
+        # quadfix false positive: part of the oracle above: the brute-force
+        # reference definition by design.
         p = 2
         while d > 1:
             e = 0
@@ -2381,6 +2733,8 @@ def oracle_cube_full_divisor_count(n):
 def oracle_eight_divisor_count(n):
     # how many k in 1..N have exactly eight divisors, divisors counted in pairs (d, k // d) for
     # d <= isqrt(k) (Euler 501): 100 gives 10 (24, 30, 40, 42, 54, 56, 66, 70, 78, 88)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     def divisors(k):
         r = math.isqrt(k)
         return 2 * sum(1 for d in range(1, r + 1) if k % d == 0) - (r * r == k)
@@ -2391,24 +2745,32 @@ def oracle_eight_divisor_count(n):
 def oracle_gcd_pair_sum(n):
     # gcd(i, j) summed over 1 <= i <= j <= N, every pair (Euler 625): 2 gives
     # gcd(1, 1) + gcd(1, 2) + gcd(2, 2) = 4, 10 gives 122
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(math.gcd(i, j) for j in range(1, n + 1) for i in range(1, j + 1))
 
 
 def oracle_coprime_pair_count(n):
     # pairs 1 <= i < j <= n with gcd(i, j) = 1 (Euler 355's Co): 4 gives
     # (1,2) (1,3) (1,4) (2,3) (3,4) = 5
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(1 for j in range(2, n + 1) for i in range(1, j) if math.gcd(i, j) == 1)
 
 
 def oracle_range_lcm_sum(n):
     # lcm(s1, s1 + 1, ..., s2) summed over 1 <= s1 <= s2 <= N, each lcm the least common
     # multiple of the run (Euler 858's G): 3 gives 1 + 2 + 3 + 2 + 6 + 6 = 20
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(math.lcm(*range(s1, s2 + 1)) for s1 in range(1, n + 1) for s2 in range(s1, n + 1))
 
 
 def oracle_sum_two_squares(n):
     # how many pairs 0 <= a <= b have a^2 + b^2 = N, every pair with b^2 <= N tried
     # (Euler 273's F2): 25 gives 0^2 + 5^2 and 3^2 + 4^2 = 2, 0 gives 0^2 + 0^2 = 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if n < 0:
         return 0
     return sum(1 for b in range(math.isqrt(n) + 1) for a in range(b + 1) if a * a + b * b == n)
@@ -2417,6 +2779,8 @@ def oracle_sum_two_squares(n):
 def oracle_right_triangle_count(p):
     # how many right triangles with integer sides a < b < c have perimeter p, every (a, b)
     # with c = p - a - b tried (Euler 39): 12 gives (3, 4, 5), 120 gives three
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(
         1
         for a in range(1, p)
@@ -2428,6 +2792,8 @@ def oracle_right_triangle_count(p):
 def oracle_max_window_product(a, k):
     # the largest product of k consecutive items (items >= 0, k >= 1), 0 when a has no
     # window of k (Euler 8): [3, 0, 2, 5] with k = 2 gives 2 * 5 = 10
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max((math.prod(a[i : i + k]) for i in range(len(a) - k + 1)), default=0)
 
 
@@ -2435,6 +2801,8 @@ def oracle_power_of_two_with_prefix(prefix, n, limit):
     # the n-th j in 0..limit - 1 (counted from 1) whose 2^j starts with the decimal digits of
     # prefix, that is 2^j in [prefix * 10^m, (prefix + 1) * 10^m) for some m >= 0, or -1 when
     # there are fewer than n (Euler 686): (12, 1, 100) gives 7 (128), (12, 2, 100) gives 80
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if prefix < 1 or n < 1:
         return -1  # no power of two starts with 0 or a minus sign; no 0-th match
     d = len(str(prefix))
@@ -2475,16 +2843,22 @@ def binom_triangle_sum(first, top):
 
 def oracle_binom_sum_incl(n):
     # sum over j = 0..n, i = j..n of C(i, j): n = 2 gives 3 + 3 + 1 = 7
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return binom_triangle_sum(0, n + 1)
 
 
 def oracle_binom_sum_excl(n):
     # sum over j = 0..n-1, i = j..n-1 of C(i, j): n = 3 gives 3 + 3 + 1 = 7
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return binom_triangle_sum(0, n)
 
 
 def oracle_binom_sum_pos(n):
     # sum over j = 1..n, i = j..n of C(i, j): n = 3 gives 6 + 4 + 1 = 11
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return binom_triangle_sum(1, n + 1)
 
 
@@ -3146,6 +3520,8 @@ def kth_largest_cases(rng: random.Random) -> list[tuple]:
 def oracle_a352881(n):
     # k=x*y and d=x+y: return the k in [1, 10^n) maximizing the number of
     # divisors d of k*k with max(1, k*k//(10^n - k) + 1) <= d <= k
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     bc, bk, L = 0, None, 10**n
     for k in range(1, L):
         c, k2 = 0, k * k
@@ -3159,6 +3535,8 @@ def oracle_a352881(n):
 
 def oracle_digit_multiply(a, b, base):
     """Convert digit arrays to ints, multiply, convert back to base-'base' digits LSD-first."""
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     val_a = sum(d * (base**i) for i, d in enumerate(a))
     val_b = sum(d * (base**i) for i, d in enumerate(b))
     product = val_a * val_b
@@ -3175,11 +3553,15 @@ def oracle_digit_multiply(a, b, base):
 
 def oracle_trapping_rain_water(h):
     # water above bar i is min(tallest bar up to i, tallest bar from i) - h[i]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(min(max(h[: i + 1]), max(h[i:])) - h[i] for i in range(len(h)))
 
 
 def oracle_min_window(s, t):
     # shortest window of s holding every character of t as often as t does, leftmost on a tie
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     for width in range(len(t), len(s) + 1):
         for i in range(len(s) - width + 1):
             window = s[i : i + width]
@@ -3190,11 +3572,15 @@ def oracle_min_window(s, t):
 
 def oracle_product_except_self(a):
     # entry i is the product of every other entry; 1 for the empty product
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [functools.reduce(operator.mul, a[:i] + a[i + 1 :], 1) for i in range(len(a))]
 
 
 def oracle_candy(r):
     # child i gets 1 + the longer of the strictly rising runs reaching i from either side
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     total = 0
     for i in range(len(r)):
         left = 0
@@ -3209,6 +3595,8 @@ def oracle_candy(r):
 
 def oracle_gas_station(gas, cost):
     # first start whose tank never goes negative on a full lap; -1 if none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(gas)
     for start in range(n):
         tank = 0
@@ -3223,11 +3611,15 @@ def oracle_gas_station(gas, cost):
 
 def oracle_rotate_array(a, k):
     # rotate right by k (left when k < 0): position i takes the entry k places before it
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [a[(i - k) % len(a)] for i in range(len(a))]
 
 
 def oracle_merge_intervals(iv):
     # fuse closed intervals sharing a point until none do, ordered by start
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     out = [[x[0], x[1]] for x in iv]
     fused = True
     while fused:
@@ -3243,6 +3635,8 @@ def oracle_merge_intervals(iv):
 
 def oracle_jump_game(a):
     # is the last index reachable from index 0, jumping at most a[i] from i? True when empty
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     reach = [i == 0 for i in range(len(a))]
     for i in range(len(a)):
         for j in range(i + 1, min(len(a), i + a[i] + 1)):
@@ -3252,6 +3646,8 @@ def oracle_jump_game(a):
 
 def oracle_longest_unique(s):
     # longest substring in which no character repeats
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(
         (j - i for i in range(len(s)) for j in range(i, len(s) + 1) if len(set(s[i:j])) == j - i),
         default=0,
@@ -3260,6 +3656,8 @@ def oracle_longest_unique(s):
 
 def oracle_container_water(h):
     # best min(h[i], h[j]) * (j - i) over i < j; 0 without a pair
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(
         (min(h[i], h[j]) * (j - i) for i in range(len(h)) for j in range(i + 1, len(h))),
         default=0,
@@ -3269,12 +3667,16 @@ def oracle_container_water(h):
 def oracle_power_swap_pairs(n):
     # pairs 1 <= x < y <= n with x ** y == y ** x (mod n), by exact integer powers: n = 4 gives
     # only (2, 4)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(x**y % n == y**x % n for x in range(1, n + 1) for y in range(x + 1, n + 1))
 
 
 def oracle_power_swap_ordered(n):
     # ordered pairs 1 <= x, y <= n with x ** y == y ** x (mod n), the diagonal included: n = 4
     # gives the four (x, x) and the two orders of (2, 4)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(x**y % n == y**x % n for x in range(1, n + 1) for y in range(1, n + 1))
 
 
@@ -3282,6 +3684,8 @@ def oracle_falling_path_sum(c):
     # one column per row, neighbouring rows in the same or a next column: the smallest
     # c[0][col0] + (c[1][col1] + (... + c[m-1][colm-1])). Right fold, so floats keep the
     # recursive form's rounding.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     rows, cols = len(c), len(c[0])
     best = math.inf
     for path in itertools.product(range(cols), repeat=rows):
@@ -3394,6 +3798,8 @@ def oracle_three_sum(a):
     # x + y + z == 0, each distinct value triple once; [] when there is
     # none. A value may repeat while its copies exist in a. The values of
     # a must be orderable.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     counts = {v: a.count(v) for v in set(a)}
     values = sorted(counts)
     return [
@@ -3419,6 +3825,8 @@ def oracle_rod_cutting(prices, n):
     # best revenue of a rod of total length n (n >= 0) cut into pieces, each
     # piece length k sold at prices[k - 1]; the empty rod sells for 0.
     # From the definition: max over compositions of n of the summed prices.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = [0]
     for total in range(1, n + 1):
         best.append(max(best[total - k] + prices[k - 1] for k in range(1, total + 1)))
@@ -3446,12 +3854,16 @@ def rod_cutting_worst(n, rng):
 def oracle_max_square_remainder(a):
     # the largest remainder of (a-1)^n + (a+1)^n over n >= 1 (Euler 120):
     # 3 gives 6, 5 gives 20, 7 gives 42; n = 1..2a + 1 covers the period
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return max(((a - 1) ** n + (a + 1) ** n) % (a * a) for n in range(1, 2 * a + 2))
 
 
 def oracle_triple_with_sum(n):
     # the lexicographically smallest integer right triangle a < b < c with perimeter n
     # (Euler 9): 12 gives (3, 4, 5), 1000 gives (200, 375, 425)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     for a in range(1, n):
         for b in range(a + 1, n):
             c = n - a - b
@@ -3464,6 +3876,8 @@ def oracle_abundant_sum_free(L):
     # how many k in 1..L are not the sum of two abundant numbers, an abundant number
     # having proper divisors that sum past it (Euler 23): 24 = 12 + 12 is the first
     # such sum, so 23 gives 23; 28123 gives 1456 and every larger number is a sum
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     abundant = [k for k in range(1, L + 1) if sum(d for d in range(1, k) if k % d == 0) > k]
     sums = {x + y for x in abundant for y in abundant if x + y <= L}
     return sum(1 for k in range(1, L + 1) if k not in sums)
@@ -3488,6 +3902,8 @@ def oracle_balanced_mobius_ranges(n):
     # the balance of every interval [a, b] with 2 <= a <= b <= n, summed: the numbers
     # with mu = +1 minus those with mu = -1 (Euler 464's PN(a, b)): 2 gives -1,
     # 10 gives -39
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sum(
         _mobius(m) for a in range(2, n + 1) for b in range(a, n + 1) for m in range(a, b + 1)
     )
@@ -3498,6 +3914,8 @@ def oracle_median_pairwise_product(a):
     # both orders; items >= 0, the list non-empty): the upper middle when n^2
     # is even - [0, 1, 2, 3] gives 2, [1, 2, 3] gives 3 (Euler 793's M, whose
     # counts are always odd, keeps the same convention)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     products = [x * y for x in a for y in a]
     products.sort()
     return products[len(products) // 2]
@@ -3507,6 +3925,8 @@ def oracle_assignment_max(grid):
     # the largest total of one entry per row, all in distinct columns
     # (rows <= columns; Euler 345's max-cost assignment): [[3, 2], [3, 1]]
     # gives 5 (3 + 2), the greedy-by-row takes 3 + 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     if not grid:
         return 0
     k = len(grid[0])
@@ -3518,6 +3938,8 @@ def oracle_hybrid_integer_count(n):
     # Euler 800's C(n): the number of p^q * q^p <= n over primes p < q;
     # C(800) = 2 (2^3 * 3^2 = 72 and 2^5 * 5^2 = 800); p^q * q^p grows in p,
     # so the inner scan stops at the first pair over n
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     count = 0
     q = 2
     while (1 << q) * q * q <= n:
@@ -3534,6 +3956,8 @@ def oracle_longest_prime_run_sum(a, L):
     # the sum of the first longest run of consecutive items with a prime total <= L
     # (Euler 50): [2, 3, 5] with L = 10 gives 5 ([2, 3]; the whole run sums to the
     # composite 10), [0, 0, 2, 1] with L = 3 gives 3 (the whole run)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = None
     best_len = 0
     for i in range(len(a)):
@@ -3551,6 +3975,8 @@ def oracle_suffix_array(s):
     # start indices of the suffixes in lexicographic order: "banana" gives
     # [5, 3, 1, 0, 4, 2] (a, ana, anana, banana, na, nana); suffixes of one
     # string differ in length, so no two of them are equal
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sorted(range(len(s)), key=lambda i: s[i:])
 
 
@@ -3558,6 +3984,8 @@ def oracle_longest_repeating_substring(s):
     # the longest substring occurring at least twice, overlaps allowed, ties to
     # the lexicographically smallest: "banana" gives "ana" (positions 1 and 3),
     # "aa" gives "a", "aaa" gives "aa" (0 and 1 overlap)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = ""
     for i in range(len(s)):
         for k in range(1, len(s) - i + 1):
@@ -3573,6 +4001,8 @@ def oracle_longest_common_substring(a, b):
     # the longest string occurring in both, ties to the lexicographically
     # smallest: "abab" / "baba" gives "aba", "banana" / "ananas" gives "anana",
     # "abc" / "acb" gives "a"
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     best = ""
     for i in range(len(a)):
         for k in range(1, len(a) - i + 1):
@@ -3585,6 +4015,8 @@ def oracle_longest_common_substring(a, b):
 def oracle_wildcard_match(s, p):
     # "?" matches one character, "*" any run including the empty one, and the
     # whole of s must match: ("ab", "a?") is True, ("baa", "a*") is False
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     memo: dict[tuple[int, int], bool] = {}
 
     def match(i, j):
@@ -3606,6 +4038,8 @@ def oracle_burrows_wheeler_transform(s):
     # the last column of the rotation matrix: the rotations sorted, ties
     # (periodic s) by rotation start index: "banana" gives "nnbaaa",
     # "baa" gives "baa" (order 1, 2, 0)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     n = len(s)
     order = sorted(range(n), key=lambda i: (s[i:] + s[:i], i))
     return "".join(s[i - 1] for i in order)
@@ -3614,6 +4048,8 @@ def oracle_burrows_wheeler_transform(s):
 def oracle_lcp_array(s):
     # longest common prefixes of adjacent suffix-array neighbours:
     # "banana" gives [1, 3, 0, 0, 2], "aaa" gives [1, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     sa = sorted(range(len(s)), key=lambda i: s[i:])
     out = []
     for pos in range(len(sa) - 1):
@@ -3629,6 +4065,8 @@ def oracle_multi_pattern_search(s, words):
     # every occurrence of every distinct non-empty pattern as a (start,
     # pattern) pair, sorted: ("aaa", ["aa"]) gives [(0, "aa"), (1, "aa")] (the
     # occurrences overlap); a pattern listed twice is one pattern
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return sorted(
         (i, w) for w in set(words) for i in range(len(s) - len(w) + 1) if s.startswith(w, i)
     )
