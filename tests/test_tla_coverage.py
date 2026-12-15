@@ -54,3 +54,7 @@ def test_filter_and_cli(capsys):
 
 def test_filter_matching_nothing():
     assert tla_coverage.report("no-such-problem").endswith("0/0 problems modeled")
+
+
+def test_matrix_multiply_has_a_model():
+    assert "MatrixMultiply" in tla_coverage.modeled()["matrix_multiply"]
