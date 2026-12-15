@@ -957,6 +957,7 @@ src/quadfix/        the tool, split by concern
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
+tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 samples/sentinel.py a bug that tests miss and --prove catches
