@@ -325,6 +325,8 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
     tree = ts_parse(src, strict=False)
     # module-level imports only: a function-local `import heapq` does not bind
     # heapq for a module-level rewrite
+    # quadfix false positive: reports O(n^2) for imports x walk, but each import
+    # statement is walked once, so the work is linear in the import block.
     imports = [
         child
         for child in tree.root_node.named_children
