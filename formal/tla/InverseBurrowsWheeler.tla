@@ -25,8 +25,8 @@ EXTENDS Integers, Sequences, FiniteSets
 
 CONSTANTS MaxLen, LastRow
 
-VARIABLES s, t, n, rank, row, out, pc
-vars == <<s, t, n, rank, row, out, pc>>
+VARIABLES s, t, expected, n, rank, row, out, pc
+vars == <<s, t, expected, n, rank, row, out, pc>>
 
 \* character of rotation i at 0-based offset u, cyclically
 R(i, u) == s[((i - 1 + u) % n) + 1]
@@ -73,16 +73,17 @@ Table(seq, k) ==
     THEN [q \in 1..Len(seq) |-> <<>>]
     ELSE SortedRows([q \in 1..Len(seq) |-> <<seq[q]>> \o Table(seq, k - 1)[q]])
 
-OracleTable == Table(t, n)
-OracleInverse == OracleTable[1]
-
 \* the walk emits the oracle backwards
-OracleRev == [p \in 1..n |-> OracleInverse[n - p + 1]]
+OracleRev(seq, m) ==
+    LET table == Table(seq, m)
+        inverse == table[1]
+    IN [p \in 1..m |-> inverse[m - p + 1]]
 
 Init ==
     /\ n \in 0..MaxLen
     /\ s \in [1..n -> 0..1]
     /\ t = OracleBWT
+    /\ expected = OracleRev(t, n)
     /\ rank = [i \in 1..n |-> RankOf(i)]
     /\ row = IF LastRow = 1 /\ n > 0 THEN n ELSE 1
     /\ out = <<>>
@@ -93,13 +94,13 @@ Step ==
     /\ Len(out) < n
     /\ out' = out \o <<t[row]>>
     /\ row' = rank[row]
-    /\ UNCHANGED <<s, t, n, rank, pc>>
+    /\ UNCHANGED <<s, t, expected, n, rank, pc>>
 
 Finish ==
     /\ pc = "loop"
     /\ Len(out) = n
     /\ pc' = "done"
-    /\ UNCHANGED <<s, t, n, rank, row, out>>
+    /\ UNCHANGED <<s, t, expected, n, rank, row, out>>
 
 Done == pc = "done" /\ UNCHANGED vars
 
@@ -121,10 +122,10 @@ LFPerm == Cardinality({rank[i] : i \in 1..n}) = n
 
 \* every emitted character is the next one of the oracle read backwards: the
 \* inductive invariant behind FinalCorrect
-WalkPrefix == \A j \in 1..Len(out) : out[j] = OracleRev[j]
+WalkPrefix == \A j \in 1..Len(out) : out[j] = expected[j]
 
 \* Same result as the oracle.
-FinalCorrect == pc = "done" => out = OracleRev
+FinalCorrect == pc = "done" => out = expected
 
 Terminates == <>(pc = "done")
 =============================================================================

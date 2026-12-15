@@ -410,6 +410,14 @@ HAND = [
     ("mtf", (b"\x00\x01\x00",), b"\x00\x01\x01"),  # 1 moves ahead of 0, so 0 is now second
     ("unmtf", (b"\x00\x01\x01",), b"\x00\x01\x00"),  # the inverse of the line above
     ("unmtf", (b"\x03\x00\x03",), b"\x03\x03\x02"),  # 3 moves to the front: the old 2 is third
+    # the BWT of "banana" is "nnbaaa"; the inverse returns the smallest rotation
+    ("inverse_burrows_wheeler_transform", ("nnbaaa",), "abanan"),
+    # every rotation has the same BWT, so "ba" only tells us "ab" or "ba"
+    ("inverse_burrows_wheeler_transform", ("ba",), "ab"),
+    ("inverse_burrows_wheeler_transform", ("",), ""),
+    ("run_length_encode", ([1, 1, 1, 2, 3],), [[3, 1], [1, 2], [1, 3]]),
+    # runs do not merge across a gap: 0, 1, 0 is three runs
+    ("run_length_encode", ([0, 1, 0],), [[1, 0], [1, 1], [1, 0]]),
 ]
 
 

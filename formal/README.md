@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 210 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 211 model cfgs (from 2
 > distinct states in the smallest to 796k in the largest, temporal properties
-> included), and reports a violation for each of the 224 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 226 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -60,6 +60,8 @@ two ways:
 | `TreeDist` | `tdist_reroot` / `tdist_subtree_decoy` | output = oracle, after the bottom-up pass size and down describe each folded subtree, the top-down pass is final on every visited node, termination |
 | `EdgeComponents` | `ecomp_unionfind` / `ecomp_onepass_decoy` | output = oracle, parents point left (roots are minimal), every tree lies inside one component at every step, termination |
 | `Pareto` | `pareto_sweep` / `pareto_strict_decoy` | output = oracle for every order `sorted()` may return, each point is decided when scanned, best_y / best_x track the maxima, termination |
+| `InverseBurrowsWheeler` | `ibwt_lf` / `ibwt_last_row_decoy` (`InverseBurrowsWheeler_decoy.cfg`) | the LF mapping is a bijection, every emitted character is the next one of the oracle read backwards, output = oracle, termination; every binary string of length <= 4 as the original (the input is its real BWT: for an arbitrary `t` the walk and the table rebuild disagree, so only images have an inverse) |
+| `RunLength` | `rle_onepass` / `rle_drop_last_decoy` (`RunLength_decoy.cfg`) | the flushed runs plus the open one are exactly the runs of the prefix read so far, output = oracle, termination; lists over 0..2 of length <= 4 |
 | `SubtreeShapes` | `shapes_intern` / `shapes_unordered_decoy` | output = oracle, interned nodes have equal ids exactly when their (ordered, labelled) shapes are equal, ids ≤ nodes, termination |
 | `RevDist` | `revdist_stack` / `revdist_nohurdle_decoy` | output = breadth-first reversal distance on every signed permutation with n ≤ 4, stack components = the pairwise overlap components of `revdist_overlap`, each walk step marks a new black edge, pops + stack ≤ 2n + 2, termination; the closing hurdle passes are definitions, and no fortress occurs at these sizes |
 | `TriPairs` | `tri_pairs_closed` / `tri_pairs_shift_decoy` | count = the pair-set cardinality (oracle) and the closed form n(n+1)/2 at the end (the identity), count = the pairs visited so far at every step, one pair per step so trips ≤ n², termination |
@@ -267,9 +269,13 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config WindowDeque.cfg WindowDequ
 java -cp tla2tools.jar tlc2.TLC -workers auto -config HistogramStack.cfg HistogramStack.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cegis.cfg Cegis.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Prover.cfg Prover.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config InverseBurrowsWheeler.cfg InverseBurrowsWheeler.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config RunLength.cfg RunLength.tla
 java -cp tla2tools.jar tlc2.TLC -config Cegis_decoy.cfg Cegis.tla # NoCorrectPruned, a correct candidate pruned by an unrelated counterexample
 java -cp tla2tools.jar tlc2.TLC -config Prover_prune_decoy.cfg Prover.tla # Sound, an unknown branch dropped as infeasible
 java -cp tla2tools.jar tlc2.TLC -config Prover_final_decoy.cfg Prover.tla # Sound, unknown at the final check taken as no difference
+java -cp tla2tools.jar tlc2.TLC -config InverseBurrowsWheeler_decoy.cfg InverseBurrowsWheeler.tla # WalkPrefix, the walk from the last row on a periodic BWT
+java -cp tla2tools.jar tlc2.TLC -config RunLength_decoy.cfg RunLength.tla # PrefixRuns, the final run dropped
 java -cp tla2tools.jar tlc2.TLC -workers auto -config StdioGuard.cfg StdioGuard.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config CallOutcome.cfg CallOutcome.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TwoSum.cfg TwoSum.tla

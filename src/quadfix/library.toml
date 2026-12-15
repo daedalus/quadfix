@@ -16416,3 +16416,140 @@ def clean_product_short_decoy(xs, taus, p):
         total = (total - value) % p
     return total
 '''
+
+# ---- inverse_burrows_wheeler_transform ----------------------------------------
+# Table rebuild: every round prepends t[i] to row i and re-sorts, O(n^2 log n).
+
+[[impl]]
+name = "ibwt_rebuild"
+spec = "inverse_burrows_wheeler_transform"
+decoy = false
+src = '''
+def ibwt_rebuild(t):
+    if not t:
+        return ""
+    table = [""] * len(t)
+    for _ in range(len(t)):
+        table = sorted(t[i] + table[i] for i in range(len(t)))
+    return table[0]
+'''
+
+# LF mapping plus a counting-sort walk from row 0, O(n).
+
+[[impl]]
+name = "ibwt_lf"
+spec = "inverse_burrows_wheeler_transform"
+decoy = false
+src = '''
+def ibwt_lf(t):
+    n = len(t)
+    if n == 0:
+        return ""
+    starts = {}
+    total = 0
+    for c in sorted(t):
+        if c not in starts:
+            starts[c] = total
+        total += 1
+    rank = [0] * n
+    seen = dict(starts)
+    for i, c in enumerate(t):
+        rank[i] = seen[c]
+        seen[c] += 1
+    out = []
+    row = 0
+    for _ in range(n):
+        out.append(t[row])
+        row = rank[row]
+    return "".join(reversed(out))
+'''
+
+# Starts the walk at the last row: another rotation for a periodic t.
+
+[[impl]]
+name = "ibwt_last_row_decoy"
+spec = "inverse_burrows_wheeler_transform"
+decoy = true
+src = '''
+def ibwt_last_row_decoy(t):
+    n = len(t)
+    if n == 0:
+        return ""
+    starts = {}
+    total = 0
+    for c in sorted(t):
+        if c not in starts:
+            starts[c] = total
+        total += 1
+    rank = [0] * n
+    seen = dict(starts)
+    for i, c in enumerate(t):
+        rank[i] = seen[c]
+        seen[c] += 1
+    out = []
+    row = n - 1
+    for _ in range(n):
+        out.append(t[row])
+        row = rank[row]
+    return "".join(reversed(out))
+'''
+
+# ---- run_length_encode -------------------------------------------------------
+# Recount the run by walking back at every position: O(n^2) on one long run.
+
+[[impl]]
+name = "rle_rescan"
+spec = "run_length_encode"
+decoy = false
+src = '''
+def rle_rescan(a):
+    out = []
+    for i in range(len(a)):
+        x = a[i]
+        run = 1
+        j = i - 1
+        while j >= 0 and a[j] == x:
+            run += 1
+            j -= 1
+        if i == 0 or a[i - 1] != x:
+            out.append([run, x])
+        else:
+            out[-1][0] = run
+    return out
+'''
+
+# One pass: extend the open run or start a new one.
+
+[[impl]]
+name = "rle_onepass"
+spec = "run_length_encode"
+decoy = false
+src = '''
+def rle_onepass(a):
+    out = []
+    for x in a:
+        if out and out[-1][1] == x:
+            out[-1][0] += 1
+        else:
+            out.append([1, x])
+    return out
+'''
+
+# The final run is never flushed: [0] gives [], not [[1, 0]].
+
+[[impl]]
+name = "rle_drop_last_decoy"
+spec = "run_length_encode"
+decoy = true
+src = '''
+def rle_drop_last_decoy(a):
+    out = []
+    for x in a:
+        if out and out[-1][1] == x:
+            out[-1][0] += 1
+        else:
+            out.append([1, x])
+    if out:
+        out.pop()
+    return out
+'''

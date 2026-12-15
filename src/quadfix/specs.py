@@ -4045,6 +4045,34 @@ def oracle_burrows_wheeler_transform(s):
     return "".join(s[i - 1] for i in order)
 
 
+def oracle_inverse_bwt(t):
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    # the preimages of t are the rotations of one string: return the smallest
+    # rotation, i.e. row 0 of the sorted-rotations table (the textbook inverse).
+    # Only a real BWT has an inverse ("101" is none): there the LF walk and this
+    # rebuild disagree, so the spec's inputs are forward images.
+    if not t:
+        return ""
+    rows = [""] * len(t)
+    for _ in range(len(t)):
+        rows = sorted(t[i] + rows[i] for i in range(len(t)))
+    return rows[0]
+
+
+def oracle_run_length_encode(a):
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    # [count, value] runs in order: [1, 1, 1, 2, 3] gives [[3, 1], [1, 2], [1, 3]]
+    out = []
+    for x in a:
+        if out and out[-1][1] == x:
+            out[-1][0] += 1
+        else:
+            out.append([1, x])
+    return out
+
+
 def oracle_lcp_array(s):
     # longest common prefixes of adjacent suffix-array neighbours:
     # "banana" gives [1, 3, 0, 0, 2], "aaa" gives [1, 2]
@@ -7138,6 +7166,45 @@ SPECS: dict[str, Spec] = {
         # each greater class, only its own equals stop the walk
         lambda n, rng: [("ab" * (n // 2),), ("aab" * (n // 3),)],
         ProofDomain(nested=True),
+    ),
+    "inverse_burrows_wheeler_transform": Spec(
+        "inverse_burrows_wheeler_transform",
+        1,
+        "the smallest rotation of the string whose BWT is t (the inverse of"
+        " burrows_wheeler_transform, canonical up to rotation)",
+        oracle_inverse_bwt,
+        # only forward images: an arbitrary t may have no inverse
+        lambda: (
+            (oracle_burrows_wheeler_transform("".join(s)),)
+            for n in range(9)
+            for s in itertools.product("ab", repeat=n)
+        ),
+        lambda rng: [
+            (
+                oracle_burrows_wheeler_transform(
+                    "".join(rng.choice("abc") for _ in range(rng.randint(0, 30)))
+                ),
+            )
+            for _ in range(300)
+        ],
+        # periodic strings: the preimages are rotations and the canonical choice matters
+        lambda n, rng: [
+            (oracle_burrows_wheeler_transform("ab" * (n // 2)),),
+            (oracle_burrows_wheeler_transform("aab" * (n // 3)),),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "run_length_encode": Spec(
+        "run_length_encode",
+        1,
+        "[[count, value], ...] runs of equal adjacent values",
+        oracle_run_length_encode,
+        lambda: ((a,) for a in lists((0, 1), 0, 8)),
+        lambda rng: [
+            ([rng.randint(0, 2) for _ in range(rng.randint(0, 30))],) for _ in range(300)
+        ],
+        # one long run: a per-position recount walks it once per position
+        lambda n, rng: [([0] * n,), ([0] * (n // 2) + [1] * (n - n // 2),)],
     ),
     "lcp_array": Spec(
         "lcp_array",
