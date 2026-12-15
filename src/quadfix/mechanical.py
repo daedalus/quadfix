@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .air import counting_while, is_field, own_walk, positional_args, ts_text
+from .air import counting_while, is_field, is_store, own_walk, positional_args, ts_text
 
 
 @dataclass
@@ -178,6 +178,14 @@ def _queue_candidates(fn_node) -> tuple[dict[str, object], set[str]]:
                 bad.add(name)  # bound to something else: not ours to re-type
         elif node.type == "identifier" and not is_field(node, "left") and not _queue_use_ok(node):
             bad.add(ts_text(node))
+        elif node.type == "identifier" and is_store(node) and ts_text(node) in inits:
+            # `for q in a:` rebinds q (a plain assignment is the init, handled
+            # above): it is no longer the queue
+            if node.parent is not None and node.parent.type not in (
+                "assignment",
+                "expression_statement",
+            ):
+                bad.add(ts_text(node))
     return inits, bad
 
 

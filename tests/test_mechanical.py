@@ -254,3 +254,9 @@ def test_regression_counting_while_group_note_names_the_loop():
     # must still describe the loop rewrite
     es = edits_of(COUNTING, "counting_while")
     assert min(es, key=lambda e: e.start).note.startswith("counting `while` over `i`")
+
+
+def test_regression_queue_rewrite_skips_a_rebound_loop_variable():
+    # `for q in a:` rebinds q; q.pop(0) inside the loop is not the queue's
+    src = "def f(a):\n    q = []\n    q.append(1)\n    for q in a:\n        q.pop(0)\n    return len(q)\n"
+    assert edits_of(src, "queue_list") == []
