@@ -36,6 +36,7 @@ SPEC_MECHANISM = {
     "candy": RUNNING_STATE,
     "centered": RUNNING_STATE,
     "clean_interpolation_sum": ALGEBRAIC_IDENTITY,
+    "clean_product_roots": ALGEBRAIC_IDENTITY,
     "closest_pair": REORDER,
     "concat_reversed": RUNNING_STATE,
     "congruent_pairs": RUNNING_STATE,

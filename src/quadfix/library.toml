@@ -16342,3 +16342,77 @@ def assignment_max_greedy_decoy(grid):
             total += row[best_c]
     return total
 '''
+
+# ---- clean_product_roots ---------------------------------------------------
+# Minus the sum over every power of a primitive root of the products of
+# (w^j * tau_i + x_i): P - 1 products of t terms, t^2 steps (the powers of w
+# annihilate every tau term, so the junk never reaches the answer).
+[[impl]]
+name = "clean_product_roots"
+spec = "clean_product_roots"
+decoy = false
+src = '''
+def clean_product_roots(xs, taus, p):
+    root = next(g for g in range(2, p) if len({pow(g, k, p) for k in range(1, p)}) == p - 1)
+    total = 0
+    power = 1
+    for _ in range(p - 1):
+        power = power * root % p
+        value = 1
+        for x, tau in zip(xs, taus):
+            value = value * (power * tau + x) % p
+        total = (total - value) % p
+    return total
+'''
+
+# One running product: the taus never matter, O(n).
+[[impl]]
+name = "clean_product_direct"
+spec = "clean_product_roots"
+decoy = false
+src = '''
+def clean_product_direct(xs, taus, p):
+    value = 1
+    for x in xs:
+        value = value * x % p
+    return value
+'''
+
+# The sum without the minus sign: the empty product over P = 3 gives 2 (= -1), not 1.
+[[impl]]
+name = "clean_product_nosign_decoy"
+spec = "clean_product_roots"
+decoy = true
+src = '''
+def clean_product_nosign_decoy(xs, taus, p):
+    root = next(g for g in range(2, p) if len({pow(g, k, p) for k in range(1, p)}) == p - 1)
+    total = 0
+    power = 1
+    for _ in range(p - 1):
+        power = power * root % p
+        value = 1
+        for x, tau in zip(xs, taus):
+            value = value * (power * tau + x) % p
+        total = (total + value) % p
+    return total
+'''
+
+# One root of unity too few (the term for w^(P-1) = 1 dropped): the empty
+# product over P = 3 gives 2 (= -1), not 1.
+[[impl]]
+name = "clean_product_short_decoy"
+spec = "clean_product_roots"
+decoy = true
+src = '''
+def clean_product_short_decoy(xs, taus, p):
+    root = next(g for g in range(2, p) if len({pow(g, k, p) for k in range(1, p)}) == p - 1)
+    total = 0
+    power = 1
+    for _ in range(p - 2):
+        power = power * root % p
+        value = 1
+        for x, tau in zip(xs, taus):
+            value = value * (power * tau + x) % p
+        total = (total - value) % p
+    return total
+'''

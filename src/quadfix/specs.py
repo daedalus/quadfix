@@ -1287,6 +1287,16 @@ def oracle_clean_interpolation_sum(coeffs, x, tau, p):
     return sum(c * pow(x, k, p) for k, c in enumerate(coeffs)) % p
 
 
+def oracle_clean_product_roots(xs, taus, p):
+    # prod(x) mod P for two value lists of equal length (fewer than P - 1 of them, P an odd
+    # prime): the value that minus the sum of prod_i(w^j * tau_i + x_i) over j = 1..P-1
+    # recovers whatever the junk values taus are
+    total = 1
+    for x in xs:
+        total = total * x % p
+    return total
+
+
 def oracle_daily_temperatures(a):
     # for each i, how many days until a strictly greater value; 0 if none: [2, 1, 3] gives [2, 1, 0]
     n = len(a)
@@ -3344,6 +3354,39 @@ def clean_interpolation_worst(n, rng):
     while p % 2 == 0 or any(p % d == 0 for d in range(3, int(p**0.5) + 1, 2)):
         p += 1
     return [([rng.randrange(p) for _ in range(n)], 3, 5, p)]
+
+
+def clean_product_exhaustive():
+    # Lemma 7's guard: t < P - 1 factors, over small odd primes
+    for p, max_len in ((3, 1), (5, 2), (7, 1)):
+        for length in range(max_len + 1):
+            for xs in itertools.product(range(p), repeat=length):
+                for taus in itertools.product(range(p), repeat=length):
+                    yield (list(xs), list(taus), p)
+
+
+def clean_product_cases(rng: random.Random) -> list[tuple]:
+    primes = (3, 5, 7, 11, 13, 17, 101)
+    cases = []
+    for _ in range(200):
+        p = rng.choice(primes)
+        length = rng.randint(0, p - 2)
+        cases.append(
+            (
+                [rng.randrange(p) for _ in range(length)],
+                [rng.randrange(p) for _ in range(length)],
+                p,
+            )
+        )
+    return cases
+
+
+def clean_product_worst(n, rng):
+    # the smallest odd prime above n + 1, so t = n factors fit Lemma 7's guard
+    p = n + 2
+    while p % 2 == 0 or any(p % d == 0 for d in range(3, int(p**0.5) + 1, 2)):
+        p += 1
+    return [([rng.randrange(p) for _ in range(n)], [rng.randrange(p) for _ in range(n)], p)]
 
 
 def oracle_three_sum(a):
@@ -6787,6 +6830,21 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [
             ([[(r * 7 + c * 3) % 10 for c in range(12)] for r in range(min(5, 1 + n // 50))],)
         ],
+        ProofDomain(nested=True),
+    ),
+    "clean_product_roots": Spec(
+        "clean_product_roots",
+        3,
+        "prod(xs) mod P for two value lists of equal length < P - 1 and an odd prime P,"
+        " recovered as minus the sum over the P - 1 powers of a primitive root w of"
+        " prod_i(w^j * tau_i + x_i), whatever the junk values taus are (Lemma 7 of the"
+        " Cook-Mertz tree-evaluation algorithm)",
+        oracle_clean_product_roots,
+        clean_product_exhaustive,
+        clean_product_cases,
+        # t = n factors over a prime just above n + 1: P - 1 products of n terms
+        # (n^2 steps) against one running product
+        clean_product_worst,
         ProofDomain(nested=True),
     ),
 }

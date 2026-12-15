@@ -412,6 +412,16 @@ def test_clean_interpolation_sum_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_clean_product_roots_proof_reports_unsupported_not_vacuous():
+    # two value lists with a modulus have no prover domain: never a vacuous proof
+    domain = acl.SPECS["clean_product_roots"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(
+        lib("clean_product_direct"), lib("clean_product_nosign_decoy"), domain, 5
+    )
+    assert p.status == "unsupported"
+
+
 def test_three_sum_proof_reports_unsupported_not_vacuous():
     # nonneg domain fills the arity; hashing for the value set is outside the
     # prover (as for mode): an honest unsupported, never a vacuous proof

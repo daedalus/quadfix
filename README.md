@@ -575,6 +575,7 @@ report gives the largest length that was fully proved.
 | `mulmod` | `a * b mod m`, `b >= 0`, `m >= 1`, by repeated addition | `a * b % m` (library); double-and-add over the bits of `b` is also verified, O(log b) |
 | `tree_eval` | root value of a full binary tree in heap order: `leaves` and one `k × k` table per internal node (`tables[i][left][right]`); the tree-evaluation problem | one bottom-up pass over an array of node values (library); the recursion that re-checks both children before using them calls each child twice per node, `4^h = n²` for `n` leaves |
 | `clean_interpolation_sum` | `p(x) mod P` for a coefficient list (fewer than `P`) and an odd prime `P`, recovered as minus the sum of `p(ωʲ·τ + x)` over the `P − 1` powers of a primitive root `ω`, whatever the junk value `τ` is (the clean-computation identity of the Cook–Mertz tree-evaluation algorithm) | one Horner pass at `x` (library); `P − 1` Horner passes is `O(n²)` |
+| `clean_product_roots` | `prod(xs) mod P` for two value lists of equal length below `P − 1` and an odd prime `P`, recovered as minus the sum over the `P − 1` powers of a primitive root `ω` of `∏ᵢ(ωʲ·τᵢ + xᵢ)`, whatever the junk values `τᵢ` are (Lemma 7 of the Cook–Mertz algorithm: the clean AND) | one running product (library); `P − 1` products of `n` terms is `O(n²)` |
 | `three_sum` | every distinct value triple `x ≤ y ≤ z` from three distinct positions with `x + y + z == 0`, each once | sort the distinct values, walk a two-pointer pair per first element, O(n²) (library; Tier-3 precedent); the triple loop is O(n³) |
 | `rod_cutting` | best revenue of a rod of length `n` cut into pieces, piece `k` sold at `prices[k − 1]` (the empty rod sells for 0) | bottom-up DP over the total length, O(n²) (library); recomputing every prefix is O(n³), the naive recursion exponential |
 | `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (library); O(n) |
@@ -775,6 +776,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `three_sum`: no deduplication of the value triples (`[0, 0, 0, 0]` reports `(0, 0, 0)` twice, not once).
 - `rod_cutting`: never cut, sell the whole rod (`[1, 5, 8, 9]`, `n = 4` gives 9, not 10: two pieces of 2).
 - `clean_interpolation_sum`: the sum without the minus sign (`[1]` over `P = 3` gives 2, not 1); one root of unity too few (the term for `ω^(P−1) = 1` dropped).
+- `clean_product_roots`: the sum without the minus sign (the empty product over `P = 3` gives 2, not 1); one root of unity too few (the term for `ω^(P−1) = 1` dropped).
 - `daily_temperatures`: equal values counted as greater (`[0, 0]` gives `[1, 0]`); looking left instead of right (`[0, 1]` gives `[0, 0]`).
 - `valid_parentheses`: counting each kind and ignoring order (`")("` gives `True`); no emptiness test at the end (`"("` gives `True`).
 - `first_missing_positive`: counting the distinct positive items (`[2]` gives 2, not 1); searching from 0 (`[]` gives 0).
