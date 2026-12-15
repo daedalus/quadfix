@@ -1,5 +1,5 @@
 # Ruff config. Matches daedalus/fuzzer's rule set.
-target-version = "py310"
+target-version = "py311"  # pyproject requires-python >= 3.11 (StrEnum, tomllib)
 line-length = 100
 
 # prototypes/: verbatim history, never edited.
@@ -25,7 +25,7 @@ ignore = [
 # one means deleting it here in the same commit. Never add to this list.
 [lint.per-file-ignores]
 "src/quadfix/air.py" = ["E741", "SIM103"]
-"src/quadfix/analysis.py" = ["B905", "E731", "E741", "SIM105", "SIM113"]
+"src/quadfix/analysis.py" = ["B905", "E731", "E741", "SIM113"]
 "src/quadfix/cegis.py" = ["B905"]
 "src/quadfix/common.py" = ["B905"]
 "src/quadfix/demo.py" = ["E741"]

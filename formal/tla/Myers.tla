@@ -34,7 +34,7 @@
 (* Mode = "myers"  is both replacements (Myers.cfg).                       *)
 (* Mode = "frozen" is lev_myers_wrong_sign_decoy: the score is never       *)
 (*   updated (Myers_decoy.cfg).                                            *)
-(* Mode = "mindiv" is the bug of sim_leftright_swap: it divides by the     *)
+(* Mode = "mindiv" is the bug of sim_leftright_swap_decoy: it divides by the     *)
 (*   shorter length (Myers_sim_decoy.cfg).                                 *)
 (***************************************************************************)
 EXTENDS Integers, Sequences

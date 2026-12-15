@@ -247,9 +247,7 @@ def test_regression_analyze_exits_1_when_a_rewrite_is_withheld(tmp_path):
     # exit code API (rule 17): 1 = a finding / withheld rewrite, not a crash
     sentinel = ROOT / "samples" / "sentinel.py"
     out = tmp_path / "out.py"
-    rc, text = _run(
-        acl.main, [str(sentinel), "--rewrite", str(out), "--prove", "3", "--json"]
-    )
+    rc, text = _run(acl.main, [str(sentinel), "--rewrite", str(out), "--prove", "3", "--json"])
     assert rc == 1, text
     assert out.read_text() == sentinel.read_text()
 

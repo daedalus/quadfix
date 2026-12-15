@@ -127,7 +127,10 @@ def test_inputs_are_not_modified():
 def naive_matmul(a, b):
     """The textbook triple loop, written here: an independent control for the
     library forms (rule 27). Its dot product adds left to right like the loop."""
-    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+    return [
+        [sum(x * y for x, y in zip(row, col, strict=True)) for col in zip(*b, strict=True)]
+        for row in a
+    ]
 
 
 # -- float sums round differently under sum(): the zip form keeps the loop ----------

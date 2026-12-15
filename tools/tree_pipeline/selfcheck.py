@@ -49,9 +49,7 @@ check(F["n_errors"] == 0, f"features.json: {F['n_errors']} parse errors")
 warn(F["n_ok"] == F["n_impls"], f"features.json: only {F['n_ok']}/{F['n_impls']} impls parsed")
 check(len(F["rows"]) == F["n_ok"], "features.json: row count mismatch")
 check(
-    all(
-        {"spec", "name", "decoy", "cls", "air_bound", "norm_hash"} <= set(r) for r in F["rows"]
-    ),
+    all({"spec", "name", "decoy", "cls", "air_bound", "norm_hash"} <= set(r) for r in F["rows"]),
     "features.json: rows missing required keys",
 )
 check(F["meta"].get("head"), "features.json: repo HEAD not captured")

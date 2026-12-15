@@ -93,6 +93,3 @@ def to_sarif_many(reports: list[dict]) -> dict:
         "version": SARIF_VERSION,
         "runs": [dict(tool=dict(driver=driver), results=results)],
     }
-
-
-

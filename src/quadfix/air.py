@@ -1202,10 +1202,10 @@ class AIRExtractor:
                 continue
             name = ts_text(left)
             # an unknown assignment (a call result) says nothing: keep the known
-            # kind instead of erasing it to None and dropping the name
+            # kind instead of erasing it (the old code dropped the name)
             if kind is None:
-                kinds.setdefault(name, None)
-            elif name in kinds and kinds[name] not in (kind, None):
+                continue
+            if name in kinds and kinds[name] != kind:
                 kinds[name] = "mixed"
             else:
                 kinds[name] = kind
@@ -1799,10 +1799,12 @@ def oriented_order(node, local: set[str]) -> list[str]:
     """Locals in order of first appearance, reading comparisons in canonical
     orientation so that flipped variants produce the same order."""
     order: list[str] = []
+    seen: set[str] = set()  # membership in a set, not a scan of the list
 
     def visit(n):
         if n.type == "identifier" and is_variable(n) and ts_text(n) in local:
-            if ts_text(n) not in order:
+            if ts_text(n) not in seen:
+                seen.add(ts_text(n))
                 order.append(ts_text(n))
             return
         parts = comparison_parts(n)

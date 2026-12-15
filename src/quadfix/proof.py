@@ -178,7 +178,7 @@ class SymInt:
             if math.isinf(other) or math.isnan(other):
                 return False
             raise SymbolicUnsupported("comparing a symbolic int with a non-integral float")
-        return False
+        return NotImplemented  # let the other type answer (e.g. a container)
 
     def __ne__(self, other):
         result = self.__eq__(other)

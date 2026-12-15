@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Callable
-
 import tomllib
+from collections.abc import Callable
 
 PYPROJECT = "pyproject.toml"
 TOOL_TABLE = ("tool", "quadfix")

@@ -1479,11 +1479,11 @@ def sim_myers_normalised(a, b):
 '''
 
 [[impl]]
-name = "sim_leftright_swap"
+name = "sim_leftright_swap_decoy"
 spec = "levenshtein_similarity"
 decoy = true
 src = '''
-def sim_leftright_swap(a, b):
+def sim_leftright_swap_decoy(a, b):
     if not a and not b:
         return 1.0
     from collections import deque
