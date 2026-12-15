@@ -3821,6 +3821,7 @@ SPECS: dict[str, Spec] = {
             )
             for _ in range(5)
         ],
+        ProofDomain(with_list=True),
     ),
     "prefix_max": Spec(
         "prefix_max",
@@ -3907,6 +3908,7 @@ SPECS: dict[str, Spec] = {
             )
             for _ in range(5)
         ],
+        ProofDomain(nested=True),
     ),
     "levenshtein_coarse": Spec(
         "levenshtein_coarse",
@@ -3928,6 +3930,7 @@ SPECS: dict[str, Spec] = {
             )
             for _ in range(5)
         ],
+        ProofDomain(nested=True),
     ),
     "hamming_distance": Spec(
         "hamming_distance",
@@ -3955,6 +3958,7 @@ SPECS: dict[str, Spec] = {
             )
             for _ in range(5)
         ],
+        ProofDomain(nested=True),
     ),
     "ascii_valid": Spec(
         "ascii_valid",
@@ -3993,6 +3997,7 @@ SPECS: dict[str, Spec] = {
             )
             for _ in range(5)
         ],
+        ProofDomain(nested=True),
     ),
     "reversal_distance": Spec(
         "reversal_distance",
@@ -4107,6 +4112,7 @@ SPECS: dict[str, Spec] = {
             + [gadget_tree(rng) for _ in range(150)]
         ),
         lambda n, rng: [(t, [0] * n) for t in tree_shapes(n, rng)],
+        ProofDomain(with_list=True),
     ),
     "centered": Spec(
         "centered",

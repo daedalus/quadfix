@@ -273,12 +273,15 @@ def load_target(path: str, src: str, budget: int | None = None, seconds: float |
     # import annotations` fails to import.
     sys.modules[name] = module
     directory = os.path.dirname(os.path.abspath(path)) if not path.startswith("<") else "."
-    if directory not in sys.path:
+    added = directory not in sys.path
+    if added:
         sys.path.insert(0, directory)
     try:
         _run_module(compile(src, path, "exec"), module.__dict__, budget, seconds)
     except BaseException:
         del sys.modules[name]
+        if added:
+            sys.path.remove(directory)
         raise
     return module.__dict__
 

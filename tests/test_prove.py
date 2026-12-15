@@ -1169,3 +1169,80 @@ def test_unmtf_proof_reports_unsupported_not_vacuous():
     assert not domain.nested
     p = acl.prove_equivalent(lib("unmtf_scan"), lib("unmtf_keep_decoy"), domain, 5)
     assert p.status == "unsupported"
+
+
+def test_regression_two_argument_spec_domains_are_not_vacuous():
+    # a domain that fills only one argument makes both sides raise TypeError:
+    # equal, so any pair would be "proved". Fill the arity instead.
+    for name, pair in (
+        ("merge_two_sorted_lists", (lambda a, b: sorted(a + b), lambda a, b: a + b)),
+        ("subtree_shapes", (lambda p, lab: lab, lambda p, lab: lab[:1])),
+    ):
+        domain = acl.SPECS[name].proof_domain
+        good, wrong = pair
+        p = acl.prove_equivalent(good, wrong, domain, 3, timeout=10)
+        assert p.status == "counterexample", name
+
+
+def test_regression_nested_two_argument_spec_is_unsupported_not_vacuous():
+    # bytes arguments cannot be modelled: say so instead of proving nothing
+    for name in (
+        "hamming_distance",
+        "levenshtein",
+        "levenshtein_coarse",
+        "levenshtein_similarity",
+    ):
+        p = acl.prove_equivalent(lambda a, b: 0, lambda a, b: 1, acl.SPECS[name].proof_domain, 2)
+        assert p.status == "unsupported", name
+
+
+def test_regression_negative_max_len_is_rejected():
+    with pytest.raises(ValueError):
+        acl.prove_equivalent(sorted, sorted, PLAIN, -1)
+
+
+def test_regression_unknown_branch_is_explored_not_pruned(monkeypatch):
+    # a side Z3 answers "unknown" for may still be reachable: only unsat may
+    # prune it, or an unproven path would count as proved
+    z3 = pytest.importorskip("z3")
+    proof_module.require_z3()
+    ctx = proof_module._PathContext([], [], float("inf"))
+
+    class UnknownSolver:
+        def push(self):
+            pass
+
+        def pop(self):
+            pass
+
+        def add(self, *_args):
+            pass
+
+        def check(self):
+            return z3.unknown
+
+    ctx.solver = UnknownSolver()
+    take = ctx.branch(z3.Bool("c"))
+    assert take is True
+    assert ctx.pending == [[False]]  # the False side is still queued
+
+
+def test_regression_prove_load_is_budgeted_and_exit_is_usage(tmp_path):
+    path = tmp_path / "exits.py"
+    path.write_text("import sys\nsys.exit(0)\ndef f(a): return a\ndef g(a): return a\n")
+    rc = acl.run_prove([str(path), "f", "g"])
+    assert rc == 2
+
+
+def test_regression_prove_load_error_is_usage_not_counterexample(tmp_path):
+    path = tmp_path / "raises.py"
+    path.write_text("raise RuntimeError('boom')\ndef f(a): return a\ndef g(a): return a\n")
+    assert acl.run_prove([str(path), "f", "g"]) == 2
+
+
+def test_regression_negative_max_len_flag_is_usage(tmp_path):
+    path = tmp_path / "fns.py"
+    path.write_text("def f(a): return a\ndef g(a): return a\n")
+    with pytest.raises(SystemExit) as exc:
+        acl.run_prove([str(path), "f", "g", "-n", "-1"])
+    assert exc.value.code == 2

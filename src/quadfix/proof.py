@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from .common import run_safe
 from .paths import expand_paths
 from .specs import SPECS, ProofDomain
-from .targets import load_target, required_arity
+from .targets import BudgetExceeded, load_target, required_arity
 
 # ============================================================================
 # 10. Bounded equivalence proofs with Z3 (--prove; optional dependency)
@@ -79,7 +79,9 @@ class _PathContext:
             for side in (True, False):
                 self.solver.push()
                 self.solver.add(cond if side else z3.Not(cond))
-                feasible[side] = self.solver.check() == z3.sat
+                # only unsat rules a side out: unknown may still be reachable,
+                # and dropping it would let an unproven path count as proved
+                feasible[side] = self.solver.check() != z3.unsat
                 self.solver.pop()
             if feasible[True] and feasible[False]:
                 self.pending.append(self.decisions + [False])
@@ -484,6 +486,9 @@ def prove_equivalent(
     # bounded proof itself: every input list up to max_n, by design.
     global _PATH
     require_z3()
+    if max_n < 0:
+        # no length is checked, so nothing can be proved
+        raise ValueError(f"max_n must be >= 0, got {max_n}")
     start = time.perf_counter()
     deadline = start + timeout
     proof = Proof("proved", max_n, int_arg=domain.with_int)
@@ -562,10 +567,19 @@ def _prove_file(path: str, opts, many: bool) -> tuple[int | None, dict | None]:
     try:
         with open(path, encoding="utf-8") as fh:
             src = fh.read()
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
         return EXIT_USAGE, None
-    namespace = load_target(path, src)
+    try:
+        # the target's top-level code is user code: keep it line- and time-budgeted
+        namespace = load_target(path, src, None, opts.timeout)
+    except SystemExit as exc:
+        # sys.exit() at import is neither proved nor a counterexample
+        print(f"acl: loading {path} exited ({exc.code})", file=sys.stderr)
+        return EXIT_USAGE, None
+    except (BudgetExceeded, Exception) as exc:
+        print(f"acl: cannot load {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return EXIT_USAGE, None
     fns = []
     for name in (opts.first, opts.second):
         fn = namespace.get(name)
@@ -594,6 +608,13 @@ def _prove_file(path: str, opts, many: bool) -> tuple[int | None, dict | None]:
     return PROVE_EXIT.get(proof.status, EXIT_INCONCLUSIVE), dict(file=path, **proof.as_dict())
 
 
+def _nonneg_int(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be >= 0, got {value}")
+    return value
+
+
 def run_prove(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quadfix prove",
@@ -615,7 +636,7 @@ def run_prove(argv: list[str]) -> int:
     parser.add_argument(
         "-n",
         "--max-len",
-        type=int,
+        type=_nonneg_int,
         default=5,
         help="prove for every list length up to this (default 5)",
     )
