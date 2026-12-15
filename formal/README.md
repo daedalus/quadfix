@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 206 model cfgs (3–168k
-> distinct states each, under 80 seconds per model, temporal properties
-> included), and reports a violation for each decoy cfg. `lake build`
+> **Status: machine-checked.** TLC finds no error in the 208 model cfgs (from 2
+> distinct states in the smallest to 796k in the largest, temporal properties
+> included), and reports a violation for each of the 221 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -252,6 +252,11 @@ a call into user code may do to the process (close or repoint fds 0-2, rebind
 Each decoy is a bug that shipped or a near miss; its regression tests are in
 `tests/test_stdio_guard.py` and `tests/test_user_exit.py`. Not modelled:
 `os._exit()`, signals, a call reaching the guard's own copies near the fd limit.
+
+The block below is a representative list, not every cfg: any cfg can be run by
+pairing it with the longest `.tla` module name that prefixes it (`X_decoy.cfg`
+models `X.tla`). Model cfgs must pass; decoy cfgs must report the violation
+their first comment names.
 
 ```bash
 cd formal/tla

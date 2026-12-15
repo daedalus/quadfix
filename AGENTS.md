@@ -154,9 +154,10 @@ src/quadfix/        the tool, split by concern
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment
   cli.py            argparse entry point
+  paths.py          file/glob expansion for the FILE arguments
   acl.py            compatibility facade (re-exports the public API)
 tools/              release.sh; tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark); tla_coverage.py (modeled vs unmodeled problems)
-samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py
+samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py, tchoukaillon*.py
 tests/              test_acl.py, test_prove.py, concern tests (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)
 formal/lean/        Lean 4 proofs (lake build)

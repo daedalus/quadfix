@@ -565,6 +565,7 @@ report gives the largest length that was fully proved.
 | `goldbach_pairs` | every `(p, q)` with `p <= q` prime and `p + q == n`, by `p` | one sieve and one pass over `p <= n / 2`, timed (library); O(n log log n). The function must define its own `is_prime` for `--run` to execute it |
 | `convex_hull` | hull vertices counter-clockwise from the least point, **no three points collinear** | Andrew's monotone chain, exact int pairs (library); O(n log n). Gift wrapping stops early or never stops on collinear hull points; the chain returns the strict hull there |
 | `distance_matrix` | squared Euclidean distance between every two points | fill one triangle and mirror it, points unpacked once, 16 or more points (library); n^2 entries, a constant factor, rewrite withheld |
+| `digit_multiply` | product of two digit arrays (least significant digit first) in base `base` | convert to native ints, multiply with C big-int arithmetic, convert back, guarded on int digits and `base >= 2` (library); the work moves into C, rewrite withheld |
 | `knapsack` | 0/1 knapsack value, weights `>= 0` | one row rebuilt per item with a comprehension, timed (library); still O(n * capacity), a constant factor (3-4x), rewrite withheld |
 | `binom_sum_incl` | sum of `C(i, j)` over `0 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - 1` (library); O(1) lines, O(n) bit work |
 | `binom_sum_excl` | sum of `C(i, j)` over `0 <= j <= i <= n - 1`, `n >= 0` | closed form `2^n - 1` (library); O(1) lines, O(n) bit work |
@@ -829,8 +830,9 @@ results:
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
-   source over tree-sitter byte ranges. 1209 programs reduce to 92 normalized trees
-   and 40 behaviours. The synthesized histogram program turns out to equal
+   source over tree-sitter byte ranges. Thousands of program variants reduce to a
+   few hundred normalized trees and a couple of hundred behaviours (the demo
+   prints the current counts). The synthesized histogram program turns out to equal
    `hist_stack` up to renaming. A wrong program that only collides on the probe
    set is split off again by a counterexample from its specification.
 1. **Report**: a verified replacement for every quadratic implementation.
@@ -925,7 +927,7 @@ for the TLC model checker, and Lean 4 proofs that `nearest_stack`,
 specifications on all integer inputs (`Int`; `nge_stack` in index form). It also proves the
 amortized bound of `nearest_stack` and that CEGIS returns exactly the correct
 candidates. See [`formal/README.md`](formal/README.md). TLC passes every model
-and `lake build` checks every proof.
+and reports a violation for every decoy; `lake build` checks every proof.
 
 ## Tests
 
@@ -956,6 +958,7 @@ src/quadfix/        the tool, split by concern
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment
   cli.py            argparse entry point
+  paths.py          file/glob expansion for the FILE arguments
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
@@ -963,6 +966,7 @@ tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 samples/sentinel.py a bug that tests miss and --prove catches
+samples/tchoukaillon.py, samples/tchoukaillon_fixed.py  the Tchoukaillon problem, before/after
 tests/              pytest suite (--prove tests need z3-solver)
 requirements-smt.txt  optional z3-solver dependency
 formal/tla/         TLA+ models (TLC)
