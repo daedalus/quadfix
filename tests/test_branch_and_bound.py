@@ -49,11 +49,13 @@ def test_branch_bound_agrees_with_the_table_on_large_inputs():
     fast = lib("knap_branch_bound")
     import random
 
+    # control: the table reference agrees with the oracle, at the small size the
+    # exponential oracle can take (it enumerates every subset)
+    small = next(SPEC.worst(8, random.Random(8)))
+    assert table(*small) == SPEC.oracle(*small)
     for n in (32, 64, 128):
         for args in SPEC.worst(n, random.Random(n)):
-            expected = SPEC.oracle(*args)
-            assert table(*args) == expected  # control: the reference against the oracle
-            assert fast(*args) == expected
+            assert fast(*args) == table(*args)
 
 
 def test_regression_branch_bound_decoy_bound_is_not_an_upper_bound():

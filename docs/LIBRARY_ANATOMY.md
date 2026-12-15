@@ -16,7 +16,7 @@ wrong rewrites (decoys). Everything else derives from those two files:
 | `ProofDomain` | `src/quadfix/specs.py` | the input space `--prove` ranges over (wired in `proof.py`). |
 | TLA+ models | `formal/tla/<Problem>.tla` | the replacement as a state machine, plus a `<Problem>_decoy.cfg`. |
 | rows to update | `README.md`, `CHANGELOG.md`, `formal/README.md` | problem table, decoy list, model table, status claim. |
-| hand-derived cases | `tests/test_regression_library.py` (`HAND`) | one `(spec, args, expected)` triple per spec. |
+| hand-derived cases | `tests/test_regression_library.py` (`HAND`) | a `(spec, args, expected)` triple per spec, derived independently of the oracle; `by_hand()` lists the few specs still exempt. |
 
 How the pieces connect: `identify()` matches a user function to a spec by
 arity, then verifies it on the spec's exhaustive + random cases. If

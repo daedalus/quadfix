@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import sys
 import time
 
 import pytest
@@ -126,11 +127,19 @@ def test_inputs_are_not_modified():
 
 def naive_matmul(a, b):
     """The textbook triple loop, written here: an independent control for the
-    library forms (rule 27). Its dot product adds left to right like the loop."""
-    return [
-        [sum(x * y for x, y in zip(row, col, strict=True)) for col in zip(*b, strict=True)]
-        for row in a
-    ]
+    library forms (rule 27). An explicit running total, not sum(): since 3.12
+    sum() compensates float rounding, which is exactly what the zip form
+    under test does differently."""
+    out = []
+    for row in a:
+        out_row = []
+        for col in zip(*b, strict=True):
+            total = 0.0
+            for x, y in zip(row, col, strict=True):
+                total += x * y
+            out_row.append(total)
+        out.append(out_row)
+    return out
 
 
 # -- float sums round differently under sum(): the zip form keeps the loop ----------
@@ -209,6 +218,8 @@ def test_run_names_a_library_replacement_and_keeps_behaviour(tmp_path):
 # -- never slower (Rule 33): interleaved min-of-N -----------------------------------
 @pytest.mark.parametrize("n", [1, 2, 4, 5, 6, 8, 16, 32])
 def test_zip_form_is_not_slower(n):
+    if sys.gettrace() is not None:
+        pytest.skip("timing under a tracer (coverage) is meaningless")
     rng = random.Random(n)
     a, b = matrix(n, rng), matrix(n, rng)
     slow, fast = lib("matmul_loop"), lib("matmul_zip")

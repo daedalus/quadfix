@@ -246,29 +246,34 @@ def run_demo(argv: list[str]) -> int:
             print("     source:")
             for line in best.src.rstrip().splitlines():
                 print("       | " + line)
+    # a lower bound (rule 26): adding a solvable spec or a sketch must not break
+    # the demo; losing one of these is a regression
+    expected_synth = {
+        # the frontier/resolve pair since the beginning
+        "nearest",
+        "window",
+        "histogram",
+        "sliding_window_min",
+        "prefix_max",
+        "prefix_min",
+        # the running, best and index families (tools/cegis_bench.py)
+        "suffix_max",
+        "max_profit",
+        "max_subarray_ninf",
+        "pair_count_diff",
+        # the two-pointer, bitset-state and merge-scan families
+        "container_water",
+        "subset_sum",
+        "merge_two_sorted_lists",
+    }
+    # sum() is a plain running total before 3.12, so the running sketch is exact
+    if sys.version_info < COMPENSATED_SUM_SINCE:
+        expected_synth.add("prefix_sums")
+    missing = sorted(expected_synth - set(synthesized))
     check(
-        set(synthesized)
-        == {
-            # the frontier/resolve pair since the beginning
-            "nearest",
-            "window",
-            "histogram",
-            "sliding_window_min",
-            "prefix_max",
-            "prefix_min",
-            # the running, best and index families (tools/cegis_bench.py)
-            "suffix_max",
-            "max_profit",
-            "max_subarray_ninf",
-            "pair_count_diff",
-            # the two-pointer, bitset-state and merge-scan families
-            "container_water",
-            "subset_sum",
-            "merge_two_sorted_lists",
-        }
-        # sum() is a plain running total before 3.12, so the running sketch is exact
-        | ({"prefix_sums"} if sys.version_info < COMPENSATED_SUM_SINCE else set()),
-        "CEGIS should solve the specs the sketches were measured to cover (tools/cegis_bench.py)",
+        not missing,
+        f"CEGIS should still solve the specs the sketches were measured to cover "
+        f"(tools/cegis_bench.py); missing: {missing}",
     )
 
     # ------------------------------------------------------------------ 6

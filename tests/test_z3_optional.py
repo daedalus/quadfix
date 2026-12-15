@@ -43,7 +43,14 @@ def test_regression_z3_tests_skip_without_z3(tmp_path):
         text=True,
         timeout=100,
         cwd=ROOT,
-        env=dict(os.environ, PYTHONPATH=str(tmp_path)),
+        # extend, not replace: the child must still import quadfix (from the
+        # install or the parent's PYTHONPATH); tmp_path only shadows z3
+        env=dict(
+            os.environ,
+            PYTHONPATH=os.pathsep.join(
+                filter(None, [str(tmp_path), os.environ.get("PYTHONPATH")])
+            ),
+        ),
     )
     assert result.returncode == 0, result.stdout + result.stderr
     # Control (Rule 19): the blocker must bite - the Z3-dependent prove tests
