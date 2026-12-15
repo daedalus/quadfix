@@ -546,6 +546,21 @@ def _changed_names(node) -> set[str]:
     return names
 
 
+def _refilled(node) -> set[str]:
+    """Names a loop body grows or rebinds other than by popping: `extend`, `+=`,
+    `insert`, `sort`, or an assignment. A pop-only body returns nothing."""
+    refill_methods = MUTATING_METHODS - POP_METHODS - HEAP_POP
+    names: set[str] = set()
+    for n in own_walk(node):
+        if n.type == "call":
+            target = call_target(n)
+            if target is not None and target[1] in refill_methods:
+                names.add(target[0])
+        elif n.type in ASSIGNING:
+            names.update(_store_roots(n.child_by_field_name("left")))
+    return names
+
+
 def _loads(node, var: str) -> bool:
     return any(is_variable(n) and ts_text(n) == var and not is_store(n) for n in own_walk(node))
 
@@ -1186,7 +1201,11 @@ class AIRExtractor:
             if left is None or left.type != "identifier":
                 continue
             name = ts_text(left)
-            if name in kinds and kinds[name] != kind:
+            # an unknown assignment (a call result) says nothing: keep the known
+            # kind instead of erasing it to None and dropping the name
+            if kind is None:
+                kinds.setdefault(name, None)
+            elif name in kinds and kinds[name] not in (kind, None):
                 kinds[name] = "mixed"
             else:
                 kinds[name] = kind
@@ -1513,6 +1532,10 @@ class AIRExtractor:
             ancestors = {l.index for l in w.parent.chain()}
             for c in sorted(reads & self._direct_pops(w)):
                 pushes = pushes_by_name.get(c)
+                # a refill (extend, +=, insert, a rebinding) is not a recorded
+                # push: the pop count no longer bounds the iterations
+                if c in _refilled(w.node.child_by_field_name("body")):
+                    continue
                 if pushes and all(w.index not in loops and loops <= ancestors for loops in pushes):
                     w.amortized = True
                     w.reason = (

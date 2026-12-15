@@ -565,3 +565,29 @@ def test_regression_targets_do_not_share_a_module(tmp_path):
     with pytest.raises(ZeroDivisionError):
         acl.load_target(str(tmp_path / "c.py"), "1 / 0\n")
     assert set(sys.modules) == before
+
+
+def test_regression_amortized_while_rejects_a_refilled_container():
+    # `q.extend(q)` grows q without a recorded push: the pop count no longer bounds it
+    src = (
+        "def f(q, n):\n"
+        "    for i in range(n):\n"
+        "        q.append(i)\n"
+        "        while q:\n"
+        "            q.extend(q)\n"
+        "            q.pop()\n"
+        "    return 0\n"
+    )
+    assert acl.extract_air(src).bound == "O(n^2)"
+
+
+def test_regression_amortized_while_keeps_a_pop_only_stack():
+    src = (
+        "def f(q, n):\n"
+        "    for i in range(n):\n"
+        "        q.append(i)\n"
+        "        while q:\n"
+        "            q.pop()\n"
+        "    return 0\n"
+    )
+    assert acl.extract_air(src).bound == "O(n)"

@@ -53,7 +53,8 @@ PROBES = {
 
 
 def behaviour_signature(fn: Callable) -> str:
+    # no probe for arity 0 or > 4: the signature is then just the empty probe run
     h = hashlib.sha256()
-    for args in PROBES[arity(fn)]:
+    for args in PROBES.get(arity(fn), []):
         h.update(repr(run_safe(fn, args)).encode())
     return h.hexdigest()[:12]

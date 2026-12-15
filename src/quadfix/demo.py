@@ -50,6 +50,8 @@ def run_demo(argv: list[str]) -> int:
         "--show-source", action="store_true", help="print every synthesized solution in full"
     )
     args = parser.parse_args(argv)
+    # FAILURES is process-global: an earlier run's failure must not fail this one
+    FAILURES.clear()
     sizes = [32, 64, 128] if args.quick else [50, 100, 200, 400]
     n_mutants = args.mutants if args.mutants is not None else (5 if args.quick else 12)
     rng = random.Random(args.seed)
@@ -340,7 +342,9 @@ def run_demo(argv: list[str]) -> int:
     for impl in library:
         if impl.decoy or all_growth[impl.name].label == "~n":
             continue
-        group = groups[sig[impl.name]]
+        # same spec only: a probe group spans specs, and another spec's impl is
+        # not a replacement for this one
+        group = [m for m in groups[sig[impl.name]] if m.spec == impl.spec]
         candidates = sorted(
             {m.origin for m in group if not m.decoy and m.origin != impl.name},
             key=lambda o: (bound_rank(static[o]), all_growth[o].slope),

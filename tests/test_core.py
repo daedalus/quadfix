@@ -211,3 +211,9 @@ def test_regression_ensure_imports_ignores_function_local_imports():
 def test_regression_ensure_imports_sees_module_level_imports():
     src = "import heapq\n\ndef f(a):\n    return heapq.heappush(a, 1)\n"
     assert acl.ensure_imports(src, {"heapq": "import heapq"}) == src
+
+
+def test_regression_behaviour_signature_handles_any_arity():
+    # PROBES has keys 1..4 only; arity 0 or 5 used to raise KeyError
+    assert acl.behaviour_signature(lambda: 1)
+    assert acl.behaviour_signature(lambda a, b, c, d, e: 1)
