@@ -1,7 +1,7 @@
 # Formal models
 
-`acl.py` checks each linear replacement against its specification on a
-bounded-exhaustive input set plus random inputs. This directory goes further in
+`quadfix` (`analysis.py` / `demo.py`) checks each linear replacement against
+its specification on a bounded-exhaustive input set plus random inputs. This directory goes further in
 two ways:
 
 - **`tla/`, TLA+ models for TLC.** Each replacement is written as a state
@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 209 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 210 model cfgs (from 2
 > distinct states in the smallest to 796k in the largest, temporal properties
-> included), and reports a violation for each of the 222 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 224 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -65,7 +65,7 @@ two ways:
 | `TriPairs` | `tri_pairs_closed` / `tri_pairs_shift_decoy` | count = the pair-set cardinality (oracle) and the closed form n(n+1)/2 at the end (the identity), count = the pairs visited so far at every step, one pair per step so trips ≤ n², termination |
 | `TriPairsIncl` | `tri_pairs_incl_closed` / `tri_pairs_incl_shift_decoy` | count = the pair-set cardinality and (n+1)(n+2)/2 at the end, count = the pairs visited so far at every step, trips ≤ (n+1)², termination |
 | `PrefixSums` | `psum_running` (int path) / `psum_offbyone_decoy` | output = oracle, total = sum of the prefix scanned so far, termination; integers only (float `sum()` is checked in Python) |
-| `SuffixMax` | `suffix_max` replacement, CEGIS-synthesized by the `running` sketch (the algorithm of the former `smax_running`) / `smax_forward_decoy` | output = oracle after the final reverse, best = maximum of the suffix scanned so far, termination |
+| `SuffixMax` | `suffix_max` replacement, CEGIS-synthesized by the `running` sketch (the algorithm of `smax_running`) / `smax_forward_decoy` | output = oracle after the final reverse, best = maximum of the suffix scanned so far, termination |
 | `PrefixMin` | `pmin_running` / `pmin_zero_decoy` | output = oracle, best = minimum of the prefix scanned so far, termination |
 | `FilterIn` | `filter_in_guarded` / `filter_in_hash_decoy` | output = oracle on every prefix, set = range of `b`, unhashable `U` in either list takes the list fallback, termination |
 | `SubsetCheck` | `subset_guarded` / `subset_hash_decoy` | output = oracle (a missing item ends the scan with False), every item before `i` is in `b`, unhashable `U` takes the list fallback, termination |
@@ -198,6 +198,7 @@ two ways:
 | `LongestUnique` | `unique_sliding` / `unique_left_back_decoy` | last = latest position of each character, the window has no repeat and its left edge is minimal, best = oracle on every prefix, termination |
 | `ContainerWater` | `container_two_pointer` (int path) / `container_move_taller_decoy` (`ContainerWater_decoy.cfg`), `container_width_decoy` (`ContainerWater_width_decoy.cfg`) | every pair with an end outside `[l, r]` is no better than best, best is some pair's area, output = oracle, termination |
 | `Cegis` | the `cegis` loop, abstracted | soundness, completeness (the cache never prunes a correct candidate), every counterexample refutes a tried candidate, verifier calls = solutions + counterexamples ≤ |correct| + |inputs|, termination |
+| `Prover` | `proof.py`'s path exploration (`_PathContext.branch` / `_explore`), abstracted / unknown treated as infeasible (`Prover_prune_decoy.cfg`), unknown trusted at the final check (`Prover_final_decoy.cfg`) | a proof (`status = "proved"`) means no input differs, termination; the solver is honest (unsat only for an unreachable side, and at the final check only when no followed input differs), every other answer free |
 | `StdioGuard` | `save_stdio` / `restore_stdio` (`targets.py`) around each user call / no guard (`StdioGuard_decoy.cfg`), copies at the lowest free fds (`StdioGuard_lowcopy_decoy.cfg`), copy never renewed (`StdioGuard_norenew_decoy.cfg`) | between calls every fd the harness set names its file and every stream object is the harness's, restore never `dup2`s from a closed copy, during a call each copy names the file saved for its fd, termination; the harness may move fds between calls (pytest capture), the call may close, repoint or rebind any of fds 0-2 |
 | `CallOutcome` | how a user call's end becomes a behaviour (`trace_run`, `run_safe`, `_run_module`, `analyze_program`) / `except Exception` (`CallOutcome_decoy.cfg`), import not recording `SystemExit` (`CallOutcome_halfrun_decoy.cfg`), `except BaseException` (`CallOutcome_baseexception_decoy.cfg`) | no call ends quadfix but Ctrl-C, a module loads only if its top level returned, the k-th behaviour classifies the k-th call's end, Ctrl-C is never a behaviour, termination |
 | `PowerSwap` | `power_swap_pairs_rolling`, `power_swap_ordered_rolling` / `power_swap_pairs_stale_decoy` (`PowerSwap_decoy.cfg`), `power_swap_ordered_no_diagonal_decoy` (`PowerSwap_diagonal_decoy.cfg`), `power_swap_ordered_once_decoy` (`PowerSwap_once_decoy.cfg`) | the list holds `k ** x` for every `k` above `x` while a row is walked, the running product = `x ** y`, count = the swapping pairs visited so far, count = the pair oracle and `n + 2 * count` = the ordered oracle at the end, termination; one step per list advance, per row entry and per `x`; the diagonal decoy of `power_swap_pairs` (`y` from `x`) is a plain scan, checked in Python |
@@ -265,7 +266,10 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config NearestStack.cfg NearestSt
 java -cp tla2tools.jar tlc2.TLC -workers auto -config WindowDeque.cfg WindowDeque.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config HistogramStack.cfg HistogramStack.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cegis.cfg Cegis.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config Prover.cfg Prover.tla
 java -cp tla2tools.jar tlc2.TLC -config Cegis_decoy.cfg Cegis.tla # NoCorrectPruned, a correct candidate pruned by an unrelated counterexample
+java -cp tla2tools.jar tlc2.TLC -config Prover_prune_decoy.cfg Prover.tla # Sound, an unknown branch dropped as infeasible
+java -cp tla2tools.jar tlc2.TLC -config Prover_final_decoy.cfg Prover.tla # Sound, unknown at the final check taken as no difference
 java -cp tla2tools.jar tlc2.TLC -workers auto -config StdioGuard.cfg StdioGuard.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config CallOutcome.cfg CallOutcome.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TwoSum.cfg TwoSum.tla

@@ -92,3 +92,46 @@ default coverage addopts; passes 30/30 with `--no-cov`) and `test_z3_optional.py
 - SARIF output validates against the 2.1.0 schema.
 - Lean builds with no `sorry` and only `propext`/`Quot.sound`; 201/202 TLA+ model cfgs and 211/212 decoy cfgs behave (excluding `Tchoukaillon`).
 - `prototypes/` untouched since the initial commit.
+
+## Fixes applied (2026-12-15, after the review)
+
+Committed on master: `26223c8` .. the docs commit for this section.
+
+- **Soundness:** `proof.py` only prunes a branch Z3 answered `unsat` for; a negative
+  `-n` is a usage error and `prove_equivalent` rejects it; the six arity-2 specs get
+  a real `ProofDomain` (or `nested=True` where the input is bytes); `quadfix prove`
+  loads the target under a time budget and maps a load failure to exit 2;
+  `Tchoukaillon.tla` parses, its `Prefix` is a real prefix sum, and its decoy cfg
+  checks `FinalCorrect` (it now violates it).
+- **Bugs:** amortization rejects a refilled container; a known container kind
+  survives an unknown assignment; `copy_args` copies nested trees/dicts up to a
+  depth; `ensure_imports` sees module-level imports only; `behaviour_signature`
+  handles any arity; `fit_slope` never divides by zero (NaN instead), and
+  `bound_rank`/`degree` stop under-rating `O(log n)` and `between n and n^2`;
+  CLI sizes and budget are validated with usage errors, `-h` works with a broken
+  config, a non-UTF-8 source is a clean error; the demo picks the duplicate
+  examples by behaviour and stays inside one spec; `load_target` restores
+  `sys.path` on failure; the queue rewrite refuses a rebound loop variable;
+  `release.sh`/`bumpversion.cfg` bump correctly (verified on a copy); the tree
+  pipeline's NaN check can fire, it checks every row, and its output cannot land
+  inside the repo.
+- **Tests:** exit codes 1 and 3 are asserted; the weak assertions (prove return
+  codes, replay test, rewrite report, cegis bench) check the real outcome;
+  equivalence tests compare against an independent control first; library order
+  is no longer assumed; the timing test skips under a tracer; the z3-optional
+  subprocess extends `PYTHONPATH`; `conftest` restores `sys.path`/`sys.modules`.
+- **CI/config:** byte-order sort for the baselines, SHA-pinned actions, ruff
+  `py311`, pre-commit ruff matches `uv.lock`, unused test deps removed.
+- **Formal:** a `Cegis` decoy cfg (a correct candidate pruned by an unrelated
+  counterexample); `Prover.tla` now models proof.py's path exploration with two
+  decoys (unknown treated as infeasible; unknown at the final check trusted);
+  full sweep after the changes: every model passes and every decoy violates.
+  `tests/test_formal.py` keeps it from rotting again: every cfg must pair with a
+  module, and every `.tla` must pass SANY (skipped without `tla2tools.jar`).
+
+Still open, deliberately: `analyze_program`/`print_report` complexity (baselined
+debt, a risky split), the baseline files' stale entries (cannot be re-derived
+offline against CI's pinned tool versions), comments on 31 `[[impl]]` entries,
+the duplicated test helpers, a candidate cap in `cegis`, the ~205 MB case cache,
+`_dead_after`'s per-loop rescan, and the PyPI workflow's token-vs-OIDC choice
+(needs to know whether trusted publishing is configured).
