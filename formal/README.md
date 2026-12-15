@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 208 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 209 model cfgs (from 2
 > distinct states in the smallest to 796k in the largest, temporal properties
-> included), and reports a violation for each of the 221 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 222 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -244,7 +244,8 @@ two ways:
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
-failing input.
+failing input. Its decoy (`Cegis_decoy.cfg`) prunes a candidate on any known
+counterexample without checking it refutes it, and violates `NoCorrectPruned`.
 
 `StdioGuard` and `CallOutcome` model the `--run` harness, not a replacement: what
 a call into user code may do to the process (close or repoint fds 0-2, rebind
@@ -264,6 +265,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config NearestStack.cfg NearestSt
 java -cp tla2tools.jar tlc2.TLC -workers auto -config WindowDeque.cfg WindowDeque.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config HistogramStack.cfg HistogramStack.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cegis.cfg Cegis.tla
+java -cp tla2tools.jar tlc2.TLC -config Cegis_decoy.cfg Cegis.tla # NoCorrectPruned, a correct candidate pruned by an unrelated counterexample
 java -cp tla2tools.jar tlc2.TLC -workers auto -config StdioGuard.cfg StdioGuard.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config CallOutcome.cfg CallOutcome.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TwoSum.cfg TwoSum.tla

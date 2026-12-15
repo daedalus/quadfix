@@ -27,7 +27,7 @@
 (***************************************************************************)
 EXTENDS Integers, FiniteSets
 
-CONSTANTS Cands, Inputs
+CONSTANTS Cands, Inputs, PruneCorrect
 
 VARIABLES pass, untried, cexs, solutions, calls
 vars == <<pass, untried, cexs, solutions, calls>>
@@ -42,9 +42,14 @@ Init ==
     /\ solutions = {}
     /\ calls = 0
 
+\* PruneCorrect = TRUE is the decoy: prune on any known counterexample
+\* without checking that it actually refutes this candidate.
+CacheRefutes(c) ==
+    IF PruneCorrect THEN cexs /= {} ELSE ~(\A x \in cexs : pass[c, x])
+
 Try(c) ==
     /\ untried' = untried \ {c}
-    /\ IF \A x \in cexs : pass[c, x]
+    /\ IF ~CacheRefutes(c)
        THEN \* survives the cache: call the verifier
             /\ calls' = calls + 1
             /\ IF Correct(c)
