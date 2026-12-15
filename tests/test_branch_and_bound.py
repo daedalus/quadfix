@@ -51,7 +51,7 @@ def test_branch_bound_agrees_with_the_table_on_large_inputs():
 
     # control: the table reference agrees with the oracle, at the small size the
     # exponential oracle can take (it enumerates every subset)
-    small = next(SPEC.worst(8, random.Random(8)))
+    small = SPEC.worst(8, random.Random(8))[0]
     assert table(*small) == SPEC.oracle(*small)
     for n in (32, 64, 128):
         for args in SPEC.worst(n, random.Random(n)):

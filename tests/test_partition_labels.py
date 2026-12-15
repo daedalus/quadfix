@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 
 import pytest
@@ -167,6 +168,8 @@ def test_run_identifies_and_rewrites(tmp_path):
 
 
 def test_replacement_is_faster_on_a_long_input():
+    if sys.gettrace() is not None:
+        pytest.skip("timing under a tracer (coverage) is meaningless")
     args = ("".join(chr(0x4E00 + i) for i in range(20000)),)
     slow, fast = lib("partition_labels_rindex"), lib("partition_labels_last")
     t0 = time.perf_counter()
