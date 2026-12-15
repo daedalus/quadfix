@@ -103,7 +103,7 @@ someone else's program unguarded.
 4. `ruff format .` and `ruff check .`.
 5. If formal models are affected, run TLC and `lake build` (Rule 20).
 6. Update docs (Rule 53).
-7. `git commit` — hooks run ruff, pytest and impactguard. Fix warnings, recommit, push.
+7. `git commit` — hooks run ruff and impactguard (pytest was step 3). Fix warnings, recommit, push.
 
 ## Workflow: add a problem
 

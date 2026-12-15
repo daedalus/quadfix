@@ -60,7 +60,7 @@ def test_static_bounds_and_hints():
 
 
 def test_amortized_stack_is_linear():
-    src = acl.LIBRARY_SOURCES[1][3]  # nearest_stack
+    src = next(s for n, _spec, _decoy, s in acl.LIBRARY_SOURCES if n == "nearest_stack")
     air = acl.extract_air(src)
     assert air.naive_bound == "O(n^2)" and air.bound == "O(n)"
 

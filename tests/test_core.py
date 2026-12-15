@@ -113,7 +113,7 @@ def test_degree():
 
 
 def test_measure_growth_linear_library():
-    src = acl.LIBRARY_SOURCES[1][3]  # nearest_stack
+    src = next(s for n, _spec, _decoy, s in acl.LIBRARY_SOURCES if n == "nearest_stack")
     fn = acl.load(src, "measure")
     spec = acl.SPECS["nearest"]
     g = acl.measure_growth(fn, spec, [20, 40, 80])
