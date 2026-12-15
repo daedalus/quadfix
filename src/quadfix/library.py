@@ -37,10 +37,20 @@ MIN_PYTHON = "min_python"  # optional [[impl]] key: oldest interpreter it applie
 PREFER = "prefer"  # optional [[impl]] key: wins a ranking tie the clocks can't settle
 
 
+_ALL_ENTRIES: list[dict] | None = None
+
+
 def _entries(path: Path) -> list[dict]:
-    """Every [[impl]] table in the library file that applies here, in order."""
+    """Every [[impl]] table in the library file that applies here, in order.
+    The 16k-line file is parsed once per process: both views derive from it."""
+    global _ALL_ENTRIES
+    if path == LIBRARY_FILE and _ALL_ENTRIES is not None:
+        return _ALL_ENTRIES
     with open(path, "rb") as fh:
-        return [e for e in tomllib.load(fh)["impl"] if _applies(e)]
+        entries = [e for e in tomllib.load(fh)["impl"] if _applies(e)]
+    if path == LIBRARY_FILE:
+        _ALL_ENTRIES = entries
+    return entries
 
 
 def load_library(path: Path = LIBRARY_FILE) -> list[tuple[str, str, bool, str]]:
@@ -49,8 +59,8 @@ def load_library(path: Path = LIBRARY_FILE) -> list[tuple[str, str, bool, str]]:
 
 
 def preferred_impls(path: Path = LIBRARY_FILE) -> frozenset[str]:
-    """Names marked `prefer = true`: josephus_pop's memmove hides in C, so it and
-    the recurrence measure alike; the author's choice settles it."""
+    """Names marked `prefer = true`: a fast path that hides its work in C (a
+    memmove) measures like the slow one; the author's choice settles the tie."""
     return frozenset(e["name"] for e in _entries(path) if e.get(PREFER))
 
 
@@ -58,7 +68,13 @@ def _applies(entry: dict) -> bool:
     """`min_python = "3.12"`: the entry exists from that interpreter on. A decoy whose
     defect needs it (sum() compensates floats since 3.12) is exact, so no decoy, before."""
     floor = entry.get(MIN_PYTHON)
-    return floor is None or sys.version_info >= tuple(int(p) for p in floor.split("."))
+    if floor is None:
+        return True
+    try:
+        needed = tuple(int(p) for p in floor.split("."))
+    except ValueError:
+        raise ValueError(f"library.toml: {entry['name']}: bad min_python {floor!r}") from None
+    return sys.version_info >= needed
 
 
 LIBRARY_SOURCES = load_library()

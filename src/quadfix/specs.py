@@ -6080,6 +6080,7 @@ SPECS: dict[str, Spec] = {
     "totient": Spec(
         "totient",
         1,
+        # defined for n >= 1; 0 is probed too (phi(0) = 0), see the oracle
         "Euler's phi: how many k in 1..n have gcd(k, n) == 1 (n >= 1)",
         oracle_totient,
         lambda: ((n,) for n in range(0, 121)),
@@ -6114,6 +6115,7 @@ SPECS: dict[str, Spec] = {
     "reciprocal_pair_count": Spec(
         "reciprocal_pair_count",
         1,
+        # defined for n >= 1; negatives are probed too (the oracle gives 0)
         "how many pairs 1 <= x <= y have 1/x + 1/y = 1/n (n >= 1)",
         oracle_reciprocal_pair_count,
         lambda: ((n,) for n in range(-2, 121)),

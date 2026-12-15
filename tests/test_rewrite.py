@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
+
+import pytest
 
 import quadfix.acl as acl
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_splice_function_basic():
@@ -48,15 +53,10 @@ def test_rewritten_source_adds_imports():
 
 
 def test_write_rewrite(tmp_path):
-    src = """def f(a):
-    x = 0
-    for i in a:
-        x += i
-    return x
-"""
-    sample = tmp_path / "sample.py"
+    # the sample has identifiable quadratic functions to rewrite
+    sample = ROOT / "samples" / "sample.py"
+    src = sample.read_text()
     out = tmp_path / "out.py"
-    sample.write_text(src)
 
     report = acl.analyze_program(
         str(sample),
@@ -73,22 +73,16 @@ def test_write_rewrite(tmp_path):
             prove_timeout=60.0,
         ),
     )
-    assert "rewrites" in report
+    assert report["rewrites"]  # something was rewritten, not just a key
+    for r in report["rewrites"]:
+        assert {"origin", "verified", "applied"} <= set(r)
 
 
-def test_replacement_for_nearest():
-    src, origin = acl.replacement_for("nearest")
-    assert "synthesized" in origin or "library" in origin
-
-
-def test_replacement_for_window():
-    src, origin = acl.replacement_for("window")
-    assert "synthesized" in origin or "library" in origin
-
-
-def test_replacement_for_histogram():
-    src, origin = acl.replacement_for("histogram")
-    assert "synthesized" in origin or "library" in origin
+@pytest.mark.parametrize("spec", ["nearest", "window", "histogram"])
+def test_replacement_for_spec_verifies(spec):
+    # the real property: whatever ranked first passes the spec it is for
+    src, _origin = acl.replacement_for(spec)
+    assert acl.SPECS[spec].verify(acl.load(src, "replacement"))[0] is None
 
 
 def test_replacement_for_duplicate():

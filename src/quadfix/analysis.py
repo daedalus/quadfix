@@ -361,8 +361,12 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
 
 FRAGMENT_MARK = "@"  # edit key `func@line`: a call site that replaces a fragment
 HELPER_PREFIX = "_quadfix_"  # module-level function a call site delegates to
+# small inputs for verifying a fragment rewrite; Fibonacci-ish so each size
+# crosses the previous ones (a fragment's cost often jumps at a power-of-two
+# boundary or a recurrence step)
 FRAGMENT_CHECK_SIZES = [1, 2, 3, 5, 8, 13, 21, 34, 55]
 SLOPE_MARGIN = 0.3  # a replacement must beat the original by this much
+NO_SLOPE = 9.0  # an unmeasurable slope ranks as infinitely slow, never as fast
 NO_REASON = "no reason given"  # a false-positive tag with no text after it
 SUPPRESSED_BOUND = "suppressed"  # bound of a `# quadfix false positive:` function: never analyzed
 
@@ -414,7 +418,7 @@ def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, o
     worst = SPECS[spec_name].worst
     slope = measure_target(fn, worst, opts.sizes, opts.budget)["slope"]
     rep_slope = measure_target(rep_fn, worst, opts.sizes, opts.budget)["slope"]
-    rep_slope = 9 if rep_slope is None else rep_slope
+    rep_slope = NO_SLOPE if rep_slope is None else rep_slope
     faster = slope is None or rep_slope < slope - SLOPE_MARGIN
     bound = extract_air(src).bound
     if slope is not None and (
@@ -699,10 +703,10 @@ def analyze_program(path: str, src: str, opts) -> dict:
             dyn["skipped"] = "async functions and generators are not executed"
             continue
         if fast_form_certificate(air):
-            # measured over the library corpus: 0 of 98 slow implementations
-            # carry this certificate. It skips dynamic work only; hidden
-            # costs and hints still report above, because it never
-            # suppresses a static finding by itself.
+            # no reference implementation in the library carries this
+            # certificate. It skips dynamic work only; hidden costs and
+            # hints still report above, because it never suppresses a
+            # static finding by itself.
             dyn["skipped"] = (
                 "amortized container state, no hidden-cost pattern: the "
                 "fast-form certificate (never a slow implementation in the "
@@ -749,7 +753,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             )
             target_slope = dyn["growth"].get("slope") if isinstance(dyn["growth"], dict) else None
             # slope 0.0 (an O(1) replacement) is a slope, not a missing one
-            rep_slope = rep_growth["slope"] if rep_growth["slope"] is not None else 9
+            rep_slope = rep_growth["slope"] if rep_growth["slope"] is not None else NO_SLOPE
             faster = target_slope is None or rep_slope < target_slope - SLOPE_MARGIN
             if "timing" in dyn:
                 rep_time = time_growth(rep_fn, SPECS[spec_name].worst, opts.time_sizes)

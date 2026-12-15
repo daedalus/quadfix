@@ -51,7 +51,9 @@ def test_branch_bound_agrees_with_the_table_on_large_inputs():
 
     for n in (32, 64, 128):
         for args in SPEC.worst(n, random.Random(n)):
-            assert fast(*args) == table(*args)
+            expected = SPEC.oracle(*args)
+            assert table(*args) == expected  # control: the reference against the oracle
+            assert fast(*args) == expected
 
 
 def test_regression_branch_bound_decoy_bound_is_not_an_upper_bound():

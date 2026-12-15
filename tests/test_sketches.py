@@ -43,7 +43,8 @@ def test_guarded_specs_keep_the_library_replacement():
 
 def test_guarded_flag_matches_the_guarded_library_impls():
     # rule 19 control: every spec whose fast impls carry the exact-type guard
-    # is flagged, and nothing else is
+    # is flagged. Not the converse: other specs are guarded for unhashable,
+    # NaN or float inputs their library source does not spell the same way.
     guarded_libs = {
         spec
         for _name, spec, decoy, src in acl.LIBRARY_SOURCES

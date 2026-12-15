@@ -32,3 +32,8 @@ from .proof import (  # noqa: F401
 from .signatures import *  # noqa: F401, F403
 from .specs import *  # noqa: F401, F403
 from .targets import *  # noqa: F401, F403
+from .config import *  # noqa: F401, F403
+from .mechanical import *  # noqa: F401, F403
+from .mechanisms import *  # noqa: F401, F403
+from .paths import *  # noqa: F401, F403
+from .sarif import *  # noqa: F401, F403

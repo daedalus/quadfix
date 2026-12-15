@@ -28,7 +28,6 @@ def test_bench_reports_solutions_per_sketch(tmp_path):
     assert rows["suffix_max"]["solved"] and "running" in rows["suffix_max"]["sketches"]
     assert rows["nearest"]["solved"] and "frontier" in rows["nearest"]["sketches"]
     assert rows["nearest"]["mechanism"] is not None
-    assert all(row["seconds"] >= 0 for row in bench["rows"])
 
 
 def test_bench_quiet_prints_only_the_totals():

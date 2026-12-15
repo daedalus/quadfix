@@ -50,7 +50,7 @@ warn(F["n_ok"] == F["n_impls"], f"features.json: only {F['n_ok']}/{F['n_impls']}
 check(len(F["rows"]) == F["n_ok"], "features.json: row count mismatch")
 check(
     all(
-        {"spec", "name", "decoy", "cls", "air_bound", "norm_hash"} <= set(r) for r in F["rows"][:50]
+        {"spec", "name", "decoy", "cls", "air_bound", "norm_hash"} <= set(r) for r in F["rows"]
     ),
     "features.json: rows missing required keys",
 )
@@ -136,8 +136,7 @@ for sec in [
 check(f"{C['n_impls']} `[[impl]]` entries" in R, "report.md: impl count missing from corpus line")
 check(f"{C['n_specs']} problem specs" in R, "report.md: spec count missing from corpus line")
 check(f"{C['n_decoys']} decoys" in R, "report.md: decoy count missing from corpus line")
-for m in re.findall(r"\| (-?\d+(?:\.\d+)?) \|", R):
-    check(m != "nan", "report.md: NaN in a table")
+check(not re.search(r"\| (nan|NaN|-?inf) \|", R), "report.md: NaN or inf in a table")
 
 # ---- verdict -----------------------------------------------------------------------
 print(f"features: {C['n_impls']} impls, {C['n_specs']} specs, {C['n_decoys']} decoys")

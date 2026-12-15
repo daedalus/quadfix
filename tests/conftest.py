@@ -22,6 +22,20 @@ def rng():
 
 
 @pytest.fixture(autouse=True)
+def _restore_process_state():
+    """load_target leaves the target's directory on sys.path and its module in
+    sys.modules (deliberate, for dataclass lookups): restore both per test so
+    one --run test cannot leak into the next."""
+    import sys
+
+    path, modules = list(sys.path), set(sys.modules)
+    yield
+    sys.path[:] = path
+    for name in set(sys.modules) - modules:
+        del sys.modules[name]
+
+
+@pytest.fixture(autouse=True)
 def _cap_rank_time_sizes(monkeypatch):
     """Library ranking times candidates up to n=2000: pascal_table / coprime_pairs build
     millions of entries there (~360 MB peak). 1000 still separates the growth classes."""

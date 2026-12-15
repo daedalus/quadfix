@@ -61,20 +61,24 @@ def test_rewrite_replay_catches_a_stored_failure(tmp_path, monkeypatch):
     from quadfix import analysis
 
     COUNTEREXAMPLES.clear()
-    record_counterexample("container_water", ([2, 2], 4), 2, "identify")
-    monkeypatch.setattr(
-        analysis, "replay_stored", lambda fn, spec: None
-    )  # off: shows the fresh path works
-    monkeypatch.setattr(analysis, "replay_stored", lambda fn, spec: None)
+    record_counterexample("container_water", ([2, 0, 2],), 4, "identify")
+    calls = []
+    real = analysis.replay_stored
+
+    def counting(fn, spec):
+        calls.append(spec)
+        return real(fn, spec)
+
+    monkeypatch.setattr(analysis, "replay_stored", counting)
     out = tmp_path / "o.py"
     report = acl.analyze_program("t.py", SOURCE, opts(rewrite=str(out)))
     assert report["functions"][0]["dynamic"]["identified_as"] == "container_water"
-    # restore the real replay and verify it answers None for a good rewrite
-    monkeypatch.setattr(analysis, "replay_stored", analysis.replay_stored)
+    assert "container_water" in calls  # the replay really ran on the rewrite path
+    # the good rewrite passes the replay
     fn = analysis.load(
         next(src for n, s, d, src in acl.LIBRARY_SOURCES if n == "container_two_pointer"), "t"
     )
-    assert analysis.replay_stored(fn, "container_water") is None
+    assert real(fn, "container_water") is None
 
 
 def test_bad_replacement_fails_the_replay():

@@ -70,10 +70,9 @@ def _report_results(report: dict) -> list[dict]:
     results = []
     for fn in report["functions"]:
         if degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE:
-            result = _result(RULE_QUADRATIC, uri, fn["line"], _quadratic_text(fn))
-            if fn.get("suppression") is not None:
-                result["suppressions"] = _suppressions(fn["suppression"])
-            results.append(result)
+            # a suppressed function has estimated_bound "suppressed" (degree 0):
+            # no result is emitted for it, so there is no suppression to attach
+            results.append(_result(RULE_QUADRATIC, uri, fn["line"], _quadratic_text(fn)))
         for hidden in fn["hidden_costs"]:
             text = f"`{hidden['code']}`: {hidden['why']}"
             results.append(_result(RULE_HIDDEN, uri, hidden["line"], text))
@@ -96,6 +95,4 @@ def to_sarif_many(reports: list[dict]) -> dict:
     }
 
 
-def to_sarif(report: dict) -> dict:
-    """Map an `analyze_program` report to a SARIF log."""
-    return to_sarif_many([report])
+

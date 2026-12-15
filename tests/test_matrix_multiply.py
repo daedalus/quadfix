@@ -124,19 +124,29 @@ def test_inputs_are_not_modified():
         assert (a, b) == before, name
 
 
+def naive_matmul(a, b):
+    """The textbook triple loop, written here: an independent control for the
+    library forms (rule 27). Its dot product adds left to right like the loop."""
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
 # -- float sums round differently under sum(): the zip form keeps the loop ----------
 def test_float_matrices_match_the_loop_exactly():
     rng = random.Random(2)
     a = [[rng.random() for _ in range(BIG)] for _ in range(BIG)]
     b = [[rng.random() for _ in range(BIG)] for _ in range(BIG)]
-    assert lib("matmul_zip")(a, b) == lib("matmul_loop")(a, b)
+    control = naive_matmul(a, b)
+    assert lib("matmul_loop")(a, b) == control  # the reference passes first
+    assert lib("matmul_zip")(a, b) == control
 
 
 def test_bool_and_mixed_entries_match_the_loop():
     a = [[bool((i + j) % 2) for j in range(BIG)] for i in range(BIG)]
     b = [[1.5 if (i * j) % 3 == 0 else 2 for j in range(BIG)] for i in range(BIG)]
     for x, y in ((a, a), (a, b)):
-        assert lib("matmul_zip")(x, y) == lib("matmul_loop")(x, y)
+        control = naive_matmul(x, y)
+        assert lib("matmul_loop")(x, y) == control
+        assert lib("matmul_zip")(x, y) == control
 
 
 # -- falsification: each decoy is kept for a minimal counterexample ------------

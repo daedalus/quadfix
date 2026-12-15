@@ -90,3 +90,15 @@ def test_control_certificate_never_fires_on_slow_library_impls():
     assert slow_forms  # the control must have something to check
     for name, src in slow_forms:
         assert not fast_form(src), name
+
+
+def test_control_no_reference_library_impl_carries_the_certificate():
+    # the corpus-wide control: per spec, the first non-decoy impl is the
+    # reference. If one carried the certificate, its dynamic work would be
+    # skipped and a real finding could be hidden.
+    first = {}
+    for name, spec, decoy, src in acl.LIBRARY_SOURCES:
+        if not decoy and spec not in first:
+            first[spec] = (name, src)
+    assert len(first) > 100  # the control must have something to check
+    assert not [name for name, src in first.values() if fast_form(src)]

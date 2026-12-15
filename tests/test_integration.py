@@ -68,7 +68,8 @@ def test_analyze_prove():
         "--prove-timeout",
         "10",
     )
-    assert out.returncode in (0, 1)
+    # the replacement is proved equivalent: no finding, exit 0 (not a crash code)
+    assert out.returncode == 0, out.stderr
 
 
 def test_analyze_missing_file():

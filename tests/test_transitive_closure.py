@@ -169,7 +169,19 @@ def test_big_ragged_matrix_keeps_the_loop_behaviour():
 
 def test_bool_entries_compare_equal():
     g = [[bool(v) for v in row] for row in chain(BIG)]
-    assert lib("closure_bitset")(g) == lib("closure_loop")([row[:] for row in g])
+
+    # the independent control: plain Floyd-Warshall over booleans
+    def reach(m):
+        r = [row[:] for row in m]
+        for k in range(len(r)):
+            for i in range(len(r)):
+                for j in range(len(r)):
+                    r[i][j] = r[i][j] or (r[i][k] and r[k][j])
+        return r
+
+    control = reach(g)
+    assert lib("closure_loop")([row[:] for row in g]) == control  # the reference passes
+    assert lib("closure_bitset")(g) == control
 
 
 # -- wiring: --run identifies every user form -------------------------------------

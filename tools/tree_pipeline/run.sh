@@ -7,6 +7,15 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="${1:-${TMPDIR:-/tmp}/quadfix-tree-pipeline}"
 
+# Resolve a relative OUT now (the stages may run from another cwd) and refuse
+# to write tool output inside the repo
+OUT="$(realpath -m "$OUT")"
+REPO="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -n "$REPO" ] && case "$OUT" in "$REPO"|"$REPO"/*) true;; *) false;; esac; then
+    echo "error: OUT ($OUT) is inside the repo; pick a path outside it" >&2
+    exit 1
+fi
+
 python3 "$HERE/extract_features.py" --out "$OUT"
 python3 "$HERE/analyze.py" --features "$OUT/features.json" --out "$OUT"
 python3 "$HERE/report.py" --out "$OUT"

@@ -139,7 +139,7 @@ def test_analyze_prove_in_process():
             "10",
         ],
     )
-    assert rc == 0 or rc == 1
+    assert rc == 0  # the replacement is proved equivalent: no finding
 
 
 def test_prove_in_process_proved():
@@ -241,3 +241,24 @@ def test_main_prove():
         ],
     )
     assert rc == 0
+
+
+def test_regression_analyze_exits_1_when_a_rewrite_is_withheld(tmp_path):
+    # exit code API (rule 17): 1 = a finding / withheld rewrite, not a crash
+    sentinel = ROOT / "samples" / "sentinel.py"
+    out = tmp_path / "out.py"
+    rc, text = _run(
+        acl.main, [str(sentinel), "--rewrite", str(out), "--prove", "3", "--json"]
+    )
+    assert rc == 1, text
+    assert out.read_text() == sentinel.read_text()
+
+
+def test_regression_prove_exits_3_when_unsupported(tmp_path):
+    # exit code API (rule 17): 3 = inconclusive (here % on a symbolic int)
+    pytest.importorskip("z3")
+    path = tmp_path / "mod.py"
+    # % on a symbolic int (a[0]) is outside the prover: inconclusive, not proved
+    path.write_text("def f(a):\n    return a[0] % 2\n\ndef g(a):\n    return a[0] % 2\n")
+    rc, text = _run(acl.main, ["prove", str(path), "f", "g", "-n", "3"])
+    assert rc == 3, text

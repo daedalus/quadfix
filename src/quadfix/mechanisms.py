@@ -278,6 +278,7 @@ def pattern_confidence(pattern: str) -> str | None:
         return None
     total = sum(spread.values())
     mechanism, hits = max(spread.items(), key=lambda kv: kv[1])
-    if total < CONFIDENCE_MIN_SPECS or hits * 2 <= total:
+    # strict: exactly half is not a majority
+    if total < CONFIDENCE_MIN_SPECS or hits / total <= CONFIDENCE_MIN_SHARE:
         return None
     return f"library corpus: {hits}/{total} rewrites resolved by {mechanism}"

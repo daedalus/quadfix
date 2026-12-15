@@ -242,13 +242,16 @@ def discover_functions(tree) -> list[TargetFunction]:
     return found
 
 
+MAX_PARSE_ERRORS = 20  # the first few are enough to explain a syntax error
+
+
 def parse_errors(tree) -> list[str]:
     errors = []
     for n in ts_walk(tree.root_node):
         if n.type == "ERROR" or n.is_missing:
             what = f"missing {n.type!r}" if n.is_missing else "unparsable code"
             errors.append(f"line {line_of(n)}: {what}")
-    return errors[:20]
+    return errors[:MAX_PARSE_ERRORS]
 
 
 _TARGET_IDS = itertools.count()

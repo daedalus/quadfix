@@ -4,12 +4,14 @@ set -euo pipefail
 # ── release.sh ──────────────────────────────────────────────────────────────
 # Bump version → commit + tag → push → build → GitHub release.
 # Usage: ./tools/release.sh [patch|minor|major]   (default: patch)
+# Needs: bumpversion, build, gh (pip install bumpversion build; gh from GitHub).
 # ────────────────────────────────────────────────────────────────────────────
 
 PART="${1:-patch}"
 
-# Ensure working tree is clean
-if ! git diff --stat --exit-code; then
+# Ensure nothing is in the way: staged changes and untracked files too, or
+# `bumpversion --commit` would fold them into the release commit
+if [ -n "$(git status --porcelain)" ]; then
     echo "error: working tree has uncommitted changes; aborting." >&2
     exit 1
 fi
@@ -21,17 +23,17 @@ if [ "$BRANCH" != "master" ] && [ "$BRANCH" != "main" ]; then
 fi
 
 echo "==> bumpversion $PART"
-rtk bumpversion "$PART" --tag --verbose --commit
+bumpversion --config-file bumpversion.cfg "$PART" --tag --verbose --commit
 
 echo "==> push commit + tags"
-rtk git push
-rtk git push --tags
+git push
+git push --tags
 
 echo "==> build"
-rtk python -m build
+python -m build
 
 echo "==> gh release"
 TAG=$(git describe --tags --abbrev=0)
-rtk gh release create "$TAG" --generate-notes
+gh release create "$TAG" --generate-notes
 
 echo "==> done: $TAG released"

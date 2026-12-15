@@ -1755,9 +1755,9 @@ def extract_air(src: str) -> AIR:
 
 def fast_form_certificate(air: AIR) -> bool:
     """Amortized pop-guarded state over an auxiliary container, with no
-    hidden-cost pattern: never a rewrite target in the library corpus (0 of
-    98 slow implementations carry it, 9 of 107 fast ones do). Used to skip
-    dynamic work only; it must never suppress a static finding by itself."""
+    hidden-cost pattern. Used to skip dynamic work only; it must never
+    suppress a static finding by itself. No reference implementation in the
+    library carries it (pinned by a corpus test): only fast forms do."""
     return (
         any(l["amortized"] for l in air.loops)
         and (air.heap or any("push" in ops and "pop" in ops for ops in air.containers.values()))

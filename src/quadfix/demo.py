@@ -80,11 +80,20 @@ def run_demo(argv: list[str]) -> int:
             check(cex is None, f"{impl.name} should pass its spec")
     table(["implementation", "spec", "", "result"], rows)
 
-    # The original rewrite's two separate failure modes, shown explicitly.
-    decoy = next(i for i in library if i.name == "dup_set_decoy").fn
-    guarded = next(i for i in library if i.name == "dup_guarded").fn
+    # The original rewrite's two separate failure modes, shown explicitly:
+    # the unchecked set rewrite (a decoy that disagrees with the definition)
+    # against the guarded set rewrite (agrees, still set-based). Selected by
+    # behaviour, so a rename cannot break this and a broken one cannot hide.
+    dup_cases = ([NAN, NAN], [[0], [1]], [1, True])
+
+    def agrees(impl):
+        return all(run_safe(impl.fn, (c,))[1] == oracle_duplicate(c) for c in dup_cases)
+
+    dup = [i for i in library if i.spec == "duplicate"]
+    decoy = next(i for i in dup if i.decoy and not agrees(i)).fn
+    guarded = next(i for i in dup if not i.decoy and "set()" in i.src and agrees(i)).fn
     print("\n  len(set(a)) != len(a) vs the pairwise definition:")
-    for case in ([NAN, NAN], [[0], [1]], [1, True]):
+    for case in dup_cases:
         print(
             f"    {case!r:16} definition={oracle_duplicate(case)!r:5} "
             f"set-rewrite={run_safe(decoy, (case,))[1]!r:11} "
