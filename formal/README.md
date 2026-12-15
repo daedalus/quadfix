@@ -19,11 +19,18 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 202 model cfgs (3–796k
+> **Status: machine-checked.** TLC finds no error in the 206 model cfgs (3–168k
 > distinct states each, under 80 seconds per model, temporal properties
 > included), and reports a violation for each decoy cfg. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
-> only the standard axioms `propext` and `Quot.sound`.
+> only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
+> module (2026-12-15) has not been through `lake build` yet: its three
+> kernel-`decide` instances mirror the TLA+ models' P = 5 / GF(9) cases and
+> were cross-checked numerically in Python, but the Lean build must be run
+> before its theorems count as checked. The four Cook–Mertz models
+> (`CleanProductRoots`, `RegisterTreeEval`, `CleanInterpSubfield`, `CatalyticBP`)
+> were TLC-checked on 2026-12-15 (625, 8000, 729 and 8 initial states,
+> 3750, 168k, 24k and 40 distinct states).
 
 ## TLA+ (`tla/`)
 
@@ -219,6 +226,10 @@ two ways:
 | `AssignmentMax` | `assignment_max_dp` / the greedy-by-row machine (`AssignmentMax_decoy.cfg`) | every filled entry is the best injection into its own column set and every skipped one stays unset, the greedy total never beats the oracle, result = the every-injection oracle, termination; every matrix of at most 3 rows and columns over 0..2 with rows <= columns |
 | `TreeEval` | `tree_eval_bottom_up` / `tree_eval_swapped_decoy` (`TreeEval_swap_decoy.cfg`), `tree_eval_level_table_decoy` (`TreeEval_level_decoy.cfg`) | every computed node equals the oracle's recursion, root = oracle, termination |
 | `CleanInterpolationSum` | `clean_interp_roots` / `clean_interp_nosign_decoy` (`CleanInterpolationSum_nosign_decoy.cfg`), `clean_interp_short_decoy` (`CleanInterpolationSum_short_decoy.cfg`) | running total = signed sum of the terms taken so far, result = p(x) for every tau, termination |
+| `CleanProductRoots` | `clean_product_roots` / `clean_product_nosign_decoy` (`CleanProductRoots_nosign_decoy.cfg`), `clean_product_short_decoy` (`CleanProductRoots_short_decoy.cfg`) | running total = signed sum of the terms taken so far, result = prod(x) for every pair of taus, termination; Lemma 7 of the Cook–Mertz paper at P = 5 with two factors |
+| `RegisterTreeEval` | the Lemma 9 register program of the Cook–Mertz paper (not a library replacement; a height-1 `tree_eval` node as the register machine) / `nosign` (`RegisterTreeEval_nosign_decoy.cfg`), `short` (`RegisterTreeEval_short_decoy.cfg`) | at every loop boundary the child registers hold their junk again and the output register the signed sum of the completed iterations, at the end R_v = gv + table[xL][xR] for every table, leaves and junk (16 tables, 4 leaf pairs, 125 junk assignments over GF(5)), termination |
+| `CleanInterpSubfield` | the Lemma 10 rescaled register program of the Cook–Mertz paper over F = GF(3) inside K = GF(9) (not a library replacement) / `no_rescale` (`CleanInterpSubfield_no_rescale_decoy.cfg`), `short` (`CleanInterpSubfield_short_decoy.cfg`) | the register is w^(j-1)(tau - x) + x at every loop boundary, the running total the signed sum of the completed iterations, at the end the junk is restored and the total = p(x) for every degree-2 polynomial, x and tau (243 polys × 3 x × 9 taus), termination; the child program never runs its inverse — the point of the rescaling |
+| `CatalyticBP` | an m-catalytic branching program (Definition 6 of the Cook–Mertz paper) at toy scale, built from a register program as in Proposition 12: f = x1 AND x2 cleanly computed into a register over GF(2) by the Ben-Or/Cleve four-instruction program, the two sources sharing all four internal layers / `nocancel` (`CatalyticBP_decoy.cfg`) | the junk register is restored at the end, every source under every input ends at the sink labeled (source, f(x)) (2 sources × 4 inputs), termination |
 | `ThreeSum` | `three_sum_sorted` / `three_sum_dup_decoy` (`ThreeSum_decoy.cfg`) | emitted triples sum to the target and are sorted, the distinct output triples = the oracle's with no repeats (the decoy keeps them), the value-count guard holds, output = oracle, termination; every list of four values and every target |
 | `RodCutting` | `rod_cutting_dp` / `rod_cutting_uncut_decoy` (`RodCutting_decoy.cfg`) | every filled entry = the composition oracle for its total length, output = oracle (the decoy sells the whole rod), termination; every total length over the price constants |
 | `RabinKarp` | `substr_rolling` / `substr_hash_decoy` (`RabinKarp_decoy.cfg`) | the rolling hash = the true window hash after every roll, emitted starts = the oracle's (the decoy emits a hash collision), termination; the slice verify is folded into the emission condition |
