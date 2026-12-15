@@ -155,7 +155,7 @@ def measure_target(fn: Callable, model: Callable, sizes: list[int], budget: int)
             break
         costs.append(worst)
         used.append(n)
-    if len(used) < 2:
+    if len(used) < 2 or len(set(used)) < 2:
         return dict(sizes=used, costs=costs, slope=None, label="over line budget")
     slope = fit_slope(used, costs)
     return dict(sizes=used, costs=costs, slope=round(slope, 2), label=growth_label(slope))
@@ -221,7 +221,7 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 
         costs.append(worst)
         if worst > limit:
             break
-    if len(used) < 3 or min(costs) <= 0:
+    if len(used) < 3 or len(set(used)) < 2 or min(costs) <= 0:
         return dict(sizes=used, seconds=costs, slope=None, label="too fast to time")
     slope = fit_slope(used, costs)
     return dict(
@@ -268,6 +268,8 @@ def replacement_for(spec_name: str) -> tuple[str, str] | None:
 def _pick_ranked(library: list[tuple]) -> tuple:
     """Lowest (slope, bound rank) entry, unless a `prefer = true` entry is within
     SLOPE_MARGIN of it: below the margin the measurement can't tell them apart."""
+    if not library:  # no non-decoy library impl: nothing to rank
+        raise ValueError("no library implementation to rank")
     best = min(library)
     tied = [e for e in library if e[2] in PREFERRED_IMPLS and e[0] < best[0] + SLOPE_MARGIN]
     return min(tied, default=best)
@@ -321,12 +323,20 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
     """Insert import lines for names the replacements use, after any module
     docstring and __future__ imports, unless the module already binds them."""
     tree = ts_parse(src, strict=False)
+    # module-level imports only: a function-local `import heapq` does not bind
+    # heapq for a module-level rewrite
+    imports = [
+        child
+        for child in tree.root_node.named_children
+        if child.type in ("import_statement", "import_from_statement")
+    ]
     bound = {
-        ts_text(n)
-        for n in ts_walk(tree.root_node)
-        if n.type in ("dotted_name", "identifier")
-        and n.parent is not None
-        and n.parent.type in ("import_statement", "import_from_statement", "aliased_import")
+        ts_text(node)
+        for stmt in imports
+        for node in ts_walk(stmt)
+        if node.type in ("dotted_name", "identifier")
+        and node.parent is not None
+        and node.parent.type in ("import_statement", "import_from_statement", "aliased_import")
     }
     missing = [line for name, line in needed.items() if name not in bound]
     if not missing:
@@ -1277,7 +1287,7 @@ def _read_source(path: str) -> tuple[str, str] | None:
     try:
         with open(path, encoding="utf-8") as fh:
             return path, fh.read()
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
         return None
 
@@ -1422,10 +1432,23 @@ def _config_defaults(argv: list[str]) -> dict | None:
     return defaults
 
 
+def _size_list(text):
+    """A comma-separated list of positive sizes, or an argparse usage error."""
+    try:
+        sizes = [int(s) for s in text.split(",")]
+    except ValueError:
+        sizes = []
+    if not sizes or any(n <= 0 for n in sizes):
+        raise argparse.ArgumentTypeError(f"expected positive comma-separated sizes, got {text!r}")
+    return sizes
+
+
 def _finish_opts(opts):
     """Parse the size lists and apply implied flags: --rewrite and --prove imply --run."""
-    opts.sizes = [int(s) for s in opts.sizes.split(",")]
-    opts.time_sizes = [int(s) for s in opts.time_sizes.split(",")]
+    opts.sizes = _size_list(opts.sizes)
+    opts.time_sizes = _size_list(opts.time_sizes)
+    if opts.budget <= 0:
+        raise argparse.ArgumentTypeError(f"--budget must be positive, got {opts.budget}")
     opts.run = opts.run or bool(opts.rewrite) or opts.prove is not None
     if opts.prove is not None:
         require_z3()
@@ -1532,11 +1555,17 @@ def run_analyze(argv: list[str]) -> int:
         metavar="FILE",
         help="read [tool.quadfix] defaults from FILE instead of the nearest pyproject.toml",
     )
+    if any(a in ("-h", "--help") for a in argv):
+        # help never depends on a config file being valid
+        parser.parse_args(argv)
     defaults = _config_defaults(argv)
     if defaults is None:
         return 2
     parser.set_defaults(**defaults)
-    opts = _finish_opts(parser.parse_args(argv))
+    try:
+        opts = _finish_opts(parser.parse_args(argv))
+    except argparse.ArgumentTypeError as exc:
+        parser.error(str(exc))
     expansion = expand_paths(opts.files)
     for pattern in expansion.unmatched:
         print(f"acl: no files match {pattern}", file=sys.stderr)

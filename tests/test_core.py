@@ -187,3 +187,27 @@ def test_counterexample_str():
     cex = acl.Counterexample(args=([1, 2],), expected=[0, -1], actual=("ok", [9]))
     assert "expected" in str(cex)
     assert "got" in str(cex)
+
+
+def test_regression_copy_args_copies_nested_trees_and_dicts():
+    # tree-shaped cases are lists of lists of lists: a shallow copy shares the leaves
+    tree = [[[1, 2]]]
+    args = (tree, {"k": [1]}, ([0, [1, 2]],))
+    copied = acl.copy_args(args)
+    copied[0][0][0].append(99)
+    copied[1]["k"].append(99)
+    copied[2][0][1].append(99)
+    assert tree == [[[1, 2]]]
+    assert args[1] == {"k": [1]}
+    assert args[2] == ([0, [1, 2]],)
+
+
+def test_regression_ensure_imports_ignores_function_local_imports():
+    src = "def f(a):\n    import heapq\n    return heapq.heappush(a, 1)\n"
+    out = acl.ensure_imports(src, {"heapq": "import heapq"})
+    assert out.startswith("import heapq\n")
+
+
+def test_regression_ensure_imports_sees_module_level_imports():
+    src = "import heapq\n\ndef f(a):\n    return heapq.heappush(a, 1)\n"
+    assert acl.ensure_imports(src, {"heapq": "import heapq"}) == src

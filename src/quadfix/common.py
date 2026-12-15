@@ -121,24 +121,26 @@ def short_hash(text: str, n: int = 12) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:n]
 
 
+COPY_DEPTH = 4  # tree-shaped cases nest a few levels; deeper is left shared
+
+
 def copy_args(args: tuple) -> tuple:
-    """Implementations may mutate their inputs; give each call fresh lists (and fresh rows)."""
-    copied = []
+    """Implementations may mutate their inputs; give each call a fresh copy of
+    every list/tuple/dict up to COPY_DEPTH, or an in-place routine corrupts the
+    cached case. Deeper structures (or endless ones) are left shared."""
 
-    for x in args:
-        # not a list: nothing to copy, e.g. an int or a string
-        if not isinstance(x, list):
-            copied.append(x)
-            continue
+    def copy(x, depth):
+        if depth > COPY_DEPTH:
+            return x
+        if isinstance(x, list):
+            return [copy(y, depth + 1) for y in x]
+        if isinstance(x, tuple):
+            return tuple(copy(y, depth + 1) for y in x)
+        if isinstance(x, dict):
+            return {k: copy(v, depth + 1) for k, v in x.items()}
+        return x
 
-        # a list of lists is a matrix: copy its rows too, or an in-place routine corrupts the case
-        if x and isinstance(x[0], list):
-            copied.append([list(r) if isinstance(r, list) else r for r in x])
-            continue
-
-        copied.append(list(x))  # list: 45% faster
-
-    return tuple(copied)
+    return tuple(copy(x, 0) for x in args)
 
 
 # What a call into user code may raise as its behaviour. SystemExit is a

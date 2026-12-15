@@ -43,18 +43,24 @@ def fit_slope(ns: list[int], costs: list[float]) -> float:
     """Least-squares slope of log(cost) against log(n). Zero costs are clamped
     to the smallest positive cost (or 1) so they do not break the logarithm."""
     floor = min((c for c in costs if c > 0), default=1)
-    xs = [math.log(n) for n in ns]
+    # a size 0 has no logarithm: clamp it to 1 as well
+    xs = [math.log(max(n, 1)) for n in ns]
     ys = [math.log(c if c > 0 else floor) for c in costs]
     mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    spread = sum((x - mx) ** 2 for x in xs)
+    if spread == 0:  # fewer than two distinct sizes: the slope is undefined
+        return float("nan")
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / spread
 
 
 def bound_rank(bound: str) -> tuple:
     """Order static bounds: O(1) < O(n) < O(n log n) < O(n*k) < O(n^2) ..."""
     inner = bound[2:-1]
-    log = inner.endswith(" log n")
+    log = inner == "log n" or inner.endswith(" log n")
     factors = inner.replace(" log n", "").split("*") if inner not in ("1", "log n") else []
     degree = sum(int(f.split("^")[1]) if "^" in f else 1 for f in factors)
+    if log:
+        degree = max(degree, 1)  # O(log n) is not O(1)
     return (degree, log)
 
 
@@ -89,4 +95,5 @@ def measure_growth(fn: Callable, spec: Spec, sizes: list[int]) -> Growth:
 def degree(label_or_bound: str) -> int:
     if label_or_bound.startswith("O("):
         return bound_rank(label_or_bound)[0]
-    return {"~1": 0, "~n": 1, "between n and n^2": 1, "~n^2": 2}.get(label_or_bound, 0)
+    # between n and n^2 may be as steep as n^1.59: round up, never under-report
+    return {"~1": 0, "~n": 1, "between n and n^2": 2, "~n^2": 2}.get(label_or_bound, 0)
