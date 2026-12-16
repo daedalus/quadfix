@@ -419,6 +419,7 @@ HAND = [
     # runs do not merge across a gap: 0, 1, 0 is three runs
     ("run_length_encode", ([0, 1, 0],), [[1, 0], [1, 1], [1, 0]]),
     ("weighted_sums", ([2, 3], [5, 7]), [10, 31]),  # 2*5; 2*5 + 3*7
+    ("weighted_window_sum", ([1, 2, 3], 2), [5, 8]),
 ]
 
 

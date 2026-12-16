@@ -405,6 +405,7 @@ report gives the largest length that was fully proved.
 | `concat_reversed` | chunks joined last to first (`x_n ++ ... ++ x_1`); the left-nested `acc = c + acc` copies the accumulator every step | `reversed` + `extend` into one list (library) |
 | `drain` | sum of a queue consumed front to back with `pop(0)` | one pass, then `clear()` (library) |
 | `window_sum` | `sum()` of every window of size `k` | running sum, ints only (library) |
+| `weighted_window_sum` | `sum((j + 1) * a[i + j])` over every window of size `k` | running window sum and weighted total, ints only (library); O(n) instead of O(n k) |
 | `interleave` | components of labels that interleave (`a..b..a..b`), as smallest position | one stack of active extents (library) |
 | `sliding_window_min` | minimum of every window of size `k` | monotonic deque (CEGIS) |
 | `merge_two_sorted_lists` | all elements of two sorted lists, sorted | two pointers (library) |
@@ -621,6 +622,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 
 - `two_sum`: the one-pass dict returns the pair with the smallest `j`
   (`[-1, -1, 0], -1` gives `(1, 2)`, not `(0, 2)`).
+- `weighted_window_sum`: the window sum slid before it is subtracted (`[1, 0]`, `k = 1` gives `[1, 1]`, not `[1, 0]`).
 - `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
   `x + y == t`, and a running float sum drifts from `sum()`. The replacements
   take the fast path for ints only.

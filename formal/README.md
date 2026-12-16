@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 212 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 213 model cfgs (from 2
 > distinct states in the smallest to 796k in the largest, temporal properties
-> included), and reports a violation for each of the 227 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 228 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -44,6 +44,7 @@ two ways:
 | `FilterNotin` | `filter_notin_guarded` / `filter_notin_hash_decoy` | output = oracle on every prefix, set = range of `b`, unhashable `U` in either list takes the list fallback, termination |
 | `Drain` | `drain_iter` / `drain_pop_decoy` | total = front-to-back fold of the consumed prefix, queue empty at the end, termination; `+` is modelled by the order-sensitive `2 * acc + x` (float rounding) |
 | `WindowSum` | `wsum_running` (int path) / `wsum_offbyone_decoy` | output = oracle for every k, running total = current window, termination |
+| `WeightedWindowSum` | `wwsum_running` (int path) / `wwsum_stale_decoy` (`WeightedWindowSum_decoy.cfg`) | output = oracle, window sum and weighted total match the current window, termination |
 | `Interleave` | `interleave_stack` (Bader–Moret–Yan) / `interleave_ownend_decoy` | output = interleaving components (Theorem 1), no empty-stack access, parents point left, stack begins increasing, pops + stack ≤ n, termination |
 | `WindowMinDeque` | `swmin_deque` / `swmin_noexpiry_decoy` | output = oracle for every k, indices increasing and values strictly increasing, front = window min, pops ≤ n, termination |
 | `NextGreater` | `nge_stack` / `nge_left_decoy` | output = oracle on every visited index, stack decreasing, top of stack = answer after the pops, pops + stack = pushes ≤ n, termination |

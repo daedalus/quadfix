@@ -218,6 +218,7 @@ SPEC_MECHANISM = {
     "weighted_sums": RUNNING_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
+    "weighted_window_sum": RUNNING_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.

@@ -419,6 +419,13 @@ def oracle_window_sum(a, k):
     return [sum(a[i : i + k]) for i in range(len(a) - k + 1)]
 
 
+def oracle_weighted_window_sum(a, k):
+    # weights 1..k over every length-k window: [1, 2, 3], k = 2 -> [1+4, 2+6]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return [sum((j + 1) * a[i + j] for j in range(k)) for i in range(len(a) - k + 1)]
+
+
 def oracle_interleave(a):
     # Positions p, r are linked when a[p] == a[r]; p and q are linked when their
     # labels interleave: p < q < r < s with a[p] == a[r] and a[q] == a[s]
@@ -7388,6 +7395,26 @@ SPECS: dict[str, Spec] = {
         # the rescan pays ~n^2/2 products whatever the data; the running pass ~n
         lambda n, rng: [(s, s) for s in shapes(n, rng)],
         ProofDomain(with_list=True),
+        guarded=True,
+    ),
+    "weighted_window_sum": Spec(
+        "weighted_window_sum",
+        2,
+        "sum of (j + 1) * a[i + j] over every window of size k (k >= 1)",
+        oracle_weighted_window_sum,
+        lambda: ((a, k) for a in lists((-1, 1, 0.1, 1e16), 0, 5) for k in range(1, len(a) + 2)),
+        lambda rng: [
+            (a, rng.randint(1, len(a) + 1))
+            for a in (
+                [
+                    rng.choice((-10, -1, 0, 3, True, 0.1, 0.7, 1e16))
+                    for _ in range(rng.randint(0, 30))
+                ]
+                for _ in range(300)
+            )
+        ],
+        lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
+        ProofDomain(with_k=True),
         guarded=True,
     ),
 }

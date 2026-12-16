@@ -16628,3 +16628,56 @@ def weighted_sums_unguarded_decoy(weights, values):
         result.append(total)
     return result
 '''
+
+# ---- weighted_window_sum --------------------------------------------
+# Every window re-weighted from scratch: O(n * k).
+[[impl]]
+name = "wwsum_scan"
+spec = "weighted_window_sum"
+decoy = false
+src = '''
+def wwsum_scan(a, k):
+    return [sum((j + 1) * a[i + j] for j in range(k)) for i in range(len(a) - k + 1)]
+'''
+
+# Sliding drops one copy of every item, then adds the new one k times. Ints only
+# (exact); anything else keeps the sum per window.
+[[impl]]
+name = "wwsum_running"
+spec = "weighted_window_sum"
+decoy = false
+src = '''
+def wwsum_running(a, k):
+    n = len(a)
+    # exact int/bool only: a subclass may redefine + and *, floats round differently
+    if k < 1 or k > n or not all(x.__class__ in (int, bool) for x in a):
+        return [sum((j + 1) * a[i + j] for j in range(k)) for i in range(n - k + 1)]
+    window = sum(a[:k])
+    total = sum((j + 1) * a[j] for j in range(k))
+    result = [total]
+    for i in range(k, n):
+        total += k * a[i] - window
+        window += a[i] - a[i - k]
+        result.append(total)
+    return result
+'''
+
+# Window sum slid before it is subtracted: [1, 0], k = 1 gives [1, 1], not [1, 0].
+[[impl]]
+name = "wwsum_stale_decoy"
+spec = "weighted_window_sum"
+decoy = true
+src = '''
+def wwsum_stale_decoy(a, k):
+    n = len(a)
+    if k > n:
+        return []
+    window = sum(a[:k])
+    total = sum((j + 1) * a[j] for j in range(k))
+    result = [total]
+    for i in range(k, n):
+        window += a[i] - a[i - k]
+        total += k * a[i] - window
+        result.append(total)
+    return result
+'''

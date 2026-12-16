@@ -1257,3 +1257,12 @@ def test_regression_negative_max_len_flag_is_usage(tmp_path):
     with pytest.raises(SystemExit) as exc:
         acl.run_prove([str(path), "f", "g", "-n", "-1"])
     assert exc.value.code == 2
+
+
+def test_weighted_window_sum_proof_is_not_vacuous():
+    domain = acl.SPECS["weighted_window_sum"].proof_domain
+    assert acl.prove_equivalent(lib("wwsum_scan"), lib("wwsum_running"), domain, 4).status == (
+        "proved"
+    )
+    p = acl.prove_equivalent(lib("wwsum_scan"), lib("wwsum_stale_decoy"), domain, 4)
+    assert p.status == "counterexample"
