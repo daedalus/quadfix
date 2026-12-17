@@ -18023,3 +18023,85 @@ def dijkstra_noweight_decoy(adj):
                 queue.append(v)
     return dist
 '''
+
+# ---- spiral_diagonal_sum -----------------------------------------------
+# The whole n x n spiral materialised, then both diagonals summed: O(n^2) time and memory.
+[[impl]]
+name = "spiral_matrix_sum"
+spec = "spiral_diagonal_sum"
+decoy = false
+src = '''
+def spiral_matrix_sum(n):
+    if n <= 0:
+        return 0
+    grid = [[0] * n for _ in range(n)]
+    x = y = 0
+    dx, dy = 1, 0
+    for value in range(n * n, 0, -1):
+        grid[x][y] = value
+        nx, ny = x + dx, y + dy
+        if 0 <= nx < n and 0 <= ny < n and grid[nx][ny] == 0:
+            x, y = nx, ny
+        else:
+            dx, dy = -dy, dx
+            x, y = x + dx, y + dy
+    total = 0
+    for i in range(n):
+        total += grid[i][i] + grid[i][n - 1 - i]
+    if n % 2 == 1:
+        total -= grid[n // 2][n // 2]
+    return total
+'''
+
+# The ring of side m contributes 4m^2 - 6m + 6 (its four corners m^2 - k(m - 1)),
+# and the inner spiral is the same problem with side m - 2: O(n) rings, O(1) memory.
+[[impl]]
+name = "spiral_ring_sum"
+spec = "spiral_diagonal_sum"
+decoy = false
+src = '''
+def spiral_ring_sum(n):
+    total = 0
+    m = n
+    while m > 1:
+        total += 4 * m * m - 6 * m + 6
+        m -= 2
+    if m == 1:
+        total += 1
+    return total
+'''
+
+# The + 6 dropped from the ring sum: the m = 2 ring gives 4, not 10.
+[[impl]]
+name = "spiral_ring_short_decoy"
+spec = "spiral_diagonal_sum"
+decoy = true
+src = '''
+def spiral_ring_short_decoy(n):
+    total = 0
+    m = n
+    while m > 1:
+        total += 4 * m * m - 6 * m
+        m -= 2
+    if m == 1:
+        total += 1
+    return total
+'''
+
+# The centre put on both diagonals (2) and removed once (1) for every size, as
+# p28's A + B - 1 does: an even spiral has no shared centre (n = 2 gives 9, not 10).
+[[impl]]
+name = "spiral_center_decoy"
+spec = "spiral_diagonal_sum"
+decoy = true
+src = '''
+def spiral_center_decoy(n):
+    total = 0
+    m = n
+    while m > 1:
+        total += 4 * m * m - 6 * m + 6
+        m -= 2
+    if m == 1:
+        total += 2
+    return total - 1
+'''

@@ -1344,3 +1344,14 @@ def test_decode_string_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("decode_rescan"), lib("decode_stack"), domain, 4)
     assert p.status == "unsupported"
+
+
+def test_spiral_diagonal_sum_proof_reports_unsupported_not_vacuous():
+    # the matrix reference indexes rows by the symbolic n: an honest
+    # unsupported, never a vacuous proof
+    domain = acl.SPECS["spiral_diagonal_sum"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("spiral_matrix_sum"), lib("spiral_ring_sum"), domain, 4)
+    assert p.status == "unsupported" and p.int_arg
+    d = acl.prove_equivalent(lib("spiral_matrix_sum"), lib("spiral_center_decoy"), domain, 4)
+    assert d.status == "counterexample"

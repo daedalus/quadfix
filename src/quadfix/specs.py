@@ -4502,6 +4502,38 @@ def dijkstra_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_spiral_diagonal_sum(n):
+    # both diagonals of the n x n number spiral (1 at the centre, 2 to its
+    # right, ...), the centre counted once: n = 3 gives 1 + 3 + 5 + 7 + 9 = 25,
+    # n = 2 gives 4 + 2 + 1 + 3 = 10 (no shared centre). n <= 0 is empty.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if n <= 0:
+        return 0
+    grid = [[0] * n for _ in range(n)]
+    x = y = 0
+    dx, dy = 1, 0
+    for value in range(n * n, 0, -1):
+        grid[x][y] = value
+        nx, ny = x + dx, y + dy
+        if 0 <= nx < n and 0 <= ny < n and grid[nx][ny] == 0:
+            x, y = nx, ny
+        else:
+            dx, dy = -dy, dx
+            x, y = x + dx, y + dy
+    total = 0
+    for i in range(n):
+        total += grid[i][i] + grid[i][n - 1 - i]
+    if n % 2 == 1:
+        total -= grid[n // 2][n // 2]
+    return total
+
+
+def spiral_diagonal_sum_cases(rng: random.Random) -> list[tuple]:
+    # sizes across the odd/even boundary, plus larger ones for the ring count
+    return [(rng.randint(0, 40),) for _ in range(200)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8057,5 +8089,16 @@ SPECS: dict[str, Spec] = {
             ([[[i, 100] for i in range(1, n)]] + [[[i, 1]] for i in range(n)] if n else [],),
         ],
         ProofDomain(nested=True),
+    ),
+    "spiral_diagonal_sum": Spec(
+        "spiral_diagonal_sum",
+        1,
+        "sum of both diagonals of the n x n number spiral, the centre counted once (n <= 0 is 0)",
+        oracle_spiral_diagonal_sum,
+        lambda: ((n,) for n in range(0, 9)),
+        spiral_diagonal_sum_cases,
+        # odd sizes: the matrix is (2n + 1)^2 cells, every ring fully walked
+        lambda n, rng: [(2 * n + 1,)],
+        ProofDomain(with_int=True),
     ),
 }
