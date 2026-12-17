@@ -4125,6 +4125,31 @@ def weighted_sums_cases(rng: random.Random) -> list[tuple]:
     ]
 
 
+def oracle_difference_array(n, updates):
+    # materialise every range increment: out[i] += v for each update (l, r, v)
+    # with l <= i < r; n <= 0 is the empty array
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = [0] * n
+    for lo, hi, v in updates:
+        for i in range(lo, hi):
+            out[i] += v
+    return out
+
+
+def difference_array_cases(rng: random.Random) -> list[tuple]:
+    # random n, then random valid ranges [l, r) over it with small values
+    cases = []
+    for _ in range(300):
+        n = rng.randint(0, 20)
+        updates = []
+        for _ in range(rng.randint(0, 10)):
+            lo = rng.randint(0, n)
+            updates.append([lo, rng.randint(lo, n), rng.randint(-10, 10)])
+        cases.append((n, updates))
+    return cases
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -7225,9 +7250,7 @@ SPECS: dict[str, Spec] = {
         "[[count, value], ...] runs of equal adjacent values",
         oracle_run_length_encode,
         lambda: ((a,) for a in lists((0, 1), 0, 8)),
-        lambda rng: [
-            ([rng.randint(0, 2) for _ in range(rng.randint(0, 30))],) for _ in range(300)
-        ],
+        lambda rng: [([rng.randint(0, 2) for _ in range(rng.randint(0, 30))],) for _ in range(300)],
         # one long run: a per-position recount walks it once per position
         lambda n, rng: [([0] * n,), ([0] * (n // 2) + [1] * (n - n // 2),)],
     ),
@@ -7415,6 +7438,29 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s, max(1, n // 4)) for s in shapes(n, rng)],
         ProofDomain(with_k=True),
+        guarded=True,
+    ),
+    "difference_array": Spec(
+        "difference_array",
+        2,
+        "array after range increments [l, r) += v on a zero list of length n",
+        oracle_difference_array,
+        # n up to 4, up to 2 updates with l <= r <= n and v in {-1, 1}
+        lambda: (
+            (n, [list(u) for u in ups])
+            for n in range(5)
+            for ups in lists(
+                [(lo, hi, v) for lo in range(5) for hi in range(lo, 5) for v in (-1, 1)], 0, 2
+            )
+            if all(hi <= n for _lo, hi, _v in ups)
+        ),
+        difference_array_cases,
+        # updates of the full range, one per element: every position is touched n times
+        lambda n, rng: [
+            (n, [[0, n, 1]] * n),
+            (n, [[i, n, 1] for i in range(n)]),
+            (n, [[rng.randint(0, n), n, rng.randint(-3, 3)] for _ in range(n)]),
+        ],
         guarded=True,
     ),
 }

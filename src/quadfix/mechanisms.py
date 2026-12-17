@@ -216,6 +216,7 @@ SPEC_MECHANISM = {
     "valid_parentheses": MONOTONIC,
     "weighted_interval_scheduling": REORDER,
     "weighted_sums": RUNNING_STATE,
+    "difference_array": RUNNING_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

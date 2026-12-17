@@ -432,6 +432,7 @@ report gives the largest length that was fully proved.
 | `tri_pairs` | number of index pairs `0 <= k <= j < n` (the triangular number `n(n+1)/2`) | closed form, exact for every integer `n` (library) |
 | `tri_pairs_incl` | number of index pairs `0 <= k <= j <= n` (`(n+1)(n+2)/2`) | closed form, exact for every integer `n` (library) |
 | `prefix_sums` | `sum()` of every prefix | running total, ints only (library) |
+| `difference_array` | array after range increments `[l, r) += v` on a zero list of length `n` | difference array: one entry per range end, then one prefix pass, exact int/bool (library); O(n + updates) instead of O(updates · n) |
 | `suffix_max` | maximum of every suffix | right-to-left running maximum, then reverse (library) |
 | `prefix_min` | running minimum | running minimum (CEGIS; library `pmin_running`) |
 | `filter_in` | items of `a` present in the list `b`, in order, under list membership | guarded hash set of `b` (library) |
@@ -623,6 +624,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `two_sum`: the one-pass dict returns the pair with the smallest `j`
   (`[-1, -1, 0], -1` gives `(1, 2)`, not `(0, 2)`).
 - `weighted_window_sum`: the window sum slid before it is subtracted (`[1, 0]`, `k = 1` gives `[1, 1]`, not `[1, 0]`).
+- `difference_array`: the end marker added instead of subtracted (`n = 2`, one update `[0, 1, 1]` gives `[1, 2]`, not `[1, 0]`); the prefix started at `diff[1]`, so the first position loses its increment.
 - `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
   `x + y == t`, and a running float sum drifts from `sum()`. The replacements
   take the fast path for ints only.

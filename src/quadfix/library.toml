@@ -16681,3 +16681,88 @@ def wwsum_stale_decoy(a, k):
         result.append(total)
     return result
 '''
+
+# ---- difference_array -----------------------------------------------
+# Every range materialised: O(updates * n).
+[[impl]]
+name = "ranges_nested"
+spec = "difference_array"
+decoy = false
+src = '''
+def ranges_nested(n, updates):
+    out = [0] * n
+    for l, r, v in updates:
+        for i in range(l, r):
+            out[i] += v
+    return out
+'''
+
+# One difference entry per range end, then one prefix pass: O(n + updates).
+# Exact int/bool indices and values only; anything else takes the nested scan.
+[[impl]]
+name = "ranges_prefix"
+spec = "difference_array"
+decoy = false
+src = '''
+def ranges_prefix(n, updates):
+    # exact int/bool only: a subclass may redefine + or range
+    if n.__class__ not in (int, bool) or not all(
+        u.__class__ is list and len(u) == 3 and all(x.__class__ in (int, bool) for x in u)
+        for u in updates
+    ):
+        out = [0] * n
+        for l, r, v in updates:
+            for i in range(l, r):
+                out[i] += v
+        return out
+    diff = [0] * (n + 1)
+    for l, r, v in updates:
+        diff[l] += v
+        diff[r] -= v
+    running = 0
+    out = []
+    for d in diff:
+        running += d
+        out.append(running)
+    return out[:n]
+'''
+
+# The end marker added instead of subtracted: the increment leaks past r
+# (n = 2, one update [0, 1, 1] gives [1, 2], not [1, 0]).
+[[impl]]
+name = "ranges_end_sign_decoy"
+spec = "difference_array"
+decoy = true
+src = '''
+def ranges_end_sign_decoy(n, updates):
+    diff = [0] * (n + 1)
+    for l, r, v in updates:
+        diff[l] += v
+        diff[r] += v
+    running = 0
+    out = []
+    for i in range(n):
+        running += diff[i]
+        out.append(running)
+    return out
+'''
+
+# The prefix starts at diff[1]: the first position loses its increment
+# (n = 1, one update [0, 1, 1] gives [0], not [1]).
+[[impl]]
+name = "ranges_offset_decoy"
+spec = "difference_array"
+decoy = true
+src = '''
+def ranges_offset_decoy(n, updates):
+    diff = [0] * (n + 1)
+    for l, r, v in updates:
+        diff[l] += v
+        diff[r] -= v
+    running = 0
+    out = []
+    for i in range(n):
+        running += diff[i + 1]
+        out.append(running)
+    return out
+'''
