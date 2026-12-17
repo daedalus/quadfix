@@ -1281,3 +1281,20 @@ def test_sum_over_subsets_proof_is_not_vacuous():
     assert acl.prove_equivalent(lib("sos_submasks"), lib("sos_dp"), domain, 4).status == "proved"
     p = acl.prove_equivalent(lib("sos_submasks"), lib("sos_superset_decoy"), domain, 4)
     assert p.status == "counterexample"
+
+
+def test_max_points_on_line_proof_reports_unsupported_not_vacuous():
+    # points are tuples: an integer list unpacks into nothing, so both sides
+    # would raise the same TypeError, a vacuous equivalence
+    domain = acl.SPECS["max_points_on_line"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("maxpts_triples"), lib("maxpts_slopes"), domain, 5)
+    assert p.status == "unsupported"
+
+
+def test_coin_change_ways_proof_reports_unsupported_not_vacuous():
+    # a symbolic memo key and a symbolic index: never a vacuous equivalence
+    domain = acl.SPECS["coin_change_ways"].proof_domain
+    assert domain.with_target
+    p = acl.prove_equivalent(lib("coinways_recursive"), lib("coinways_dp"), domain, 4)
+    assert p.status == "unsupported"

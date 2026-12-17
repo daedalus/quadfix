@@ -471,6 +471,7 @@ report gives the largest length that was fully proved.
 | `factorial` | `n!` for integers `n >= 0` | binary splitting: pairwise product tree, the running product below 512 factors, timed (library); subquadratic big-int work, rewrite withheld when the gain is not measured |
 | `fibonacci` | `F(n)` for integers `n >= 0` (`F(0) = 0`, `F(1) = 1`) | running pair `(a, b) = (F(i), F(i + 1))` (library); O(n) |
 | `min_coins` | fewest coins (unlimited supply) summing to `amount`; `-1` if impossible (denominations `>= 1`, `amount >= 0`) | DP over amounts: `dp[a] = 1 + min dp[a - c]` (library); O(amount · coins) |
+| `coin_change_ways` | number of coin multisets summing to `amount` (unlimited supply) | coin-by-coin DP over the amount array, exact int/bool (library); O(coins · amount) instead of O(coins · amount²) |
 | `activity_selection` | maximum number of pairwise non-overlapping activities `[start, finish)`; touching allowed | sort by finish, scan (library); O(n log n) |
 | `weighted_interval_scheduling` | largest total profit of pairwise non-overlapping jobs `[start, finish, profit)`; touching allowed | sort by finish, `best[i + 1] = max(best[i], best[k] + p)` with `k` found by bisect (library); O(n log n) |
 | `min_rotation` | index of the lexicographically smallest rotation of a string, the smallest index on a tie | two candidates and a match length, the loser jumps past the matched run (library, timed); O(n) |
@@ -572,6 +573,7 @@ report gives the largest length that was fully proved.
 | `goldbach_pairs` | every `(p, q)` with `p <= q` prime and `p + q == n`, by `p` | one sieve and one pass over `p <= n / 2`, timed (library); O(n log log n). The function must define its own `is_prime` for `--run` to execute it |
 | `convex_hull` | hull vertices counter-clockwise from the least point, **no three points collinear** | Andrew's monotone chain, exact int pairs (library); O(n log n). Gift wrapping stops early or never stops on collinear hull points; the chain returns the strict hull there |
 | `distance_matrix` | squared Euclidean distance between every two points | fill one triangle and mirror it, points unpacked once, 16 or more points (library); n^2 entries, a constant factor, rewrite withheld |
+| `max_points_on_line` | largest number of points `(x, y)` on one line, duplicates included | slope dict per anchor, reduced by `gcd`, exact int/bool (library); O(n²) expected instead of O(n³) |
 | `digit_multiply` | product of two digit arrays (least significant digit first) in base `base` | convert to native ints, multiply with C big-int arithmetic, convert back, guarded on int digits and `base >= 2` (library); the work moves into C, rewrite withheld |
 | `knapsack` | 0/1 knapsack value, weights `>= 0` | one row rebuilt per item with a comprehension, timed (library); still O(n * capacity), a constant factor (3-4x), rewrite withheld |
 | `binom_sum_incl` | sum of `C(i, j)` over `0 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - 1` (library); O(1) lines, O(n) bit work |
@@ -629,6 +631,8 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `difference_array`: the end marker added instead of subtracted (`n = 2`, one update `[0, 1, 1]` gives `[1, 2]`, not `[1, 0]`); the prefix started at `diff[1]`, so the first position loses its increment.
 - `k_way_merge`: the scan stops when one list is exhausted (`[[0], [1, 2]]` gives `[0]`, not `[0, 1, 2]`); an empty row reaches the heap init and raises.
 - `sum_over_subsets`: the update runs from the mask into its submask (`[0, 1]` gives `[1, 1]`, not `[0, 1]`); the original weights are read instead of the updated table (`[1, 1, 1, 1]` gives `[1, 2, 2, 3]`, not `[1, 2, 2, 4]`).
+- `max_points_on_line`: the raw difference is the slope key (`[(0, 0), (1, 1), (2, 2)]` gives 2, not 3); duplicates of the anchor are skipped instead of carried to every slope (`[(0, 0), (0, 0), (1, 0)]` gives 2, not 3).
+- `coin_change_ways`: amount outer, coins inner counts permutations (`[1, 2]`, 3 gives 3, not 2); the empty combination is never seeded (every amount gives 0).
 - `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
   `x + y == t`, and a running float sum drifts from `sum()`. The replacements
   take the fast path for ints only.

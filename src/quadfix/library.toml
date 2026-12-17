@@ -17075,3 +17075,113 @@ def maxpts_no_overlap_decoy(points):
         best = max([best, *(slopes.values())])
     return best
 '''
+
+# ---- ways to make an amount -----------------------------------------
+# The multiset recursion memoised on (coin index, rest): every state sums
+# the counts of taking 0..rest//c copies: O(coins * amount^2).
+[[impl]]
+name = "coinways_recursive"
+spec = "coin_change_ways"
+decoy = false
+src = '''
+def coinways_recursive(coins, amount):
+    if amount < 0:
+        return 0
+    cs = []  # a denomination listed twice is one denomination
+    for c in coins:
+        if c not in cs:
+            cs.append(c)
+    coins = cs
+    memo = {}
+
+    def ways(i, rest):
+        if i == len(coins):
+            return 1 if rest == 0 else 0
+        if (i, rest) in memo:
+            return memo[(i, rest)]
+        c = coins[i]
+        total = 0
+        for k in range(rest // c + 1):
+            total += ways(i + 1, rest - k * c)
+        memo[(i, rest)] = total
+        return total
+
+    return ways(0, amount)
+'''
+
+# Coin by coin over the amount array: O(coins * amount). Exact int/bool only;
+# anything else takes the memoised recursion.
+[[impl]]
+name = "coinways_dp"
+spec = "coin_change_ways"
+decoy = false
+src = '''
+def coinways_dp(coins, amount):
+    cs = []  # a denomination listed twice is one denomination
+    for c in coins:
+        if c not in cs:
+            cs.append(c)
+    coins = cs
+    # exact int/bool only: a subclass may redefine +, and range needs ints
+    if not (amount.__class__ in (int, bool) and all(c.__class__ in (int, bool) for c in coins)):
+        if amount < 0:
+            return 0
+        memo = {}
+
+        def ways(i, rest):
+            if i == len(coins):
+                return 1 if rest == 0 else 0
+            if (i, rest) in memo:
+                return memo[(i, rest)]
+            c = coins[i]
+            total = 0
+            for k in range(rest // c + 1):
+                total += ways(i + 1, rest - k * c)
+            memo[(i, rest)] = total
+            return total
+
+        return ways(0, amount)
+    if amount < 0:
+        return 0
+    ways = [0] * (amount + 1)
+    ways[0] = 1
+    for c in coins:
+        for a in range(c, amount + 1):
+            ways[a] += ways[a - c]
+    return ways[amount]
+'''
+
+# Amount outer, coins inner: counts ordered sequences
+# ([1, 2], 3 gives 3, not 2: 1+2 and 2+1 both count).
+[[impl]]
+name = "coinways_perm_decoy"
+spec = "coin_change_ways"
+decoy = true
+src = '''
+def coinways_perm_decoy(coins, amount):
+    if amount < 0:
+        return 0
+    ways = [0] * (amount + 1)
+    ways[0] = 1
+    for a in range(amount + 1):
+        for c in coins:
+            if a >= c:
+                ways[a] += ways[a - c]
+    return ways[amount]
+'''
+
+# The empty combination is never seeded: every amount gives 0.
+[[impl]]
+name = "coinways_noseed_decoy"
+spec = "coin_change_ways"
+decoy = true
+src = '''
+def coinways_noseed_decoy(coins, amount):
+    if amount < 0:
+        return 0
+    ways = [0] * (amount + 1)
+    for c in coins:
+        for a in range(c, amount + 1):
+            ways[a] += ways[a - c]
+    return ways[amount]
+'''

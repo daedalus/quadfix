@@ -4210,9 +4210,7 @@ def oracle_max_points_on_line(points):
             (x1, y1), (x2, y2) = points[i], points[j]
             if (x1, y1) == (x2, y2):
                 continue
-            count = sum(
-                1 for x, y in points if (x2 - x1) * (y - y1) == (y2 - y1) * (x - x1)
-            )
+            count = sum(1 for x, y in points if (x2 - x1) * (y - y1) == (y2 - y1) * (x - x1))
             best = max(best, count)
     same = max((sum(1 for q in points if q == p) for p in points), default=0)
     return max(best, same)
@@ -4229,6 +4227,36 @@ def max_points_on_line_cases(rng: random.Random) -> list[tuple]:
                 for _ in range(rng.randint(0, 12))
             ],
         )
+        for _ in range(300)
+    ]
+
+
+def oracle_coin_change_ways(coins, amount):
+    # number of multisets of coins summing to amount: choose how many of each
+    # coin, in order, recursively; 1 for amount 0 (the empty multiset)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if amount < 0:
+        return 0
+    cs = []  # a denomination listed twice is one denomination
+    for c in coins:
+        if c not in cs:
+            cs.append(c)
+
+    @functools.cache
+    def ways(i, rest):
+        if i == len(cs):
+            return 1 if rest == 0 else 0
+        c = cs[i]
+        return sum(ways(i + 1, rest - k * c) for k in range(rest // c + 1))
+
+    return ways(0, amount)
+
+
+def coin_change_ways_cases(rng: random.Random) -> list[tuple]:
+    # positive denominations, amounts small enough for the recursive oracle
+    return [
+        ([rng.randint(1, 10) for _ in range(rng.randint(0, 5))], rng.randint(0, 40))
         for _ in range(300)
     ]
 
@@ -7590,8 +7618,7 @@ SPECS: dict[str, Spec] = {
         oracle_max_points_on_line,
         # every list of up to 4 points of a 3 x 3 grid, duplicates included
         lambda: (
-            (pts,)
-            for pts in lists(tuple((x, y) for x in range(3) for y in (-1, 0, 1)), 0, 4)
+            (pts,) for pts in lists(tuple((x, y) for x in range(3) for y in (-1, 0, 1)), 0, 4)
         ),
         max_points_on_line_cases,
         # one line, a grid (many lines), duplicates on a line, general position
@@ -7601,6 +7628,23 @@ SPECS: dict[str, Spec] = {
             ([(0, 0)] * (n // 2) + [(i, i) for i in range(n - n // 2)],),
             ([(rng.randint(-n, n), rng.randint(-n, n)) for _ in range(n)],),
         ],
+        ProofDomain(nested=True),
         guarded=True,
+    ),
+    "coin_change_ways": Spec(
+        "coin_change_ways",
+        2,
+        "number of combinations of coins (unlimited) summing to amount",
+        oracle_coin_change_ways,
+        # positive denominations, small amounts
+        lambda: ((list(coins), amount) for coins in lists((1, 2, 3), 0, 3) for amount in range(9)),
+        coin_change_ways_cases,
+        # many coins and a large amount: every (coin, amount) cell is visited
+        lambda n, rng: [
+            ([1], n),
+            (list(range(1, max(2, n // 2))), n),
+            (sorted(rng.randint(1, 50) for _ in range(max(1, n // 4))), n),
+        ],
+        ProofDomain(with_target=True),
     ),
 }
