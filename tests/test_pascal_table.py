@@ -72,7 +72,9 @@ def opts(**kw):
         rewrite=None,
         input_gen=None,
         sizes=[50, 100, 200],
-        time_sizes=[500, 1000, 2000],  # past pascal_rows' n < 256 switch
+        # past pascal_rows' n < 256 switch, and under time_growth's per-call limit: at
+        # 2000 a slow runner times some calls and not others, and the slopes flip
+        time_sizes=[300, 600, 1200],
         budget=3_000_000,
     )
     base.update(kw)

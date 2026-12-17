@@ -96,6 +96,36 @@ def test_selfcheck_fails_on_placeholder_in_report(out, tmp_path):
     assert r.returncode != 0
 
 
+def _with_subject(out, tmp_path, subject):
+    # copy the outputs with the HEAD commit subject swapped for `subject`
+    for name in ("analysis.json", "report.md"):
+        (tmp_path / name).write_text((out / name).read_text())
+    feats = json.loads((out / "features.json").read_text())
+    old = feats["meta"]["head_subject"]
+    feats["meta"]["head_subject"] = subject
+    (tmp_path / "features.json").write_text(json.dumps(feats))
+    report = (tmp_path / "report.md").read_text()
+    assert old in report
+    (tmp_path / "report.md").write_text(report.replace(old, subject, 1))
+
+
+def test_regression_todo_in_commit_subject_is_no_placeholder(out, tmp_path):
+    """The report header quotes the HEAD commit subject: "Clarify the TODO rule"
+    there failed the gate on master though nothing was left unrendered."""
+    _with_subject(out, tmp_path, "Clarify the TODO rule in AGENTS.md")
+    r = run("selfcheck.py", "--out", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_regression_todo_in_subject_control_body(out, tmp_path):
+    """Control: with the same subject, a TODO in the report body still fails."""
+    _with_subject(out, tmp_path, "Clarify the TODO rule in AGENTS.md")
+    with open(tmp_path / "report.md", "a") as fh:
+        fh.write("\nTODO\n")
+    r = run("selfcheck.py", "--out", str(tmp_path))
+    assert r.returncode != 0
+
+
 def test_regression_default_out_is_outside_repo(tmp_path):
     """AGENTS.md rule 14: with no --out, output goes to the temp dir, never the source dir."""
     cwd = tmp_path / "cwd"

@@ -537,6 +537,53 @@ def test_regression_time_growth_control_no_outer_tracer():
     assert after is None
 
 
+def _logging(log, tag):
+    # a function that records which of several timed functions ran
+    return lambda xs: log.append(tag)
+
+
+def test_regression_rewrite_timing_interleaves_calls():
+    # target and replacement were timed in separate passes: runner load drift between
+    # them moved slope gaps past SLOPE_MARGIN and flipped rewrites on CI
+    log = []
+    model = lambda n, rng: [([0] * n,), ([1] * n,)]  # noqa: E731
+    analysis.time_growths([_logging(log, "f"), _logging(log, "g")], model, [10, 20])
+    runs = [log[i : i + analysis.TIME_REPEATS] for i in range(0, len(log), analysis.TIME_REPEATS)]
+    assert [r[0] for r in runs] == ["f", "g"] * 4
+    assert all(len(set(r)) == 1 for r in runs)
+
+
+def test_regression_rewrite_timing_control_single_function():
+    # control: one function is timed exactly as time_growth times it
+    log = []
+    model = lambda n, rng: [([0] * n,)]  # noqa: E731
+    one = analysis.time_growths([_logging(log, "f")], model, [10, 20, 40])[0]
+    assert set(log) == {"f"}
+    assert one.keys() == analysis.time_growth(lambda xs: None, model, [10, 20, 40]).keys()
+    assert one["sizes"] == [10, 20, 40]
+
+
+def test_time_growths_of_no_functions_is_empty():
+    assert analysis.time_growths([], lambda n, rng: [([0] * n,)], [10, 20]) == []
+
+
+def test_time_growths_stops_only_the_slow_function():
+    # adversarial: one function runs past the limit at the second size, the other
+    # keeps being measured at every size
+    limit = 0.01
+
+    def slow(xs):
+        if len(xs) >= 20:
+            time.sleep(limit * 2)
+
+    fast, slowed = analysis.time_growths(
+        [lambda xs: None, slow], lambda n, rng: [([0] * n,)], [10, 20, 40], limit
+    )
+    assert fast["sizes"] == [10, 20, 40]
+    assert slowed["sizes"] == [10, 20]
+    assert slowed["slope"] is None
+
+
 def test_regression_unrelated_slice_keeps_its_hint(tmp_path):
     f = analyze_src(
         tmp_path,

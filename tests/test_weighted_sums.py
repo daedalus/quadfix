@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 
 import pytest
 
 import quadfix.acl as acl
+from quadfix.common import COMPENSATED_SUM_SINCE
 
 SPEC = "weighted_sums"
 # the rescan shape identify() rewrites: sum() of the products per prefix
@@ -27,6 +29,14 @@ LOOP_SOURCE = (
     "            total += weights[j] * values[j]\n"
     "        out.append(total)\n"
     "    return out\n"
+)
+
+
+# sum() is a plain running total before 3.12: there the unguarded decoy is exact
+# and is not loaded (min_python), and the plain loop is the same function
+COMPENSATED = sys.version_info >= COMPENSATED_SUM_SINCE
+COMPENSATED_SUM = pytest.mark.skipif(
+    not COMPENSATED, reason="sum() compensates floats only since 3.12"
 )
 
 
@@ -135,13 +145,18 @@ def test_replacements_do_not_mutate_the_input():
         # the prefix ends one item early: [0], not [1]
         ("weighted_sums_exclusive_decoy", ([1], [1])),
         # 1e16 + 0.1 - 1e16: the running total loses the 0.1, sum() keeps it
-        ("weighted_sums_unguarded_decoy", ([1, 1, 1], [1e16, 0.1, -1e16])),
+        pytest.param(
+            "weighted_sums_unguarded_decoy",
+            ([1, 1, 1], [1e16, 0.1, -1e16]),
+            marks=COMPENSATED_SUM,
+        ),
     ],
 )
 def test_decoys_fail_on_their_counterexample(decoy, args):
     assert acl.run_safe(lib(decoy), fresh(args)) != ("ok", oracle(*args))
 
 
+@COMPENSATED_SUM
 def test_float_products_keep_the_sum_fallback():
     # running: 1e16 + 0.1 loses the 0.1, but sum() keeps it (compensated)
     args = ([1, 1, 1], [1e16, 0.1, -1e16])
@@ -181,12 +196,13 @@ def test_the_genexp_rescan_is_identified():
     assert acl.identify(ns["prefix_products"], 5000)[0] is SPEC
 
 
-def test_the_plain_loop_is_not_identified():
+def test_the_plain_loop_matches_only_plain_sum():
     # float products drift from the compensated sum(): honestly a different
-    # function, so no rewrite is claimed for it
+    # function, so no rewrite is claimed for it. Before 3.12 sum() is the same
+    # running total, so the loop is the same function and is identified.
     ns = {}
     exec(compile(LOOP_SOURCE, "loop.py", "exec"), ns)
-    assert acl.identify(ns["prefix_products_loop"], 5000)[0] is not SPEC
+    assert (acl.identify(ns["prefix_products_loop"], 5000)[0] is SPEC) is not COMPENSATED
 
 
 # -- wiring: --run identifies it, measures it, rewrites it --------------------

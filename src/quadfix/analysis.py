@@ -207,25 +207,13 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 
     """Wall-clock growth at larger sizes. Used when line counts may miss work
     done inside C builtins (slices, max over a slice, list.pop(0), `in` on lists).
     Stops once a single call takes longer than `limit` seconds."""
+    return time_growths([fn], model, sizes, limit)[0]
 
-    # quadfix false positive: reports O(n*model) for the nested loops, but they run over the fixed
-    # timing sizes and the cases the input model returns for each size, not over the analysed
-    # program's size; each call runs under wall_clock().
-    used, costs = [], []
-    for n in sizes:
-        worst, aborted = 0.0, False
-        for args in model(n, random.Random(n)):
-            took = _fastest_call(fn, args, limit)
-            if took is None:
-                aborted = True  # the stopped call has no duration: never a data point
-                break
-            worst = max(worst, took)
-        if aborted:
-            return dict(sizes=used, seconds=costs, slope=None, label="over time limit")
-        used.append(n)
-        costs.append(worst)
-        if worst > limit:
-            break
+
+def _timing(used: list[int], costs: list[float], over: bool) -> dict:
+    """The time_growth result for the sizes measured before any stop."""
+    if over:
+        return dict(sizes=used, seconds=costs, slope=None, label="over time limit")
     if len(used) < 3 or len(set(used)) < 2 or min(costs) <= 0:
         return dict(sizes=used, seconds=costs, slope=None, label="too fast to time")
     slope = fit_slope(used, costs)
@@ -235,6 +223,43 @@ def time_growth(fn: Callable, model: Callable, sizes: list[int], limit: float = 
         slope=round(slope, 2),
         label=growth_label(slope),
     )
+
+
+def time_growths(
+    fns: list[Callable], model: Callable, sizes: list[int], limit: float = 0.5
+) -> list[dict]:
+    """time_growth for each of fns on the same inputs, interleaved call by call:
+    load drift on the machine hits all of them alike, so their slopes compare.
+    A function stops at its own limit; the others go on."""
+
+    # quadfix false positive: reports O(n^3) for the nested loops, but they run over the
+    # fixed timing sizes, the cases the input model returns for each size and the few
+    # functions compared, not over the analysed program's size; each call runs under
+    # wall_clock().
+    used: list[list[int]] = [[] for _ in fns]
+    costs: list[list[float]] = [[] for _ in fns]
+    over = [False] * len(fns)
+    live = list(range(len(fns)))
+    for n in sizes:
+        if not live:
+            break
+        worst = dict.fromkeys(live, 0.0)
+        for args in model(n, random.Random(n)):
+            for i in live:
+                if over[i]:
+                    continue
+                took = _fastest_call(fns[i], args, limit)
+                if took is None:
+                    over[i] = True  # the stopped call has no duration: never a data point
+                    continue
+                worst[i] = max(worst[i], took)
+        for i in live:
+            if not over[i]:
+                used[i].append(n)
+                costs[i].append(worst[i])
+        # a stopped function, or one past the limit at this size, is measured no further
+        live = [i for i in live if not over[i] and worst[i] <= limit]
+    return [_timing(used[i], costs[i], over[i]) for i in range(len(fns))]
 
 
 _REPLACEMENTS: dict[str, tuple[str, str]] = {}
@@ -442,8 +467,8 @@ def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, o
     if slope is not None and (
         SPECS[spec_name].timed or degree(bound) > degree(growth_label(slope))
     ):
-        timed = time_growth(fn, worst, opts.time_sizes)["slope"]
-        rep_timed = time_growth(rep_fn, worst, opts.time_sizes)["slope"]
+        # interleaved: load drift on the machine hits both alike
+        timed, rep_timed = (t["slope"] for t in time_growths([fn, rep_fn], worst, opts.time_sizes))
         faster |= timed is not None and rep_timed is not None and rep_timed < timed - SLOPE_MARGIN
     return faster
 
@@ -750,6 +775,10 @@ def analyze_program(path: str, src: str, opts) -> dict:
         model = SPECS[spec_name].worst if spec_name else user_model or guess_inputs(fn)
         if user_model is not None:
             model = user_model
+        # with a replacement on the same worst-case model, both are timed
+        # interleaved below: load drift on the machine then hits both alike
+        paired = bool(spec_name) and user_model is None
+        timed = False
         if model is None:
             dyn["growth"] = "no input model; pass --input-gen 'lambda n, rng: [(args,), ...]'"
         else:
@@ -761,7 +790,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
                     "C builtins is invisible to line counting, so timing "
                     "at larger sizes too"
                 )
-                dyn["timing"] = time_growth(fn, model, opts.time_sizes)
+                timed = True
+                if not paired:
+                    dyn["timing"] = time_growth(fn, model, opts.time_sizes)
         if spec_name:
             rep_src, origin = replacement_for(spec_name)
             rep_fn = load(rep_src, f"replacement:{spec_name}")
@@ -773,8 +804,12 @@ def analyze_program(path: str, src: str, opts) -> dict:
             # slope 0.0 (an O(1) replacement) is a slope, not a missing one
             rep_slope = rep_growth["slope"] if rep_growth["slope"] is not None else NO_SLOPE
             faster = target_slope is None or rep_slope < target_slope - SLOPE_MARGIN
-            if "timing" in dyn:
-                rep_time = time_growth(rep_fn, SPECS[spec_name].worst, opts.time_sizes)
+            if timed:
+                worst = SPECS[spec_name].worst
+                if paired:
+                    dyn["timing"], rep_time = time_growths([fn, rep_fn], worst, opts.time_sizes)
+                else:
+                    rep_time = time_growth(rep_fn, worst, opts.time_sizes)
                 dyn["replacement"]["timing"] = rep_time
                 if dyn["timing"]["slope"] is not None and rep_time["slope"] is not None:
                     faster |= rep_time["slope"] < dyn["timing"]["slope"] - SLOPE_MARGIN
