@@ -18105,3 +18105,66 @@ def spiral_center_decoy(n):
         total += 2
     return total - 1
 '''
+
+# ---- proper_divisors ---------------------------------------------------
+# One modulo per candidate below n: O(n).
+[[impl]]
+name = "divisors_scan"
+spec = "proper_divisors"
+decoy = false
+src = '''
+def divisors_scan(n):
+    return [d for d in range(1, n) if n % d == 0]
+'''
+
+# Every divisor below the square root comes with its cofactor above it, so
+# one pass to sqrt(n) fills the set: O(sqrt n) modulo operations.
+[[impl]]
+name = "divisors_pairs"
+spec = "proper_divisors"
+decoy = false
+src = '''
+def divisors_pairs(n):
+    if n <= 1:
+        return []
+    out = {1}
+    d = 2
+    while d * d <= n:
+        if n % d == 0:
+            out.add(d)
+            out.add(n // d)
+        d += 1
+    return sorted(out)
+'''
+
+# The square root itself never paired (d * d < n): 4 gives [1], not [1, 2].
+[[impl]]
+name = "divisors_strict_decoy"
+spec = "proper_divisors"
+decoy = true
+src = '''
+def divisors_strict_decoy(n):
+    if n <= 1:
+        return []
+    out = {1}
+    d = 2
+    while d * d < n:
+        if n % d == 0:
+            out.add(d)
+            out.add(n // d)
+        d += 1
+    return sorted(out)
+'''
+
+# n itself included among its own proper divisors: 2 gives [1, 2], not [1].
+[[impl]]
+name = "divisors_include_n_decoy"
+spec = "proper_divisors"
+decoy = true
+src = '''
+def divisors_include_n_decoy(n):
+    out = [d for d in range(1, n) if n % d == 0]
+    if n > 1:
+        out.append(n)
+    return out
+'''

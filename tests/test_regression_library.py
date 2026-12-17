@@ -436,6 +436,8 @@ HAND = [
     ("dijkstra", ([[[1, 10], [2, 1]], [], [[1, 1]]],), [0, 2, 1]),
     ("spiral_diagonal_sum", (3,), 25),  # 9 2 3 / 8 1 4 / 7 6 5: 9 + 1 + 5 + 3 + 7
     ("spiral_diagonal_sum", (2,), 10),  # 4 1 / 3 2: no shared centre
+    ("proper_divisors", (12,), [1, 2, 3, 4, 6]),
+    ("proper_divisors", (1,), []),
 ]
 
 

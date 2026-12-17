@@ -1355,3 +1355,12 @@ def test_spiral_diagonal_sum_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported" and p.int_arg
     d = acl.prove_equivalent(lib("spiral_matrix_sum"), lib("spiral_center_decoy"), domain, 4)
     assert d.status == "counterexample"
+
+
+def test_proper_divisors_proof_is_not_vacuous():
+    domain = acl.SPECS["proper_divisors"].proof_domain
+    p = acl.prove_equivalent(lib("divisors_scan"), lib("divisors_pairs"), domain, 4)
+    assert p.status in ("proved", "unsupported")
+    assert not (p.status == "unsupported" and p.int_arg is False)
+    d = acl.prove_equivalent(lib("divisors_scan"), lib("divisors_strict_decoy"), domain, 4)
+    assert d.status != "proved"

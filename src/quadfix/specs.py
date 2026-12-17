@@ -4534,6 +4534,19 @@ def spiral_diagonal_sum_cases(rng: random.Random) -> list[tuple]:
     return [(rng.randint(0, 40),) for _ in range(200)]
 
 
+def oracle_proper_divisors(n):
+    # divisors of n below n, ascending (n <= 1 has none): 12 gives [1, 2, 3, 4, 6]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return [d for d in range(1, n) if n % d == 0]
+
+
+def proper_divisors_cases(rng: random.Random) -> list[tuple]:
+    # small ints, perfect squares, primes and a few large values
+    values = [0, 1, 2, 3, 4, 6, 8, 9, 12, 16, 25, 36, 49, 97, 100, 121, 128]
+    return [(v,) for v in values] + [(rng.randint(-5, 400),) for _ in range(200)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8099,6 +8112,17 @@ SPECS: dict[str, Spec] = {
         spiral_diagonal_sum_cases,
         # odd sizes: the matrix is (2n + 1)^2 cells, every ring fully walked
         lambda n, rng: [(2 * n + 1,)],
+        ProofDomain(with_int=True),
+    ),
+    "proper_divisors": Spec(
+        "proper_divisors",
+        1,
+        "divisors of n below n, ascending (n <= 1 has none)",
+        oracle_proper_divisors,
+        lambda: ((n,) for n in range(-3, 30)),
+        proper_divisors_cases,
+        # a prime: the scan runs to n and finds only 1
+        lambda n, rng: [(max(2, n),)],
         ProofDomain(with_int=True),
     ),
 }
