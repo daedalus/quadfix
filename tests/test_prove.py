@@ -1274,3 +1274,10 @@ def test_k_way_merge_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("kway_scan"), lib("kway_heap"), domain, 5)
     assert p.status == "unsupported"
+
+
+def test_sum_over_subsets_proof_is_not_vacuous():
+    domain = acl.SPECS["sum_over_subsets"].proof_domain
+    assert acl.prove_equivalent(lib("sos_submasks"), lib("sos_dp"), domain, 4).status == "proved"
+    p = acl.prove_equivalent(lib("sos_submasks"), lib("sos_superset_decoy"), domain, 4)
+    assert p.status == "counterexample"

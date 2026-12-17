@@ -491,6 +491,7 @@ report gives the largest length that was fully proved.
 | `max_non_adjacent_sum` | maximum sum over subsets with no two adjacent (empty subset allowed) | two-variable sweep: best with last taken / skipped (library); O(n) |
 | `word_break` | whether `s` segments into one or more dictionary words (reuse allowed; words non-empty) | reachable-position jumps by dictionary words (library); O(n · words) |
 | `subset_sum` | whether some subset of `arr` sums to `required_sum` (elements and `required_sum` ≥ 0; empty subset sums to 0) | achievable sums as bits of one integer, masked to the target (library); O(n) bitset steps; `subset_sum_sparse` (reachable-sum set) and `subset_sum_mitm` (two half-sets, one lookup per sum) are library alternatives for huge targets |
+| `sum_over_subsets` | for every mask, the sum of the entries at its submasks (the subset-sum / zeta transform) | one pass per bit, exact int/bool (library); O(b · 2^b) instead of O(3^b) |
 | `is_isomorphic` | whether `s` and `t` have the same pattern of equalities (`s[i] == s[j]` iff `t[i] == t[j]`) | two dicts: the character map and its inverse (library); O(n) |
 | `h_index` | largest `h` such that at least `h` papers have ≥ `h` citations (citations ≥ 0) | sort, then scan from the largest citation down (library); O(n) after the sort, `timed` |
 | `optimal_merge_cost` | least total cost of merging all files pairwise (a merge costs the sum of the two sizes; sizes ≥ 0) | heap of sizes: repeatedly merge the two smallest (library); O(n log n) |
@@ -627,6 +628,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `weighted_window_sum`: the window sum slid before it is subtracted (`[1, 0]`, `k = 1` gives `[1, 1]`, not `[1, 0]`).
 - `difference_array`: the end marker added instead of subtracted (`n = 2`, one update `[0, 1, 1]` gives `[1, 2]`, not `[1, 0]`); the prefix started at `diff[1]`, so the first position loses its increment.
 - `k_way_merge`: the scan stops when one list is exhausted (`[[0], [1, 2]]` gives `[0]`, not `[0, 1, 2]`); an empty row reaches the heap init and raises.
+- `sum_over_subsets`: the update runs from the mask into its submask (`[0, 1]` gives `[1, 1]`, not `[0, 1]`); the original weights are read instead of the updated table (`[1, 1, 1, 1]` gives `[1, 2, 2, 3]`, not `[1, 2, 2, 4]`).
 - `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
   `x + y == t`, and a running float sum drifts from `sum()`. The replacements
   take the fast path for ints only.

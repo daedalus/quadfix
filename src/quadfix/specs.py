@@ -4198,6 +4198,41 @@ def sum_over_subsets_cases(rng: random.Random) -> list[tuple]:
     ]
 
 
+def oracle_max_points_on_line(points):
+    # the largest number of points on one line: every pair of distinct points
+    # defines a line, every point is tested against it by the cross product;
+    # duplicates of one point all lie on any line through it
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    best = 0
+    for i in range(len(points)):
+        for j in range(i + 1, len(points)):
+            (x1, y1), (x2, y2) = points[i], points[j]
+            if (x1, y1) == (x2, y2):
+                continue
+            count = sum(
+                1 for x, y in points if (x2 - x1) * (y - y1) == (y2 - y1) * (x - x1)
+            )
+            best = max(best, count)
+    same = max((sum(1 for q in points if q == p) for p in points), default=0)
+    return max(best, same)
+
+
+def max_points_on_line_cases(rng: random.Random) -> list[tuple]:
+    # small grids (collinearity is frequent) plus wider coordinates
+    return [
+        (
+            [
+                (rng.randint(-3, 3), rng.randint(-3, 3))
+                if rng.random() < 0.7
+                else (rng.randint(-20, 20), rng.randint(-20, 20))
+                for _ in range(rng.randint(0, 12))
+            ],
+        )
+        for _ in range(300)
+    ]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -7545,6 +7580,26 @@ SPECS: dict[str, Spec] = {
             (list(range(n)),),
             ([1] * n,),
             ([rng.randint(-5, 5) for _ in range(n)],),
+        ],
+        guarded=True,
+    ),
+    "max_points_on_line": Spec(
+        "max_points_on_line",
+        1,
+        "largest number of points (x, y) on one line; 0 for no points",
+        oracle_max_points_on_line,
+        # every list of up to 4 points of a 3 x 3 grid, duplicates included
+        lambda: (
+            (pts,)
+            for pts in lists(tuple((x, y) for x in range(3) for y in (-1, 0, 1)), 0, 4)
+        ),
+        max_points_on_line_cases,
+        # one line, a grid (many lines), duplicates on a line, general position
+        lambda n, rng: [
+            ([(i, i) for i in range(n)],),
+            ([(i % 5, i // 5) for i in range(n)],),
+            ([(0, 0)] * (n // 2) + [(i, i) for i in range(n - n // 2)],),
+            ([(rng.randint(-n, n), rng.randint(-n, n)) for _ in range(n)],),
         ],
         guarded=True,
     ),

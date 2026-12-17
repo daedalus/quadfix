@@ -16955,3 +16955,123 @@ def sos_original_decoy(a):
         bit <<= 1
     return f
 '''
+
+# ---- points on one line ---------------------------------------------
+# Every pair defines a line, every point is tested: O(n^3).
+[[impl]]
+name = "maxpts_triples"
+spec = "max_points_on_line"
+decoy = false
+src = '''
+def maxpts_triples(points):
+    best = 0
+    for i in range(len(points)):
+        for j in range(i + 1, len(points)):
+            (x1, y1), (x2, y2) = points[i], points[j]
+            if (x1, y1) == (x2, y2):
+                continue
+            count = sum(
+                1 for x, y in points if (x2 - x1) * (y - y1) == (y2 - y1) * (x - x1)
+            )
+            best = max(best, count)
+    same = max((sum(1 for q in points if q == p) for p in points), default=0)
+    return max(best, same)
+'''
+
+# One slope dict per anchor, reduced by gcd: O(n^2) expected. Exact int/bool
+# pairs only (gcd needs ints); anything else takes the triple scan.
+[[impl]]
+name = "maxpts_slopes"
+spec = "max_points_on_line"
+decoy = false
+src = '''
+def maxpts_slopes(points):
+    if not all(
+        p.__class__ is tuple
+        and len(p) == 2
+        and all(x.__class__ in (int, bool) for x in p)
+        for p in points
+    ):
+        best = 0
+        for i in range(len(points)):
+            for j in range(i + 1, len(points)):
+                (x1, y1), (x2, y2) = points[i], points[j]
+                if (x1, y1) == (x2, y2):
+                    continue
+                count = sum(
+                    1 for x, y in points if (x2 - x1) * (y - y1) == (y2 - y1) * (x - x1)
+                )
+                best = max(best, count)
+        same = max((sum(1 for q in points if q == p) for p in points), default=0)
+        return max(best, same)
+    from math import gcd
+
+    best = 1 if points else 0
+    for i, (x1, y1) in enumerate(points):
+        slopes = {}
+        overlap = 0
+        for x2, y2 in points[i + 1:]:
+            dx, dy = x2 - x1, y2 - y1
+            if dx == 0 and dy == 0:
+                overlap += 1
+                continue
+            g = gcd(dx, dy)
+            dx //= g
+            dy //= g
+            if dx < 0 or (dx == 0 and dy < 0):
+                dx, dy = -dx, -dy
+            slopes[(dx, dy)] = slopes.get((dx, dy), 1) + 1
+        best = max([best, overlap + 1, *(v + overlap for v in slopes.values())])
+    return best
+'''
+
+# The raw difference is the key: (1, 1) and (2, 2) are different slopes
+# ([(0, 0), (1, 1), (2, 2)] gives 2, not 3).
+[[impl]]
+name = "maxpts_no_reduce_decoy"
+spec = "max_points_on_line"
+decoy = true
+src = '''
+def maxpts_no_reduce_decoy(points):
+    best = 1 if points else 0
+    for i, (x1, y1) in enumerate(points):
+        slopes = {}
+        overlap = 0
+        for x2, y2 in points[i + 1:]:
+            dx, dy = x2 - x1, y2 - y1
+            if dx == 0 and dy == 0:
+                overlap += 1
+                continue
+            if dx < 0 or (dx == 0 and dy < 0):
+                dx, dy = -dx, -dy
+            slopes[(dx, dy)] = slopes.get((dx, dy), 1) + 1
+        best = max([best, overlap + 1, *(v + overlap for v in slopes.values())])
+    return best
+'''
+
+# Duplicates of the anchor are skipped, not carried to every slope
+# ([(0, 0), (0, 0), (1, 0)] gives 2, not 3).
+[[impl]]
+name = "maxpts_no_overlap_decoy"
+spec = "max_points_on_line"
+decoy = true
+src = '''
+def maxpts_no_overlap_decoy(points):
+    from math import gcd
+
+    best = 1 if points else 0
+    for i, (x1, y1) in enumerate(points):
+        slopes = {}
+        for x2, y2 in points[i + 1:]:
+            dx, dy = x2 - x1, y2 - y1
+            if dx == 0 and dy == 0:
+                continue
+            g = gcd(dx, dy)
+            dx //= g
+            dy //= g
+            if dx < 0 or (dx == 0 and dy < 0):
+                dx, dy = -dx, -dy
+            slopes[(dx, dy)] = slopes.get((dx, dy), 1) + 1
+        best = max([best, *(slopes.values())])
+    return best
+'''

@@ -219,6 +219,7 @@ SPEC_MECHANISM = {
     "difference_array": RUNNING_STATE,
     "k_way_merge": REORDER,
     "sum_over_subsets": INDEXED_STATE,
+    "max_points_on_line": INDEXED_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,
