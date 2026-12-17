@@ -17716,97 +17716,6 @@ def decode_swap_decoy(s):
     return "".join(cur)
 '''
 
-# ---- search a rotated sorted list ------------------------------------
-# One linear scan.
-[[impl]]
-name = "rsearch_scan"
-spec = "rotated_search"
-decoy = false
-src = '''
-def rsearch_scan(a, t):
-    for i, x in enumerate(a):
-        if x == t:
-            return i
-    return -1
-'''
-
-# Halving bracket: one half is sorted, so decide the target's side from it:
-# O(log n). Exact int/bool only, and duplicates make the bracket ambiguous
-# (the first match is what the spec asks), so both take the scan.
-[[impl]]
-name = "rsearch_bisect"
-spec = "rotated_search"
-decoy = false
-src = '''
-def rsearch_bisect(a, t):
-    # exact int/bool only; duplicates make the bracket ambiguous
-    if t.__class__ not in (int, bool) or not all(x.__class__ in (int, bool) for x in a):
-        for i, x in enumerate(a):
-            if x == t:
-                return i
-        return -1
-    if len(set(a)) != len(a):
-        for i, x in enumerate(a):
-            if x == t:
-                return i
-        return -1
-    lo, hi = 0, len(a) - 1
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if a[mid] == t:
-            return mid
-        if a[lo] <= a[mid]:
-            if a[lo] <= t < a[mid]:
-                hi = mid - 1
-            else:
-                lo = mid + 1
-        else:
-            if a[mid] < t <= a[hi]:
-                lo = mid + 1
-            else:
-                hi = mid - 1
-    return -1
-'''
-
-# Plain binary search over the whole list: the rotation is ignored
-# ([4, 5, 6, 7, 0, 1, 2], 0 gives -1, not 4).
-[[impl]]
-name = "rsearch_plain_decoy"
-spec = "rotated_search"
-decoy = true
-src = '''
-def rsearch_plain_decoy(a, t):
-    lo, hi = 0, len(a) - 1
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if a[mid] == t:
-            return mid
-        if a[mid] < t:
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    return -1
-'''
-
-# Compares with the middle only, no sorted-half test
-# ([2, 3, 1], 1 gives -1, not 2).
-[[impl]]
-name = "rsearch_nobracket_decoy"
-spec = "rotated_search"
-decoy = true
-src = '''
-def rsearch_nobracket_decoy(a, t):
-    lo, hi = 0, len(a) - 1
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if a[mid] == t:
-            return mid
-        if a[mid] < t:
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    return -1
-'''
 
 # ---- largest subset xor ---------------------------------------------
 # A basis kept as a plain list: every reduction step rescans it: O(n^2 * bits).
@@ -17842,14 +17751,19 @@ src = '''
 def maxxor_basis(a):
     # exact int/bool only: bit_length and ^ are int operations
     if not all(x.__class__ in (int, bool) for x in a):
+        basis = []
+        for x in a:
+            while x:
+                b = x.bit_length() - 1
+                match = next((v for v in basis if v.bit_length() - 1 == b), None)
+                if match is None:
+                    basis.append(x)
+                    break
+                x ^= match
         best = 0
-        for mask in range(1 << len(a)):
-            total = 0
-            for i, x in enumerate(a):
-                if mask >> i & 1:
-                    total ^= x
-            if total > best:
-                best = total
+        for v in sorted(basis, key=lambda v: -v.bit_length()):
+            if best ^ v > best:
+                best ^= v
         return best
     basis = {}
     for x in a:

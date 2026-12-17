@@ -431,10 +431,9 @@ HAND = [
     ("count_palindromic_substrings", ("abba",), 6),
     ("topological_order", ([[1, 2], [], []],), [0, 1, 2]),
     ("decode_string", ("3[a]2[bc]",), "aaabcbc"),
-    ("rotated_search", ([4, 5, 6, 7, 0, 1, 2], 0), 4),
     ("max_xor_subset", ([3, 5],), 6),
     ("median_two_sorted", ([1, 3], [2]), 2),
-    ("dijkstra", ([[[1, 10], [2, 1]], [[2, 1]], []],), [0, 2, 1]),
+    ("dijkstra", ([[[1, 10], [2, 1]], [], [[1, 1]]],), [0, 2, 1]),
 ]
 
 

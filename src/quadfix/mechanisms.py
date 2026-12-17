@@ -227,7 +227,6 @@ SPEC_MECHANISM = {
     "count_palindromic_substrings": RUNNING_STATE,
     "topological_order": INDEXED_STATE,
     "decode_string": MONOTONIC,
-    "rotated_search": RUNNING_STATE,
     "max_xor_subset": ALGEBRAIC_IDENTITY,
     "median_two_sorted": RUNNING_STATE,
     "dijkstra": REORDER,

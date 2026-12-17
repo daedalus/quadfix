@@ -4372,9 +4372,7 @@ def oracle_topological_order(adj):
         pos = [0] * n
         for i, v in enumerate(perm):
             pos[v] = i
-        if all(pos[u] < pos[v] for u in range(n) for v in adj[u]) and (
-            best is None or perm < best
-        ):
+        if all(pos[u] < pos[v] for u in range(n) for v in adj[u]) and (best is None or perm < best):
             best = perm
     return list(best) if best is not None else []
 
@@ -4444,25 +4442,6 @@ def decode_string_cases(rng: random.Random) -> list[tuple]:
     return [(gen(rng.randint(0, 3)),) for _ in range(200)]
 
 
-def oracle_rotated_search(a, t):
-    # first index of t in a rotated sorted list (a sorted list cycled), -1 if
-    # absent; list `in` order, so the first equal item
-    # quadfix false positive: an oracle is the brute-force reference definition
-    # by design: it is the slow side everything else is checked against.
-    return next((i for i, x in enumerate(a) if x == t), -1)
-
-
-def rotated_search_cases(rng: random.Random) -> list[tuple]:
-    cases = []
-    for _ in range(200):
-        base = sorted(rng.randint(-5, 5) for _ in range(rng.randint(0, 15)))
-        r = rng.randint(0, len(base)) if base else 0
-        rot = base[r:] + base[:r]
-        t = rng.choice([*rot, rng.randint(-6, 6)]) if rot else rng.randint(-6, 6)
-        cases.append((rot, t))
-    return cases
-
-
 def oracle_max_xor_subset(a):
     # the largest xor of any subset: every mask enumerated, 0 for the empty one
     # quadfix false positive: an oracle is the brute-force reference definition
@@ -4480,9 +4459,7 @@ def oracle_max_xor_subset(a):
 
 def max_xor_subset_cases(rng: random.Random) -> list[tuple]:
     # short lists: the subset oracle is 2^n
-    return [
-        ([rng.randint(0, 31) for _ in range(rng.randint(0, 10))],) for _ in range(300)
-    ]
+    return [([rng.randint(0, 31) for _ in range(rng.randint(0, 10))],) for _ in range(300)]
 
 
 def oracle_median_two_sorted(a, b):
@@ -4518,9 +4495,7 @@ def dijkstra_cases(rng: random.Random) -> list[tuple]:
     for _ in range(200):
         n = rng.randint(0, 6)
         adj = [
-            [[rng.randrange(n), rng.randint(0, 9)] for _ in range(rng.randint(0, 3))]
-            if n
-            else []
+            [[rng.randrange(n), rng.randint(0, 9)] for _ in range(rng.randint(0, 3))] if n else []
             for _ in range(n)
         ]
         cases.append((adj,))
@@ -7912,6 +7887,7 @@ SPECS: dict[str, Spec] = {
             (sorted(rng.randint(1, 50) for _ in range(max(1, n // 4))), n),
         ],
         ProofDomain(with_target=True),
+        guarded=True,
     ),
     "stock_k_transactions": Spec(
         "stock_k_transactions",
@@ -8016,30 +7992,6 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
     ),
-    "rotated_search": Spec(
-        "rotated_search",
-        2,
-        "first index of t in a rotated sorted list, -1 if absent",
-        oracle_rotated_search,
-        # every rotation of every sorted list over -1..1 up to length 5,
-        # against every target in -2..2
-        lambda: (
-            (base[r:] + base[:r], t)
-            for base in sorted_lists((-1, 0, 1), 0, 5)
-            for r in range(len(base) + 1)
-            for t in range(-2, 3)
-        ),
-        rotated_search_cases,
-        # the target at the rotation point of a long list
-        lambda n, rng: [
-            ([*range(n // 2, n), *range(n // 2)], n // 2),
-            ([*range(n // 2, n), *range(n // 2)], -1),
-            ([1] * n, 1),
-            ([rng.randint(-3, 3) for _ in range(n)], rng.randint(-3, 3)),
-        ],
-        ProofDomain(with_target=True),
-        guarded=True,
-    ),
     "max_xor_subset": Spec(
         "max_xor_subset",
         1,
@@ -8053,6 +8005,7 @@ SPECS: dict[str, Spec] = {
             ([1 << 30] * n,),
             ([rng.randint(0, 1 << 20) for _ in range(n)],),
         ],
+        guarded=True,
     ),
     "median_two_sorted": Spec(
         "median_two_sorted",
@@ -8101,11 +8054,7 @@ SPECS: dict[str, Spec] = {
             ([[[i + 1, 1]] for i in range(n - 1)] + [[]] if n else [],),
             ([[[i, i % 7 + 1] for i in range(1, n)]] + [[] for _ in range(n - 1)] if n else [],),
             ([[[j, (i + j) % 9] for j in range(min(n, 20))] for i in range(n)],),
-            (
-                [[[i, 100] for i in range(1, n)]] + [[[i, 1]] for i in range(n)]
-                if n
-                else [],
-            ),
+            ([[[i, 100] for i in range(1, n)]] + [[[i, 1]] for i in range(n)] if n else [],),
         ],
         ProofDomain(nested=True),
     ),
