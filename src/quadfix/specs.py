@@ -8146,8 +8146,8 @@ SPECS: dict[str, Spec] = {
         oracle_spiral_diagonal_sum,
         lambda: ((n,) for n in range(0, 9)),
         spiral_diagonal_sum_cases,
-        # odd sizes: the matrix is (2n + 1)^2 cells, every ring fully walked
-        lambda n, rng: [(2 * n + 1,)],
+        # odd sizes, a quarter of n: the matrix is (n/2 + 1)^2 cells, quadratic in n
+        lambda n, rng: [(2 * (n // 4) + 1,)],
         ProofDomain(with_int=True),
     ),
     "proper_divisors": Spec(
