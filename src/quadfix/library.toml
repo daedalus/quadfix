@@ -16553,3 +16553,78 @@ def rle_drop_last_decoy(a):
         out.pop()
     return out
 '''
+
+# ---- weighted sums -------------------------------------------------------
+# Every prefix recomputed: sum() of the products below i, for every i.
+
+[[impl]]
+name = "weighted_sums_rescan"
+spec = "weighted_sums"
+decoy = false
+src = '''
+def weighted_sums_rescan(weights, values):
+    return [
+        sum(weights[j] * values[j] for j in range(i + 1)) for i in range(len(weights))
+    ]
+'''
+
+# One multiply-add per item, on exact int/bool only (a subclass may redefine
+# * and +); anything else keeps the sum() rescan.
+
+[[impl]]
+name = "weighted_sums_running"
+spec = "weighted_sums"
+decoy = false
+src = '''
+def weighted_sums_running(weights, values):
+    # exact int/bool only: a subclass may redefine * and +
+    if not all(
+        w.__class__ in (int, bool) and v.__class__ in (int, bool)
+        for w, v in zip(weights, values)
+    ):
+        return [
+            sum(weights[j] * values[j] for j in range(i + 1)) for i in range(len(weights))
+        ]
+    result = []
+    total = 0
+    for i in range(len(weights)):
+        total += weights[i] * values[i]
+        result.append(total)
+    return result
+'''
+
+# Off by one: the emitted prefix ends one item early; ([1], [1]) gives [0], not [1].
+
+[[impl]]
+name = "weighted_sums_exclusive_decoy"
+spec = "weighted_sums"
+decoy = true
+src = '''
+def weighted_sums_exclusive_decoy(weights, values):
+    result = []
+    for i in range(len(weights)):
+        total = 0
+        for j in range(i):
+            total += weights[j] * values[j]
+        result.append(total)
+    return result
+'''
+
+# Running total for any element type: float rounding drifts from sum()
+# (compensated since 3.12); weights [1, 1, 1] over values [1e16, 0.1, -1e16]
+# gives 0.0 at the last prefix, not 0.1.
+
+[[impl]]
+name = "weighted_sums_unguarded_decoy"
+spec = "weighted_sums"
+decoy = true
+min_python = "3.12"  # sum() is a plain running total before: exact there
+src = '''
+def weighted_sums_unguarded_decoy(weights, values):
+    result = []
+    total = 0
+    for i in range(len(weights)):
+        total += weights[i] * values[i]
+        result.append(total)
+    return result
+'''

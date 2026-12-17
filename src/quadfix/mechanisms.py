@@ -215,6 +215,7 @@ SPEC_MECHANISM = {
     "unique_intersection": INDEXED_STATE,
     "valid_parentheses": MONOTONIC,
     "weighted_interval_scheduling": REORDER,
+    "weighted_sums": RUNNING_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
 }

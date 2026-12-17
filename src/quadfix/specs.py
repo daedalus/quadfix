@@ -4100,6 +4100,24 @@ def oracle_multi_pattern_search(s, words):
     )
 
 
+def oracle_weighted_sums(weights, values):
+    # sum of weights[j] * values[j] over every prefix 0..i: [1, 2] and
+    # [3, 4] gives [3, 11]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return [sum(weights[j] * values[j] for j in range(i + 1)) for i in range(len(weights))]
+
+
+def weighted_sums_cases(rng: random.Random) -> list[tuple]:
+    # equal-length pairs (a shorter values list makes the oracle raise)
+    return [
+        tuple(
+            [rng.choice((-10, -1, 0, 3, True, 0.1, 0.7, 1e16)) for _ in range(n)] for _ in range(2)
+        )
+        for n in (rng.randint(0, 30) for _ in range(300))
+    ]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -7353,5 +7371,23 @@ SPECS: dict[str, Spec] = {
         # (n^2 steps) against one running product
         clean_product_worst,
         ProofDomain(nested=True),
+    ),
+    "weighted_sums": Spec(
+        "weighted_sums",
+        2,
+        "sum of weights[i] * values[i] over every prefix 0..i",
+        oracle_weighted_sums,
+        # equal-length pairs: a shorter values list makes the oracle raise
+        lambda: (
+            (w, v)
+            for n in range(4)
+            for w in lists((-1, 1, 0.1, 1e16), n, n)
+            for v in lists((-1, 1, 0.1, 1e16), n, n)
+        ),
+        weighted_sums_cases,
+        # the rescan pays ~n^2/2 products whatever the data; the running pass ~n
+        lambda n, rng: [(s, s) for s in shapes(n, rng)],
+        ProofDomain(with_list=True),
+        guarded=True,
     ),
 }

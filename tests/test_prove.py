@@ -934,6 +934,7 @@ def test_interview_classic_proof_reports_unsupported_not_vacuous(spec, slow, dec
         ("max_width_ramp", "max_width_ramp_pairs", "max_width_ramp_argmin_decoy"),
         ("kth_largest", "kth_largest_remove_max", "kth_largest_distinct_decoy"),
         ("subarray_sums_total", "subarray_sums_total_pairs", "subarray_sums_total_short_decoy"),
+        ("weighted_sums", "weighted_sums_rescan", "weighted_sums_exclusive_decoy"),
     ],
 )
 def test_list_problem_proof_finds_the_decoy_counterexample(spec, slow, decoy):
