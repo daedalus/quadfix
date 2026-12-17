@@ -4150,6 +4150,54 @@ def difference_array_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_k_way_merge(rows):
+    # every element of every sorted row, in one sorted sequence; ties keep
+    # row order then position (sorted() is stable)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sorted([x for row in rows for x in row])
+
+
+def k_way_merge_cases(rng: random.Random) -> list[tuple]:
+    # sorted rows of small ints, bools and floats (comparable, no NaN)
+    return [
+        (
+            [
+                sorted(rng.choice((-3, 0, 1, 2, True, 0.5)) for _ in range(rng.randint(0, 5)))
+                for _ in range(rng.randint(0, 6))
+            ],
+        )
+        for _ in range(300)
+    ]
+
+
+def oracle_sum_over_subsets(weights):
+    # f[mask] = sum of weights[sub] over every sub with sub & mask == sub
+    # (sub a submask of mask): [1, 2, 3, 4] -> [1, 3, 4, 10]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(weights)
+    out = []
+    for mask in range(n):
+        total = 0
+        sub = mask
+        while True:
+            total += weights[sub]
+            if sub == 0:
+                break
+            sub = (sub - 1) & mask
+        out.append(total)
+    return out
+
+
+def sum_over_subsets_cases(rng: random.Random) -> list[tuple]:
+    # lengths 0..20, mixed small ints, bools and floats
+    return [
+        ([rng.choice((-10, -1, 0, 3, True, 0.5, 0.1)) for _ in range(rng.randint(0, 20))],)
+        for _ in range(300)
+    ]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -7460,6 +7508,43 @@ SPECS: dict[str, Spec] = {
             (n, [[0, n, 1]] * n),
             (n, [[i, n, 1] for i in range(n)]),
             (n, [[rng.randint(0, n), n, rng.randint(-3, 3)] for _ in range(n)]),
+        ],
+        guarded=True,
+    ),
+    "k_way_merge": Spec(
+        "k_way_merge",
+        1,
+        "merge k sorted lists into one sorted list",
+        oracle_k_way_merge,
+        # every list of up to 3 sorted rows over a small alphabet
+        lambda: (
+            ([list(row) for row in rows],)
+            for rows in lists(((0,), (1,), (0, 1), (1, 0), (0, 0), ()), 0, 3)
+            if all(list(row) == sorted(row) for row in rows)
+        ),
+        k_way_merge_cases,
+        # k = n rows of one element: the head scan compares every row per output
+        lambda n, rng: [
+            ([[i] for i in range(n)],),
+            ([list(range(n))],),
+            ([[i % 3] * 3 for i in range(max(1, n // 3))],),
+            ([sorted(rng.randint(-5, 5) for _ in range(4)) for _ in range(max(1, n // 4))],),
+        ],
+        ProofDomain(nested=True),
+        guarded=True,
+    ),
+    "sum_over_subsets": Spec(
+        "sum_over_subsets",
+        1,
+        "for every mask, the sum of the entries at its submasks (the subset-sum transform)",
+        oracle_sum_over_subsets,
+        lambda: ((a,) for a in lists((-1, 0, 1), 0, 5)),
+        sum_over_subsets_cases,
+        # one full list: every bit is processed over every mask
+        lambda n, rng: [
+            (list(range(n)),),
+            ([1] * n,),
+            ([rng.randint(-5, 5) for _ in range(n)],),
         ],
         guarded=True,
     ),

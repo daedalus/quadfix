@@ -16766,3 +16766,192 @@ def ranges_offset_decoy(n, updates):
         out.append(running)
     return out
 '''
+
+# ---- merge k sorted lists --------------------------------------------
+# Every output element rescans the k heads: O(k * N).
+[[impl]]
+name = "kway_scan"
+spec = "k_way_merge"
+decoy = false
+src = '''
+def kway_scan(rows):
+    heads = [0] * len(rows)
+    out = []
+    while True:
+        best = None
+        for j, row in enumerate(rows):
+            if heads[j] < len(row) and (
+                best is None or row[heads[j]] < rows[best][heads[best]]
+            ):
+                best = j
+        if best is None:
+            return out
+        out.append(rows[best][heads[best]])
+        heads[best] += 1
+'''
+
+# A heap of (value, row, position), one pop-push per output element: O(N log k).
+# Exact int/bool only: NaN has no total order and the heap's tie order is the
+# row index while sorted() keeps input order, so anything else takes the scan.
+[[impl]]
+name = "kway_heap"
+spec = "k_way_merge"
+decoy = false
+src = '''
+def kway_heap(rows):
+    if not all(type(x) in (int, bool) for row in rows for x in row):
+        heads = [0] * len(rows)
+        out = []
+        while True:
+            best = None
+            for j, row in enumerate(rows):
+                if heads[j] < len(row) and (
+                    best is None or row[heads[j]] < rows[best][heads[best]]
+                ):
+                    best = j
+            if best is None:
+                return out
+            out.append(rows[best][heads[best]])
+            heads[best] += 1
+    heap = [(row[0], j, 0) for j, row in enumerate(rows) if row]
+    heapq.heapify(heap)
+    out = []
+    while heap:
+        x, j, i = heapq.heappop(heap)
+        out.append(x)
+        if i + 1 < len(rows[j]):
+            heapq.heappush(heap, (rows[j][i + 1], j, i + 1))
+    return out
+'''
+
+# Stops as soon as one row is exhausted, dropping the rest
+# ([[0], [1, 2]] gives [0], not [0, 1, 2]).
+[[impl]]
+name = "kway_stop_decoy"
+spec = "k_way_merge"
+decoy = true
+src = '''
+def kway_stop_decoy(rows):
+    if not rows:
+        return []
+    heads = [0] * len(rows)
+    out = []
+    while all(heads[j] < len(rows[j]) for j in range(len(rows))):
+        best = min(range(len(rows)), key=lambda j: (rows[j][heads[j]], j))
+        out.append(rows[best][heads[best]])
+        heads[best] += 1
+    return out
+'''
+
+# An empty row reaches the heap init and raises
+# ([[], [1]] gives IndexError, not [1]).
+[[impl]]
+name = "kway_emptyrow_decoy"
+spec = "k_way_merge"
+decoy = true
+src = '''
+def kway_emptyrow_decoy(rows):
+    heap = [(row[0], j, 0) for j, row in enumerate(rows)]
+    heapq.heapify(heap)
+    out = []
+    while heap:
+        x, j, i = heapq.heappop(heap)
+        out.append(x)
+        if i + 1 < len(rows[j]):
+            heapq.heappush(heap, (rows[j][i + 1], j, i + 1))
+    return out
+'''
+
+# ---- sum over subsets (SOS / zeta transform) ------------------------
+# Every mask enumerates its submasks: O(3^b) for n = 2^b.
+[[impl]]
+name = "sos_submasks"
+spec = "sum_over_subsets"
+decoy = false
+src = '''
+def sos_submasks(a):
+    n = len(a)
+    out = []
+    for mask in range(n):
+        total = 0
+        sub = mask
+        while True:
+            total += a[sub]
+            if sub == 0:
+                break
+            sub = (sub - 1) & mask
+        out.append(total)
+    return out
+'''
+
+# One pass per bit, each mask adds the entry of its partner with the bit
+# cleared: O(b * 2^b). Exact int/bool only: the DP adds in another order and
+# floats round differently; anything else enumerates submasks.
+[[impl]]
+name = "sos_dp"
+spec = "sum_over_subsets"
+decoy = false
+src = '''
+def sos_dp(a):
+    # exact int/bool only: a subclass may redefine +, floats round differently
+    if not all(x.__class__ in (int, bool) for x in a):
+        n = len(a)
+        out = []
+        for mask in range(n):
+            total = 0
+            sub = mask
+            while True:
+                total += a[sub]
+                if sub == 0:
+                    break
+                sub = (sub - 1) & mask
+            out.append(total)
+        return out
+    f = list(a)
+    n = len(f)
+    bit = 1
+    while bit < n:
+        for mask in range(n):
+            if mask & bit:
+                f[mask] += f[mask ^ bit]
+        bit <<= 1
+    return f
+'''
+
+# The update runs from the mask into its submask, so it sums supersets
+# ([0, 1] gives [1, 1], not [0, 1]).
+[[impl]]
+name = "sos_superset_decoy"
+spec = "sum_over_subsets"
+decoy = true
+src = '''
+def sos_superset_decoy(a):
+    f = list(a)
+    n = len(f)
+    bit = 1
+    while bit < n:
+        for mask in range(n):
+            if mask & bit:
+                f[mask ^ bit] += f[mask]
+        bit <<= 1
+    return f
+'''
+
+# Reads the original weights instead of the updated table, so a mask gets
+# one bit of help only ([1, 1, 1, 1] gives [1, 2, 2, 3], not [1, 2, 2, 4]).
+[[impl]]
+name = "sos_original_decoy"
+spec = "sum_over_subsets"
+decoy = true
+src = '''
+def sos_original_decoy(a):
+    f = list(a)
+    n = len(f)
+    bit = 1
+    while bit < n:
+        for mask in range(n):
+            if mask & bit:
+                f[mask] += a[mask ^ bit]
+        bit <<= 1
+    return f
+'''

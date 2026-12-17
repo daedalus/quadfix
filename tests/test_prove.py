@@ -1266,3 +1266,11 @@ def test_weighted_window_sum_proof_is_not_vacuous():
     )
     p = acl.prove_equivalent(lib("wwsum_scan"), lib("wwsum_stale_decoy"), domain, 4)
     assert p.status == "counterexample"
+
+
+def test_k_way_merge_proof_reports_unsupported_not_vacuous():
+    # a list of lists is nested for the prover: never a vacuous equivalence
+    domain = acl.SPECS["k_way_merge"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("kway_scan"), lib("kway_heap"), domain, 5)
+    assert p.status == "unsupported"

@@ -409,6 +409,7 @@ report gives the largest length that was fully proved.
 | `interleave` | components of labels that interleave (`a..b..a..b`), as smallest position | one stack of active extents (library) |
 | `sliding_window_min` | minimum of every window of size `k` | monotonic deque (CEGIS) |
 | `merge_two_sorted_lists` | all elements of two sorted lists, sorted | two pointers (library) |
+| `k_way_merge` | k sorted lists merged into one sorted list | heap of `(value, row, position)`, exact int/bool (library); O(N log k) instead of O(k · N) |
 | `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
 | `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
@@ -625,6 +626,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
   (`[-1, -1, 0], -1` gives `(1, 2)`, not `(0, 2)`).
 - `weighted_window_sum`: the window sum slid before it is subtracted (`[1, 0]`, `k = 1` gives `[1, 1]`, not `[1, 0]`).
 - `difference_array`: the end marker added instead of subtracted (`n = 2`, one update `[0, 1, 1]` gives `[1, 2]`, not `[1, 0]`); the prefix started at `diff[1]`, so the first position loses its increment.
+- `k_way_merge`: the scan stops when one list is exhausted (`[[0], [1, 2]]` gives `[0]`, not `[0, 1, 2]`); an empty row reaches the heap init and raises.
 - `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
   `x + y == t`, and a running float sum drifts from `sum()`. The replacements
   take the fast path for ints only.
