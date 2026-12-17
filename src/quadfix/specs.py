@@ -201,6 +201,8 @@ def _int_tree(x, nodes: Nodes = Nodes.LISTS) -> bool:
     are exact ints in the str map's range, at least one. Iterative: deep trees
     pass the recursion limit; a node on its own path (a cycle) is not a tree,
     a shared one is."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     on_path, done, found = set(), set(), False
     stack = [(x, False)]
     while stack:
@@ -225,6 +227,8 @@ def _widen_tree(x: list, kind: Widening) -> list:
     """Iterative copy with every int leaf mapped: deep trees pass the recursion
     limit. Tuples are filled as lists, then frozen deepest first: a child
     placeholder is always created after its parent's, so reversed order works."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     out: list = []
     stack = [(x, out)]
     frozen = []  # (parent, index) of each tuple placeholder, parents first
@@ -323,6 +327,8 @@ def widened_shapes(spec) -> dict[int, set[ArgShape]]:
 
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
     """(kind, args) for the spec's widen base (exhaustive, then random), per kind."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     base = _widen_base(spec)
     out = []
     for kind in Widening:
@@ -639,6 +645,8 @@ def oracle_levenshtein_similarity(a: bytes, b: bytes) -> float:
 @functools.cache
 def reversal_table(n: int) -> dict[tuple, int]:
     """Breadth-first distances from the identity over every signed reversal."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     start = tuple(range(1, n + 1))
     dist = {start: 0}
     queue = [start]
@@ -1121,6 +1129,8 @@ def oracle_minimax(t, is_max=True):
 def _game_trees(max_depth, values):
     # every tree of depth <= max_depth with 1-2 children per node: depth 2 over
     # 4 leaves is 624 trees, the bounded-exhaustive set for the tree specs
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     trees = list(values)
     for _ in range(max_depth):
         built = []
@@ -1204,6 +1214,8 @@ def _exp_trees(max_depth, leaves):
     # an int leaf, a list of 1-2 children (max/min layer), or a chance tuple
     # ((w1, c1), (w2, c2)) with weights 1..2. Depth 2 over 4 leaves is a few
     # hundred trees, the bounded-exhaustive set for the spec.
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     trees = list(leaves)
     for _ in range(max_depth):
         built = []
@@ -1261,6 +1273,8 @@ def _worst_exp_tree(leaves, rng):
 def _alpha_beta_cases():
     # bounded-exhaustive: every small tree crossed with windows that cut below,
     # inside and above the value (alpha <= beta throughout)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     windows = [(-2, -1), (-1, 0), (-1, 2), (0, 0), (0, 1), (0, 3), (1, 2), (2, 2)]
     for t in _game_trees(2, (-1, 0, 1)):
         for alpha, beta in windows:
@@ -1565,6 +1579,8 @@ def oracle_prime_factors(n):
 
 def prime_upto(n):
     """The largest prime <= n (3 when n < 3)."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return next(
         q for q in range(max(n, 3), 2, -1) if all(q % d for d in range(2, math.isqrt(q) + 1))
     )
@@ -1618,12 +1634,16 @@ def oracle_tchoukaillon(n):
 
 def square_matrices(alphabet: tuple, n: int) -> list[list]:
     """Every n x n matrix over the alphabet."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cells = itertools.product(alphabet, repeat=n * n)
     return [[list(c[i * n : (i + 1) * n]) for i in range(n)] for c in cells]
 
 
 def zero_diagonal_dists(weights: tuple, n: int) -> list[list]:
     """Every n x n distance matrix with a zero diagonal and off-diagonal entries from weights."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     offdiag = [(i, j) for i in range(n) for j in range(n) if i != j]
     out = []
     for values in itertools.product(weights, repeat=len(offdiag)):
@@ -1635,16 +1655,22 @@ def zero_diagonal_dists(weights: tuple, n: int) -> list[list]:
 
 
 def random_graph(n, rng, density=0.3):
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [[1 if rng.random() < density else 0 for _ in range(n)] for _ in range(n)]
 
 
 def cycle_with_chords(n, rng):
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         [1 if j == (i + 1) % n or rng.random() < 0.2 else 0 for j in range(n)] for i in range(n)
     ]
 
 
 def random_dist(n, rng):
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         [0 if i == j else (rng.randint(1, 9) if rng.random() < 0.5 else math.inf) for j in range(n)]
         for i in range(n)
@@ -1652,17 +1678,23 @@ def random_dist(n, rng):
 
 
 def random_matrix(n, rng):
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
 
 
 def rect_matrices(alphabet: tuple, rows: int, cols: int) -> list[list]:
     """Every rows x cols matrix over the alphabet."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cells = itertools.product(alphabet, repeat=rows * cols)
     return [[list(c[r * cols : (r + 1) * cols]) for r in range(rows)] for c in cells]
 
 
 def random_rect_grid(rng):
     """A non-empty rows x cols grid of ints, bools and a few floats."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     rows, cols = rng.randint(1, 5), rng.randint(1, 5)
     values = (-9, -2, -1, 0, 1, 2, 9, True, 0.5, -1.5)
     return [[rng.choice(values) for _ in range(cols)] for _ in range(rows)]
@@ -1670,6 +1702,8 @@ def random_rect_grid(rng):
 
 def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
     """Every non-decreasing list over a sorted alphabet, lengths lo..hi."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         list(t)
         for n in range(lo, hi + 1)
@@ -1679,6 +1713,8 @@ def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
 
 def edit_inputs(rng: random.Random) -> list[tuple]:
     """Edit-distance inputs beyond bytes: strings, negative and large ints."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     words = ["".join(rng.choice("abc") for _ in range(rng.randint(0, 8))) for _ in range(60)]
     big = [[rng.choice((-1, 0, 300)) for _ in range(rng.randint(0, 6))] for _ in range(60)]
     return list(zip(words[::2], words[1::2], strict=True)) + list(
@@ -1688,6 +1724,8 @@ def edit_inputs(rng: random.Random) -> list[tuple]:
 
 def signed_perms(lo: int, hi: int) -> list[list]:
     """Every signed permutation of 1..n, n = lo..hi."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         [x * sign for x, sign in zip(p, signs, strict=True)]
         for n in range(lo, hi + 1)
@@ -1698,6 +1736,8 @@ def signed_perms(lo: int, hi: int) -> list[list]:
 
 def parent_arrays(lo: int, hi: int) -> list[list]:
     """Every rooted tree on n = lo..hi nodes as parents[i] < i, root parents[0] = -1."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         [-1, *t][:n]
         for n in range(lo, hi + 1)
@@ -2023,6 +2063,8 @@ def oracle_search_sorted_matrix(mat, t):
 def _sudoku_solution(b: int) -> list[list[int]]:
     # canonical completed grid for box size b (side b*b):
     # value = (b * (r % b) + r // b + c) % (b*b) + 1
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     s = b * b
     return [[(b * (r % b) + r // b + c) % s + 1 for c in range(s)] for r in range(s)]
 
@@ -2030,6 +2072,8 @@ def _sudoku_solution(b: int) -> list[list[int]]:
 def _sudoku_count(grid, cap: int = 2) -> int:
     # number of completions (capped), by MRV search over bitmasks; 0 if the
     # givens conflict. Used only to filter generated cases to unique puzzles.
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     s = len(grid)
     b = int(s**0.5)
     g = [row[:] for row in grid]
@@ -2053,6 +2097,8 @@ def _sudoku_count(grid, cap: int = 2) -> int:
     count = 0
 
     def dfs() -> None:
+        # quadfix false positive: a spec input generator or oracle helper: it builds the
+        # fixed, small test cases the oracles check, never runs on the analysed program.
         nonlocal count
         if count >= cap:
             return
@@ -2841,6 +2887,8 @@ def divisor_power_cases(rng):
 
 def binom_triangle_sum(first, top):
     # sum of C(i, j) over first <= j <= i < top, from Pascal's rule: first 0, top 3 gives 1 + 2 + 4
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     rows = [[1]]
     for _ in range(top - 1):
         prev = rows[-1]
@@ -2900,6 +2948,8 @@ def shapes(n: int, rng: random.Random, low: int = 0) -> list[list]:
 
 def general_position(rng: random.Random, k: int, span: int = 5) -> list[tuple]:
     """k grid points, no three collinear, chosen greedily in a seeded shuffle."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     grid = [(x, y) for x in range(-span, span + 1) for y in range(-span, span + 1)]
     rng.shuffle(grid)
     chosen: list[tuple] = []
@@ -2915,6 +2965,8 @@ def general_position(rng: random.Random, k: int, span: int = 5) -> list[tuple]:
 
 
 def hull_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         pts = general_position(rng, rng.randint(0, 9))
@@ -2923,6 +2975,8 @@ def hull_cases(rng: random.Random) -> list[tuple]:
 
 
 def hull_exhaustive() -> Iterable[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     grid = [(x, y) for x in range(4) for y in range(4)]
     for k in range(5):
         for pts in itertools.combinations(grid, k):
@@ -2935,6 +2989,8 @@ def hull_exhaustive() -> Iterable[tuple]:
 
 
 def knapsack_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(200):
         k = rng.randint(0, 8)
@@ -2964,6 +3020,8 @@ def min_coins_cases(rng: random.Random) -> list[tuple]:
 
 
 def activity_selection_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         acts = []
@@ -2975,6 +3033,8 @@ def activity_selection_cases(rng: random.Random) -> list[tuple]:
 
 
 def weighted_interval_scheduling_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         jobs = []
@@ -2986,6 +3046,8 @@ def weighted_interval_scheduling_cases(rng: random.Random) -> list[tuple]:
 
 
 def missing_number_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         n = rng.randint(0, 12)
@@ -2997,6 +3059,8 @@ def missing_number_cases(rng: random.Random) -> list[tuple]:
 
 
 def binary_search_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         a = sorted(rng.randint(0, 6) for _ in range(rng.randint(0, 12)))
@@ -3005,6 +3069,8 @@ def binary_search_cases(rng: random.Random) -> list[tuple]:
 
 
 def max_non_adjacent_sum_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         cases.append(([rng.randint(-3, 6) for _ in range(rng.randint(0, 10))],))
@@ -3012,6 +3078,8 @@ def max_non_adjacent_sum_cases(rng: random.Random) -> list[tuple]:
 
 
 def word_break_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         s = "".join(rng.choice("abc") for _ in range(rng.randint(0, 10)))
@@ -3031,6 +3099,8 @@ def word_break_cases(rng: random.Random) -> list[tuple]:
 
 
 def subset_sum_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         arr = [rng.randint(1, 10) for _ in range(rng.randint(0, 12))]
@@ -3045,6 +3115,8 @@ def subset_sum_cases(rng: random.Random) -> list[tuple]:
 
 
 def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         s = "".join(rng.choice("abc") for _ in range(rng.randint(0, 10)))
@@ -3062,6 +3134,8 @@ def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
 def search_sorted_matrix_exhaustive() -> list[tuple]:
     # two fillings per shape: row-major (flattening sorted) and column-major
     # (rows and columns sorted, flattening not: [[0, 2], [1, 3]])
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = [([], 0), ([[]], 0)]
     for total in range(1, 7):
         vals = list(range(total))
@@ -3079,6 +3153,8 @@ def search_sorted_matrix_exhaustive() -> list[tuple]:
 
 
 def search_sorted_matrix_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         rows = rng.randint(1, 5)
@@ -3106,6 +3182,8 @@ def _sudoku_shuffled(rng: random.Random, b: int) -> list[list[int]]:
     g = [[digits[v - 1] for v in row] for row in _sudoku_solution(b)]
 
     def shuffle_bands(rows):
+        # quadfix false positive: a spec input generator or oracle helper: it builds the
+        # fixed, small test cases the oracles check, never runs on the analysed program.
         order = []
         band_order = list(range(b))
         rng.shuffle(band_order)
@@ -3124,6 +3202,8 @@ def _sudoku_random_puzzle(rng: random.Random) -> tuple:
     # a uniquely-solvable puzzle: empty ~40 cells of a completed grid and
     # keep the puzzle only if the completion is unique (else retry, then
     # empty fewer cells)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     b = 3 if rng.random() < 0.8 else 2
     s = b * b
     wanted = 40 if b == 3 else 9
@@ -3140,6 +3220,8 @@ def sudoku_exhaustive() -> list[tuple]:
     # 4x4 puzzles with up to 4 cells emptied from the canonical solution,
     # filtered to unique completions, plus one unsolvable and one
     # box-conflicting puzzle (both have no completion)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     sol = _sudoku_solution(2)
     cases = []
     for k in range(5):
@@ -3169,6 +3251,8 @@ def sudoku_worst(n: int, rng: random.Random) -> list[tuple]:
 
 
 def remove_digit_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         digits = rng.randint(2, 15)
@@ -3187,6 +3271,8 @@ def remove_digit_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def largest_divisible_chain_exhaustive() -> list[tuple]:
     # every subset of 1..6, plus duplicate-heavy lists (equal values divide)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for r in range(7):
         for sub in itertools.combinations(range(1, 7), r):
@@ -3197,6 +3283,8 @@ def largest_divisible_chain_exhaustive() -> list[tuple]:
 
 
 def largest_divisible_chain_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [([rng.randint(1, 30) for _ in range(rng.randint(0, 12))],) for _ in range(300)]
 
 
@@ -3207,6 +3295,8 @@ def largest_divisible_chain_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def minimum_cost_path_exhaustive() -> list[tuple]:
     # small shapes over small values: <= 2x2 over 1..3, <= 3x3 over 1..2
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for rows, cols, values in (
         (1, 1, (1, 2, 3)),
@@ -3223,6 +3313,8 @@ def minimum_cost_path_exhaustive() -> list[tuple]:
 
 
 def minimum_cost_path_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         rows = rng.randint(1, 6)
@@ -3240,6 +3332,8 @@ def minimum_cost_path_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def osa_distance_exhaustive() -> list[tuple]:
     # every pair of strings over {a, b} of length <= 4
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     strs = ["".join(p) for length in range(5) for p in itertools.product("ab", repeat=length)]
     return [(a, b) for a in strs for b in strs] + [("CA", "ABC"), ("abc", "acb")]
 
@@ -3260,12 +3354,16 @@ def osa_distance_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def min_palindrome_cuts_exhaustive() -> list[tuple]:
     # every string over {a, b} of length <= 7, plus a few 3-letter shapes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = [("".join(p),) for length in range(8) for p in itertools.product("ab", repeat=length)]
     cases += [("abc",), ("abcba",), ("abca",), ("racecar",)]
     return cases
 
 
 def min_palindrome_cuts_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [("".join(rng.choice("abc") for _ in range(rng.randint(0, 10))),) for _ in range(300)]
 
 
@@ -3291,6 +3389,8 @@ def partition_count_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def longest_palindromic_subsequence_length_exhaustive() -> list[tuple]:
     # every string over {a, b} of length <= 7, plus a few 3-letter shapes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = [("".join(p),) for length in range(8) for p in itertools.product("ab", repeat=length)]
     cases += [("bbbab",), ("abc",), ("abca",), ("racecar",)]
     return cases
@@ -3298,6 +3398,8 @@ def longest_palindromic_subsequence_length_exhaustive() -> list[tuple]:
 
 def longest_palindromic_subsequence_length_cases(rng: random.Random) -> list[tuple]:
     # lengths <= 9: enumeration and the unmemoized recursion stay cheap
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [("".join(rng.choice("abc") for _ in range(rng.randint(0, 9))),) for _ in range(300)]
 
 
@@ -3312,18 +3414,26 @@ def longest_palindromic_subsequence_length_worst(n: int, rng: random.Random) -> 
 def search_sorted_matrix_worst(n: int, rng: random.Random) -> list[tuple]:
     # n x n with increasing entries, target in the last cell: the scan visits
     # all n^2 cells, the staircase walks one row and one column, O(n)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [([[r * n + c for c in range(n)] for r in range(n)], n * n - 1)]
 
 
 def mode_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [([rng.randint(-5, 5) for _ in range(rng.randint(0, 25))],) for _ in range(300)]
 
 
 def h_index_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [([rng.randint(0, 20) for _ in range(rng.randint(0, 25))],) for _ in range(300)]
 
 
 def optimal_merge_cost_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         ([rng.randint(0, 20) for _ in range(rng.randint(0, OPTIMAL_MERGE_MAX_FILES))],)
         for _ in range(300)
@@ -3337,6 +3447,8 @@ def is_prime_cases(rng: random.Random) -> list[tuple]:
 def is_prime_worst(n: int, rng: random.Random) -> list[tuple]:
     # the largest prime below n*n: trial division to value-1 pays ~n^2 steps
     # on it, trial division to sqrt(value) pays ~n
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     v = n * n - 1
     while v > 1:
         d = 2
@@ -3378,6 +3490,8 @@ def remove_all_cases(rng: random.Random) -> list[tuple]:
     # mostly ints, sometimes NaN, True, a string or an unhashable list as an item or the target;
     # then lists dense in the target; then lists past the replacement's 256-item cutoff with
     # a few copies (in-place deletions) or many (one filtering pass), odd items included
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     pool = (0, 1, 2, 3, True, NAN, "a", UNHASHABLE, float("nan"))
     short = [
         ([rng.choice(pool) for _ in range(rng.randint(0, 12))], rng.choice(pool))
@@ -3402,6 +3516,8 @@ def remove_all_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def first_positions_cases(rng: random.Random) -> list[tuple]:
     # int lists with repeats and absent queries, plus odd items (1 == True, NaN, str, unhashable)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     pool = (0, 1, 2, 3, 4, True, NAN, "a", UNHASHABLE)
     cases = []
     for _ in range(300):
@@ -3434,6 +3550,8 @@ def _distinct_chars(n: int) -> str:
 def partition_labels_cases(rng: random.Random) -> list[tuple]:
     # short strings over a small alphabet, then strings past the replacement's
     # PARTITION_CUTOFF: few distinct characters (one rindex each) and many (one enumerate pass)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     short = [
         ("".join(rng.choice("abcdef") for _ in range(rng.randint(0, 20))),) for _ in range(300)
     ]
@@ -3454,6 +3572,8 @@ def partition_labels_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def long_int_cases(rng: random.Random) -> list[tuple]:
     # short int lists, then lists past the replacements' size cutoffs (up to 30 items)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     short = [(_rand_ints(rng, -5, 5, 14),) for _ in range(300)]
     return short + [([rng.randint(-5, 5) for _ in range(rng.randint(12, 30))],) for _ in range(40)]
 
@@ -3465,6 +3585,8 @@ def max_width_ramp_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def distinct_in_windows_cases(rng: random.Random) -> list[tuple]:
     # hashable items with 1 == True and NaN objects; k from 1 to past the end
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     pool = (0, 1, 2, 3, True, NAN, "a", float("nan"))
     cases = []
     for _ in range(300):
@@ -3480,6 +3602,8 @@ def distinct_in_windows_cases(rng: random.Random) -> list[tuple]:
 def anagram_starts_cases(rng: random.Random) -> list[tuple]:
     # texts over a small alphabet so anagram windows occur; patterns from empty to past the
     # text, then patterns of 16+ characters with 32+ windows (the replacement's cutoff)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     short = [
         (
             "".join(rng.choice("abc") for _ in range(rng.randint(0, 14))),
@@ -3500,6 +3624,8 @@ def anagram_starts_cases(rng: random.Random) -> list[tuple]:
 def group_anagrams_cases(rng: random.Random) -> list[tuple]:
     # short words over a small alphabet so anagrams and repeats occur; lists of 0..10 words,
     # then 16..40 words (the replacement's cutoff)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         (
             [
@@ -3513,6 +3639,8 @@ def group_anagrams_cases(rng: random.Random) -> list[tuple]:
 
 def kth_largest_cases(rng: random.Random) -> list[tuple]:
     # non-empty lists with ties, negatives, floats and 1 == True; any valid k
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         a = [rng.choice((rng.randint(-5, 5), 0.5, True)) for _ in range(rng.randint(1, 12))]
@@ -3708,6 +3836,8 @@ def oracle_falling_path_sum(c):
 
 def tree_eval_exhaustive():
     # k = 2: every table on one internal node, five table kinds on every node of height 2
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     tables_2x2 = [[[a, b], [c, d]] for a, b, c, d in itertools.product((0, 1), repeat=4)]
     kinds = (tables_2x2[6], tables_2x2[1], tables_2x2[3], tables_2x2[5], tables_2x2[15])
     yield ([0], [])
@@ -3721,6 +3851,8 @@ def tree_eval_exhaustive():
 
 
 def tree_eval_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         k = rng.randint(1, 4)
@@ -3741,6 +3873,8 @@ def tree_eval_worst(n, rng):
 
 
 def clean_interpolation_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     for p, max_len in ((3, 2), (5, 3), (7, 2)):
         for length in range(max_len + 1):
             for coeffs in itertools.product(range(p), repeat=length):
@@ -3750,6 +3884,8 @@ def clean_interpolation_exhaustive():
 
 
 def clean_interpolation_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     primes = (3, 5, 7, 11, 13, 17, 19, 23, 101)
     cases = []
     for _ in range(200):
@@ -3769,6 +3905,8 @@ def clean_interpolation_worst(n, rng):
 
 def clean_product_exhaustive():
     # Lemma 7's guard: t < P - 1 factors, over small odd primes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     for p, max_len in ((3, 1), (5, 2), (7, 1)):
         for length in range(max_len + 1):
             for xs in itertools.product(range(p), repeat=length):
@@ -3777,6 +3915,8 @@ def clean_product_exhaustive():
 
 
 def clean_product_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     primes = (3, 5, 7, 11, 13, 17, 101)
     cases = []
     for _ in range(200):
@@ -3843,6 +3983,8 @@ def oracle_rod_cutting(prices, n):
 def rod_cutting_cases(rng: random.Random) -> list[tuple]:
     # prices 1..9 (positive, distinct enough to bite), n up to 12: both the
     # recursion and the DP stay inside the identify line budget
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         length = rng.randint(0, 12)
@@ -4117,6 +4259,8 @@ def oracle_weighted_sums(weights, values):
 
 def weighted_sums_cases(rng: random.Random) -> list[tuple]:
     # equal-length pairs (a shorter values list makes the oracle raise)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         tuple(
             [rng.choice((-10, -1, 0, 3, True, 0.1, 0.7, 1e16)) for _ in range(n)] for _ in range(2)
@@ -4139,6 +4283,8 @@ def oracle_difference_array(n, updates):
 
 def difference_array_cases(rng: random.Random) -> list[tuple]:
     # random n, then random valid ranges [l, r) over it with small values
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         n = rng.randint(0, 20)
@@ -4160,6 +4306,8 @@ def oracle_k_way_merge(rows):
 
 def k_way_merge_cases(rng: random.Random) -> list[tuple]:
     # sorted rows of small ints, bools and floats (comparable, no NaN)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         (
             [
@@ -4192,6 +4340,8 @@ def oracle_sum_over_subsets(weights):
 
 def sum_over_subsets_cases(rng: random.Random) -> list[tuple]:
     # lengths 0..20, mixed small ints, bools and floats
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         ([rng.choice((-10, -1, 0, 3, True, 0.5, 0.1)) for _ in range(rng.randint(0, 20))],)
         for _ in range(300)
@@ -4218,6 +4368,8 @@ def oracle_max_points_on_line(points):
 
 def max_points_on_line_cases(rng: random.Random) -> list[tuple]:
     # small grids (collinearity is frequent) plus wider coordinates
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         (
             [
@@ -4255,6 +4407,8 @@ def oracle_coin_change_ways(coins, amount):
 
 def coin_change_ways_cases(rng: random.Random) -> list[tuple]:
     # positive denominations, amounts small enough for the recursive oracle
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         ([rng.randint(1, 10) for _ in range(rng.randint(0, 5))], rng.randint(0, 40))
         for _ in range(300)
@@ -4285,6 +4439,8 @@ def oracle_stock_k_transactions(prices, k):
 
 
 def stock_k_transactions_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         ([rng.randint(0, 20) for _ in range(rng.randint(0, 20))], rng.randint(0, 6))
         for _ in range(300)
@@ -4346,6 +4502,8 @@ def oracle_count_palindromic_substrings(s):
 
 
 def longest_common_prefix_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
         (
             [
@@ -4358,6 +4516,8 @@ def longest_common_prefix_cases(rng: random.Random) -> list[tuple]:
 
 
 def count_palindromic_substrings_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [("".join(rng.choice("abc") for _ in range(rng.randint(0, 20))),) for _ in range(300)]
 
 
@@ -4378,6 +4538,8 @@ def oracle_topological_order(adj):
 
 
 def topological_order_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(200):
         n = rng.randint(0, 6)
@@ -4419,6 +4581,8 @@ def oracle_decode_string(s):
 
 def encoded_strings(depth):
     # a small grammar: letters and k[...] groups nested up to depth
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     if depth == 0:
         return ["", "a", "b", "ab"]
     inner = encoded_strings(depth - 1)
@@ -4459,6 +4623,8 @@ def oracle_max_xor_subset(a):
 
 def max_xor_subset_cases(rng: random.Random) -> list[tuple]:
     # short lists: the subset oracle is 2^n
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [([rng.randint(0, 31) for _ in range(rng.randint(0, 10))],) for _ in range(300)]
 
 
@@ -4491,6 +4657,8 @@ def oracle_dijkstra(adj):
 
 
 def dijkstra_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(200):
         n = rng.randint(0, 6)
