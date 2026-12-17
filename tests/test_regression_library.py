@@ -425,6 +425,16 @@ HAND = [
     ("sum_over_subsets", ([1, 2, 3, 4],), [1, 3, 4, 10]),
     ("max_points_on_line", ([(0, 0), (1, 1), (2, 2), (0, 1)],), 3),
     ("coin_change_ways", ([1, 2, 5], 5), 4),
+    ("stock_k_transactions", ([1, 4, 2, 5], 2), 6),
+    ("min_jumps", ([2, 3, 0, 0],), 2),
+    ("longest_common_prefix", (["abc", "abd", "ab"],), "ab"),
+    ("count_palindromic_substrings", ("abba",), 6),
+    ("topological_order", ([[1, 2], [], []],), [0, 1, 2]),
+    ("decode_string", ("3[a]2[bc]",), "aaabcbc"),
+    ("rotated_search", ([4, 5, 6, 7, 0, 1, 2], 0), 4),
+    ("max_xor_subset", ([3, 5],), 6),
+    ("median_two_sorted", ([1, 3], [2]), 2),
+    ("dijkstra", ([[[1, 10], [2, 1]], [[2, 1]], []],), [0, 2, 1]),
 ]
 
 

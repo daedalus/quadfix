@@ -1298,3 +1298,49 @@ def test_coin_change_ways_proof_reports_unsupported_not_vacuous():
     assert domain.with_target
     p = acl.prove_equivalent(lib("coinways_recursive"), lib("coinways_dp"), domain, 4)
     assert p.status == "unsupported"
+
+
+def test_stock_k_transactions_proof_is_not_vacuous():
+    domain = acl.SPECS["stock_k_transactions"].proof_domain
+    assert acl.prove_equivalent(lib("stock_table"), lib("stock_rolling"), domain, 4).status == (
+        "proved"
+    )
+    p = acl.prove_equivalent(lib("stock_table"), lib("stock_reuse_decoy"), domain, 4)
+    assert p.status == "counterexample"
+
+
+def test_min_jumps_proof_is_not_vacuous():
+    domain = acl.SPECS["min_jumps"].proof_domain
+    assert acl.prove_equivalent(lib("jumps_dp"), lib("jumps_greedy"), domain, 4).status == "proved"
+    p = acl.prove_equivalent(lib("jumps_dp"), lib("jumps_off_by_one_decoy"), domain, 4)
+    assert p.status == "counterexample"
+
+
+def test_longest_common_prefix_proof_reports_unsupported_not_vacuous():
+    # strings are not reachable by integer lists: without the nested flag the
+    # prover would prove a vacuous TypeError equivalence
+    domain = acl.SPECS["longest_common_prefix"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("lcp_rescan"), lib("lcp_minmax"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_count_palindromic_substrings_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["count_palindromic_substrings"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("pal_all_slices"), lib("pal_count_manacher"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_topological_order_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["topological_order"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("topo_scan"), lib("topo_heap"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_decode_string_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["decode_string"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("decode_rescan"), lib("decode_stack"), domain, 4)
+    assert p.status == "unsupported"

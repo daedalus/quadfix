@@ -446,6 +446,7 @@ report gives the largest length that was fully proved.
 | `convolution` | sum of `f(n - m) * g(m)` over `-M <= m <= M`, 0 when `M < 0` | the definition; linear, no asymptotic gain (library) |
 | `convolution_delta` | `(f * g)(n + 1) - (f * g)(n)` over the same window | one fused sum of differences, about 1.3x two convolutions (library) |
 | `max_profit` | best `a[j] - a[i]` over `i < j`, floored at 0 | running minimum, ints only (library) |
+| `stock_k_transactions` | best profit with at most `k` buy-then-sell rounds, one share at a time | one column at a time with the best buy as a running maximum, exact int/bool (library); O(k · n) instead of O(k · n²) |
 | `max_subarray` | largest sum of a non-empty contiguous run, 0 for the empty list | Kadane, ints only (library) |
 | `subarray_sum_k` | number of non-empty contiguous runs summing to `k` | prefix-sum dict, ints only (library) |
 | `pair_count_diff` | number of pairs `i < j` with `a[j] - a[i] == k` | counts of earlier values, ints only (library) |
@@ -456,6 +457,7 @@ report gives the largest length that was fully proved.
 | `min_pair_diff` | smallest `abs(a[j] - a[i])` over `i < j`, `None` without a pair | sort, then neighbours, ints only (library); O(n log n) |
 | `substring_all` | every start of a pattern in a text, overlapping matches, the empty pattern at every position | Z-function over `pat + sentinel + text`, `str` only, timed (library); O(n + m), see the note below; the Rabin-Karp rolling hash `substr_rolling` is a second linear library impl |
 | `longest_palindrome` | length of the longest palindromic substring | Manacher (library); O(n) |
+| `count_palindromic_substrings` | number of palindromic substrings, occurrences counted | Manacher radii summed, `str` only (library); O(n) instead of O(n²) |
 | `z_array` | for each position, the length of the longest prefix of the text matching there, 0 at position 0 | Z-function with a capped mirror seed (library); O(n) |
 | `prefix_function` | for each prefix, the length of its longest proper border (pi[0] = 0) | KMP border automaton (library); O(n) |
 | `palindrome_radii` | odd/even palindrome radii per centre (Manacher d1/d2 counts) | Manacher (library); O(n) |
@@ -479,10 +481,12 @@ report gives the largest length that was fully proved.
 | `lcp_array` | lengths of the longest common prefixes of adjacent suffix-array neighbours of `s` | Kasai: walk the suffixes in text order, carry `h` minus one per step (library); O(n) |
 | `longest_repeating_substring` | the longest substring of `s` occurring at least twice (overlaps allowed), the lexicographically smallest on ties | the first maximum of the Kasai lcp array (library); O(n) |
 | `longest_common_substring` | the longest string occurring in both `a` and `b`, the lexicographically smallest on ties | the suffix automaton of `a`, `b` streamed through it (library); O(len(a) + len(b)) |
+| `longest_common_prefix` | the longest prefix shared by every word | min and max word compared once (library); O(total length) with the scan in C |
 | `wildcard_match` | whether `p` matches all of `s`, with `?` standing for one character and `*` for any run including the empty one | two pointers with the last star remembered, on a mismatch the star eats one more character (library); linear outside pathological backtracking |
 | `burrows_wheeler_transform` | the last column of the rotation matrix of `s`: the rotations sorted, ties (periodic `s`) by rotation start index | prefix doubling over the rotations: re-rank by `(rank[i], rank[(i + k) mod n])`, the ranked length doubles per round (library); O(n log^2 n) |
 | `inverse_burrows_wheeler_transform` | the smallest rotation of the string whose BWT is `t` (the inverse of `burrows_wheeler_transform`, canonical up to rotation) | LF mapping with a counting-sort walk from row 0 (library); O(n) instead of O(n^2 log n) |
 | `run_length_encode` | `[[count, value], ...]` runs of equal adjacent values | one pass, extending the open run (library); O(n) instead of O(n^2) on one long run |
+| `decode_string` | `k[encoded]` groups decoded, nested, multi-digit `k` | one stack pass of (prefix, count) (library); O(n + output) instead of O(n²) slicing |
 | `multi_pattern_search` | every occurrence of every distinct non-empty pattern of `words` in `s`, as (start, pattern) pairs sorted by start then pattern | Aho-Corasick: the patterns a goto trie, the BFS fail links, one pass emits the output chains (library); O(n + total pattern length + hits log hits) |
 | `median_pairwise_product` | the median of all n² ordered-pair products `a[i] * a[j]` (i = j included, both orders; items >= 0, non-empty), the upper middle when n² is even | binary search on the value, the pairs below it counted by two pointers over the sorted list (library); O(n log n + n log V) |
 | `hybrid_integer_count` | the number of `p^q * q^p <= n` over primes `p < q` (Euler 800's `C(n)`: `C(800) = 2`) | sieve of the primes up to `bit_length(n)`, then two pointers on `q*log(p) + p*log(q) <= log(n)` with the boundary re-checked on the exact integers (library); O(n log log n) |
@@ -561,6 +565,7 @@ report gives the largest length that was fully proved.
 | `longest_prime_run_sum` | the sum of the first longest run of consecutive items (items >= 0) with a prime total <= L, none if no run qualifies (Euler 50) | one running total per start, the early break when it passes L, primality by trial division only when the run would improve (library); O(n^2) on the clock instead of O(n^3) |
 | `primes_upto` | every prime `p <= n`, ascending | sieve of Eratosthenes on a `bytearray`, trial division below 16, timed (library); O(n log log n) |
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
+| `topological_order` | lexicographically smallest topological order of a DAG, `[]` if cyclic | Kahn with a heap, exact int adjacency lists (library); O((n + m) log n) instead of O(n²) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
 | `matrix_multiply` | `A * B` for square integer matrices | columns of `B` once, then `sum(map(mul, row, col))` per cell, int matrices of 6 or more rows only, timed (library); still O(n^3), a constant factor |
 | `max_subarray_ninf` | largest sum of a non-empty contiguous run, `-inf` for `[]` (`max_subarray` returns 0) | Kadane on exact ints (library); O(n) |
@@ -609,6 +614,7 @@ report gives the largest length that was fully proved.
 | `rotate_array` | the list rotated right by `k` places (left when `k < 0`), returned as a new list | three reverses of `k % n`: whole, first `k`, rest (library); O(n), an in-place `a[:] = ...` form is not matched |
 | `merge_intervals` | closed `[start, end]` intervals fused where they share a point (touching fuses), ordered by start | sort, then one scan (library); O(n log n), intervals as lists |
 | `jump_game` | can the last index be reached from index 0 with jumps of at most `a[i]` | greedy farthest reach, exact ints (library); O(n) |
+| `min_jumps` | fewest jumps from 0 to the last index (`a[i]` = farthest jump), −1 if unreachable | level scan with the farthest reach per level, exact ints (library); O(n) instead of O(n²) |
 | `longest_unique` | length of the longest substring without a repeated character | sliding window with the last index of each character, `str` only (library); O(n) |
 | `container_water` | largest `min(h[i], h[j]) * (j - i)` over `i < j`, heights `>= 0` | two pointers, the shorter wall moves in, exact ints (library); O(n) |
 | `power_swap_pairs` | the number of pairs `1 <= x < y <= n` with `x ** y` congruent to `y ** x` modulo `n` | the list `y ** x` for the `y` above `x` advances one exponent per `x` and the row `x ** y` is walked by one multiplication, `n >= 32` only, exact ints, timed (library); still O(n^2) steps, a constant factor (3-4x) with O(n) memory; `--run` rewrites only when the measured growth differs, which it usually does not |
@@ -633,6 +639,12 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `sum_over_subsets`: the update runs from the mask into its submask (`[0, 1]` gives `[1, 1]`, not `[0, 1]`); the original weights are read instead of the updated table (`[1, 1, 1, 1]` gives `[1, 2, 2, 3]`, not `[1, 2, 2, 4]`).
 - `max_points_on_line`: the raw difference is the slope key (`[(0, 0), (1, 1), (2, 2)]` gives 2, not 3); duplicates of the anchor are skipped instead of carried to every slope (`[(0, 0), (0, 0), (1, 0)]` gives 2, not 3).
 - `coin_change_ways`: amount outer, coins inner counts permutations (`[1, 2]`, 3 gives 3, not 2); the empty combination is never seeded (every amount gives 0).
+- `stock_k_transactions`: `k` is ignored and every rising segment summed (`[1, 4, 2, 5]`, `k = 1` gives 6, not 4); the transaction column is read at the current day, so one rise is counted twice (`[1, 2, 3]`, `k = 2` gives 4, not 2).
+- `min_jumps`: always takes the farthest single jump, with no level tracking (`[2, 3, 0, 0]` lands on index 2 and is stuck: −1, not 2); the last index starts a level of its own (`[1, 1]` gives 2, not 1).
+- `longest_common_prefix`: the shortest word alone is not a common prefix (`["ab", "ac", "abc"]` gives `"ab"`, not `"a"`); the minimum alone can be longer than the common prefix (`["ab", "ac"]` gives `"ab"`, not `"a"`).
+- `count_palindromic_substrings`: distinct palindromes counted once (`"aaa"` gives 3, not 6); even centres forgotten (`"aa"` gives 2, not 3).
+- `topological_order`: a LIFO stack gives a valid but not the smallest order (`[[1, 2], [], []]` gives `[0, 2, 1]`); no cycle check, a cyclic graph still yields every node (`[[1], [0]]` gives `[0, 1]`, but a cycle has no order).
+- `decode_string`: each digit replaces the number instead of extending it (`12[a]` gives 2 a's); the count is not reset when a group opens (`2[a]3[b]` makes 23 b's).
 - `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
   `x + y == t`, and a running float sum drifts from `sum()`. The replacements
   take the fast path for ints only.

@@ -4261,6 +4261,272 @@ def coin_change_ways_cases(rng: random.Random) -> list[tuple]:
     ]
 
 
+def oracle_stock_k_transactions(prices, k):
+    # best profit with at most k buy-then-sell rounds, one share at a time:
+    # each day skip it, buy (flat, rounds left) or sell (holding)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(prices)
+    if k <= 0 or n < 2:
+        return 0
+
+    @functools.cache
+    def go(i, left, held):
+        if i == n:
+            return 0 if not held else -float("inf")  # no selling after the end
+        best = go(i + 1, left, held)  # skip the day
+        if held:
+            best = max(best, prices[i] + go(i + 1, left - 1, False))
+        elif left > 0:
+            best = max(best, -prices[i] + go(i + 1, left, True))
+        return best
+
+    return go(0, k, False)
+
+
+def stock_k_transactions_cases(rng: random.Random) -> list[tuple]:
+    return [
+        ([rng.randint(0, 20) for _ in range(rng.randint(0, 20))], rng.randint(0, 6))
+        for _ in range(300)
+    ]
+
+
+def oracle_min_jumps(a):
+    # fewest jumps from index 0 to n - 1, a[i] the farthest jump from i, by
+    # BFS whose levels are the jump counts; -1 when unreachable, 0 below 2 positions
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(a)
+    dist = [-1] * n
+    if n:
+        dist[0] = 0
+    queue = [0] if n else []
+    for i in queue:
+        for j in range(i + 1, min(n, i + a[i] + 1)):
+            if dist[j] < 0:
+                dist[j] = dist[i] + 1
+                queue.append(j)
+    return dist[n - 1] if n else 0
+
+
+def oracle_longest_common_prefix(words):
+    # the longest prefix shared by every word: pairwise narrowing, "" for none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if not words:
+        return ""
+    prefix = words[0]
+    for w in words[1:]:
+        k = 0
+        while k < len(prefix) and k < len(w) and prefix[k] == w[k]:
+            k += 1
+        prefix = prefix[:k]
+    return prefix
+
+
+def oracle_count_palindromic_substrings(s):
+    # palindromic substrings, occurrences: every centre expanded outwards
+    # ("aaa" -> 6: a, a, a, aa, aa, aaa)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    total = 0
+    n = len(s)
+    for c in range(n):
+        lo, hi = c, c
+        while lo >= 0 and hi < n and s[lo] == s[hi]:
+            total += 1
+            lo -= 1
+            hi += 1
+        lo, hi = c - 1, c
+        while lo >= 0 and hi < n and s[lo] == s[hi]:
+            total += 1
+            lo -= 1
+            hi += 1
+    return total
+
+
+def longest_common_prefix_cases(rng: random.Random) -> list[tuple]:
+    return [
+        (
+            [
+                "".join(rng.choice("ab") for _ in range(rng.randint(0, 3)))
+                for _ in range(rng.randint(0, 5))
+            ],
+        )
+        for _ in range(300)
+    ]
+
+
+def count_palindromic_substrings_cases(rng: random.Random) -> list[tuple]:
+    return [("".join(rng.choice("abc") for _ in range(rng.randint(0, 20))),) for _ in range(300)]
+
+
+def oracle_topological_order(adj):
+    # the lexicographically smallest order with every edge u -> v forward is the
+    # smallest valid permutation; a cyclic graph has none
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    best = None
+    for perm in itertools.permutations(range(n)):
+        pos = [0] * n
+        for i, v in enumerate(perm):
+            pos[v] = i
+        if all(pos[u] < pos[v] for u in range(n) for v in adj[u]) and (
+            best is None or perm < best
+        ):
+            best = perm
+    return list(best) if best is not None else []
+
+
+def topological_order_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(200):
+        n = rng.randint(0, 6)
+        adj = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(n):
+                if rng.random() < 0.25:
+                    adj[u].append(v)
+        cases.append((adj,))
+    return cases
+
+
+def oracle_decode_string(s):
+    # k[encoded] repeats encoded k times, brackets nest, digits are read as a
+    # whole number; characters without a bracket are kept
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    def parse(i):
+        out = []
+        num = 0
+        while i < len(s):
+            ch = s[i]
+            if ch.isdigit():
+                num = num * 10 + int(ch)
+                i += 1
+            elif ch == "[":
+                sub, i = parse(i + 1)
+                out.append(sub * num)
+                num = 0
+            elif ch == "]":
+                return "".join(out), i + 1
+            else:
+                out.append(ch)
+                i += 1
+        return "".join(out), i
+
+    return parse(0)[0]
+
+
+def encoded_strings(depth):
+    # a small grammar: letters and k[...] groups nested up to depth
+    if depth == 0:
+        return ["", "a", "b", "ab"]
+    inner = encoded_strings(depth - 1)
+    out = list(inner)
+    for k in (1, 2, 3, 12):
+        for x in inner:
+            out.append(f"{k}[{x}]")
+            out.append(f"a{k}[{x}]b")
+    return out
+
+
+def decode_string_cases(rng: random.Random) -> list[tuple]:
+    def gen(depth):
+        if depth == 0 or rng.random() < 0.4:
+            return "".join(rng.choice("ab") for _ in range(rng.randint(0, 3)))
+        return "".join(
+            rng.choice(["a", "b", f"{rng.randint(1, 12)}[{gen(depth - 1)}]"])
+            for _ in range(rng.randint(1, 3))
+        )
+
+    return [(gen(rng.randint(0, 3)),) for _ in range(200)]
+
+
+def oracle_rotated_search(a, t):
+    # first index of t in a rotated sorted list (a sorted list cycled), -1 if
+    # absent; list `in` order, so the first equal item
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return next((i for i, x in enumerate(a) if x == t), -1)
+
+
+def rotated_search_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(200):
+        base = sorted(rng.randint(-5, 5) for _ in range(rng.randint(0, 15)))
+        r = rng.randint(0, len(base)) if base else 0
+        rot = base[r:] + base[:r]
+        t = rng.choice([*rot, rng.randint(-6, 6)]) if rot else rng.randint(-6, 6)
+        cases.append((rot, t))
+    return cases
+
+
+def oracle_max_xor_subset(a):
+    # the largest xor of any subset: every mask enumerated, 0 for the empty one
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    best = 0
+    for mask in range(1 << len(a)):
+        total = 0
+        for i, x in enumerate(a):
+            if mask >> i & 1:
+                total ^= x
+        if total > best:
+            best = total
+    return best
+
+
+def max_xor_subset_cases(rng: random.Random) -> list[tuple]:
+    # short lists: the subset oracle is 2^n
+    return [
+        ([rng.randint(0, 31) for _ in range(rng.randint(0, 10))],) for _ in range(300)
+    ]
+
+
+def oracle_median_two_sorted(a, b):
+    # the lower median of two sorted lists merged: index (n + m - 1) // 2 of the
+    # sorted concatenation, None when both are empty
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    merged = sorted([*a, *b])
+    return merged[(len(merged) - 1) // 2] if merged else None
+
+
+def oracle_dijkstra(adj):
+    # shortest distances from node 0: edges adj[u] = [[v, weight], ...], weight
+    # >= 0; -1 for unreachable nodes. Relaxed to a fixed point (Bellman-Ford).
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    dist = [None] * n
+    if n:
+        dist[0] = 0
+    for _ in range(n):
+        for u in range(n):
+            if dist[u] is None:
+                continue
+            for v, w in adj[u]:
+                if dist[v] is None or dist[u] + w < dist[v]:
+                    dist[v] = dist[u] + w
+    return [-1 if d is None else d for d in dist]
+
+
+def dijkstra_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(200):
+        n = rng.randint(0, 6)
+        adj = [
+            [[rng.randrange(n), rng.randint(0, 9)] for _ in range(rng.randint(0, 3))]
+            if n
+            else []
+            for _ in range(n)
+        ]
+        cases.append((adj,))
+    return cases
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -7646,5 +7912,201 @@ SPECS: dict[str, Spec] = {
             (sorted(rng.randint(1, 50) for _ in range(max(1, n // 4))), n),
         ],
         ProofDomain(with_target=True),
+    ),
+    "stock_k_transactions": Spec(
+        "stock_k_transactions",
+        2,
+        "best profit with at most k buy-then-sell rounds, one share at a time",
+        oracle_stock_k_transactions,
+        lambda: ((list(p), k) for p in lists((-1, 0, 1), 0, 6) for k in range(4)),
+        stock_k_transactions_cases,
+        # k on the size: the table scans every past day per (day, transaction)
+        lambda n, rng: [
+            ([i % 2 for i in range(n)], max(1, n // 8)),
+            (list(range(n)), max(1, n // 8)),
+            ([rng.randint(0, 50) for _ in range(n)], max(1, n // 8)),
+        ],
+        ProofDomain(with_k=True),
+        guarded=True,
+    ),
+    "min_jumps": Spec(
+        "min_jumps",
+        1,
+        "fewest jumps from 0 to the last index (a[i] = farthest jump from i), -1 if unreachable",
+        oracle_min_jumps,
+        lambda: ((list(a),) for a in lists((0, 1, 2), 0, 6)),
+        lambda rng: [([rng.randint(0, 3) for _ in range(rng.randint(0, 12))],) for _ in range(300)],
+        # forced single steps, one big jump, uniform reach, random
+        lambda n, rng: [
+            ([1] * n,),
+            ([n] + [0] * n,),
+            ([2] * n,),
+            ([rng.randint(0, 3) for _ in range(n)],),
+        ],
+        ProofDomain(nonneg=True),
+    ),
+    "longest_common_prefix": Spec(
+        "longest_common_prefix",
+        1,
+        'the longest prefix shared by every word ("" for no words)',
+        oracle_longest_common_prefix,
+        lambda: (([*ws],) for ws in lists(("ab", "a", "ba", ""), 0, 3)),
+        longest_common_prefix_cases,
+        # a long first word cut by every other: the rescan walks k down n times
+        lambda n, rng: [
+            (["x" * n] + ["x"] * n,),
+            (["x" * n, "x" * (n // 2)],),
+            (["".join(rng.choice("ab") for _ in range(4)) for _ in range(n)],),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "count_palindromic_substrings": Spec(
+        "count_palindromic_substrings",
+        1,
+        "number of palindromic substrings, occurrences counted",
+        oracle_count_palindromic_substrings,
+        lambda: (("".join(t),) for t in lists(("a", "b"), 0, 6)),
+        count_palindromic_substrings_cases,
+        # one long run: every centre expands the whole way
+        lambda n, rng: [
+            ("a" * n,),
+            ("ab" * (n // 2),),
+            ("".join(rng.choice("abc") for _ in range(n)),),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "topological_order": Spec(
+        "topological_order",
+        1,
+        "lexicographically smallest topological order of a DAG, [] if cyclic",
+        oracle_topological_order,
+        # every directed graph (self-loops included) on n <= 3 nodes
+        lambda: (
+            ([sorted(e) for e in edges],)
+            for n in range(4)
+            for edges in itertools.product(
+                [list(c) for r in range(n + 1) for c in itertools.combinations(range(n), r)],
+                repeat=n,
+            )
+        ),
+        topological_order_cases,
+        # a chain, a star, a complete DAG, random sparse edges
+        lambda n, rng: [
+            ([[i + 1] for i in range(n - 1)] + [[]] if n else [],),
+            ([[]] + [[0] for _ in range(n - 1)] if n else [],),
+            # a reverse chain: the only ready node sits at the end every round
+            ([[]] + [[i - 1] for i in range(1, n)] if n else [],),
+            ([sorted(rng.sample(range(n), min(n, 3))) for _ in range(n)],),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "decode_string": Spec(
+        "decode_string",
+        1,
+        "decode k[encoded] groups, nested, multi-digit k",
+        oracle_decode_string,
+        lambda: (("".join([x]),) for x in encoded_strings(2)),
+        decode_string_cases,
+        # deep nesting, many groups, one big repeat
+        lambda n, rng: [
+            ("a" * n,),
+            ("2[a]" * (n // 4),),
+            ("1[" * (n // 2) + "a" + "]" * (n // 2),),
+            (f"{max(1, n)}[a]",),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "rotated_search": Spec(
+        "rotated_search",
+        2,
+        "first index of t in a rotated sorted list, -1 if absent",
+        oracle_rotated_search,
+        # every rotation of every sorted list over -1..1 up to length 5,
+        # against every target in -2..2
+        lambda: (
+            (base[r:] + base[:r], t)
+            for base in sorted_lists((-1, 0, 1), 0, 5)
+            for r in range(len(base) + 1)
+            for t in range(-2, 3)
+        ),
+        rotated_search_cases,
+        # the target at the rotation point of a long list
+        lambda n, rng: [
+            ([*range(n // 2, n), *range(n // 2)], n // 2),
+            ([*range(n // 2, n), *range(n // 2)], -1),
+            ([1] * n, 1),
+            ([rng.randint(-3, 3) for _ in range(n)], rng.randint(-3, 3)),
+        ],
+        ProofDomain(with_target=True),
+        guarded=True,
+    ),
+    "max_xor_subset": Spec(
+        "max_xor_subset",
+        1,
+        "largest xor of a subset of a (0 for the empty subset)",
+        oracle_max_xor_subset,
+        lambda: ((list(a),) for a in lists((0, 1, 2, 3), 0, 5)),
+        max_xor_subset_cases,
+        # one bit per element, then everything on the top bit
+        lambda n, rng: [
+            ([1 << (i % 30) for i in range(n)],),
+            ([1 << 30] * n,),
+            ([rng.randint(0, 1 << 20) for _ in range(n)],),
+        ],
+    ),
+    "median_two_sorted": Spec(
+        "median_two_sorted",
+        2,
+        "lower median of two sorted lists, None when both are empty",
+        oracle_median_two_sorted,
+        lambda: (
+            (list(a), list(b))
+            for a in sorted_lists((-1, 0, 1), 0, 4)
+            for b in sorted_lists((-1, 0, 1), 0, 4)
+        ),
+        lambda rng: [
+            (
+                sorted(rng.choice((-5, 0, 1, 3, True)) for _ in range(rng.randint(0, 10))),
+                sorted(rng.choice((-5, 0, 1, 3, True)) for _ in range(rng.randint(0, 10))),
+            )
+            for _ in range(300)
+        ],
+        # both lists long, one long one empty, all equal
+        lambda n, rng: [
+            (list(range(n)), list(range(n, 2 * n))),
+            ([], list(range(n))),
+            ([3] * n, [3] * n),
+            ([rng.randint(-9, 9) for _ in range(n)], [rng.randint(-9, 9) for _ in range(n)]),
+        ],
+        ProofDomain(with_list=True),
+        guarded=True,
+    ),
+    "dijkstra": Spec(
+        "dijkstra",
+        1,
+        "shortest distances from node 0 in a non-negative weighted graph, -1 if unreachable",
+        oracle_dijkstra,
+        # every directed weighted graph on n <= 2 nodes: each edge list is any
+        # list of up to 2 (neighbour, weight) pairs
+        lambda: (
+            ([list(e) for e in edges],)
+            for n in range(3)
+            for edges in itertools.product(
+                lists(tuple((v, w) for v in range(n) for w in range(3)), 0, 2), repeat=n
+            )
+        ),
+        dijkstra_cases,
+        # a chain, a star, dense edges, a long path after a wide fan
+        lambda n, rng: [
+            ([[[i + 1, 1]] for i in range(n - 1)] + [[]] if n else [],),
+            ([[[i, i % 7 + 1] for i in range(1, n)]] + [[] for _ in range(n - 1)] if n else [],),
+            ([[[j, (i + j) % 9] for j in range(min(n, 20))] for i in range(n)],),
+            (
+                [[[i, 100] for i in range(1, n)]] + [[[i, 1]] for i in range(n)]
+                if n
+                else [],
+            ),
+        ],
+        ProofDomain(nested=True),
     ),
 }

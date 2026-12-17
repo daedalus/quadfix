@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 218 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 220 model cfgs (from 2
 > distinct states in the smallest to 796k in the largest, temporal properties
-> included), and reports a violation for each of the 235 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 237 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -49,6 +49,8 @@ two ways:
 | `SumOverSubsets` | `sos_dp` / `sos_superset_decoy` (`SumOverSubsets_decoy.cfg`) and `sos_original_decoy` (`SumOverSubsets_original_decoy.cfg`) | the per-bit invariant (after bits 1..b-1 each mask sums exactly its compatible submasks), output = oracle; 3 bits |
 | `MaxPointsOnLine` | the anchor scan / an equal pair counted as a line through every point (`MaxPointsOnLine_decoy.cfg`) | the running best never exceeds the answer, output = oracle, termination; <= 4 points of a 2 x 2 grid |
 | `CoinChangeWays` | `coinways_dp` / the in-place overwrite (`CoinChangeWays_decoy.cfg`) and the missing seed (`CoinChangeWays_noseed_decoy.cfg`) | mid-pass each amount uses the coins processed so far exactly as the multiset oracle says, output = oracle, termination; <= 2 coins, amounts <= 3 |
+| `StockKTransactions` | `stock_rolling` / the reused column (`StockKTransactions_decoy.cfg`) | every finished cell equals the table definition, output = oracle, termination; <= 3 days, k <= 2 |
+| `MinJumps` | `jumps_greedy` / the last reach kept (`MinJumps_decoy.cfg`) | at every level boundary the end is the BFS frontier, output = oracle, termination; jumps <= 4 |
 | `WeightedWindowSum` | `wwsum_running` (int path) / `wwsum_stale_decoy` (`WeightedWindowSum_decoy.cfg`) | output = oracle, window sum and weighted total match the current window, termination |
 | `Interleave` | `interleave_stack` (Bader–Moret–Yan) / `interleave_ownend_decoy` | output = interleaving components (Theorem 1), no empty-stack access, parents point left, stack begins increasing, pops + stack ≤ n, termination |
 | `WindowMinDeque` | `swmin_deque` / `swmin_noexpiry_decoy` | output = oracle for every k, indices increasing and values strictly increasing, front = window min, pops ≤ n, termination |
