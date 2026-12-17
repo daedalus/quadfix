@@ -64,6 +64,28 @@ fail.
   order, matched by arity first. A spec whose oracle raises on some inputs
   (e.g. ZeroDivisionError) must keep those inputs out of its case sets.
 
+## Semantics checklist (what an "obvious" rewrite gets wrong)
+
+Before trusting a rewrite, or writing a decoy for it, check every equality it
+assumes:
+
+- **Floats.** `+` and `*` are not associative (`(a + b) + c != a + (b + c)`),
+  and `x + 0` flips `-0.0` to `0.0`.
+- **NaN.** `x != x`; a shared NaN object is found in a set by identity, so
+  `len(set(a)) != len(a)` misses duplicates of it.
+- **Hashability.** Set/dict rewrites raise `TypeError` on unhashable items, and
+  `x in set` needs a hash consistent with `==`.
+- **`==` is not symmetric** for every class, and container membership tries
+  identity before equality.
+- **Evaluation order is observable.** Exceptions, side effects, and `b`
+  evaluated twice when `a < b < c` becomes `a < b and b < c`.
+- **Aliasing.** `x += y` mutates in place where `x = x + y` rebinds; `x + []`
+  returns a copy.
+- **Mutation during iteration.** Indexing a sequence you mutate is not the
+  same as iterating it.
+- **Short-circuit.** `a and b` returns an operand, not a bool; De Morgan needs
+  `bool` operands.
+
 ## Checklist for adding a problem (test-first; AGENTS.md "Workflow: add a problem")
 
 1. Write the tests first: `tests/test_<problem>.py` — the oracle control
