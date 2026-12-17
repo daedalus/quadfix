@@ -31,7 +31,9 @@ def test_every_cfg_pairs_with_a_module():
     assert not unmatched, unmatched
 
 
-@pytest.mark.skipif(not (shutil.which("java") and Path(JAR).is_file()), reason="needs java + tla2tools.jar")
+@pytest.mark.skipif(
+    not (shutil.which("java") and Path(JAR).is_file()), reason="needs java + tla2tools.jar"
+)
 @pytest.mark.timeout(600)
 def test_every_tla_module_parses():
     # SANY only parses: one JVM per module, a few minutes over the directory
