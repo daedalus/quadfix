@@ -1373,3 +1373,24 @@ def test_multiplicative_order_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("order_scan"), lib("order_reduce"), domain, 4)
     assert p.status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, fast, decoy",
+    [
+        ("count_smaller_after", "csa_scan", "csa_fenwick", "csa_leq_decoy"),
+        ("running_median", "median_sorted", "median_heaps", "running_median_upper_decoy"),
+        ("range_sum_queries", "rsq_slices", "rsq_prefix", "rsq_raw_index_decoy"),
+        ("maximal_rectangle", "rect_corners", "rect_histogram", "rect_noreset_decoy"),
+        ("subarray_xor_k", "sxk_pairs", "sxk_prefix", "sxk_noseed_decoy"),
+        ("longest_valid_parentheses", "lvp_starts", "lvp_stack", "lvp_onepass_decoy"),
+        ("celebrity", "celeb_scan", "celeb_eliminate", "celeb_noverify_decoy"),
+        ("four_sum_count", "foursum_quads", "foursum_pairs", "foursum_distinct_decoy"),
+    ],
+)
+def test_outside_the_prover_reports_unsupported_not_vacuous(spec, slow, fast, decoy):
+    # dict keys, true division, xor or nested arguments are outside the prover:
+    # an honest unsupported for the replacement and the decoy, never a vacuous proof
+    domain = acl.SPECS[spec].proof_domain
+    assert acl.prove_equivalent(lib(slow), lib(fast), domain, 4).status == "unsupported"
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
