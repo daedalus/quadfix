@@ -84,7 +84,7 @@ someone else's program unguarded.
 
 ### Process and communication
 
-46. Always create TODOs. Commit and push after tests pass; don't re-run tests after pushing.
+46. Always create TODOs. Commit and push after tests pass; don't re-run tests after pushing. Do not add already completed items to TODOs only pending, we dont want a false sense of accomplishment, and update TODOs on completion.
 47. When told to commit, commit and push. No questions.
 48. Use subagents for multi-file exploration or long tasks.
 49. Plans include code sketches and a section on wiring the feature in.
@@ -94,6 +94,7 @@ someone else's program unguarded.
 53. Keep docs brief and current. Update `README.md` for anything user-visible.
 54. **Evidence over assumptions. Verification over confidence.**
 55. Do not run the full pytest suite only affected tests.
+
 
 ## Workflow: finish a task
 
