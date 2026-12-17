@@ -11,6 +11,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from .common import run_safe
 from .paths import expand_paths
@@ -33,7 +34,7 @@ from .targets import BudgetExceeded, load_target, required_arity
 # needs a concrete value (hashing into a set/dict, indexing with a value, //, %,
 # str(), float) stops the proof as "unsupported" instead of guessing.
 
-z3 = None  # imported on first use: z3-solver is only needed for --prove
+z3: Any = None  # imported on first use: z3-solver is only needed for --prove
 
 
 def require_z3():
@@ -473,6 +474,48 @@ def proof_funcs(domain: ProofDomain) -> tuple:
     return PROOF_FUNCS if domain.with_funcs else ()
 
 
+def _found_counterexample(proof: Proof, f: Callable, g: Callable, cex: list) -> None:
+    proof.status = "counterexample"
+    proof.counterexample = cex
+    proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
+
+
+def _prove_int_arg(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
+    """One symbolic integer: every integer at once, no lengths to enumerate;
+    max_n only bounds what a report shows. with_funcs fills the (g, f)
+    callables in after it."""
+    n = SymInt(z3.Int("n"))
+    tail = proof_funcs(domain)
+    model = _explore(f, g, lambda: (n, *tail), [], deadline, proof)
+    if model is not None:
+        _found_counterexample(
+            proof, f, g, [model.eval(n.e, model_completion=True).as_long(), *tail]
+        )
+        return
+    proof.proved_up_to = max_n
+
+
+def _prove_int_lists(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
+    """Every integer list of length 0..max_n, shortest first."""
+    for n in range(max_n + 1):
+        xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
+        assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
+        # window: k enumerated 1..n+1; target: one symbolic integer
+        target = SymInt(z3.Int("t")) if domain.with_target else None
+        for k in _second_args(domain, n, target):
+
+            def args():
+                if k is None:
+                    return (list(xs),)
+                return (list(xs), list(k) if isinstance(k, list) else k)
+
+            model = _explore(f, g, args, assumptions, deadline, proof)
+            if model is not None:
+                _found_counterexample(proof, f, g, _counterexample(model, xs, k))
+                return
+        proof.proved_up_to = n
+
+
 def prove_equivalent(
     f: Callable, g: Callable, domain: ProofDomain, max_n: int, timeout: float = 60.0
 ) -> Proof:
@@ -502,41 +545,8 @@ def prove_equivalent(
         return proof
     try:
         with _Alarm(deadline):
-            if domain.with_int:
-                # one symbolic integer: every integer at once, no lengths to
-                # enumerate; max_n only bounds what a report shows. with_funcs
-                # fills the (g, f) callables in after it.
-                n = SymInt(z3.Int("n"))
-                tail = proof_funcs(domain)
-                model = _explore(f, g, lambda: (n, *tail), [], deadline, proof)
-                if model is not None:
-                    cex = [model.eval(n.e, model_completion=True).as_long(), *tail]
-                    proof.status = "counterexample"
-                    proof.counterexample = cex
-                    proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
-                    return proof
-                proof.proved_up_to = max_n
-            else:
-                for n in range(max_n + 1):
-                    xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
-                    assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
-                    # window: k enumerated 1..n+1; target: one symbolic integer
-                    target = SymInt(z3.Int("t")) if domain.with_target else None
-                    for k in _second_args(domain, n, target):
-
-                        def args():
-                            if k is None:
-                                return (list(xs),)
-                            return (list(xs), list(k) if isinstance(k, list) else k)
-
-                        model = _explore(f, g, args, assumptions, deadline, proof)
-                        if model is not None:
-                            cex = _counterexample(model, xs, k)
-                            proof.status = "counterexample"
-                            proof.counterexample = cex
-                            proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
-                            return proof
-                    proof.proved_up_to = n
+            prove = _prove_int_arg if domain.with_int else _prove_int_lists
+            prove(f, g, domain, max_n, deadline, proof)
     except SymbolicUnsupported as exc:
         proof.status, proof.reason = "unsupported", str(exc)
     except (ProofTimeout, ctypes.ArgumentError, AttributeError) as exc:
