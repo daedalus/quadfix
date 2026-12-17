@@ -41,7 +41,17 @@ FLIP = {
     ast.Is: ast.IsNot,
     ast.IsNot: ast.Is,
 }
-KINDS = ("mirror_binop", "negate_if", "flip_compare")
+KINDS = (
+    "mirror_binop",
+    "negate_if",
+    "flip_compare",
+    "off_by_one",
+    "swap_statements",
+    "flip_return",
+)
+
+# one step toward the neighbouring comparison: the classic off-by-one
+SHIFT = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt}
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 ap.add_argument("--seed", type=int, default=0, help="seed of the fresh random inputs")
@@ -63,24 +73,91 @@ if unknown:
     sys.exit(f"mutant_audit: unknown specs: {', '.join(unknown)}")
 
 
+def _mirror_binop(tree):
+    node = next((n for n in ast.walk(tree) if isinstance(n, ast.BinOp)), None)
+    if node is None:
+        return False
+    node.left, node.right = node.right, node.left
+    return True
+
+
+def _negate_if(tree):
+    node = next((n for n in ast.walk(tree) if isinstance(n, ast.If)), None)
+    if node is None:
+        return False
+    node.test = ast.UnaryOp(op=ast.Not(), operand=node.test)
+    return True
+
+
+def _flip_compare(tree):
+    node = next((n for n in ast.walk(tree) if isinstance(n, ast.Compare)), None)
+    if node is None or type(node.ops[0]) not in FLIP:
+        return False
+    node.ops[0] = FLIP[type(node.ops[0])]()
+    return True
+
+
+def _off_by_one(tree):
+    node = next(
+        (n for n in ast.walk(tree) if isinstance(n, ast.Compare) and type(n.ops[0]) in SHIFT),
+        None,
+    )
+    if node is None:
+        return False
+    node.ops[0] = SHIFT[type(node.ops[0])]()
+    return True
+
+
+def _swap_statements(tree):
+    block = next(
+        (
+            getattr(n, f)
+            for n in ast.walk(tree)
+            for f in n._fields
+            if isinstance(getattr(n, f, None), list)
+            and len(getattr(n, f)) >= 2
+            and all(isinstance(s, ast.stmt) for s in getattr(n, f))
+        ),
+        None,
+    )
+    if block is None:
+        return False
+    block[0], block[1] = block[1], block[0]
+    return True
+
+
+def _flip_return(tree):
+    node = next(
+        (
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Return)
+            and isinstance(n.value, ast.Constant)
+            and isinstance(n.value.value, bool)
+        ),
+        None,
+    )
+    if node is None:
+        return False
+    node.value.value = not node.value.value
+    return True
+
+
+MUTATORS = {
+    "mirror_binop": _mirror_binop,
+    "negate_if": _negate_if,
+    "flip_compare": _flip_compare,
+    "off_by_one": _off_by_one,
+    "swap_statements": _swap_statements,
+    "flip_return": _flip_return,
+}
+
+
 def make_mutant(src, kind):
     """Apply one mutation at the first eligible node, or None if there is none."""
     tree = ast.parse(src)
-    if kind == "mirror_binop":
-        node = next((n for n in ast.walk(tree) if isinstance(n, ast.BinOp)), None)
-        if node is None:
-            return None
-        node.left, node.right = node.right, node.left
-    elif kind == "negate_if":
-        node = next((n for n in ast.walk(tree) if isinstance(n, ast.If)), None)
-        if node is None:
-            return None
-        node.test = ast.UnaryOp(op=ast.Not(), operand=node.test)
-    else:
-        node = next((n for n in ast.walk(tree) if isinstance(n, ast.Compare)), None)
-        if node is None or type(node.ops[0]) not in FLIP:
-            return None
-        node.ops[0] = FLIP[type(node.ops[0])]()
+    if not MUTATORS[kind](tree):
+        return None
     ast.fix_missing_locations(tree)
     return ast.unparse(tree)
 
