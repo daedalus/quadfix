@@ -4547,6 +4547,42 @@ def proper_divisors_cases(rng: random.Random) -> list[tuple]:
     return [(v,) for v in values] + [(rng.randint(-5, 400),) for _ in range(200)]
 
 
+def oracle_multiplicative_order(a, n):
+    # smallest k >= 1 with a^k == 1 (mod n), None when a is not a unit
+    # (gcd(a, n) != 1) or n < 1; n = 1 is the trivial group, order 1:
+    # (2, 7) gives 3 (2, 4, 1), (2, 6) gives None
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if n < 1 or math.gcd(a, n) != 1:
+        return None
+    if n == 1:
+        return 1
+    k = 1
+    x = a % n
+    while x != 1:
+        x = x * a % n
+        k += 1
+    return k
+
+
+def multiplicative_order_cases(rng: random.Random) -> list[tuple]:
+    # units and non-units, odd and even moduli, primes and prime powers
+    fixed = [
+        (1, 1),
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (2, 4),
+        (3, 4),
+        (2, 6),
+        (2, 7),
+        (2, 8),
+        (3, 9),
+        (10, 21),
+    ]
+    return fixed + [(rng.randint(-20, 20), rng.randint(1, 200)) for _ in range(200)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8124,5 +8160,17 @@ SPECS: dict[str, Spec] = {
         # a prime: the scan runs to n and finds only 1
         lambda n, rng: [(max(2, n),)],
         ProofDomain(with_int=True),
+    ),
+    "multiplicative_order": Spec(
+        "multiplicative_order",
+        2,
+        "smallest k >= 1 with a^k == 1 (mod n), None when gcd(a, n) != 1 or n < 1 (n = 1 is order 1)",
+        oracle_multiplicative_order,
+        lambda: ((a, n) for a in range(-3, 7) for n in range(0, 13)),
+        multiplicative_order_cases,
+        # a = 2 against odd n: the order is a large fraction of n
+        lambda n, rng: [(2, max(3, n | 1))],
+        # two integer arguments: integer lists cannot reach them, --prove reports unsupported
+        ProofDomain(nested=True),
     ),
 }

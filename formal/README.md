@@ -55,6 +55,7 @@ two ways:
 | `MedianTwoSorted` | `median_partition` / the short left half (`MedianTwoSorted_decoy.cfg`) | output = the lower median of the merged lists, termination; every pair of sorted lists of length <= 2 |
 | `SpiralDiagonalSum` | `spiral_ring_sum` / the short ring (`SpiralDiagonalSum_short_decoy.cfg`) and the always-removed centre (`SpiralDiagonalSum_center_decoy.cfg`) | during the rings the total is the oracle of `n` minus the oracle of the remaining side, output = oracle, termination; n <= 6 |
 | `ProperDivisors` | `divisors_pairs` / the strict square bound (`ProperDivisors_decoy.cfg`) | every scanned candidate and its cofactor are collected, output = oracle, termination; n <= 12 |
+| `MultiplicativeOrder` | `order_reduce` / the scan starting at k = 2 (`MultiplicativeOrder_decoy.cfg`) | while searching `x = a^k` and no smaller exponent hit 1, output = oracle, termination; a, n <= 6 |
 | `MaxXorSubset` | `maxxor_basis` / the unreduced basis (`MaxXorSubset_decoy.cfg`) | the basis spans exactly the vectors inserted so far, it is triangular, output = oracle, termination; <= 2 vectors over 2 bits |
 | `WeightedWindowSum` | `wwsum_running` (int path) / `wwsum_stale_decoy` (`WeightedWindowSum_decoy.cfg`) | output = oracle, window sum and weighted total match the current window, termination |
 | `Interleave` | `interleave_stack` (Bader–Moret–Yan) / `interleave_ownend_decoy` | output = interleaving components (Theorem 1), no empty-stack access, parents point left, stack begins increasing, pops + stack ≤ n, termination |

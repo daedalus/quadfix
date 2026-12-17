@@ -623,6 +623,7 @@ report gives the largest length that was fully proved.
 | `weighted_sums` | the weighted prefix sums `sum(weights[i] * values[i])` of every prefix `0..i`, two equal-length lists | running product-sum on exact ints (library); O(n) instead of the O(n^2) per-prefix rescan |
 | `spiral_diagonal_sum` | sum of both diagonals of the `n x n` number spiral, the centre counted once (`n <= 0` is 0) | ring formula: side `m` contributes `4m² − 6m + 6`, the inner spiral is the same problem (library); O(n) instead of O(n²) time and memory |
 | `proper_divisors` | divisors of `n` below `n`, ascending (`n <= 1` has none) | every divisor below √n comes with its cofactor: one pass to √n into a set, then sort (library); O(√n) instead of O(n) |
+| `multiplicative_order` | smallest `k >= 1` with `a^k == 1 (mod n)`, `None` when `a` is not a unit (`n = 1` is order 1) | `phi(n)`, then one prime factor removed at a time while the power stays 1 (library); O(√n + log² n) instead of O(order · log n) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -836,6 +837,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `weighted_sums`: the prefix ends one item early (`[1], [1]` gives `[0]`, not `[1]`); an unguarded running total drifts from the compensated `sum()` on float products (`[1, 1, 1]` weights over `[1e16, 0.1, -1e16]` values gives `0.0`, not `0.1`).
 - `spiral_diagonal_sum`: the ring sum without its `+ 6` (the side-2 ring gives 4, not 10); the centre removed even when the two diagonals do not share one (`n = 2` gives 9, not 10).
 - `proper_divisors`: the square root never paired (4 gives `[1]`, not `[1, 2]`); `n` counted among its own proper divisors (2 gives `[1, 2]`, not `[1]`).
+- `multiplicative_order`: `phi(n)` returned unreduced (2 mod 7 has order 3, φ(7) = 6); the unit check dropped, so a non-unit reports `n` instead of `None` (2 mod 6 gives 6, not `None`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

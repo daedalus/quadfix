@@ -438,6 +438,8 @@ HAND = [
     ("spiral_diagonal_sum", (2,), 10),  # 4 1 / 3 2: no shared centre
     ("proper_divisors", (12,), [1, 2, 3, 4, 6]),
     ("proper_divisors", (1,), []),
+    ("multiplicative_order", (2, 7), 3),  # 2, 4, 1
+    ("multiplicative_order", (2, 6), None),  # gcd 2: not a unit
 ]
 
 

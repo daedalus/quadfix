@@ -1364,3 +1364,12 @@ def test_proper_divisors_proof_is_not_vacuous():
     assert not (p.status == "unsupported" and p.int_arg is False)
     d = acl.prove_equivalent(lib("divisors_scan"), lib("divisors_strict_decoy"), domain, 4)
     assert d.status != "proved"
+
+
+def test_multiplicative_order_proof_reports_unsupported_not_vacuous():
+    # two integer arguments are outside the prover: an honest unsupported, never
+    # a vacuous proof
+    domain = acl.SPECS["multiplicative_order"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("order_scan"), lib("order_reduce"), domain, 4)
+    assert p.status == "unsupported"

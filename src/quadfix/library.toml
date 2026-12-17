@@ -18168,3 +18168,113 @@ def divisors_include_n_decoy(n):
         out.append(n)
     return out
 '''
+
+# ---- multiplicative_order ---------------------------------------------
+# One modular power per candidate exponent: O(order * log n).
+[[impl]]
+name = "order_scan"
+spec = "multiplicative_order"
+decoy = false
+src = '''
+def order_scan(a, n):
+    from math import gcd
+    if n < 1 or gcd(a, n) != 1:
+        return None
+    if n == 1:
+        return 1
+    k = 1
+    while pow(a, k, n) != 1:
+        k += 1
+    return k
+'''
+
+# The order divides phi(n), and removing one prime factor at a time (only
+# while the power stays 1) leaves exactly the order: O(sqrt(n) + log^2 n).
+[[impl]]
+name = "order_reduce"
+spec = "multiplicative_order"
+decoy = false
+src = '''
+def order_reduce(a, n):
+    from math import gcd
+    if n < 1 or gcd(a, n) != 1:
+        return None
+    if n == 1:
+        return 1
+    factors = []
+    m = n
+    p = 2
+    while p * p <= m:
+        if m % p == 0:
+            while m % p == 0:
+                m //= p
+            factors.append(p)
+        p += 1
+    if m > 1:
+        factors.append(m)
+    phi = n
+    for p in factors:
+        phi -= phi // p
+    order = phi
+    primes = []
+    m = order
+    p = 2
+    while p * p <= m:
+        if m % p == 0:
+            primes.append(p)
+            while m % p == 0:
+                m //= p
+        p += 1
+    if m > 1:
+        primes.append(m)
+    for p in primes:
+        while order % p == 0 and pow(a, order // p, n) == 1:
+            order //= p
+    return order
+'''
+
+# phi(n) returned unreduced: 7 is a prime, phi = 6, but 2^3 = 1 (mod 7).
+[[impl]]
+name = "order_phi_decoy"
+spec = "multiplicative_order"
+decoy = true
+src = '''
+def order_phi_decoy(a, n):
+    from math import gcd
+    if n < 1 or gcd(a, n) != 1:
+        return None
+    if n == 1:
+        return 1
+    phi = n
+    m = n
+    p = 2
+    while p * p <= m:
+        if m % p == 0:
+            while m % p == 0:
+                m //= p
+            phi -= phi // p
+        p += 1
+    if m > 1:
+        phi -= phi // m
+    return phi
+'''
+
+# No unit check: a non-unit never reaches 1, so the scan falls out at k = n
+# and reports n instead of None (6, a = 2, gives 6, not None).
+[[impl]]
+name = "order_no_gcd_decoy"
+spec = "multiplicative_order"
+decoy = true
+src = '''
+def order_no_gcd_decoy(a, n):
+    if n < 1:
+        return None
+    if n == 1:
+        return 1
+    k = 1
+    x = a % n
+    while x != 1 and k < n:
+        x = x * a % n
+        k += 1
+    return k if x == 1 else n
+'''
