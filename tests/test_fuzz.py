@@ -15,6 +15,14 @@ import pytest
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 CONTROL_SEEDS = range(40)
+MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_has_a_control
+    "counting_while",
+    "queue_list",
+    "slice_bounds",
+    "amortized_refill",
+    "spaced_aggregate",
+    "deep_nesting",
+)
 
 
 @pytest.fixture
@@ -42,10 +50,7 @@ def _rewrite_text(monkeypatch, old, new):
     monkeypatch.setattr(mechanical, "mechanical_edits", broken)
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["counting_while", "queue_list", "slice_bounds", "amortized_refill", "spaced_aggregate"],
-)
+@pytest.mark.parametrize("name", MUTATOR_NAMES)
 def test_control_regression_mutators_pass(fuzzkit, name):
     from fuzzkit.regress import run_regression
 
@@ -55,14 +60,7 @@ def test_control_regression_mutators_pass(fuzzkit, name):
 def test_every_regression_mutator_has_a_control(fuzzkit):
     from fuzzkit.regress import REGRESSION_MUTATORS
 
-    covered = {
-        "counting_while",
-        "queue_list",
-        "slice_bounds",
-        "amortized_refill",
-        "spaced_aggregate",
-    }
-    assert set(REGRESSION_MUTATORS) <= covered
+    assert set(REGRESSION_MUTATORS) <= set(MUTATOR_NAMES)
 
 
 def test_falsification_counting_while_off_by_one(fuzzkit, monkeypatch):
@@ -166,21 +164,12 @@ def test_analyze_oracle_rejects_out_of_range_line(fuzzkit):
     assert "outside" in check_report(report, "def f():\n    pass\n")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="open findings: counting-while rewrite of tab-indented code does not compile; "
-    "RecursionError on deep_parens and a 3000-term chain",
-)
 def test_analyze_suite_clean(fuzzkit, tmp_path):
     from fuzzkit.fixed import fuzz_analyze
 
     assert fuzz_analyze(tmp_path, argparse.Namespace(deep=50_000)) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="open finding: a `**` glob follows a directory symlink cycle; the directory walk does not",
-)
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
 def test_paths_suite_clean(fuzzkit, tmp_path):
     from fuzzkit.fixed import fuzz_paths
