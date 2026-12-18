@@ -15,8 +15,16 @@ reproducer is just that pair.
 from __future__ import annotations
 
 import functools
+import importlib.util
+import os
 import random
+import re
+import stat
+import string
+import subprocess  # noqa: S404 - runs the repo's own ratchet script
+import tempfile
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from .corpus import static_opts
 from .mutators import apply_edits
@@ -287,6 +295,182 @@ def deep_nesting(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── `**` through directory symlinks (tests/test_globs.py recursive_glob_*) ──
+
+GLOB_PATTERNS = ("**/*.py", "**/[a-z]*.py", "**/?*.py")
+LINK_ROOT_SHARE = 0.3  # cases that name the tree through a link (followed)
+
+
+def _glob_tree(rng: random.Random) -> tuple[list[int], list[tuple[int, int]], int]:
+    """Directory parents (index into the dir list; 0 is the root), symlinks as
+    (dir holding the link, target dir), and extra file count."""
+    parents = [rng.randrange(i + 1) for i in range(rng.randint(1, 4))]
+    dirs = len(parents) + 1
+    links = [(rng.randrange(dirs), rng.randrange(dirs)) for _ in range(rng.randint(1, 2))]
+    return parents, links, rng.randint(0, 3)
+
+
+def _build_glob_tree(root: Path, parents: list[int], links: list[tuple[int, int]]) -> None:
+    dirs = [root]
+    for i, parent in enumerate(parents):
+        dirs.append(dirs[parent] / f"d{i}")
+        dirs[-1].mkdir()
+    for i, d in enumerate(dirs):  # a file in every directory: each link reaches one
+        (d / f"m{i}.py").write_text("x = 1\n", encoding="utf-8")
+    for i, (at, target) in enumerate(links):
+        (dirs[at] / f"link{i}").symlink_to(dirs[target], target_is_directory=True)
+
+
+def glob_symlink(rng: random.Random) -> RegressionCheck:
+    """Oracle: a recursive glob names the files the directory walk names, once each."""
+    parents, links, extra = _glob_tree(rng)
+    pattern, via_link = rng.choice(GLOB_PATTERNS), rng.random() < LINK_ROOT_SHARE
+
+    def check() -> str | None:
+        from quadfix.paths import expand_paths
+
+        with tempfile.TemporaryDirectory() as tmp:
+            real = Path(tmp) / "real"
+            real.mkdir()
+            _build_glob_tree(real, parents, links)
+            for i in range(extra):
+                (real / f"e{i}.py").write_text("y = 2\n", encoding="utf-8")
+            root = real
+            if via_link:
+                root = Path(tmp) / "root"
+                root.symlink_to(real, target_is_directory=True)
+            by_glob = expand_paths([str(root / pattern)]).paths
+            by_dir = expand_paths([str(root)]).paths
+        if len(by_glob) == len(set(by_glob)) and sorted(by_glob) == sorted(by_dir):
+            return None
+        return f"glob {pattern} ({parents=}, {links=}): {len(by_glob)} paths, walk {len(by_dir)}"
+
+    return check
+
+
+# ── tools/scan_use_before_def.py (tests/test_scan_use_before_def.py) ────────
+
+REPO = Path(__file__).resolve().parents[2]
+SCANNER = REPO / "tools" / "scan_use_before_def.py"
+RATCHET = REPO / "tools" / "lint_ratchet.sh"
+FINDING = re.compile(r":(\d+) import-time load before definition: '(\w+)'")
+AFTER_USE_SHARE = 0.5  # handler names loaded again at import time
+
+
+@functools.cache
+def _load_scanner():
+    spec = importlib.util.spec_from_file_location("qf_scan_use_before_def", SCANNER)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {SCANNER}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _handler_block(rng: random.Random, name: str, late: bool, lines: list[str]) -> set:
+    """Append one try/except block to `lines`; return the findings it implies."""
+    star = rng.choice(("", "*"))
+    etype = "LateError" if late else rng.choice(("ValueError", "Exception"))
+    lines += ["try:", "    raise ValueError(1)", f"except{star} {etype} as {name}:"]
+    expected = {(len(lines), etype)} if late else set()
+    lines += [f"    print({name})"] * rng.randint(1, 3)  # bound inside its own handler
+    return expected
+
+
+def scan_except_scope(rng: random.Random) -> RegressionCheck:
+    """`except ... as n` binds n for its handler only (Python deletes it after);
+    except* handlers and handler types are scanned. Oracle: the exact
+    (line, name) finding set."""
+    lines: list[str] = []
+    expected: set = set()
+    names = [f"err_{i}" for i in range(rng.randint(1, 4))]
+    late = rng.randrange(len(names) + 1)  # == len(names): no late-bound type
+    for i, name in enumerate(names):
+        expected |= _handler_block(rng, name, i == late, lines)
+    for name in names:
+        if rng.random() < AFTER_USE_SHARE:
+            lines.append(f"print({name})")  # import time, after the handler
+            expected.add((len(lines), name))
+        else:
+            lines += [f"def use_{name}():", f"    return {name}"]
+    lines.append("LateError = ValueError")
+
+    def check() -> str | None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mod.py"
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            findings = _load_scanner().scan_file(path)
+        found = {(int(m[1]), m[2]) for f in findings if (m := FINDING.search(f))}
+        if found == expected:
+            return None
+        return f"scanner: expected {sorted(expected)}, got {sorted(found)}"
+
+    return check
+
+
+# ── tools/lint_ratchet.sh crashes (tests/test_lint_ratchet.py) ──────────────
+
+RATCHET_FINDINGS = {
+    "mypy": "src/quadfix/m.py:1: error: x  [misc]",
+    "lizard": "src/quadfix/m.py:1: warning: f has 99 NLOC, 20 CCN",
+}
+FINDINGS_STATUS = 1
+CRASH_STATUSES = (2, 255)
+UV_STUB = 'cat "{report}"\nexit "$(cat "{status}")"\n'  # `uv run ... <linter>`
+
+
+def _ratchet_project(root: Path, tool: str) -> Path:
+    (root / ".github").mkdir()
+    (root / ".github" / f"{tool}-baseline.txt").write_text("", encoding="utf-8")
+    (root / "bin").mkdir()
+    stub = root / "bin" / "uv"
+    stub.write_text(
+        "#!/bin/sh\n" + UV_STUB.format(report=root / "report", status=root / "status"),
+        encoding="utf-8",
+    )
+    stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+    return root
+
+
+def _run_ratchet(root: Path, tool: str, report: str, status: int):
+    (root / "report").write_text(report, encoding="utf-8")
+    (root / "status").write_text(str(status), encoding="utf-8")
+    env = {**os.environ, "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    return subprocess.run(  # noqa: S603 - fixed argv, stubbed linter
+        ["bash", str(RATCHET), tool], cwd=root, env=env, capture_output=True, text=True
+    )
+
+
+def _crash_report(rng: random.Random, status: int, tool: str) -> str:
+    """Linter output for a crash: no finding when the status is the findings one."""
+    junk = "".join(rng.choice(string.ascii_letters + " \n") for _ in range(80))
+    report = f"Traceback (most recent call last):\n{junk}\n"
+    if status != FINDINGS_STATUS and rng.random() < 0.5:
+        report += RATCHET_FINDINGS[tool] + "\n"  # findings, then a crash
+    return report
+
+
+def ratchet_crash(rng: random.Random) -> RegressionCheck:
+    """A linter crash fails the ratchet instead of passing as "no findings".
+    Oracle: a clean run passes first (control); the crash fails with "crashed"."""
+    tool = rng.choice(sorted(RATCHET_FINDINGS))
+    status = rng.choice((FINDINGS_STATUS, rng.randint(*CRASH_STATUSES)))
+    report = _crash_report(rng, status, tool)
+
+    def check() -> str | None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _ratchet_project(Path(tmp), tool)
+            clean = _run_ratchet(root, tool, "", 0)
+            run = _run_ratchet(root, tool, report, status)
+        if clean.returncode != 0:
+            return f"ratchet {tool}: clean run failed: {clean.stderr[:200]}"
+        if run.returncode != 0 and "crashed" in run.stderr:
+            return None
+        return f"ratchet {tool}: crash (exit {status}) passed with rc={run.returncode}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
@@ -294,6 +478,9 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "amortized_refill": amortized_refill,
     "spaced_aggregate": spaced_aggregate,
     "deep_nesting": deep_nesting,
+    "glob_symlink": glob_symlink,
+    "scan_except_scope": scan_except_scope,
+    "ratchet_crash": ratchet_crash,
 }
 
 

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import fnmatch
+import functools
 import glob
 import os
+import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 STDIN_ARG = "-"
@@ -11,6 +15,8 @@ GLOB_CHARS = frozenset("*?[")
 PYTHON_SUFFIX = ".py"
 HIDDEN_PREFIX = "."
 SKIPPED_DIRS = frozenset({"__pycache__"})
+RECURSIVE = "**"
+PATTERN_CACHE_SIZE = 64  # compiled `**` patterns kept
 
 
 @dataclass
@@ -45,14 +51,124 @@ def _literal_depth(pattern: str) -> int:
 
 def _through_link(path: str, depth: int) -> bool:
     """Whether a directory a wildcard matched on the way to `path` is a symlink.
-    `**` follows them (a link back to an ancestor repeats the tree); the
-    directory walk does not, so neither does a glob."""
+    glob.glob follows them; the directory walk does not, so neither does a
+    glob (`**` patterns never enter them: see _walk_glob)."""
     parts = path.split(os.sep)
     return any(os.path.islink(os.sep.join(parts[: i + 1])) for i in range(depth, len(parts) - 1))
 
 
+Matcher = Callable[[str], object] | None  # None: a `**` component
+
+
+@functools.lru_cache(maxsize=PATTERN_CACHE_SIZE)
+def _matchers(pats: tuple[str, ...]) -> tuple[Matcher, ...]:
+    """One compiled matcher per pattern component; glob's wildcards skip hidden
+    names unless the component names the dot."""
+    out: list[Matcher] = []
+    for pat in pats:
+        if pat == RECURSIVE:
+            out.append(None)
+            continue
+        if not GLOB_CHARS.intersection(pat):  # a literal name: no regex
+            out.append(os.path.normcase(pat).__eq__)
+            continue
+        match = re.compile(fnmatch.translate(os.path.normcase(pat))).match
+        hidden_ok = pat.startswith(HIDDEN_PREFIX)
+        out.append(match if hidden_ok else functools.partial(_visible_match, match))
+    return tuple(out)
+
+
+def _visible_match(match: Callable[[str], object], name: str) -> object:
+    return not name.startswith(HIDDEN_PREFIX) and match(name)
+
+
+def _closures(pats: tuple[Matcher, ...]) -> list[frozenset[int]]:
+    """Per pattern position, the positions reached by letting each `**` from
+    there match zero components."""
+    table = [frozenset({len(pats)})]
+    for j in range(len(pats) - 1, -1, -1):
+        skip = table[0] if pats[j] is None else frozenset()
+        table.insert(0, frozenset({j}) | skip)
+    return table
+
+
+def _step(states: frozenset[int], name: str, pats: tuple[Matcher, ...], closure) -> frozenset[int]:
+    """Pattern states after one more path component; `**` matches any run of
+    non-hidden components, as glob's recursive mode does."""
+    nxt: set[int] = set()
+    for j in states:
+        if j == len(pats):
+            continue
+        match = pats[j]
+        if match is None:
+            if not name.startswith(HIDDEN_PREFIX):
+                nxt |= closure[j]
+        elif match(name):
+            nxt |= closure[j + 1]
+    return frozenset(nxt)
+
+
+def _file_test(states: frozenset[int], pats: tuple[Matcher, ...], closure) -> Callable[[str], bool]:
+    """Whether a file name, as the last component, completes the match."""
+    end = len(pats)
+    star = any(pats[j] is None and end in closure[j] for j in states if j < end)
+    tests = [m for j in states if j < end and (m := pats[j]) and end in closure[j + 1]]
+    return lambda name: bool(
+        (star and not name.startswith(HIDDEN_PREFIX)) or any(t(name) for t in tests)
+    )
+
+
+def _walk_root(parts: list[str], depth: int) -> str:
+    if depth == 0:
+        return os.curdir
+    return os.sep.join(parts[:depth]) or os.sep  # "/**/x": parts start with ""
+
+
+def _walk_glob(pattern: str, depth: int) -> list[str]:
+    """`.py` files a `**` glob matches, by directory walk: like
+    glob.glob(recursive=True), but a symlinked directory is never entered (two
+    link cycles made glob.glob exponential; the directory walk does not follow
+    links either). Each directory's pattern states carry to its children, and
+    a directory no file below can match is not entered."""
+    parts = pattern.split(os.sep)
+    root, pats = _walk_root(parts, depth), _matchers(tuple(parts[depth:]))
+    closure = _closures(pats)
+    todo, found = [(root, closure[0])], []
+    while todo:
+        base, states = todo.pop()
+        test = _file_test(states, pats, closure)
+        for entry in _entries(base):
+            if entry.is_dir(follow_symlinks=False):
+                below = _subdir_states(entry.name, states, pats, closure)
+                if below:
+                    todo.append((entry.path, below))
+            elif entry.name.endswith(PYTHON_SUFFIX) and test(os.path.normcase(entry.name)):
+                found.append(entry.path)
+    if depth == 0:  # glob names relative matches without "./"
+        return [path[len(os.curdir + os.sep) :] for path in found]
+    return found
+
+
+def _entries(base: str) -> list[os.DirEntry]:
+    try:
+        with os.scandir(base) as it:
+            return list(it)
+    except OSError:  # unreadable or vanished: glob skips it too
+        return []
+
+
+def _subdir_states(name: str, states, pats: tuple[Matcher, ...], closure) -> frozenset[int]:
+    """States inside directory `name`; empty when no file below can match."""
+    if name in SKIPPED_DIRS:  # their files are dropped anyway
+        return frozenset()
+    below = _step(states, os.path.normcase(name), pats, closure)
+    return below if any(j < len(pats) for j in below) else frozenset()
+
+
 def _glob_files(pattern: str) -> list[str]:
     depth = _literal_depth(pattern)
+    if RECURSIVE in pattern.split(os.sep)[depth:]:
+        return sorted(m for m in _walk_glob(pattern, depth) if _is_python_file(m))
     matches = glob.glob(pattern, recursive=True)
     return sorted(m for m in matches if _is_python_file(m) and not _through_link(m, depth))
 

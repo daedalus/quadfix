@@ -52,7 +52,7 @@ expands its file arguments itself, so quoted patterns work in shells and CI
 runners that do not glob:
 
 ```bash
-python -m quadfix "src/**/*.py" --json       # glob; ** recurses; matches are sorted, .py only
+python -m quadfix "src/**/*.py" --json       # glob; ** recurses (not into symlinked dirs); matches are sorted, .py only
 python -m quadfix src/ tests/unit/           # a directory is searched recursively
 python -m quadfix a.py "lib/*.py" --sarif out.sarif   # one SARIF run for all files
 python -m quadfix "src/**/*.py" --rewrite fast/       # --rewrite takes a directory: fast/<relative path>
