@@ -1394,3 +1394,36 @@ def test_outside_the_prover_reports_unsupported_not_vacuous(spec, slow, fast, de
     domain = acl.SPECS[spec].proof_domain
     assert acl.prove_equivalent(lib(slow), lib(fast), domain, 4).status == "unsupported"
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
+
+
+def test_auc_proof_is_not_vacuous():
+    # two symbolic integer lists: the rank form is proved, the strict decoy found
+    domain = acl.SPECS["auc"].proof_domain
+    assert domain.with_list
+    p = acl.prove_equivalent(lib("auc_pairs"), lib("auc_rank"), domain, 3)
+    assert p.status == "proved" and p.proved_up_to >= 3
+    d = acl.prove_equivalent(lib("auc_pairs"), lib("auc_strict_decoy"), domain, 3)
+    assert d.status == "counterexample"
+
+
+def test_drop_columns_proof_reports_unsupported_not_vacuous():
+    # rows are strings: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["drop_columns"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("drop_columns_rescan"), lib("drop_columns_mask"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_benjamini_hochberg_proof_reports_unsupported_not_vacuous():
+    # m / rank is a true division on a symbolic int: an honest unsupported
+    domain = acl.SPECS["benjamini_hochberg"].proof_domain
+    p = acl.prove_equivalent(lib("bh_rescan"), lib("bh_suffix_min"), domain, 4)
+    assert p.status == "unsupported" and "truediv" in p.reason
+
+
+def test_max_bipartite_matching_proof_reports_unsupported_not_vacuous():
+    # a list of neighbour lists: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["max_bipartite_matching"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("matching_search"), lib("matching_kuhn"), domain, 4)
+    assert p.status == "unsupported"

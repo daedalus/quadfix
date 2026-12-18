@@ -463,6 +463,15 @@ HAND = [
     ("longest_valid_parentheses", (")()())",), 4),
     ("celebrity", ([[0, 0], [1, 0]],), 0),
     ("four_sum_count", ([1, -1], [0], [0], [-1, 1]), 2),
+    ("auc", ([1, 0], [1, 0]), 1.0),  # the positive is above the negative
+    ("auc", ([0, 0], [1, 0]), 0.5),  # a tie counts half
+    ("auc", ([], []), None),  # no class pair to compare
+    ("drop_columns", (["abc", "de"], [1]), ["ac", "d"]),
+    ("drop_columns", (["abc"], [-1, 5]), ["abc"]),  # out of range removes nothing
+    ("benjamini_hochberg", ([0.01, 0.04, 0.03],), [0.03, 0.04, 0.04]),
+    ("benjamini_hochberg", ([0.5, 0.01],), [0.5, 0.02]),
+    ("max_bipartite_matching", ([[0, 1], [0]],), 2),  # left 0 must reroute to 1
+    ("max_bipartite_matching", ([[0], [0]],), 1),  # both only reach right 0
 ]
 
 
