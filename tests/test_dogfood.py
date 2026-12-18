@@ -9,6 +9,9 @@ in seconds. The small tests pin the behaviour the refactors must preserve.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import quadfix.acl as acl
 import quadfix.fragments as fragments
 from quadfix.air import PARSER, function_locals
@@ -133,3 +136,36 @@ def test_slice_inside_aggregate_shares_one_hint_per_line():
     assert sorted(len(v) for v in by_line.values()) == [1, 1]
     max_line = min(by_line)
     assert any("max(" in h for h in by_line[max_line])
+
+
+# -- self-run: every superlinear finding in quadfix's own source is explained --
+
+SRC_GLOB = "src/quadfix/**/*.py"
+QUADRATIC_FIXTURE = "def f(xs):\n    for x in xs:\n        for y in xs:\n            pass\n"
+
+
+def _superlinear(argv, capsys) -> list[str]:
+    """Unsuppressed functions whose bound multiplies two extents: O(n^2), O(n*m)."""
+    from quadfix.analysis import run_analyze
+
+    run_analyze([*argv, "--json"])
+    out = json.loads(capsys.readouterr().out)
+    reports = out if isinstance(out, list) else [out]
+    return [
+        f"{r['file']}:{fn['line']} {fn['name']} {fn['estimated_bound']}"
+        for r in reports
+        for fn in r["functions"]
+        if "^" in fn["estimated_bound"] or "*" in fn["estimated_bound"]
+    ]
+
+
+def test_superlinear_check_flags_unmarked_quadratic(tmp_path, capsys):
+    # control: the check must fail on a plain nested loop
+    prog = tmp_path / "prog.py"
+    prog.write_text(QUADRATIC_FIXTURE, encoding="utf-8")
+    assert _superlinear([str(prog)], capsys)
+
+
+def test_regression_self_run_has_no_unexplained_quadratic(capsys):
+    root = Path(__file__).resolve().parent.parent
+    assert _superlinear([str(root / SRC_GLOB)], capsys) == []

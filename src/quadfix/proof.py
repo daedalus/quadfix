@@ -498,6 +498,8 @@ def _prove_int(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Pr
 def _prove_lists(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
     """Every integer list of length 0..max_n, with its second argument if any;
     stops at the first counterexample."""
+    # quadfix false positive: reports O(n*max_n), but the loop over lengths is the
+    # bounded proof itself: every input list up to max_n, by design.
     for n in range(max_n + 1):
         xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
         assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
@@ -526,8 +528,6 @@ def prove_equivalent(
     argument), or on one symbolic integer argument when domain.with_int (with
     the domain's (g, f) callables trailing it when domain.with_funcs), or
     return the smallest counterexample."""
-    # quadfix false positive: reports O(n*max_n), but the loop over lengths is the
-    # bounded proof itself: every input list up to max_n, by design.
     global _PATH
     require_z3()
     if max_n < 0:

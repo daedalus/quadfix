@@ -4775,11 +4775,15 @@ def oracle_running_median(a):
 def oracle_range_sum_queries(a, queries):
     # one sum per (l, r) query over a[l:r], Python slice rules included
     # (negative and out-of-range bounds): [1, 2, 3] with [(0, 2), (-1, 5)] gives [3, 3]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     return [sum(a[lo:hi]) for lo, hi in queries]
 
 
 def range_sum_queries_cases(rng: random.Random) -> list[tuple]:
     # short lists, bounds past both ends, bools among the items
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         n = rng.randint(0, 12)
@@ -4912,6 +4916,8 @@ def celebrity_cases(rng: random.Random) -> list[tuple]:
 def celebrity_worst(n: int, rng: random.Random) -> list[tuple]:
     # knows[i][j] = i < j: candidate c passes every j < c before failing, so the
     # all-pairs check reads ~n^2 / 2 cells; the last person is the celebrity
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return [([[i < j for j in range(n)] for i in range(n)],)]
 
 
