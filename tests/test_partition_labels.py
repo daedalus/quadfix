@@ -10,6 +10,8 @@ import pytest
 
 import quadfix.acl as acl
 
+TIME_REPEATS = 5
+
 SPEC = "partition_labels"
 NAN = acl.NAN
 SOURCE = (
@@ -172,11 +174,14 @@ def test_replacement_is_faster_on_a_long_input():
         pytest.skip("timing under a tracer (coverage) is meaningless")
     args = ("".join(chr(0x4E00 + i) for i in range(20000)),)
     slow, fast = lib("partition_labels_rindex"), lib("partition_labels_last")
-    t0 = time.perf_counter()
-    expected = slow(*fresh(args))
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(*fresh(args))
-    t_fast = time.perf_counter() - t0
-    assert got == expected
+    assert fast(*fresh(args)) == slow(*fresh(args))
+    # interleaved min of TIME_REPEATS: one sample each lost to a runner hiccup on CI 3.13
+    t_slow = t_fast = float("inf")
+    for _ in range(TIME_REPEATS):
+        t0 = time.perf_counter()
+        slow(*fresh(args))
+        t_slow = min(t_slow, time.perf_counter() - t0)
+        t0 = time.perf_counter()
+        fast(*fresh(args))
+        t_fast = min(t_fast, time.perf_counter() - t0)
     assert t_fast < t_slow
