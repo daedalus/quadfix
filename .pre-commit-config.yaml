@@ -25,6 +25,19 @@ repos:
 
 - repo: local
   hooks:
+  # Same baselines as CI (tools/lint_ratchet.sh): only new findings fail.
+  - id: mypy
+    name: mypy (ratchet)
+    entry: tools/lint_ratchet.sh mypy
+    language: system
+    files: ^src/quadfix/.*\.py$
+    pass_filenames: false
+  - id: lizard
+    name: lizard - Code Complexity Check (ratchet)
+    entry: tools/lint_ratchet.sh lizard
+    language: system
+    files: ^src/quadfix/.*\.py$
+    pass_filenames: false
   - id: impactguard-check
     name: ImpactGuard - Full Pipeline Check
     entry: impactguard-check-staged
@@ -33,3 +46,10 @@ repos:
     exclude: ^(prototypes|samples)/
     stages:
       - pre-commit
+  - id: impactguard-post-commit
+    name: ImpactGuard - Post-Commit Analysis
+    entry: impactguard-post-commit-hook
+    language: system
+    always_run: true
+    stages:
+      - post-commit

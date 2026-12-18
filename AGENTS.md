@@ -124,7 +124,7 @@ the checklist below in full.
 |---------|-------------|
 | `pip install -r requirements.txt` | tree-sitter, tree-sitter-python |
 | `pip install -r requirements-smt.txt` | Optional z3-solver (`--prove`) |
-| `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install` | Dev tools and hooks |
+| `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install --hook-type pre-commit --hook-type post-commit` | Dev tools and hooks |
 | `python3 -m pytest -q --timeout=15 tests` | Test suite (prove tests skip without Z3) |
 | `ruff format .` / `ruff check .` | Format / lint |
 | `python -m quadfix samples/sample.py [--run] [--rewrite OUT] [--prove]` | Analyze a program |
@@ -157,7 +157,7 @@ src/quadfix/        the tool, split by concern
   cli.py            argparse entry point
   paths.py          file/glob expansion for the FILE arguments
   acl.py            compatibility facade (re-exports the public API)
-tools/              release.sh; tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark); tla_coverage.py (modeled vs unmodeled problems)
+tools/              release.sh; lint_ratchet.sh (mypy/lizard baselines); tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark); tla_coverage.py (modeled vs unmodeled problems)
 samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py, tchoukaillon*.py
 tests/              test_acl.py, test_prove.py, concern tests (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)
@@ -169,7 +169,7 @@ ruff.toml           lint config; per-module ratchet
 ## Code Style
 
 - Format: `ruff format`; lint: `ruff check`. `ruff.toml` ratchets the rules inherited from the old monolith per module: fix one, delete its line; never add one.
-- `mypy src/` and `lizard --CCN=15 -w src/` ratchet in CI against `.github/mypy-baseline.txt` and `.github/lizard-baseline.txt`: no new entries; delete fixed ones.
+- `tools/lint_ratchet.sh {mypy|lizard}` (CI and pre-commit) ratchets `mypy src/` and `lizard --CCN=15 -w src/` against `.github/mypy-baseline.txt` and `.github/lizard-baseline.txt`: no new entries; delete fixed ones. A linter crash fails.
 - CI installs from `uv.lock` (`uv sync --locked`). After changing dependencies, run `uv lock` and commit it.
 - Verify claims against code: read the source before acting on behaviour, type or API shape.
 - Prefer DP over recursion.
