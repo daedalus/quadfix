@@ -6,6 +6,7 @@ import argparse
 import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -177,12 +178,5 @@ def test_sieve_is_faster_than_trial_division_on_a_large_input():
 def test_sieve_is_not_slower_on_small_input(n):
     # interleaved min-of-N over the smallest sizes where the setup cost shows
     slow, fast = lib("primes_trial"), lib("primes_eratosthenes")
-    best_slow = best_fast = float("inf")
-    for _ in range(300):
-        t0 = time.perf_counter()
-        slow(n)
-        best_slow = min(best_slow, time.perf_counter() - t0)
-        t0 = time.perf_counter()
-        fast(n)
-        best_fast = min(best_fast, time.perf_counter() - t0)
+    _, _, best_slow, best_fast = race(lambda: slow(n), lambda: fast(n), repeats=300)
     assert best_fast < best_slow * 1.25  # a gap inside timer noise

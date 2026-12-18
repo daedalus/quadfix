@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -152,11 +152,6 @@ def test_run_identifies_and_rewrites(tmp_path):
 def test_replacement_is_faster_on_a_long_list():
     a = [(-1) ** i * (i % 7) for i in range(1500)]
     slow, fast = lib("subarray_pairs"), lib("subarray_kadane")
-    t0 = time.perf_counter()
-    expected = slow(list(a))
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(list(a))
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(list(a)), lambda: fast(list(a)))
     assert got == expected
     assert t_fast < t_slow
