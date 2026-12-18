@@ -249,6 +249,18 @@ def test_tri_pairs_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_comparison_sort_proof_is_not_vacuous():
+    # the list domain fills the one argument: a decoy gets a counterexample,
+    # hashing (set) is an honest unsupported, two real sorts are proved equal
+    domain = acl.SPECS["comparison_sort"].proof_domain
+    merge, tail = lib("cmpsort_merge"), lib("cmpsort_merge_tail_decoy")
+    assert acl.prove_equivalent(merge, tail, domain, 4, timeout=10).status == "counterexample"
+    gnome, dedup = lib("cmpsort_gnome"), lib("cmpsort_set_decoy")
+    assert acl.prove_equivalent(gnome, dedup, domain, 4, timeout=10).status == "unsupported"
+    shift = lib("cmpsort_shift")
+    assert acl.prove_equivalent(gnome, shift, domain, 4, timeout=10).status == "proved"
+
+
 def test_ncr_proof_reports_unsupported_not_vacuous():
     # (n, r) fills no integer-list or single-integer domain: both sides would
     # raise the same TypeError, a vacuous equivalence that hides the decoys

@@ -7,6 +7,7 @@
 (*   def csort_counting(a):                                                *)
 (*       if not a: return []                                               *)
 (*       lo = min(a); hi = max(a)          # lo = 0 in the decoy           *)
+(*       if hi - lo > 2 * len(a): return sorted(a)   # not in the decoy    *)
 (*       counts = [0] * (hi - lo + 1)                                      *)
 (*       for x in a: counts[x - lo] += 1                                   *)
 (*       out = []                                                          *)
@@ -17,6 +18,7 @@
 (* Offset = FALSE is csort_nooffset_decoy: counts = [0] * (hi + 1),        *)
 (* indexed by x like Python (a negative x wraps from the end, an index     *)
 (* out of range raises: pc = "raise") (CountingSort_decoy.cfg).            *)
+(* The wide-range fallback is sorted(a), the oracle itself (SortSeq).      *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
 
@@ -39,6 +41,14 @@ IsSortedOf(s, a, vs) ==
 \* `[c] * k` as a sequence.
 Rep(c, k) == [p \in 1..k |-> c]
 
+\* sorted(s): each value of Vals, ascending, repeated as often as in s.
+RECURSIVE EmitFrom(_, _)
+EmitFrom(v, s) == IF v > Span THEN << >> ELSE Rep(v, Count(s, v)) \o EmitFrom(v + 1, s)
+SortSeq(s) == EmitFrom(-Span, s)
+
+\* hi - lo > 2 * len(a): counters would outnumber the items (csort_counting only).
+Wide(s) == Offset /\ Len(s) > 0 /\ Max(s) - Min(s) > 2 * Len(s)
+
 VARIABLES a, lo, size, counts, i, c, out, pc
 vars == <<a, lo, size, counts, i, c, out, pc>>
 
@@ -52,13 +62,13 @@ Slot(x) ==
 Init ==
     /\ a \in Inputs
     /\ lo = IF Offset /\ Len(a) > 0 THEN Min(a) ELSE 0
-    /\ size = IF Len(a) = 0 THEN 0
+    /\ size = IF Len(a) = 0 \/ Wide(a) THEN 0
               ELSE LET n == Max(a) - lo + 1 IN IF n > 0 THEN n ELSE 0
     /\ counts = [s \in 0..(size - 1) |-> 0]
     /\ i = 1
     /\ c = 0
-    /\ out = << >>
-    /\ pc = IF Len(a) = 0 THEN "done" ELSE "count"
+    /\ out = IF Wide(a) THEN SortSeq(a) ELSE << >>
+    /\ pc = IF Len(a) = 0 \/ Wide(a) THEN "done" ELSE "count"
 
 \* for x in a: counts[x - lo] += 1
 CountStep ==
@@ -108,7 +118,10 @@ EmitInvariant ==
     (Offset /\ pc = "emit") => IsSortedOf(out, a, lo..(lo + c - 1))
 
 \* O(n + range): one step per element, then one per value in lo..hi.
+\* With the fallback the counters stay O(n): size <= 2 * len(a) + 1.
 Bounded == size <= 2 * Span + 1 /\ c <= size
+
+MemoryBounded == Offset => size <= 2 * Len(a) + 1
 
 Terminates == <>(pc \in {"done", "raise"})
 =============================================================================
