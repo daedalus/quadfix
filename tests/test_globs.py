@@ -106,6 +106,46 @@ def test_symlinked_root_is_still_expanded(tree, tmp_path):
     ]
 
 
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
+def test_regression_recursive_glob_two_link_cycles_terminates(tree):
+    # glob.glob walked every path through two cycles (exponential: minutes) and
+    # quadfix filtered afterwards; the walk now never enters a symlinked dir
+    (tree / "sub" / "up").symlink_to(tree, target_is_directory=True)
+    (tree / "self").symlink_to(tree, target_is_directory=True)
+    by_glob = expand_paths([str(tree / "**" / "*.py")]).paths
+    assert _names(by_glob, tree) == ["a.py", "b.py", "sub/c.py"]
+    assert sorted(by_glob) == sorted(expand_paths([str(tree)]).paths)
+
+
+RECURSIVE_PATTERNS = (
+    "**/*.py",
+    "**",
+    "**/sub/*.py",
+    "sub/**/*.py",
+    "*/**/*.py",
+    "**/[ab].py",
+    "**/.hidden/*.py",
+    "**/?.py",
+    "**/**/*.py",
+)
+
+
+@pytest.mark.parametrize("pattern", RECURSIVE_PATTERNS)
+def test_recursive_glob_matches_stdlib_without_links(tree, pattern, monkeypatch):
+    # Control: with no symlinks, the walk agrees with glob.glob, absolute and relative.
+    import glob
+
+    from quadfix.paths import _is_python_file
+
+    (tree / "sub" / "deep" / "x").mkdir(parents=True)
+    (tree / "sub" / "deep" / "x" / "a.py").write_text("x = 1\n")
+    want = sorted({m for m in glob.glob(str(tree / pattern), recursive=True) if _is_python_file(m)})
+    assert expand_paths([str(tree / pattern)]).paths == want
+    monkeypatch.chdir(tree)
+    rel = sorted({m for m in glob.glob(pattern, recursive=True) if _is_python_file(m)})
+    assert expand_paths([pattern]).paths == rel
+
+
 def test_overlapping_patterns_deduplicate_keeping_first_position(tree):
     result = expand_paths([str(tree / "b.py"), str(tree / "*.py"), str(tree / "a.py")])
     assert _names(result.paths, tree) == ["b.py", "a.py"]

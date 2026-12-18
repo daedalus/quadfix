@@ -4951,6 +4951,8 @@ def oracle_auc(scores, labels):
     # pair, P(pos > neg) plus half the ties; None without both classes. A NaN
     # score wins and ties nothing (NaN comparisons are all False):
     # ([1, 0], [1, 0]) gives 1.0, ([0, 0], [1, 0]) gives 0.5
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     pos = [s for s, y in zip(scores, labels, strict=False) if y]
     neg = [s for s, y in zip(scores, labels, strict=False) if not y]
     if not pos or not neg:
@@ -4961,6 +4963,8 @@ def oracle_auc(scores, labels):
 
 def auc_cases(rng: random.Random) -> list[tuple]:
     # ties, int/float/bool mixes, a shared and a fresh NaN, one-class ends
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     pool = (0, 1, 2, 0.5, 1.5, True, NAN, float("nan"), -1.0)
     cases = []
     for _ in range(300):
@@ -4986,8 +4990,10 @@ def oracle_drop_columns(rows, columns):
 
 
 def drop_columns_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     rows_pool = ["", "a", "ab", "baa", "abc"]
-    columns_pool = ([], [0], [1], [0, 1], [2, 0], [-1], [9], [1, 1])
+    columns_pool: tuple[list[int], ...] = ([], [0], [1], [0, 1], [2, 0], [-1], [9], [1, 1])
     for k in range(3):
         for rows in itertools.product(rows_pool, repeat=k):
             for columns in columns_pool:
@@ -4996,6 +5002,8 @@ def drop_columns_exhaustive():
 
 def drop_columns_cases(rng: random.Random) -> list[tuple]:
     # ragged rows, empty rows, and columns empty, repeated or out of range
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         rows = [
@@ -5011,6 +5019,8 @@ def oracle_benjamini_hochberg(p):
     # q_i = min over values x >= p_i of x * m / (# values <= x), capped at 1:
     # each p scaled by m / its rank and made monotone from the largest down,
     # in input order; [0.01, 0.04, 0.03] gives [0.03, 0.04, 0.04]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
     m = len(p)
     out = []
     for pi in p:
@@ -5025,6 +5035,8 @@ def oracle_benjamini_hochberg(p):
 
 def benjamini_hochberg_cases(rng: random.Random) -> list[tuple]:
     # p-values with many repeats (ties), exact 0 and 1, empty and long lists
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     pool = (0.0, 0.01, 0.02, 0.03, 0.05, 0.1, 0.25, 0.5, 0.9, 1.0)
     return [([rng.choice(pool) for _ in range(rng.randint(0, 20))],) for _ in range(300)]
 
@@ -5046,6 +5058,8 @@ def oracle_max_bipartite_matching(adj):
 
 
 def matching_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     for n_left in range(4):
         for n_right in range(4):
             rows = [
@@ -5059,6 +5073,8 @@ def matching_exhaustive():
 
 def matching_cases(rng: random.Random) -> list[tuple]:
     # dense and sparse graphs, isolated nodes, empty sides
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(150):
         n_left = rng.randint(0, 8)

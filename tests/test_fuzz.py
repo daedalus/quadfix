@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -22,7 +23,12 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "amortized_refill",
     "spaced_aggregate",
     "deep_nesting",
+    "glob_symlink",
+    "scan_except_scope",
+    "ratchet_crash",
 )
+FALSIFY_SEEDS = range(6)
+LINK_DEPTH = 3
 
 
 @pytest.fixture
@@ -113,6 +119,54 @@ def test_falsification_spacing_drops_advice(fuzzkit, monkeypatch):
 
     monkeypatch.setattr(analysis, "analyze_program", spacing_blind)
     assert "advice" in run_regression("spaced_aggregate", 0)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_falsification_glob_follows_links(fuzzkit, monkeypatch):
+    # The bug test_regression_recursive_glob_skips_symlinked_dirs fixed, inverted.
+    from fuzzkit.regress import run_regression
+
+    import quadfix.paths as paths
+
+    real = paths._entries
+
+    class Followed:
+        # a symlinked directory reads as a directory, as glob.glob sees it
+        def __init__(self, entry):
+            self.name, self.path, self._entry = entry.name, entry.path, entry
+
+        def is_dir(self, follow_symlinks=True):
+            return self._entry.is_dir()
+
+    def following(base):
+        if base.count(f"{os.sep}link") >= LINK_DEPTH:  # cap the cycles
+            return real(base)
+        return [Followed(e) for e in real(base)]
+
+    monkeypatch.setattr(paths, "_entries", following)
+    problems = [run_regression("glob_symlink", s) for s in FALSIFY_SEEDS]
+    assert all(p and "glob" in p for p in problems), problems
+
+
+def test_falsification_silent_scanner(fuzzkit, monkeypatch):
+    from fuzzkit import regress
+
+    monkeypatch.setattr(
+        regress, "_load_scanner", lambda: argparse.Namespace(scan_file=lambda p: [])
+    )
+    problems = [regress.run_regression("scan_except_scope", s) for s in FALSIFY_SEEDS]
+    assert any(p and p.startswith("scanner:") for p in problems), problems
+
+
+def test_adversarial_ratchet_passing_crash(fuzzkit, monkeypatch, tmp_path):
+    # The pre-fix ratchet read a crash as "no findings" and exited 0.
+    from fuzzkit import regress
+
+    fake = tmp_path / "always_ok.sh"
+    fake.write_text("exit 0\n", encoding="utf-8")
+    monkeypatch.setattr(regress, "RATCHET", fake)
+    problem = regress.run_regression("ratchet_crash", 0)
+    assert problem is not None and "crash" in problem
 
 
 def test_mutate_reproducible_from_seed(fuzz, tmp_path, capsys):

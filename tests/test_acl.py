@@ -652,6 +652,32 @@ def test_regression_long_chain_does_not_overflow(tmp_path):
     assert f["estimated_bound"] == "O(n)"
 
 
+LONG_METHOD_CHAIN = 16_000  # ~19s when each attribute looked up its parent
+
+
+def _seq_params(src):
+    fn = air_mod.ts_function(air_mod.ts_parse(src))
+    return air_mod.AIRExtractor(fn).seq_params
+
+
+def test_regression_long_method_chain_is_linear(tmp_path):
+    # `x.b().b()...`: _sequence_params asked every attribute for its parent,
+    # which tree-sitter finds by walking down from the root: quadratic
+    chain = "x" + ".b()" * LONG_METHOD_CHAIN
+    src = f"def f(a):\n    for x in a:\n        y = {chain}\n    return a\n"
+    assert analyze_src(tmp_path, src)["f"]["estimated_bound"] == "O(n)"
+
+
+def test_method_call_marks_sequence_param():
+    # control: `p.append(...)` makes p a sequence parameter
+    assert _seq_params("def f(p, q):\n    p.append(q)\n") == {"p"}
+
+
+def test_adversarial_method_passed_not_called():
+    # `g(p.append)` names the method without calling it on p
+    assert _seq_params("def f(p, g):\n    g(p.append)\n") == set()
+
+
 def test_regression_deep_parens_do_not_overflow(tmp_path):
     # the recursive function discovery overflowed before any analysis ran
     src = (
