@@ -53,7 +53,7 @@ someone else's program unguarded.
 21. Bug fix: write the test first, watch it fail, then fix and watch it pass.
 22. New feature: test first (TDD), same loop.
 23. Every new feature gets one falsification test and one adversarial test.
-24. Every fixed bug gets a regression test named `test_regression_<brief_description>`.
+24. Every fixed bug gets a regression test named `test_regression_<brief_description>`. If its trigger has a shape, also add a regression mutator to `REGRESSION_MUTATORS` in `tools/fuzzkit/regress.py`.
 25. No retry-until-random-hit loops (`for _ in range(N): if cond: break`). Seed or script the RNG and assert the exact output.
 26. No hardcoded counts in tests (cases, candidates, programs, behaviours). Use `>=` for minimum bounds; they change whenever a spec or sketch is added.
 27. Equivalence assertions derive one side independently of the code under test.
@@ -124,12 +124,13 @@ the checklist below in full.
 |---------|-------------|
 | `pip install -r requirements.txt` | tree-sitter, tree-sitter-python |
 | `pip install -r requirements-smt.txt` | Optional z3-solver (`--prove`) |
-| `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install` | Dev tools and hooks |
+| `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install --hook-type pre-commit --hook-type post-commit` | Dev tools and hooks |
 | `python3 -m pytest -q --timeout=15 tests` | Test suite (prove tests skip without Z3) |
 | `ruff format .` / `ruff check .` | Format / lint |
 | `python -m quadfix samples/sample.py [--run] [--rewrite OUT] [--prove]` | Analyze a program |
 | `python -m quadfix prove FILE F G [-n N]` | Bounded equivalence proof |
 | `python -m quadfix demo [--quick]` | Self-checking laboratory |
+| `python tools/fuzz.py [analyze paths mutate] [--seed N]` | Robustness fuzzer (static paths only); `--replay FILE` re-runs a saved failure |
 | `cd formal/tla && java -cp tla2tools.jar tlc2.TLC -config X.cfg X.tla` | Model-check (see `formal/README.md`) |
 | `cd formal/lean && lake build` | Check Lean proofs |
 
@@ -157,7 +158,7 @@ src/quadfix/        the tool, split by concern
   cli.py            argparse entry point
   paths.py          file/glob expansion for the FILE arguments
   acl.py            compatibility facade (re-exports the public API)
-tools/              release.sh; tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark); tla_coverage.py (modeled vs unmodeled problems)
+tools/              release.sh; fuzz.py + fuzzkit/ (robustness fuzzer; `regress` mutators in fuzzkit/regress.py); lint_ratchet.sh (mypy/lizard baselines); scan_use_before_def.py (import-time loads of later-bound names); tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark); tla_coverage.py (modeled vs unmodeled problems)
 samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py, tchoukaillon*.py
 tests/              test_acl.py, test_prove.py, concern tests (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)
@@ -169,7 +170,7 @@ ruff.toml           lint config; per-module ratchet
 ## Code Style
 
 - Format: `ruff format`; lint: `ruff check`. `ruff.toml` ratchets the rules inherited from the old monolith per module: fix one, delete its line; never add one.
-- `mypy src/` and `lizard --CCN=15 -w src/` ratchet in CI against `.github/mypy-baseline.txt` and `.github/lizard-baseline.txt`: no new entries; delete fixed ones.
+- `tools/lint_ratchet.sh {mypy|lizard}` (CI and pre-commit) ratchets `mypy src/` and `lizard --CCN=15 -w src/` against `.github/mypy-baseline.txt` and `.github/lizard-baseline.txt`: no new entries; delete fixed ones. A linter crash fails.
 - CI installs from `uv.lock` (`uv sync --locked`). After changing dependencies, run `uv lock` and commit it.
 - Verify claims against code: read the source before acting on behaviour, type or API shape.
 - Prefer DP over recursion.

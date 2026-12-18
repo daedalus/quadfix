@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import random
 import re
 import sys
@@ -1088,6 +1089,23 @@ def _swap_scan(body) -> tuple[list, set[str]]:
     return blocks, compared
 
 
+# node types AIRExtractor._visit_node acts on; every other node only has its children visited
+_VISIT_HOOKS = (
+    DEF_TYPES
+    | COMPREHENSIONS
+    | {
+        "for_statement",
+        "while_statement",
+        "try_statement",
+        "assignment",
+        "augmented_assignment",
+        "call",
+        "comparison_operator",
+        "subscript",
+    }
+)
+
+
 class AIRExtractor:
     """AIR for one function (or the top-level code of a module) from its
     tree-sitter node: loop nest with extents (comprehensions included), state
@@ -1231,11 +1249,28 @@ class AIRExtractor:
 
     # -- traversal ----------------------------------------------------------
     def visit(self, node):
+        """Depth-first, in source order, on an explicit work stack: a deeply
+        nested expression (`x + x + ...` 3000 times) cannot overflow the
+        interpreter stack. An item is a node to visit or an action that
+        opens or closes a loop around the nodes scheduled between them."""
+        work = [node]
+        pop, extend, node_class = work.pop, work.extend, type(node)
+        while work:
+            item = pop()
+            if type(item) is not node_class:  # a loop open/close action
+                item()
+            elif item.type in _VISIT_HOOKS:
+                self._visit_node(item, work)
+            else:  # most nodes: nothing to record, only children to visit
+                extend(reversed(item.named_children))
+
+    def _visit_node(self, node, work: list) -> None:
         t = node.type
         if t in DEF_TYPES:
             return
         if t == "for_statement":
             self._loop(
+                work,
                 node,
                 "for",
                 node.child_by_field_name("right"),
@@ -1246,6 +1281,7 @@ class AIRExtractor:
             return
         if t == "while_statement":
             self._loop(
+                work,
                 node,
                 "while",
                 node.child_by_field_name("condition"),
@@ -1254,7 +1290,7 @@ class AIRExtractor:
             )
             return
         if t in COMPREHENSIONS:
-            self._comprehension(node)
+            self._comprehension(node, work)
             return
         if t == "try_statement":
             self.has_try = True
@@ -1268,8 +1304,7 @@ class AIRExtractor:
             sub = node.child_by_field_name("subscript")
             if sub is not None and sub.type == "slice" and not slice_is_constant(sub):
                 self._hidden(node, "slice copies its elements", node.child_by_field_name("value"))
-        for child in node.named_children:
-            self.visit(child)
+        work.extend(reversed(node.named_children))
 
     def _new_loop(self, node, kind, header, var="") -> LoopInfo:
         info = LoopInfo(
@@ -1296,36 +1331,35 @@ class AIRExtractor:
         self.loops.append(info)
         return info
 
-    def _loop(self, node, kind, header, bodies, alternative, var=""):
+    def _loop(self, work, node, kind, header, bodies, alternative, var=""):
+        # in order: the header outside the loop, the bodies inside it, the else after it
         info = self._new_loop(node, kind, header, var)
-        self.visit(header)
-        self.stack.append(info)
-        for body in bodies:
-            if body is not None:
-                self.visit(body)
-        self.stack.pop()
+        steps = [header, functools.partial(self.stack.append, info)]
+        steps += [body for body in bodies if body is not None]
+        steps.append(self.stack.pop)
         if alternative is not None:
-            self.visit(alternative)
+            steps.append(alternative)
+        work.extend(reversed(steps))
 
-    def _comprehension(self, node):
+    def _comprehension(self, node, work: list) -> None:
         """Each `for` clause is a loop nested in the previous one; the element
         expression and `if` clauses run in the innermost one."""
-        pushed = 0
-        for clause in node.named_children:
-            if clause.type != "for_in_clause":
-                continue
-            header = clause.child_by_field_name("right")
-            info = self._new_loop(
-                clause, "comprehension", header, ts_text(clause.child_by_field_name("left"))
-            )
-            self.visit(header)
-            self.stack.append(info)
-            pushed += 1
-        for child in node.named_children:
-            if child.type != "for_in_clause":
-                self.visit(child)
-        for _ in range(pushed):
-            self.stack.pop()
+        clauses = [c for c in node.named_children if c.type == "for_in_clause"]
+        rest = [c for c in node.named_children if c.type != "for_in_clause"]
+        steps: list = [functools.partial(self._open_clause, clause, work) for clause in clauses]
+        steps += rest
+        steps += [self.stack.pop] * len(clauses)
+        work.extend(reversed(steps))
+
+    def _open_clause(self, clause, work: list) -> None:
+        # the clause's loop opens only after the previous clause's header ran,
+        # so it nests in that clause: its header first, then the loop is entered
+        header = clause.child_by_field_name("right")
+        info = self._new_loop(
+            clause, "comprehension", header, ts_text(clause.child_by_field_name("left"))
+        )
+        work.append(functools.partial(self.stack.append, info))
+        work.append(header)
 
     def _exits_after(self, node) -> str:
         """How often `node` runs per iteration of the innermost loop.

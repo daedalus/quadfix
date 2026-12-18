@@ -260,3 +260,22 @@ def test_regression_queue_rewrite_skips_a_rebound_loop_variable():
     # `for q in a:` rebinds q; q.pop(0) inside the loop is not the queue's
     src = "def f(a):\n    q = []\n    q.append(1)\n    for q in a:\n        q.pop(0)\n    return len(q)\n"
     assert edits_of(src, "queue_list") == []
+
+
+def test_regression_counting_while_tab_indent_compiles():
+    # the new header re-indented the body with one space per column of the
+    # old one: tabs became spaces and the body no longer matched its block
+    src = COUNTING.replace("    ", "\t")
+    rewritten = apply_edits(src, edits_of(src, "counting_while"))
+    assert "\tfor i in range(0, n):\n\t\ttotal += i\n" in rewritten
+    scope = {}
+    exec(rewritten, scope)
+    assert [scope["f"](n) for n in (0, 1, 5)] == [sum(range(n)) for n in (0, 1, 5)]
+
+
+def test_regression_counting_while_header_comment_kept():
+    # adversarial: a comment after the colon and a same-line body stay valid
+    src = "def f(n):\n    t = 0\n    i = 0\n    while i < n:  # count\n        t += i\n        i += 1\n    return t\n"
+    rewritten = apply_edits(src, edits_of(src, "counting_while"))
+    assert "for i in range(0, n):  # count\n" in rewritten
+    compile(rewritten, "<test>", "exec")

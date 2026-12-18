@@ -638,3 +638,43 @@ def test_regression_amortized_while_keeps_a_pop_only_stack():
         "    return 0\n"
     )
     assert acl.extract_air(src).bound == "O(n)"
+
+
+DEEP = 3000  # past the interpreter's default recursion limit of 1000
+
+
+def test_regression_long_chain_does_not_overflow(tmp_path):
+    # `x + x + ...` is a left-deep tree: the recursive AIR visitor overflowed
+    chain = " + ".join(["x"] * DEEP)
+    f = analyze_src(tmp_path, f"def f(a):\n    for x in a:\n        y = {chain}\n    return y\n")[
+        "f"
+    ]
+    assert f["estimated_bound"] == "O(n)"
+
+
+def test_regression_deep_parens_do_not_overflow(tmp_path):
+    # the recursive function discovery overflowed before any analysis ran
+    src = (
+        "x = "
+        + "(" * DEEP
+        + "1"
+        + ")" * DEEP
+        + "\ndef f(a):\n    return [b for b in a if b in a]\n"
+    )
+    assert analyze_src(tmp_path, src)["f"]["estimated_bound"] == "O(n^2)"
+
+
+def test_regression_iterative_visit_keeps_loop_nesting(tmp_path):
+    # control for the explicit-stack visitor: comprehension clauses nest, an
+    # else clause and a loop header run outside the loop
+    src = (
+        "def f(a):\n"
+        "    for x in [y for y in a for z in a]:\n"
+        "        pass\n"
+        "    else:\n"
+        "        sorted(a)\n"
+        "    return x\n"
+    )
+    f = analyze_src(tmp_path, src)["f"]
+    assert f["nested_loop_bound"] == "O(n^2)"
+    assert "sorted(a)" not in " ".join(hidden_codes(f))

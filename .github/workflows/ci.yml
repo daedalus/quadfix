@@ -82,13 +82,7 @@ jobs:
       # Ratchet like lizard below: identity is file + message (line numbers
       # stripped). Remove fixed errors from .github/mypy-baseline.txt; never add.
       - name: Run mypy
-        run: |
-          uv run mypy src/ > "$RUNNER_TEMP/mypy.out" || [ $? -eq 1 ]  # 2 = mypy crashed
-          grep ': error:' "$RUNNER_TEMP/mypy.out" \
-            | sed -E 's/^([^:]+):[0-9]+: error: /\1: /; s/ on line [0-9]+/ on line N/g' \
-            | LC_ALL=C sort -u > "$RUNNER_TEMP/mypy.txt" || true
-          new=$(comm -23 "$RUNNER_TEMP/mypy.txt" .github/mypy-baseline.txt)
-          if [ -n "$new" ]; then echo "New mypy errors:"; echo "$new"; exit 1; fi
+        run: tools/lint_ratchet.sh mypy
 
       # opengrep is not on PyPI: install a pinned release, checksum-verified
       # installer, cosign-verified binary.
@@ -108,6 +102,9 @@ jobs:
       - name: Run opengrep
         run: ~/.opengrep/cli/latest/opengrep scan --config=auto --severity=ERROR src/
 
+      - name: Scan import-time use-before-def
+        run: python tools/scan_use_before_def.py src/quadfix tools
+
       - name: Run vulture (dead code detection)
         run: uv run vulture --min-confidence 90 src/
 
@@ -115,11 +112,7 @@ jobs:
       # not count: a new warning fails even when an old one was fixed. Remove a
       # fixed function from .github/lizard-baseline.txt; never add one.
       - name: Run lizard (code complexity analysis)
-        run: |
-          uv run lizard --CCN=15 -w src/ \
-            | sed -E 's/^([^:]+):[0-9]+: warning: ([^ ]+) has .*/\1 \2/' | LC_ALL=C sort > "$RUNNER_TEMP/lizard.txt" || true
-          new=$(comm -23 "$RUNNER_TEMP/lizard.txt" .github/lizard-baseline.txt)
-          if [ -n "$new" ]; then echo "New lizard warnings:"; echo "$new"; exit 1; fi
+        run: tools/lint_ratchet.sh lizard
 
       - name: Run impactguard (API impact analysis)
         run: uv run impactguard extract --strict $(git ls-files 'src/*.py')
