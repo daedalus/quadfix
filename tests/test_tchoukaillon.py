@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -185,13 +185,6 @@ def test_run_rewrites_the_loop_to_the_prefix_sum(tmp_path):
 # -- growth: the prefix-sum version is faster than the loop on large input ---
 def test_prefix_is_faster_than_the_loop_on_a_large_input():
     slow, fast = lib("tchoukaillon_loop"), lib("tchoukaillon_prefix")
-    best_slow = best_fast = float("inf")
-    for _ in range(3):
-        t0 = time.perf_counter()
-        expected = slow(40)
-        best_slow = min(best_slow, time.perf_counter() - t0)
-        t0 = time.perf_counter()
-        got = fast(40)
-        best_fast = min(best_fast, time.perf_counter() - t0)
+    expected, got, best_slow, best_fast = race(lambda: slow(40), lambda: fast(40))
     assert got == expected
     assert best_fast < best_slow

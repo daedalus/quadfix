@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -140,12 +140,7 @@ def test_run_identifies_but_withholds_a_slower_rewrite(tmp_path):
 def test_z_function_wins_on_a_long_near_match():
     args = ("a" * 100_000, "a" * 49_999 + "b")
     slow, fast = lib("substr_naive"), lib("substr_zfunc")
-    t0 = time.perf_counter()
-    expected = slow(*args)
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(*args)
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(*args), lambda: fast(*args))
     assert got == expected
     assert t_fast < t_slow
 

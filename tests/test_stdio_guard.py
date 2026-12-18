@@ -64,12 +64,15 @@ HURTS = {
 }
 
 
-def _survives(call: str, hurt: str, tmp_path: Path) -> subprocess.CompletedProcess:
+def _survives(
+    call: str, hurt: str, tmp_path: Path, setup: str = "pass"
+) -> subprocess.CompletedProcess:
     return _python(
         f"""
         import io, os, sys
         from quadfix import analysis, targets
         targets.trace_run(lambda: None, ())  # the guard's copies exist from here
+        {setup}
         def hurt():
             {hurt}
         {call}
@@ -106,9 +109,57 @@ def test_run_control_plain_target_reports(tmp_path):
 
 
 def test_user_output_still_reaches_stdout(tmp_path):
-    """Falsification: the guard restores descriptors, it does not silence the call."""
-    got = _survives("targets.trace_run(hurt, ())", "print('from user', flush=True)", tmp_path)
+    """Falsification: the guard moves sys.stdout only; a write to fd 1 itself still lands there."""
+    got = _survives("targets.trace_run(hurt, ())", "os.write(1, b'from user\\n')", tmp_path)
     assert got.stdout.splitlines()[:2] == ["from user", "stdout alive"]
+
+
+def test_user_output_goes_to_stderr(tmp_path):
+    """Falsification: the guard moves the call's prints off stdout, it does not silence them."""
+    got = _survives("targets.trace_run(hurt, ())", "print('from user', flush=True)", tmp_path)
+    assert got.stdout.splitlines() == ["stdout alive"]
+    assert got.stderr.splitlines()[:2] == ["from user", "stderr alive"]
+
+
+NOISY = "print('at import')\n\ndef total(xs):\n    print('in call')\n    return sum(xs)\n"
+
+
+def test_regression_printing_target_keeps_json_parseable(tmp_path):
+    # a program that prints at import and per call wrote into the --json report
+    got = _analyze(NOISY, tmp_path)
+    assert got.returncode == 0, got.stderr
+    assert json.loads(got.stdout)["functions"][0]["name"] == "total"
+    assert "at import" in got.stderr and "in call" in got.stderr
+
+
+def test_printing_target_text_report_on_stdout(tmp_path):
+    # control: the text report itself still goes to stdout, the user's prints do not
+    target = tmp_path / "target.py"
+    target.write_text(NOISY)
+    got = subprocess.run(
+        [sys.executable, "-m", "quadfix", str(target), "--run"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env=ENV,
+        timeout=300,
+        check=False,
+    )
+    assert got.returncode == 0, got.stderr
+    assert "total" in got.stdout
+    assert "in call" not in got.stdout and "at import" not in got.stdout
+
+
+def test_user_stderr_and_saved_stdout_untouched(tmp_path):
+    # adversarial: prints to stderr stay there; a stdout bound before the call is the harness's
+    got = _survives(
+        "targets.trace_run(hurt, ())",
+        "print('err', file=sys.stderr, flush=True); saved.write('saved\\n'); saved.flush()",
+        tmp_path,
+        "saved = sys.stdout",
+    )
+    assert got.stdout.splitlines() == ["saved", "stdout alive"]
+    assert got.stderr.splitlines()[0] == "err"
 
 
 def test_guard_leaks_no_descriptors(tmp_path):

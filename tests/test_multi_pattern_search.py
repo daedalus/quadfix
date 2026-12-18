@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import itertools
 import random
-import time
+from functools import partial
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 from quadfix.growth import measure_growth
@@ -201,14 +202,7 @@ def test_fast_is_faster_than_the_slow_form_on_a_large_input():
         ("ab" * 600, [chr(0x400 + j) + "c" for j in range(600)]),
     ]
     for s, words in cases:
-        best_slow = best_fast = float("inf")
-        for _ in range(3):
-            t0 = time.perf_counter()
-            expected = slow(s, words)
-            best_slow = min(best_slow, time.perf_counter() - t0)
-            t0 = time.perf_counter()
-            got = fast(s, words)
-            best_fast = min(best_fast, time.perf_counter() - t0)
+        expected, got, best_slow, best_fast = race(partial(slow, s, words), partial(fast, s, words))
         assert got == expected
         assert best_fast < best_slow
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 import sys
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -212,14 +212,7 @@ def test_factorial_form_is_identified_but_rewrite_withheld(tmp_path):
 def test_replacement_is_faster_on_a_large_input():
     args = (20000, 10000)
     slow, fast = lib("ncr_factorial"), lib("ncr_comb")
-    best_slow = best_fast = float("inf")
-    for _ in range(3):
-        t0 = time.perf_counter()
-        expected = slow(*args)
-        best_slow = min(best_slow, time.perf_counter() - t0)
-        t0 = time.perf_counter()
-        got = fast(*args)
-        best_fast = min(best_fast, time.perf_counter() - t0)
+    expected, got, best_slow, best_fast = race(lambda: slow(*args), lambda: fast(*args))
     assert got == expected
     assert best_fast < best_slow
 

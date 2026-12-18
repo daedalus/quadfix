@@ -141,6 +141,7 @@ def test_slice_inside_aggregate_shares_one_hint_per_line():
 # -- self-run: every superlinear finding in quadfix's own source is explained --
 
 SRC_GLOB = "src/quadfix/**/*.py"
+TOOLS_GLOB = "tools/**/*.py"
 QUADRATIC_FIXTURE = "def f(xs):\n    for x in xs:\n        for y in xs:\n            pass\n"
 
 
@@ -169,3 +170,9 @@ def test_superlinear_check_flags_unmarked_quadratic(tmp_path, capsys):
 def test_regression_self_run_has_no_unexplained_quadratic(capsys):
     root = Path(__file__).resolve().parent.parent
     assert _superlinear([str(root / SRC_GLOB)], capsys) == []
+
+
+def test_regression_tools_self_run_explained(capsys):
+    # tools/ too: the self-run there found best_split's rescan (tree_pipeline/analyze.py)
+    root = Path(__file__).resolve().parent.parent
+    assert _superlinear([str(root / TOOLS_GLOB)], capsys) == []

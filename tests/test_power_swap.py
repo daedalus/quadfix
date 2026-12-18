@@ -7,10 +7,10 @@ pair 1 <= x, y <= n, the diagonal included.
 from __future__ import annotations
 
 import argparse
-import time
 import tracemalloc
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -192,14 +192,7 @@ def test_identified_and_rewrite_follows_the_measured_gain(tmp_path, spec):
 def test_replacement_is_faster_on_a_large_input(spec):
     n = 600
     assert lib(FAST[spec])(n) == scan(spec)(n)
-    t_slow = t_fast = float("inf")
-    for _ in range(3):  # interleaved min-of-N: a loss within noise is not slower
-        t0 = time.perf_counter()
-        scan(spec)(n)
-        t_slow = min(t_slow, time.perf_counter() - t0)
-        t0 = time.perf_counter()
-        lib(FAST[spec])(n)
-        t_fast = min(t_fast, time.perf_counter() - t0)
+    _, _, t_slow, t_fast = race(lambda: scan(spec)(n), lambda: lib(FAST[spec])(n))
     assert t_fast < t_slow
 
 

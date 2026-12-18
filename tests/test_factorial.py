@@ -7,6 +7,7 @@ import math
 import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -195,14 +196,7 @@ def test_run_rewrites_the_loop_to_the_tree(tmp_path):
 # -- growth: the loop is timed super-linearly, the tree is not worse ------------
 def test_tree_is_faster_than_the_loop_on_a_large_input():
     slow, fast = lib("factorial_loop"), lib("factorial_tree")
-    best_slow = best_fast = float("inf")
-    for _ in range(3):
-        t0 = time.perf_counter()
-        expected = slow(30000)
-        best_slow = min(best_slow, time.perf_counter() - t0)
-        t0 = time.perf_counter()
-        got = fast(30000)
-        best_fast = min(best_fast, time.perf_counter() - t0)
+    expected, got, best_slow, best_fast = race(lambda: slow(30000), lambda: fast(30000))
     assert got == expected
     assert best_fast < best_slow
 

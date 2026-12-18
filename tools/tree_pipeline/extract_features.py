@@ -80,6 +80,7 @@ PUSH_NAMES = {"append", "appendleft", "add", "heappush", "push"}
 
 
 def depth_of(node) -> int:
+    # quadfix false positive: reports O(n^2), but each node is pushed and popped once.
     best = 0
     stack = [(node, 0)]
     while stack:
@@ -93,6 +94,8 @@ def depth_of(node) -> int:
 
 def loop_nest(loops) -> int:
     """Max structural nesting depth among the given loop nodes."""
+    # quadfix false positive: reports O(n^2), but the inner walk is one loop's ancestor chain:
+    # loops x depth^2 at worst (tree-sitter finds a parent from the root), and depth is small.
     best = 0
     for node in loops:
         d = 1
@@ -111,6 +114,8 @@ FOR_TYPES = ("for_statement", "for_in_clause")
 
 def count_tokens(root):
     """Node-type, comparison, binary-operator and call-name counters under root."""
+    # quadfix false positive: reports O(n*root), but each node's children are read once, by that
+    # node.
     types, comps, bins, calls = Counter(), Counter(), Counter(), Counter()
     for n in ts_walk(root):
         if not n.is_named:
