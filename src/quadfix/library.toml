@@ -18819,3 +18819,315 @@ def foursum_distinct_decoy(a, b, c, d):
                 count += 1
     return count
 '''
+# ---- auc -------------------------------------------------------------
+# Every (positive, negative) pair compared: O(pos * neg) = O(n^2).
+[[impl]]
+name = "auc_pairs"
+spec = "auc"
+decoy = false
+src = '''
+def auc_pairs(scores, labels):
+    pos = [s for s, y in zip(scores, labels) if y]
+    neg = [s for s, y in zip(scores, labels) if not y]
+    if not pos or not neg:
+        return None
+    wins = 0.0
+    for p in pos:
+        for q in neg:
+            if p > q:
+                wins += 1.0
+            elif p == q:
+                wins += 0.5
+    return wins / (len(pos) * len(neg))
+'''
+
+# One sort and a rank sum: the AUC is the positive rank sum rescaled,
+# O(n log n); NaN scores stay out of the ranking (they win and tie nothing).
+[[impl]]
+name = "auc_rank"
+spec = "auc"
+decoy = false
+src = '''
+def auc_rank(scores, labels):
+    pairs = list(zip(scores, labels))
+    n_pos = sum(1 for _, y in pairs if y)
+    n_neg = len(pairs) - n_pos
+    if not n_pos or not n_neg:
+        return None
+    items = [(s, y) for s, y in pairs if s == s]
+    items.sort(key=lambda item: item[0])
+    total = 0.0
+    seen_pos = 0
+    i = 0
+    while i < len(items):
+        j = i
+        while j + 1 < len(items) and items[j + 1][0] == items[i][0]:
+            j += 1
+        avg = (i + j) / 2.0 + 1.0  # average 1-based rank of the tie group
+        for t in range(i, j + 1):
+            if items[t][1]:
+                total += avg
+                seen_pos += 1
+        i = j + 1
+    return (total - seen_pos * (seen_pos + 1) / 2.0) / (n_pos * n_neg)
+'''
+
+# Tied scores keep their sorted position as rank, no averaging:
+# [1, 1] with labels [1, 0] gives 0.0, not 0.5.
+[[impl]]
+name = "auc_no_ties_decoy"
+spec = "auc"
+decoy = true
+src = '''
+def auc_no_ties_decoy(scores, labels):
+    pairs = list(zip(scores, labels))
+    n_pos = sum(1 for _, y in pairs if y)
+    n_neg = len(pairs) - n_pos
+    if not n_pos or not n_neg:
+        return None
+    order = sorted((i for i in range(len(pairs)) if pairs[i][0] == pairs[i][0]),
+                   key=lambda i: pairs[i][0])
+    total = 0.0
+    seen_pos = 0
+    for rank, i in enumerate(order, start=1):
+        if pairs[i][1]:
+            total += rank
+            seen_pos += 1
+    return (total - seen_pos * (seen_pos + 1) / 2.0) / (n_pos * n_neg)
+'''
+
+# Ties count as losses, not half: [0, 0] with labels [1, 0] gives 0.0, not 0.5.
+[[impl]]
+name = "auc_strict_decoy"
+spec = "auc"
+decoy = true
+src = '''
+def auc_strict_decoy(scores, labels):
+    pos = [s for s, y in zip(scores, labels) if y]
+    neg = [s for s, y in zip(scores, labels) if not y]
+    if not pos or not neg:
+        return None
+    wins = sum(1 for p in pos for q in neg if p > q)
+    return wins / (len(pos) * len(neg))
+'''
+
+# ---- drop_columns ------------------------------------------------------
+# Column membership tested against the list, per character: O(rows * len * columns).
+[[impl]]
+name = "drop_columns_rescan"
+spec = "drop_columns"
+decoy = false
+src = '''
+def drop_columns_rescan(rows, columns):
+    out = []
+    for row in rows:
+        kept = []
+        for i in range(len(row)):
+            if i not in columns:
+                kept.append(row[i])
+        out.append("".join(kept))
+    return out
+'''
+
+# The column set built once, then one pass per row: O(total length + columns).
+[[impl]]
+name = "drop_columns_mask"
+spec = "drop_columns"
+decoy = false
+src = '''
+def drop_columns_mask(rows, columns):
+    drop = set(columns)
+    out = []
+    for row in rows:
+        out.append("".join(ch for i, ch in enumerate(row) if i not in drop))
+    return out
+'''
+
+# 1-based columns read as 0-based: (["ab"], [0]) keeps "ab" instead of "b".
+[[impl]]
+name = "drop_columns_offbyone_decoy"
+spec = "drop_columns"
+decoy = true
+src = '''
+def drop_columns_offbyone_decoy(rows, columns):
+    drop = set(columns)
+    return ["".join(ch for i, ch in enumerate(row) if i + 1 not in drop) for row in rows]
+'''
+
+# Stops at the first dropped column instead of skipping it:
+# (["abc"], [1]) gives "a", not "ac".
+[[impl]]
+name = "drop_columns_first_decoy"
+spec = "drop_columns"
+decoy = true
+src = '''
+def drop_columns_first_decoy(rows, columns):
+    drop = set(columns)
+    out = []
+    for row in rows:
+        kept = []
+        for i, ch in enumerate(row):
+            if i in drop:
+                break
+            kept.append(ch)
+        out.append("".join(kept))
+    return out
+'''
+
+# ---- benjamini_hochberg ------------------------------------------------
+# Every rank rescans its suffix: O(m^2).
+[[impl]]
+name = "bh_rescan"
+spec = "benjamini_hochberg"
+decoy = false
+src = '''
+def bh_rescan(p):
+    m = len(p)
+    order = sorted(range(m), key=lambda i: p[i])
+    q = [0.0] * m
+    for r in range(m):
+        best = 1.0
+        for k in range(r, m):
+            term = p[order[k]] * m / (k + 1)
+            if term < best:
+                best = term
+        q[order[r]] = best
+    return q
+'''
+
+# Sorted once, then one backward pass carrying the minimum: O(m log m).
+[[impl]]
+name = "bh_suffix_min"
+spec = "benjamini_hochberg"
+decoy = false
+src = '''
+def bh_suffix_min(p):
+    m = len(p)
+    order = sorted(range(m), key=lambda i: p[i])
+    q = [0.0] * m
+    running = 1.0
+    for k in range(m - 1, -1, -1):
+        i = order[k]
+        term = p[i] * m / (k + 1)
+        if term < running:
+            running = term
+        q[i] = running
+    return q
+'''
+
+# No minimum carried down, so q is not monotone: [0.02, 0.03] gives [0.04, 0.03].
+[[impl]]
+name = "bh_nopropagate_decoy"
+spec = "benjamini_hochberg"
+decoy = true
+src = '''
+def bh_nopropagate_decoy(p):
+    m = len(p)
+    order = sorted(range(m), key=lambda i: p[i])
+    q = [0.0] * m
+    for k in range(m):
+        q[order[k]] = min(1.0, p[order[k]] * m / (k + 1))
+    return q
+'''
+
+# Monotone in input order instead of p order: [0.5, 0.01] gives [0.01, 0.01].
+[[impl]]
+name = "bh_nosort_decoy"
+spec = "benjamini_hochberg"
+decoy = true
+src = '''
+def bh_nosort_decoy(p):
+    m = len(p)
+    q = [0.0] * m
+    running = 1.0
+    for i in range(m - 1, -1, -1):
+        term = p[i] * m / (i + 1)
+        if term < running:
+            running = term
+        q[i] = running
+    return q
+'''
+
+# ---- max_bipartite_matching --------------------------------------------
+# Every left node tried against every free neighbour, the whole matching searched: exponential.
+[[impl]]
+name = "matching_search"
+spec = "max_bipartite_matching"
+decoy = false
+src = '''
+def matching_search(adj):
+    best = [0]
+
+    def go(i, used, count):
+        if count + (len(adj) - i) <= best[0]:
+            return
+        if i == len(adj):
+            best[0] = count
+            return
+        go(i + 1, used, count)
+        for r in adj[i]:
+            if r not in used:
+                used.add(r)
+                go(i + 1, used, count + 1)
+                used.remove(r)
+
+    go(0, set(), 0)
+    return best[0]
+'''
+
+# Kuhn's augmenting paths: each left node finds a free neighbour, rerouting
+# the owners along the way: O(left * edges).
+[[impl]]
+name = "matching_kuhn"
+spec = "max_bipartite_matching"
+decoy = false
+src = '''
+def matching_kuhn(adj):
+    owner = {}
+
+    def augment(u, seen):
+        for v in adj[u]:
+            if v in seen:
+                continue
+            seen.add(v)
+            if v not in owner or augment(owner[v], seen):
+                owner[v] = u
+                return True
+        return False
+
+    count = 0
+    for u in range(len(adj)):
+        if augment(u, set()):
+            count += 1
+    return count
+'''
+
+# First free neighbour, no rerouting: a maximal matching is not maximum:
+# [[0, 1], [0]] gives 1, not 2.
+[[impl]]
+name = "matching_greedy_decoy"
+spec = "max_bipartite_matching"
+decoy = true
+src = '''
+def matching_greedy_decoy(adj):
+    used = set()
+    count = 0
+    for row in adj:
+        for r in row:
+            if r not in used:
+                used.add(r)
+                count += 1
+                break
+    return count
+'''
+
+# Every left node with a neighbour counted, collisions ignored:
+# [[0], [0]] gives 2, not 1.
+[[impl]]
+name = "matching_leftcount_decoy"
+spec = "max_bipartite_matching"
+decoy = true
+src = '''
+def matching_leftcount_decoy(adj):
+    return sum(1 for row in adj if row)
+'''

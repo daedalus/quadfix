@@ -4946,6 +4946,135 @@ def four_sum_count_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(side, side, side, side)]
 
 
+def oracle_auc(scores, labels):
+    # ROC AUC from the definition: one comparison per (positive, negative)
+    # pair, P(pos > neg) plus half the ties; None without both classes. A NaN
+    # score wins and ties nothing (NaN comparisons are all False):
+    # ([1, 0], [1, 0]) gives 1.0, ([0, 0], [1, 0]) gives 0.5
+    pos = [s for s, y in zip(scores, labels, strict=False) if y]
+    neg = [s for s, y in zip(scores, labels, strict=False) if not y]
+    if not pos or not neg:
+        return None
+    wins = sum((p > q) + 0.5 * (p == q) for p in pos for q in neg)
+    return wins / (len(pos) * len(neg))
+
+
+def auc_cases(rng: random.Random) -> list[tuple]:
+    # ties, int/float/bool mixes, a shared and a fresh NaN, one-class ends
+    pool = (0, 1, 2, 0.5, 1.5, True, NAN, float("nan"), -1.0)
+    cases = []
+    for _ in range(300):
+        n = rng.randint(0, 10)
+        scores = [rng.choice(pool) for _ in range(n)]
+        end = rng.random()
+        if end < 0.2:
+            labels = [1] * n
+        elif end < 0.4:
+            labels = [0] * n
+        else:
+            labels = [rng.randint(0, 1) for _ in range(n)]
+        cases.append((scores, labels))
+    return cases
+
+
+def oracle_drop_columns(rows, columns):
+    # every row with the 0-based positions in columns removed; an index
+    # outside the row (negative or too large) removes nothing, a repeated
+    # index removes once: (["abc", "de"], [1]) gives ["ac", "d"]
+    drop = set(columns)
+    return ["".join(ch for i, ch in enumerate(row) if i not in drop) for row in rows]
+
+
+def drop_columns_exhaustive():
+    rows_pool = ["", "a", "ab", "baa", "abc"]
+    columns_pool = ([], [0], [1], [0, 1], [2, 0], [-1], [9], [1, 1])
+    for k in range(3):
+        for rows in itertools.product(rows_pool, repeat=k):
+            for columns in columns_pool:
+                yield (list(rows), list(columns))
+
+
+def drop_columns_cases(rng: random.Random) -> list[tuple]:
+    # ragged rows, empty rows, and columns empty, repeated or out of range
+    cases = []
+    for _ in range(300):
+        rows = [
+            "".join(rng.choice("abc") for _ in range(rng.randint(0, 8)))
+            for _ in range(rng.randint(0, 4))
+        ]
+        columns = [rng.randint(-3, 10) for _ in range(rng.randint(0, 8))]
+        cases.append((rows, columns))
+    return cases
+
+
+def oracle_benjamini_hochberg(p):
+    # q_i = min over values x >= p_i of x * m / (# values <= x), capped at 1:
+    # each p scaled by m / its rank and made monotone from the largest down,
+    # in input order; [0.01, 0.04, 0.03] gives [0.03, 0.04, 0.04]
+    m = len(p)
+    out = []
+    for pi in p:
+        best = 1.0
+        for x in p:
+            if x >= pi:
+                rank = sum(1 for y in p if y <= x)
+                best = min(best, x * m / rank)
+        out.append(best)
+    return out
+
+
+def benjamini_hochberg_cases(rng: random.Random) -> list[tuple]:
+    # p-values with many repeats (ties), exact 0 and 1, empty and long lists
+    pool = (0.0, 0.01, 0.02, 0.03, 0.05, 0.1, 0.25, 0.5, 0.9, 1.0)
+    return [([rng.choice(pool) for _ in range(rng.randint(0, 20))],) for _ in range(300)]
+
+
+def oracle_max_bipartite_matching(adj):
+    # largest number of left nodes matched to distinct right neighbours,
+    # from the definition: every left node is matched to one free neighbour
+    # or left out, every possibility tried; ([[0, 1], [0]],) gives 2
+    def best(i, used):
+        if i == len(adj):
+            return 0
+        top = best(i + 1, used)
+        for r in adj[i]:
+            if r not in used:
+                top = max(top, 1 + best(i + 1, used | {r}))
+        return top
+
+    return best(0, frozenset())
+
+
+def matching_exhaustive():
+    for n_left in range(4):
+        for n_right in range(4):
+            rows = [
+                list(c)
+                for k in range(n_right + 1)
+                for c in itertools.combinations(range(n_right), k)
+            ]
+            for adj in itertools.product(rows, repeat=n_left):
+                yield ([list(row) for row in adj],)
+
+
+def matching_cases(rng: random.Random) -> list[tuple]:
+    # dense and sparse graphs, isolated nodes, empty sides
+    cases = []
+    for _ in range(150):
+        n_left = rng.randint(0, 8)
+        n_right = rng.randint(0, 6)
+        adj = []
+        for _left in range(n_left):
+            row = (
+                sorted({rng.randrange(n_right) for _ in range(rng.randint(0, 4))})
+                if n_right
+                else []
+            )
+            adj.append(row)
+        cases.append((adj,))
+    return cases
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8648,5 +8777,57 @@ SPECS: dict[str, Spec] = {
         # four lists: integer lists cannot reach them, --prove reports unsupported
         ProofDomain(nested=True),
         guarded=True,
+    ),
+    "auc": Spec(
+        "auc",
+        2,
+        "ROC AUC of scores against 0/1 labels: P(positive above negative) + half the ties, None without both classes",
+        oracle_auc,
+        # scores and labels of the same length: ties, a shared NaN, mixed types
+        lambda: (
+            (s, list(y))
+            for s in lists((0, 1, NAN), 0, 4)
+            for y in itertools.product((0, 1), repeat=len(s))
+        ),
+        auc_cases,
+        # balanced classes with distinct scores: every (positive, negative) pair differs
+        lambda n, rng: [([float(i) for i in range(n)], [i % 2 for i in range(n)])],
+        ProofDomain(with_list=True),
+    ),
+    "drop_columns": Spec(
+        "drop_columns",
+        2,
+        "every row with the given 0-based column indices removed (an out-of-range index removes nothing)",
+        oracle_drop_columns,
+        drop_columns_exhaustive,
+        drop_columns_cases,
+        # one long row, every other position dropped: each membership test scans the list
+        lambda n, rng: [(["a" * n], list(range(0, n, 2)))],
+        # rows are strings: integer lists cannot reach them, --prove reports unsupported
+        ProofDomain(nested=True),
+        timed=True,  # the membership scan is one line, its cost is inside list.__contains__
+    ),
+    "benjamini_hochberg": Spec(
+        "benjamini_hochberg",
+        1,
+        "Benjamini-Hochberg q-values: each p scaled by m / rank, monotone from the top, capped at 1",
+        oracle_benjamini_hochberg,
+        lambda: ((p,) for p in lists((0, 0.5, 1), 0, 5)),
+        benjamini_hochberg_cases,
+        # ascending distinct p: the suffix of every rank is the whole rest of the list
+        lambda n, rng: [([(i + 1) / (n + 1) for i in range(n)],)],
+    ),
+    "max_bipartite_matching": Spec(
+        "max_bipartite_matching",
+        1,
+        "largest number of left nodes matched to distinct right neighbours",
+        oracle_max_bipartite_matching,
+        matching_exhaustive,
+        matching_cases,
+        # a complete graph on k = min(6, 1 + n // 40) nodes a side: every
+        # matching is tried, while augmenting paths stay short
+        lambda n, rng: [([list(range(min(6, 1 + n // 40))) for _ in range(min(6, 1 + n // 40))],)],
+        # a list of neighbour lists: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
     ),
 }

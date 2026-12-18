@@ -632,6 +632,10 @@ report gives the largest length that was fully proved.
 | `longest_valid_parentheses` | length of the longest balanced substring of `(` and `)` | a stack of open indices over the index before the current run; any other character starts a new run (library); O(n) instead of O(n^2) |
 | `celebrity` | the person everybody else knows who knows nobody else (`knows[i][j]` truthiness, diagonal ignored), or -1 | one elimination pass leaves the only possible candidate, one pass verifies it (library); O(n) cells read instead of O(n^2) |
 | `four_sum_count` | number of index tuples with `a[i] + b[j] + c[k] + d[l] == 0` | a table of `(a, b)` pair-sum counts, each `(c, d)` pair looks up the sum that cancels it; ints only (library); O(n^2) instead of O(n^4) |
+| `auc` | ROC AUC of scores against 0/1 labels: P(positive above negative) + half the ties, `None` without both classes | one sort and the positive rank sum rescaled, NaN scores out of the ranking (library); O(n log n) instead of O(pos · neg) |
+| `drop_columns` | every row with the given 0-based column indices removed (an out-of-range index removes nothing) | the column set built once, one pass per row (library), timed; O(total length + columns) instead of a list scan per character |
+| `benjamini_hochberg` | Benjamini-Hochberg q-values: each p scaled by `m / rank`, monotone from the top, capped at 1 | sorted once, one backward pass carrying the minimum (library); O(m log m) instead of O(m²) |
+| `max_bipartite_matching` | largest number of left nodes matched to distinct right neighbours | Kuhn's augmenting paths (library); polynomial instead of the exhaustive search |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -854,6 +858,10 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `longest_valid_parentheses`: one left-to-right counter pass never closes an open run from the right (`"(()"` gives 0, not 2).
 - `celebrity`: the elimination survivor returned unverified (nobody knows anybody, `n = 2`: 0, not -1).
 - `four_sum_count`: a set of pair sums counts each sum once, not once per pair (`[0, 0], [0], [0], [0]` gives 1, not 2).
+- `auc`: tied scores keep their position as rank, no averaging (`[1, 1]` labelled `[1, 0]` gives 0.0, not 0.5); ties count as losses (`[0, 0]` labelled `[1, 0]` gives 0.0, not 0.5).
+- `drop_columns`: columns read as 1-based (`["ab"]`, `[0]` gives `["ab"]`, not `["b"]`); the first dropped column truncates the row (`["abc"]`, `[1]` gives `["a"]`, not `["ac"]`).
+- `benjamini_hochberg`: the minimum not carried down, so q is not monotone (`[0.02, 0.03]` gives `[0.04, 0.03]`, not `[0.03, 0.03]`); monotone in input order instead of p order (`[0.5, 0.01]` gives `[0.01, 0.01]`, not `[0.5, 0.02]`).
+- `max_bipartite_matching`: greedy first free neighbour, no rerouting (`[[0, 1], [0]]` gives 1, not 2); every left node with a neighbour counted, collisions ignored (`[[0], [0]]` gives 2, not 1).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
