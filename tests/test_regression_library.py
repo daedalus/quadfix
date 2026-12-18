@@ -55,6 +55,21 @@ def test_regression_int_subclass_takes_the_exact_path(spec, args):
         assert lib(name)(*acl.copy_args(args)) == expected, name
 
 
+@pytest.mark.parametrize(
+    "spec, args",
+    [
+        ("range_sum_queries", ([Off(1), Off(2), Off(3)], [(1, 3)] * 9)),
+        ("four_sum_count", ([Off(1)], [Off(-1)], [Off(0)], [Off(-2)])),
+    ],
+)
+def test_regression_int_subclass_skips_the_table(spec, args):
+    # a prefix or pair-sum table assumes int +: an int subclass keeps the scan
+    expected = oracle(spec, *args)
+    assert oracle(spec, *args) == expected  # control
+    for name in impls(spec):
+        assert lib(name)(*acl.copy_args(args)) == expected, name
+
+
 def test_regression_unique_keeps_generator_prefix():
     def gen():
         yield 1
@@ -440,6 +455,14 @@ HAND = [
     ("proper_divisors", (1,), []),
     ("multiplicative_order", (2, 7), 3),  # 2, 4, 1
     ("multiplicative_order", (2, 6), None),  # gcd 2: not a unit
+    ("count_smaller_after", ([5, 2, 6, 1],), [2, 1, 1, 0]),
+    ("running_median", ([3, 1, 2, 4],), [3, 2.0, 2, 2.5]),
+    ("range_sum_queries", ([1, 2, 3], [(0, 2), (-1, 9)]), [3, 3]),
+    ("maximal_rectangle", ([[1, 1, 0], [1, 1, 1]],), 4),
+    ("subarray_xor_k", ([1, 2, 3], 3), 2),  # [1, 2] and [3]
+    ("longest_valid_parentheses", (")()())",), 4),
+    ("celebrity", ([[0, 0], [1, 0]],), 0),
+    ("four_sum_count", ([1, -1], [0], [0], [-1, 1]), 2),
 ]
 
 
@@ -490,3 +513,9 @@ def test_regression_same_behaviour_control():
     assert same(("ok", [1, 2]), ("ok", [1, 2]))
     assert not same(("ok", [1, 2]), ("ok", [2, 1]))
     assert not same(("raise", "ValueError"), ("ok", 0))
+
+
+def test_regression_library_impl_names_are_unique():
+    """A repeated [[impl]] name is shadowed: name lookups find only the first."""
+    names = [n for n, _s, _d, _src in acl.LIBRARY_SOURCES]
+    assert len(names) == len(set(names))

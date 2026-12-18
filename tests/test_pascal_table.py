@@ -6,6 +6,7 @@ import argparse
 import copy
 import re
 import time
+import tracemalloc
 
 import pytest
 
@@ -72,7 +73,7 @@ def opts(**kw):
         rewrite=None,
         input_gen=None,
         sizes=[50, 100, 200],
-        time_sizes=[500, 1000, 2000],  # past pascal_rows' n < 256 switch
+        time_sizes=[300, 600, 1200],  # past pascal_rows' n < 256 switch, under CALL_MEMORY
         budget=3_000_000,
     )
     base.update(kw)
@@ -183,3 +184,16 @@ def test_regression_timing_sizes_clear_the_rows_cutover():
     src = next(s for n, _spec, _decoy, s in acl.LIBRARY_SOURCES if n == FAST)
     cutover = int(re.search(r"n < (\d+)", src).group(1))
     assert min(opts().time_sizes) > cutover
+
+
+def test_regression_timing_sizes_fit_the_memory_cap():
+    # CI flaked on pascal: n = 2000 peaks near CALL_MEMORY, so the call either
+    # hit MemoryError or squeezed in slowly late in the run, tipping the slope.
+    fn = acl.load(SOURCES[0][0], "pascal")
+    tracemalloc.start()
+    try:
+        fn(max(opts().time_sizes))
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < acl.CALL_MEMORY // 2

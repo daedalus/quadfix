@@ -13,6 +13,7 @@ import sys
 import time
 from collections.abc import Callable
 from enum import StrEnum
+from typing import Any
 
 from .air import (
     AIRExtractor,
@@ -322,6 +323,22 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
     return head + "\n".join(lines)
 
 
+def _import_offset(tree) -> int:
+    """Byte offset after the module's leading docstring, __future__ imports and
+    comments: where new import lines go (0 when the module starts with code)."""
+    insert_at = 0
+    for child in tree.root_node.named_children:
+        is_doc = (
+            child.type == "expression_statement"
+            and child.named_children
+            and child.named_children[0].type == "string"
+        )
+        if not (is_doc or child.type in ("future_import_statement", "comment")):
+            break
+        insert_at = child.end_byte
+    return insert_at
+
+
 def ensure_imports(src: str, needed: dict[str, str]) -> str:
     """Insert import lines for names the replacements use, after any module
     docstring and __future__ imports, unless the module already binds them."""
@@ -346,17 +363,7 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
     missing = [line for name, line in needed.items() if name not in bound]
     if not missing:
         return src
-    insert_at = 0
-    for child in tree.root_node.named_children:
-        is_doc = (
-            child.type == "expression_statement"
-            and child.named_children
-            and child.named_children[0].type == "string"
-        )
-        if is_doc or child.type in ("future_import_statement", "comment"):
-            insert_at = child.end_byte
-        else:
-            break
+    insert_at = _import_offset(tree)
     block = "\n".join(missing)
     if insert_at == 0:
         return block + "\n" + src
@@ -623,7 +630,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
     # budgeted runs it triggers are separate costs.
     tree = ts_parse(src, strict=False)
-    report = dict(
+    report: dict[str, Any] = dict(
         file=path, parse_errors=parse_errors(tree), functions=[], rewrites=[], import_error=None
     )
     targets = discover_functions(tree)
@@ -654,7 +661,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             # only the static finding stands (bound, hidden costs, hints are set to
             # minimal values below). The annotation claims the finding is not real,
             # so executing the function would only spend the line budget.
-            entry = dict(
+            entry: dict[str, Any] = dict(
                 name=t.qualname,
                 line=t.node.start_point[0] + 1 if t.node.start_point else 0,
                 params=[],

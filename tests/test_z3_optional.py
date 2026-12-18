@@ -47,9 +47,7 @@ def test_regression_z3_tests_skip_without_z3(tmp_path):
         # install or the parent's PYTHONPATH); tmp_path only shadows z3
         env=dict(
             os.environ,
-            PYTHONPATH=os.pathsep.join(
-                filter(None, [str(tmp_path), os.environ.get("PYTHONPATH")])
-            ),
+            PYTHONPATH=os.pathsep.join(filter(None, [str(tmp_path), os.environ.get("PYTHONPATH")])),
         ),
     )
     assert result.returncode == 0, result.stdout + result.stderr

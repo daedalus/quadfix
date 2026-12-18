@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 223 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 231 model cfgs (from 2
 > distinct states in the smallest to 796k in the largest, temporal properties
-> included), and reports a violation for each of the 241 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 249 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -56,6 +56,14 @@ two ways:
 | `SpiralDiagonalSum` | `spiral_ring_sum` / the short ring (`SpiralDiagonalSum_short_decoy.cfg`) and the always-removed centre (`SpiralDiagonalSum_center_decoy.cfg`) | during the rings the total is the oracle of `n` minus the oracle of the remaining side, output = oracle, termination; n <= 6 |
 | `ProperDivisors` | `divisors_pairs` / the strict square bound (`ProperDivisors_decoy.cfg`) | every scanned candidate and its cofactor are collected, output = oracle, termination; n <= 12 |
 | `MultiplicativeOrder` | `order_reduce` / the scan starting at k = 2 (`MultiplicativeOrder_decoy.cfg`) | while searching `x = a^k` and no smaller exponent hit 1, output = oracle, termination; a, n <= 6 |
+| `CountSmallerAfter` | `csa_fenwick` / the query from the item's own rank (`CountSmallerAfter_decoy.cfg`) | between items every Fenwick prefix query counts the items seen so far, output = oracle, termination; length <= 4 over 0..2 |
+| `RunningMedian` | `median_heaps` (heaps as bags) / the upper middle item on even prefixes (`RunningMedian_decoy.cfg`) | the halves split the prefix, lower below upper, sizes balanced, output = oracle (doubled medians), termination; length <= 5 over 0..3 |
+| `RangeSumQueries` | `rsq_prefix` (table branch) / raw bounds into the table (`RangeSumQueries_decoy.cfg`) | every table entry is its prefix sum, answers so far = oracle under slice rules, termination; length <= 3, <= 2 queries, bounds -4..4 |
+| `MaximalRectangle` | `rect_histogram` / no height reset on a zero (`MaximalRectangle_decoy.cfg`) | heights = runs of ones, stack monotone, best never above the oracle and exact after each row, termination; every 3 x 3 grid |
+| `SubarrayXorK` | `sxk_prefix` / no `{0: 1}` seed (`SubarrayXorK_decoy.cfg`) | the dict counts every prefix XOR, the count is the runs so far, output = oracle, termination; length <= 4 over 0..3 |
+| `LongestValidParentheses` | `lvp_stack` / other characters skipped instead of rebasing (`LongestValidParentheses_decoy.cfg`) | unmatched opens above the base with balanced gaps, best = the oracle of the prefix, termination; length <= 7 over `(`, `)`, `x` |
+| `Celebrity` | `celeb_eliminate` / the survivor unverified (`Celebrity_decoy.cfg`) | nobody eliminated can be the celebrity, output = oracle, termination; every matrix up to 4 x 4 |
+| `FourSumCount` | `foursum_pairs` / a set of pair sums (`FourSumCount_decoy.cfg`) | the table counts the visited pairs per sum, the count is the zero quadruples visited, output = oracle, termination; four lists of length <= 2 over -1..1 |
 | `MaxXorSubset` | `maxxor_basis` / the unreduced basis (`MaxXorSubset_decoy.cfg`) | the basis spans exactly the vectors inserted so far, it is triangular, output = oracle, termination; <= 2 vectors over 2 bits |
 | `WeightedWindowSum` | `wwsum_running` (int path) / `wwsum_stale_decoy` (`WeightedWindowSum_decoy.cfg`) | output = oracle, window sum and weighted total match the current window, termination |
 | `Interleave` | `interleave_stack` (Bader–Moret–Yan) / `interleave_ownend_decoy` | output = interleaving components (Theorem 1), no empty-stack access, parents point left, stack begins increasing, pops + stack ≤ n, termination |

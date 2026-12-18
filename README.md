@@ -624,6 +624,14 @@ report gives the largest length that was fully proved.
 | `spiral_diagonal_sum` | sum of both diagonals of the `n x n` number spiral, the centre counted once (`n <= 0` is 0) | ring formula: side `m` contributes `4m² − 6m + 6`, the inner spiral is the same problem (library); O(n) instead of O(n²) time and memory |
 | `proper_divisors` | divisors of `n` below `n`, ascending (`n <= 1` has none) | every divisor below √n comes with its cofactor: one pass to √n into a set, then sort (library); O(√n) instead of O(n) |
 | `multiplicative_order` | smallest `k >= 1` with `a^k == 1 (mod n)`, `None` when `a` is not a unit (`n = 1` is order 1) | `phi(n)`, then one prime factor removed at a time while the power stays 1 (library); O(√n + log² n) instead of O(order · log n) |
+| `count_smaller_after` | for each item, how many later items are strictly smaller | right to left, a Fenwick tree over value ranks counts the smaller items already seen; ints only, anything else keeps the scan (library); O(n log n) instead of O(n^2) |
+| `running_median` | median of every prefix, the mean of the two middle items for even lengths | a max-heap of the lower half and a min-heap of the upper half; ints only, anything else keeps the sorted prefixes (library); O(n log n) instead of O(n^2 log n) |
+| `range_sum_queries` | `sum(a[l:r])` for each `(l, r)` query, Python slice rules included | bounds normalised by `slice.indices`, then one prefix-sum table; int items and bounds only, and the slice sums stay while they cover at most 2n items (library); O(n + q) instead of O(n · q) |
+| `maximal_rectangle` | area of the largest rectangle of cells `== 1` in a grid | each row turns the grid into column heights, a stack finds the largest rectangle under them (library); O(R·C) instead of O(R²·C²) |
+| `subarray_xor_k` | number of non-empty contiguous runs whose XOR is `k` | prefix XORs counted in a dict seeded with `{0: 1}`; ints only (library); O(n) instead of O(n^2) |
+| `longest_valid_parentheses` | length of the longest balanced substring of `(` and `)` | a stack of open indices over the index before the current run; any other character starts a new run (library); O(n) instead of O(n^2) |
+| `celebrity` | the person everybody else knows who knows nobody else (`knows[i][j]` truthiness, diagonal ignored), or -1 | one elimination pass leaves the only possible candidate, one pass verifies it (library); O(n) cells read instead of O(n^2) |
+| `four_sum_count` | number of index tuples with `a[i] + b[j] + c[k] + d[l] == 0` | a table of `(a, b)` pair-sum counts, each `(c, d)` pair looks up the sum that cancels it; ints only (library); O(n^2) instead of O(n^4) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -838,6 +846,14 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `spiral_diagonal_sum`: the ring sum without its `+ 6` (the side-2 ring gives 4, not 10); the centre removed even when the two diagonals do not share one (`n = 2` gives 9, not 10).
 - `proper_divisors`: the square root never paired (4 gives `[1]`, not `[1, 2]`); `n` counted among its own proper divisors (2 gives `[1, 2]`, not `[1]`).
 - `multiplicative_order`: `phi(n)` returned unreduced (2 mod 7 has order 3, φ(7) = 6); the unit check dropped, so a non-unit reports `n` instead of `None` (2 mod 6 gives 6, not `None`).
+- `count_smaller_after`: the Fenwick query from the item's own rank, so an equal later item counts (`[0, 0]` gives `[1, 0]`, not `[0, 0]`).
+- `running_median`: an even prefix reports its upper middle item instead of the mean (`[1, 2]` gives `[1, 2]`, not `[1, 1.5]`).
+- `range_sum_queries`: raw bounds index the prefix table, so -1 is its last entry (`[1, 2]` with `(-1, 2)` gives `[0]`, not `[2]`).
+- `maximal_rectangle`: a zero cell does not reset its column's height (`[[0, 1], [1, 0]]` gives 2, not 1).
+- `subarray_xor_k`: no `{0: 1}` seed, so a run starting at index 0 is never counted (`[2]` with `k = 2` gives 0, not 1).
+- `longest_valid_parentheses`: one left-to-right counter pass never closes an open run from the right (`"(()"` gives 0, not 2).
+- `celebrity`: the elimination survivor returned unverified (nobody knows anybody, `n = 2`: 0, not -1).
+- `four_sum_count`: a set of pair sums counts each sum once, not once per pair (`[0, 0], [0], [0], [0]` gives 1, not 2).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
