@@ -395,6 +395,11 @@ def scan_except_scope(rng: random.Random) -> RegressionCheck:
         else:
             lines += [f"def use_{name}():", f"    return {name}"]
     lines.append("LateError = ValueError")
+    return _scan_check(lines, expected)
+
+
+def _scan_check(lines: list[str], expected: set) -> RegressionCheck:
+    """Oracle: scanning the module finds exactly the expected (line, name) set."""
 
     def check() -> str | None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -407,6 +412,31 @@ def scan_except_scope(rng: random.Random) -> RegressionCheck:
         return f"scanner: expected {sorted(expected)}, got {sorted(found)}"
 
     return check
+
+
+HEAD_TEMPLATES = ("if {}:", "while {}:", "for _x in {}:", "with {}:")
+BOUND_FIRST_SHARE = 0.3  # names bound before their header: no finding
+
+
+def scan_head_shadow(rng: random.Random) -> RegressionCheck:
+    """A compound statement's header loads `n` before its body runs; a
+    comprehension binding `n` in that body does not bind it for the header.
+    Oracle: the exact (line, name) finding set."""
+    lines: list[str] = []
+    expected: set = set()
+    for i in range(rng.randint(1, 4)):
+        name = f"v_{i}"
+        if rng.random() < BOUND_FIRST_SHARE:
+            lines.append(f"{name} = []")
+        else:
+            expected.add((len(lines) + 1, name))
+        lines.append(rng.choice(HEAD_TEMPLATES).format(name))
+        indent = "    "
+        if rng.random() < 0.5:  # the comprehension one block deeper
+            lines.append(f"{indent}if True:")
+            indent += "    "
+        lines += [f"{indent}y = [{name} for {name} in range(2)]", "    break"]
+    return _scan_check(lines, expected)
 
 
 # ── tools/lint_ratchet.sh crashes (tests/test_lint_ratchet.py) ──────────────
@@ -481,6 +511,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "deep_nesting": deep_nesting,
     "glob_symlink": glob_symlink,
     "scan_except_scope": scan_except_scope,
+    "scan_head_shadow": scan_head_shadow,
     "ratchet_crash": ratchet_crash,
 }
 

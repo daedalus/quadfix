@@ -65,3 +65,26 @@ def test_adversarial_except_star_handler_scanned(tmp_path):
     run = scan(tmp_path, src)
     assert run.returncode == 1
     assert "mod.py:4" in run.stdout
+
+
+def test_control_comprehension_target_credited(tmp_path):
+    # Control: a comprehension's own target is bound inside its statement.
+    run = scan(tmp_path, "y = [a for a in range(3)]\n")
+    assert run.returncode == 0, run.stdout
+    assert "0 finding(s)" in run.stdout
+
+
+def test_regression_body_comprehension_hides_head_load(tmp_path):
+    # The `if` test loads `a` first; a comprehension target `a` in the body
+    # bound nothing yet, but the whole statement's targets were credited.
+    src = "if a:\n    y = [a for a in range(3)]\n"
+    run = scan(tmp_path, src)
+    assert run.returncode == 1, run.stdout
+    assert "mod.py:1 import-time load before definition: 'a'" in run.stdout
+
+
+def test_adversarial_head_comprehension_still_credited(tmp_path):
+    # A comprehension in the head itself binds its target for that head.
+    run = scan(tmp_path, "for x in [a for a in range(3)]:\n    pass\n")
+    assert run.returncode == 0, run.stdout
+    assert "0 finding(s)" in run.stdout

@@ -6,6 +6,7 @@ behaviour it guards is broken (falsification), at a fixed case seed."""
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import sys
@@ -25,6 +26,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "deep_nesting",
     "glob_symlink",
     "scan_except_scope",
+    "scan_head_shadow",
     "ratchet_crash",
 )
 FALSIFY_SEEDS = range(6)
@@ -158,6 +160,30 @@ def test_falsification_silent_scanner(fuzzkit, monkeypatch):
     assert any(p and p.startswith("scanner:") for p in problems), problems
 
 
+def test_falsification_scanner_credits_body_targets(fuzzkit, monkeypatch):
+    # The old bug: comprehension targets credited from the whole statement, body included.
+    from fuzzkit import regress
+
+    scanner = regress._load_scanner()
+    whole = lambda stmts: {  # comprehension targets anywhere in the block, bodies included
+        n.id
+        for st in stmts
+        for c in ast.walk(st)
+        if isinstance(c, ast.comprehension)
+        for n in ast.walk(c.target)
+        if isinstance(n, ast.Name)
+    }
+    real_walk = scanner._walk_exec
+
+    def walk_crediting_body(stmts, defined, path, findings):
+        monkeypatch.setattr(scanner, "_local_targets", lambda units: whole(stmts))
+        real_walk(stmts, defined, path, findings)
+
+    monkeypatch.setattr(scanner, "_walk_exec", walk_crediting_body)
+    problems = [regress.run_regression("scan_head_shadow", s) for s in FALSIFY_SEEDS]
+    assert any(p and p.startswith("scanner:") for p in problems), problems
+
+
 def test_adversarial_ratchet_passing_crash(fuzzkit, monkeypatch, tmp_path):
     # The pre-fix ratchet read a crash as "no findings" and exited 0.
     from fuzzkit import regress
@@ -229,3 +255,66 @@ def test_paths_suite_clean(fuzzkit, tmp_path):
     from fuzzkit.fixed import fuzz_paths
 
     assert fuzz_paths(tmp_path, argparse.Namespace()) == []
+
+
+# -- apply_edits: one join, not a buffer copy per edit -------------------------
+
+EDIT_SEEDS = range(30)
+EDIT_TEXTS = ("", "x", "é", "abc")
+
+
+def _edit(start, end, text):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(start=start, end=end, text=text, pattern="t")
+
+
+def _apply_back_to_front(src, edits):
+    # Reference: splice each edit into the whole buffer, last start first.
+    data = src.encode("utf-8", errors="surrogatepass")
+    for e in sorted(edits, key=lambda e: -e.start):
+        data = data[: e.start] + e.text.encode() + data[e.end :]
+    return data.decode("utf-8", errors="surrogatepass")
+
+
+def _random_edits(rng, size):
+    # Non-overlapping ranges, zero-width inserts included, shuffled; ties at one offset allowed.
+    cuts = sorted(rng.randrange(size + 1) for _ in range(rng.randrange(8)))
+    spans = [
+        (cuts[i], cuts[i] if rng.random() < 0.4 else cuts[i + 1]) for i in range(len(cuts) - 1)
+    ]
+    edits = [_edit(a, b, rng.choice(EDIT_TEXTS)) for a, b in spans]
+    rng.shuffle(edits)
+    return edits
+
+
+@pytest.mark.parametrize("seed", EDIT_SEEDS)
+def test_apply_edits_matches_back_to_front(fuzzkit, seed):
+    import random
+
+    from fuzzkit.mutators import apply_edits
+
+    rng = random.Random(seed)
+    src = "".join(rng.choice("ab\n") for _ in range(rng.randrange(20)))
+    edits = _random_edits(rng, len(src))
+    # control: the reference agrees with itself
+    assert _apply_back_to_front(src, edits) == _apply_back_to_front(src, list(edits))
+    assert apply_edits(src, edits) == _apply_back_to_front(src, edits)
+
+
+def test_apply_edits_tied_inserts_keep_order(fuzzkit):
+    # Adversarial: two inserts at one offset; the later edit lands first.
+    from fuzzkit.mutators import apply_edits
+
+    assert apply_edits("ab", [_edit(1, 1, "X"), _edit(1, 1, "Y")]) == "aYXb"
+    assert apply_edits("", []) == ""
+
+
+def test_regression_apply_edits_linear_in_edits(fuzzkit):
+    # The per-edit buffer copy took 39 s here, over the test timeout.
+    from fuzzkit.mutators import apply_edits
+
+    n = 400_000
+    src = "ab" * n
+    edits = [_edit(2 * i, 2 * i + 1, "c") for i in range(n)]
+    assert apply_edits(src, edits) == "cb" * n
