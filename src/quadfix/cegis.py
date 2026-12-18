@@ -220,6 +220,26 @@ def merge_scan_template(h: dict) -> str:
     )
 
 
+def hoist_template(h: dict) -> str:
+    """Hoist sketch: take a whole-list aggregate once, then map every element
+    against it. Covers the rescan family (`x - min(a)` per element) that today
+    only exists as fixed library code. The guard returns [] before the
+    aggregate where it raises on [] (min([]) does, sum([]) does not); unguarded
+    comes first, as the guard costs ~4% on one-element lists."""
+    guard = ["    if not a:", "        return []"] if h["guard"] else []
+    return (
+        "\n".join(
+            [
+                "def synth(a):",
+                *guard,
+                f"    agg = {h['aggregate']}",
+                f"    return [{h['combine']} for x in a]",
+            ]
+        )
+        + "\n"
+    )
+
+
 SKETCHES = [
     Sketch(
         "frontier",
@@ -311,6 +331,15 @@ SKETCHES = [
             "drain_b": ["b[j:]", "[]"],
         },
         merge_scan_template,
+    ),
+    Sketch(
+        "hoist",
+        {
+            "guard": [False, True],
+            "aggregate": ["sum(a)", "sum(a) / len(a)", "min(a)", "max(a)"],
+            "combine": ["x - agg", "x / agg", "agg - x", "x * agg"],
+        },
+        hoist_template,
     ),
 ]
 

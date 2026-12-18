@@ -428,7 +428,7 @@ report gives the largest length that was fully proved.
 | `paint_spans` | owner of each byte: first span `(off, size)` covering it, or −1 | next-free skip list, path-compressed (library) |
 | `overlap_count` | per window `(start, width)`, how many others it intersects | two sorted arrays and bisect, `O(n log n)` (library) |
 | `subtree_shapes` | per node, smallest node with the same labelled ordered subtree | bottom-up interning (library) |
-| `centered` | each element minus the mean of all | mean hoisted out of the loop (library) |
+| `centered` | each element minus the mean of all | mean hoisted out of the loop (CEGIS; library `center_hoisted`) |
 | `pareto_front` | indices of 2-D points no other point dominates | sort, then one scan, `O(n log n)` (library) |
 | `tri_pairs` | number of index pairs `0 <= k <= j < n` (the triangular number `n(n+1)/2`) | closed form, exact for every integer `n` (library) |
 | `tri_pairs_incl` | number of index pairs `0 <= k <= j <= n` (`(n+1)(n+2)/2`) | closed form, exact for every integer `n` (library) |
@@ -439,9 +439,9 @@ report gives the largest length that was fully proved.
 | `filter_in` | items of `a` present in the list `b`, in order, under list membership | guarded hash set of `b` (library) |
 | `subset_check` | is every item of `a` in the list `b`? (list membership) | guarded hash set of `b` (library) |
 | `count_each` | for every item, how often it occurs (`list.count` semantics) | guarded dict of counts (library) |
-| `normalized` | each element divided by the sum of all | sum hoisted out of the loop (library) |
-| `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (library) |
-| `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (library) |
+| `normalized` | each element divided by the sum of all | sum hoisted out of the loop (CEGIS; library `norm_hoisted`) |
+| `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (CEGIS; library `minshift_hoisted`) |
+| `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (CEGIS; library `maxscale_hoisted`) |
 | `single_sum` | sum of `f(k, j)` over the pairs `0 <= k < n, k <= j < g(k)` | flat two-variable enumeration; the flattened single loop recomputing the prefix sums per index is quadratic, timed (library) |
 | `convolution` | sum of `f(n - m) * g(m)` over `-M <= m <= M`, 0 when `M < 0` | the definition; linear, no asymptotic gain (library) |
 | `convolution_delta` | `(f * g)(n + 1) - (f * g)(n)` over the same window | one fused sum of differences, about 1.3x two convolutions (library) |
@@ -885,7 +885,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan; 437 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist; 469 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the

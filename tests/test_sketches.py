@@ -154,3 +154,59 @@ def test_new_families_do_not_solve_other_specs_of_their_arity():
     ):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert family not in {s.sketch for s in result.solutions}, (spec, family)
+
+
+# -- the hoist family (aggregate once, then map) ------------------------------
+HOIST_SPECS = {
+    # spec: (guard, aggregate, combine) of its first correct filling, derived from the
+    # oracle; the guard only where the aggregate raises on [] (sum([]) is 0, min([]) raises)
+    "centered": (True, "sum(a) / len(a)", "x - agg"),
+    "normalized": (False, "sum(a)", "x / agg"),
+    "min_shifted": (True, "min(a)", "x - agg"),
+    "max_scaled": (True, "max(a)", "x / agg"),
+}
+HOIST_HOLES = ("guard", "aggregate", "combine")
+
+
+def test_hoist_sketch_solves_the_rescan_family():
+    # each spec rescans the whole list per element; the hoisted form is synthesized
+    for spec, holes in HOIST_SPECS.items():
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        hoisted = [s.holes for s in result.solutions if s.sketch == "hoist"]
+        assert hoisted[0] == dict(zip(HOIST_HOLES, holes, strict=True)), spec
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_hoist_unguarded_normalized_equals_the_library_form():
+    # never slower (Rule 33): the guard costs ~4% at n=1, so the unguarded form wins
+    src, _origin = acl.replacement_for("normalized")
+    assert "if not a" not in src
+
+
+def test_hoist_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23) with the control first (Rule 19)
+    wrong = {
+        "centered": dict(aggregate="sum(a)"),  # subtracts the total, not the mean
+        "normalized": dict(combine="agg - x"),
+        "min_shifted": dict(guard=False),  # min([]) raises where the oracle gives []
+        "max_scaled": dict(combine="x * agg"),
+    }
+    for spec, holes in HOIST_SPECS.items():
+        good = dict(zip(HOIST_HOLES, holes, strict=True))
+        assert acl.SPECS[spec].verify(_filled("hoist", **good))[0] is None, spec
+        bad = _filled("hoist", **dict(good, **wrong[spec]))
+        assert acl.SPECS[spec].verify(bad)[0] is not None, spec
+
+
+def test_hoist_empty_input_returns_empty_list():
+    # edge case: every first filling maps [] to [], guarded or not
+    for holes in HOIST_SPECS.values():
+        assert _filled("hoist", **dict(zip(HOIST_HOLES, holes, strict=True)))([]) == []
+
+
+# adversarial: running aggregates and look-alike shapes are not hoistable
+def test_hoist_does_not_solve_running_or_lookalike_specs():
+    for spec in ("prefix_sums", "prefix_max", "suffix_max", "concat_reversed", "unique"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "hoist" not in {s.sketch for s in result.solutions}, spec

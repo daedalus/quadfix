@@ -53,15 +53,15 @@ WIRING = {
     ),
     "normalized": (
         "def shares(a):\n    return [x / sum(a) for x in a]\n",
-        "library norm_hoisted",
+        "synthesized by CEGIS",  # the hoist sketch solves it
     ),
     "min_shifted": (
         "def from_floor(a):\n    return [x - min(a) for x in a]\n",
-        "library minshift_hoisted",
+        "synthesized by CEGIS",  # the hoist sketch solves it
     ),
     "max_scaled": (
         "def to_peak(a):\n    return [x / max(a) for x in a]\n",
-        "library maxscale_hoisted",
+        "synthesized by CEGIS",  # the hoist sketch solves it
     ),
 }
 
