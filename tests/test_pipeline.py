@@ -39,7 +39,8 @@ def _run(fn, *args, **kw):
 
 
 @pytest.mark.slow
-@pytest.mark.timeout(300)  # full sizes take ~1 min; the global 15 s is too tight
+# full sizes take ~2 min locally and up to ~2.5x that on shared CI runners
+@pytest.mark.timeout(600)
 def test_full_demo_in_process():
     rc, out = _run(acl.run_demo, [])
     assert rc == 0
