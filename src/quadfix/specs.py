@@ -115,6 +115,7 @@ CJK_BASE = 0x4E00  # first CJK ideograph: a large run of distinct characters
 PARTITION_CUTOFF = 12288  # partition_labels_last: characters below which rindex (C) wins
 PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 > the cutoff
 FIGURATE_SCALE = 1000  # value per size unit of figurate_intersection: the lists grow as sqrt(value)
+SORT_WIDE = 10**12  # comparison_sort ints span +-this: a counting sort cannot index them
 OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
 
 
@@ -503,10 +504,20 @@ def oracle_cycle_detection(a):
     return -1
 
 
-def oracle_counting_sort(a):
-    # a sorted copy
+def oracle_comparison_sort(a):
+    # a sorted copy under the items' own `<`: ints, floats, str, tuples
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
+    return sorted(a)
+
+
+def oracle_counting_sort(a):
+    # a sorted copy of ints; other items raise, as counting by index does
+    # (["a"] -> TypeError): this keeps it apart from comparison_sort
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if any(x.__class__ not in (int, bool) for x in a):
+        raise TypeError("counting sort indexes by int")
     return sorted(a)
 
 
@@ -3131,6 +3142,28 @@ def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def comparison_sort_exhaustive() -> list[tuple]:
+    # one item family per list: ints (with 1 == True), int/float, str, tuples
+    families = (
+        ((-1, 0, 1), 6),
+        ((True, 0, -0.5), 4),
+        (("", "a", "b"), 4),
+        (((), (0,), (0, 1)), 3),
+    )
+    return [(a,) for alphabet, hi in families for a in lists(alphabet, 0, hi)]
+
+
+def comparison_sort_cases(rng: random.Random) -> list[tuple]:
+    # wide ints (no counting sort can index them), floats, strings, tuples
+    families = (
+        lambda: rng.randint(-SORT_WIDE, SORT_WIDE),
+        lambda: rng.uniform(-10, 10),
+        lambda: "".join(rng.choice("ab") for _ in range(rng.randint(0, 3))),
+        lambda: tuple(rng.randint(0, 2) for _ in range(rng.randint(0, 2))),
+    )
+    return [([item() for _ in range(rng.randint(0, 20))],) for item in families for _ in range(75)]
+
+
 def search_sorted_matrix_exhaustive() -> list[tuple]:
     # two fillings per shape: row-major (flattening sorted) and column-major
     # (rows and columns sorted, flattening not: [[0, 2], [1, 3]])
@@ -5361,6 +5394,17 @@ SPECS: dict[str, Spec] = {
             ([rng.randrange(-2, n + 2) for _ in range(n)],) for n in range(1, 12) for _ in range(30)
         ],
         lambda n, rng: [([rng.randrange(n) for _ in range(n)],) for _ in range(5)],
+    ),
+    # before counting_sort: identify() takes the first match, and a generic
+    # sort also passes counting_sort's int cases
+    "comparison_sort": Spec(
+        "comparison_sort",
+        1,
+        "sorted copy of a list of mutually comparable items (int, float, str, tuple)",
+        oracle_comparison_sort,
+        comparison_sort_exhaustive,
+        comparison_sort_cases,
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
     ),
     "counting_sort": Spec(
         "counting_sort",

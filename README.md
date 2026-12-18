@@ -413,7 +413,8 @@ report gives the largest length that was fully proved.
 | `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
 | `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
-| `counting_sort` | sorted copy of a list of ints | counting sort (library); bubble, selection (XOR swap) and insertion sorts are the slow references |
+| `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are int-guarded: NaN has no total order |
+| `counting_sort` | sorted copy of a list of ints | counting sort (library), `sorted` once the range exceeds 2n; bubble, selection (XOR swap) and insertion sorts are the slow references |
 | `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (library) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |
 | `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |
@@ -862,6 +863,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `drop_columns`: columns read as 1-based (`["ab"]`, `[0]` gives `["ab"]`, not `["b"]`); the first dropped column truncates the row (`["abc"]`, `[1]` gives `["a"]`, not `["ac"]`).
 - `benjamini_hochberg`: the minimum not carried down, so q is not monotone (`[0.02, 0.03]` gives `[0.04, 0.03]`, not `[0.03, 0.03]`); monotone in input order instead of p order (`[0.5, 0.01]` gives `[0.01, 0.01]`, not `[0.5, 0.02]`).
 - `max_bipartite_matching`: greedy first free neighbour, no rerouting (`[[0, 1], [0]]` gives 1, not 2); every left node with a neighbour counted, collisions ignored (`[[0], [0]]` gives 2, not 1).
+- `comparison_sort`: `sorted(set(a))` drops repeats (`[0, 0]` gives `[0]`); a merge sort that never copies the right run's tail (`[0, 1]` gives `[0]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

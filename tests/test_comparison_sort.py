@@ -1,0 +1,206 @@
+"""Tests for comparison_sort: any total order, not only bounded ints."""
+
+from __future__ import annotations
+
+import argparse
+
+import pytest
+
+import quadfix.acl as acl
+
+SPEC = "comparison_sort"
+WIDE = 10**15  # counting sort would allocate a list this long
+NAN = float("nan")
+
+BUBBLE = """
+def bubble(a):
+    a = list(a)
+    n = len(a)
+    for i in range(n):
+        for j in range(n - 1 - i):
+            if a[j] > a[j + 1]:
+                a[j], a[j + 1] = a[j + 1], a[j]
+    return a
+"""
+# surface form: heap sort through heapq, imported inside the body
+HEAP = """
+def heap_sort(a):
+    import heapq
+    h = list(a)
+    heapq.heapify(h)
+    return [heapq.heappop(h) for _ in range(len(h))]
+"""
+
+
+def reference(a):
+    """Repeated minimum extraction, independent of sorted() (Rule 27)."""
+    rest, out = list(a), []
+    while rest:
+        m = 0
+        for i in range(1, len(rest)):
+            if rest[i] < rest[m]:
+                m = i
+        out.append(rest.pop(m))
+    return out
+
+
+def lib(name):
+    src = next(s for n, _spec, _decoy, s in acl.LIBRARY_SOURCES if n == name)
+    return acl.load(src, f"test:{name}")
+
+
+def impls(decoy):
+    return [n for n, s, d, _src in acl.LIBRARY_SOURCES if s == SPEC and d == decoy]
+
+
+def opts(**kw):
+    base = dict(
+        function=None,
+        run=True,
+        rewrite=None,
+        input_gen=None,
+        sizes=[50, 100, 200],
+        time_sizes=[500, 1000, 2000],
+        budget=3_000_000,
+    )
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+def rewrite(tmp_path, src, name):
+    out = tmp_path / "fast.py"
+    report = acl.analyze_program("t.py", src, opts(rewrite=str(out)))
+    ns: dict = {}
+    exec(compile(out.read_text(), "fast", "exec"), ns)  # noqa: S102
+    return report, ns[name]
+
+
+# -- control first: the oracle against itself must pass (Rule 19) -----------
+def test_control_the_oracle_passes_its_own_spec():
+    cex, checked = acl.SPECS[SPEC].verify(acl.SPECS[SPEC].oracle)
+    assert cex is None and checked >= 1
+
+
+def test_control_reference_passes_the_spec():
+    assert acl.SPECS[SPEC].verify(reference)[0] is None
+
+
+def test_library_passes_and_decoys_fail():
+    assert impls(False) and impls(True)
+    for name in impls(False):
+        assert acl.SPECS[SPEC].verify(lib(name))[0] is None, name
+    for name in impls(True):
+        assert acl.SPECS[SPEC].verify(lib(name))[0] is not None, name
+
+
+# -- hand values (Rule 27) ---------------------------------------------------
+HAND = [
+    ([], []),
+    ([3, 1, 2], [1, 2, 3]),
+    ([2, 2, 1], [1, 2, 2]),
+    (["b", "a", ""], ["", "a", "b"]),
+    ([0.5, -1, 0], [-1, 0, 0.5]),
+    ([(1, 0), (0, 2)], [(0, 2), (1, 0)]),
+    ([WIDE, 0], [0, WIDE]),
+]
+
+
+@pytest.mark.parametrize("a, want", HAND)
+def test_values_by_hand(a, want):
+    assert acl.SPECS[SPEC].oracle(list(a)) == want
+    assert reference(a) == want
+    for name in impls(False):
+        assert lib(name)(list(a)) == want, name
+
+
+# -- edge cases (Rule 29) ----------------------------------------------------
+@pytest.mark.parametrize(
+    "a",
+    [
+        [],
+        [7],
+        [1, 1, 1],
+        [-3, -1, -2],
+        [True, 0, 1],  # 1 == True
+        [0.0, -0.0],
+        ["", "a", "A"],
+        [(0,), ()],
+        [WIDE, -WIDE, 0],
+    ],
+)
+def test_edge_cases_match_oracle(a):
+    expected = acl.SPECS[SPEC].oracle(list(a))
+    for name in impls(False):
+        assert acl.run_safe(lib(name), (list(a),)) == ("ok", expected), name
+
+
+def test_library_does_not_mutate_its_input():
+    a = [3, 1, 2]
+    for name in impls(False):
+        lib(name)(a)
+        assert a == [3, 1, 2], name
+
+
+# -- falsification: each decoy is kept for a minimal counterexample ----------
+def test_decoys_fail_on_their_counterexample():
+    # set() drops the repeat
+    assert lib("cmpsort_set_decoy")([0, 0]) == [0]
+    # the right run's tail is never copied
+    assert lib("cmpsort_merge_tail_decoy")([0, 1]) == [0]
+    assert acl.SPECS[SPEC].oracle([0, 0]) == [0, 0]
+    assert acl.SPECS[SPEC].oracle([0, 1]) == [0, 1]
+
+
+def test_counting_sort_is_not_a_comparison_sort():
+    # ints only: the str cases separate the two specs
+    assert acl.SPECS[SPEC].verify(lib("csort_counting"))[0] is not None
+
+
+# -- growth: the slow references are quadratic in lines, merge sort is not ---
+def test_slow_references_are_quadratic():
+    spec = acl.SPECS[SPEC]
+    for name in ("cmpsort_gnome", "cmpsort_cocktail", "cmpsort_odd_even", "cmpsort_shift"):
+        assert acl.measure_growth(lib(name), spec, [50, 100, 200]).slope > 1.5, name
+
+
+def test_merge_sort_is_subquadratic():
+    spec = acl.SPECS[SPEC]
+    assert acl.measure_growth(lib("cmpsort_merge"), spec, [50, 100, 200]).slope < 1.5
+
+
+# -- wiring: --run picks comparison_sort and the builtin ---------------------
+def test_bubble_sort_is_identified_and_rewritten(tmp_path):
+    report, bubble = rewrite(tmp_path, BUBBLE, "bubble")
+    dyn = report["functions"][0]["dynamic"]
+    assert dyn["identified_as"] == SPEC
+    assert dyn["replacement"]["origin"] == "library cmpsort_builtin"
+    assert bubble([3, 1, 2]) == [1, 2, 3]
+
+
+def test_heap_sort_surface_form_is_identified():
+    fn = acl.load(HEAP, "test:heap")
+    assert acl.identify(fn, 3_000_000)[0] == SPEC
+
+
+# -- adversarial: inputs with no total order keep the original ----------------
+def test_nan_input_keeps_the_original_order(tmp_path):
+    _report, fast = rewrite(tmp_path, BUBBLE, "bubble")
+    slow = acl.load(BUBBLE, "test:bubble")
+    a = [NAN, 1.0, 0.0, 2.0, 1.0]
+    assert repr(fast(list(a))) == repr(slow(list(a)))
+
+
+def test_regression_counting_sort_wide_range_memory():
+    # [0, 10**15] allocated 10**15 counters: MemoryError, not [0, 10**15]
+    assert lib("csort_counting")([WIDE, 0]) == [0, WIDE]
+
+
+def test_regression_rewritten_bubble_sort_wide_range(tmp_path):
+    _report, bubble = rewrite(tmp_path, BUBBLE, "bubble")
+    assert bubble([WIDE, 0]) == [0, WIDE]
+
+
+def test_counting_sort_oracle_rejects_non_ints():
+    # the split that keeps the two specs distinct for identify()
+    assert acl.run_safe(acl.SPECS["counting_sort"].oracle, (["a"],)) == ("raise", "TypeError")
+    assert acl.SPECS["counting_sort"].oracle([True, -1]) == [-1, True]
