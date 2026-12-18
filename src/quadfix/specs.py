@@ -4751,6 +4751,195 @@ def multiplicative_order_cases(rng: random.Random) -> list[tuple]:
     return fixed + [(rng.randint(-20, 20), rng.randint(1, 200)) for _ in range(200)]
 
 
+def oracle_count_smaller_after(a):
+    # for each i, how many later items are strictly smaller: [3, 1, 2, 1] gives
+    # [3, 0, 0, 0] (3 beats 1, 2, 1; the equal 1 later does not count)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return [sum(1 for j in range(i + 1, len(a)) if a[j] < a[i]) for i in range(len(a))]
+
+
+def oracle_running_median(a):
+    # median of every prefix: the middle item of the sorted prefix, or the mean of
+    # the two middle items when its length is even: [3, 1, 2] gives [3, 2.0, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = []
+    for i in range(len(a)):
+        s = sorted(a[: i + 1])
+        m = len(s) // 2
+        out.append(s[m] if len(s) % 2 else (s[m - 1] + s[m]) / 2)
+    return out
+
+
+def oracle_range_sum_queries(a, queries):
+    # one sum per (l, r) query over a[l:r], Python slice rules included
+    # (negative and out-of-range bounds): [1, 2, 3] with [(0, 2), (-1, 5)] gives [3, 3]
+    return [sum(a[lo:hi]) for lo, hi in queries]
+
+
+def range_sum_queries_cases(rng: random.Random) -> list[tuple]:
+    # short lists, bounds past both ends, bools among the items
+    cases = []
+    for _ in range(300):
+        n = rng.randint(0, 12)
+        a = [rng.choice((-3, -1, 0, 1, 2, 5, True, False)) for _ in range(n)]
+        queries = [
+            (rng.randint(-n - 2, n + 2), rng.randint(-n - 2, n + 2))
+            for _ in range(rng.randint(0, 3 * n + 2))
+        ]
+        cases.append((a, queries))
+    return cases
+
+
+def oracle_maximal_rectangle(grid):
+    # area of the largest axis-aligned rectangle whose cells are all == 1;
+    # every (top, bottom, left, right) is checked cell by cell:
+    # [[1, 1], [1, 0]] gives 2, [] and [[]] give 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    rows = len(grid)
+    cols = len(grid[0]) if rows else 0
+    best = 0
+    for top, bottom in itertools.combinations_with_replacement(range(rows), 2):
+        for left, right in itertools.combinations_with_replacement(range(cols), 2):
+            cells = (grid[i][j] for i in range(top, bottom + 1) for j in range(left, right + 1))
+            if all(c == 1 for c in cells):
+                best = max(best, (bottom - top + 1) * (right - left + 1))
+    return best
+
+
+def maximal_rectangle_exhaustive() -> list[tuple]:
+    # every 0/1 grid up to 3 x 3, plus the empty grid and an empty row
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [([],), ([[]],)]
+    for rows in range(1, 4):
+        for cols in range(1, 4):
+            for bits in itertools.product((0, 1), repeat=rows * cols):
+                cases.append(([list(bits[r * cols : (r + 1) * cols]) for r in range(rows)],))
+    return cases
+
+
+def maximal_rectangle_cases(rng: random.Random) -> list[tuple]:
+    # mostly-filled grids up to 6 x 6, with True and 2 standing in for cells
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        rows = rng.randint(1, 6)
+        cols = rng.randint(1, 6)
+        cells = (0, 1, 1, 1, True, 2)
+        cases.append(([[rng.choice(cells) for _ in range(cols)] for _ in range(rows)],))
+    return cases
+
+
+def oracle_subarray_xor_k(a, k):
+    # number of non-empty contiguous runs whose XOR is k:
+    # [1, 2, 3] with k = 3 gives 2 ([1, 2] and [3]), with k = 0 gives 1 ([1, 2, 3])
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(a)
+    return sum(
+        functools.reduce(operator.xor, a[i:j], 0) == k
+        for i in range(n)
+        for j in range(i + 1, n + 1)
+    )
+
+
+def oracle_longest_valid_parentheses(s):
+    # length of the longest substring made only of '(' and ')' that is balanced
+    # and never closes more than it opened: "(()" gives 2, ")()())" gives 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    def balanced(t):
+        depth = 0
+        for c in t:
+            if c != "(" and c != ")":
+                return False
+            depth += 1 if c == "(" else -1
+            if depth < 0:
+                return False
+        return depth == 0
+
+    n = len(s)
+    return max((j - i for i in range(n) for j in range(i, n + 1) if balanced(s[i:j])), default=0)
+
+
+def oracle_celebrity(knows):
+    # the person c that knows nobody else and that everybody else knows, by
+    # knows[i][j] truthiness; -1 if none (at most one can exist):
+    # [[0, 0], [1, 0]] gives 0, [[0, 1], [1, 0]] gives -1, [[0]] gives 0
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(knows)
+    for c in range(n):
+        if all(not knows[c][j] and knows[j][c] for j in range(n) if j != c):
+            return c
+    return -1
+
+
+def celebrity_exhaustive() -> list[tuple]:
+    # every 0/1 matrix up to 3 x 3 (the diagonal included: it is ignored)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for n in range(4):
+        for bits in itertools.product((0, 1), repeat=n * n):
+            cases.append(([list(bits[i * n : (i + 1) * n]) for i in range(n)],))
+    return cases
+
+
+def celebrity_cases(rng: random.Random) -> list[tuple]:
+    # a planted celebrity in most matrices, sometimes broken by one flipped cell
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        n = rng.randint(1, 8)
+        knows = [[rng.random() < 0.5 for _ in range(n)] for _ in range(n)]
+        c = rng.randrange(n)
+        for j in range(n):
+            knows[c][j] = False
+            knows[j][c] = j != c
+        if rng.random() < 0.3:
+            i, j = rng.randrange(n), rng.randrange(n)
+            knows[i][j] = not knows[i][j]
+        cases.append((knows,))
+    return cases
+
+
+def celebrity_worst(n: int, rng: random.Random) -> list[tuple]:
+    # knows[i][j] = i < j: candidate c passes every j < c before failing, so the
+    # all-pairs check reads ~n^2 / 2 cells; the last person is the celebrity
+    return [([[i < j for j in range(n)] for i in range(n)],)]
+
+
+def oracle_four_sum_count(a, b, c, d):
+    # number of index tuples (i, j, k, l) with a[i] + b[j] + c[k] + d[l] == 0:
+    # [1, -1], [0], [0], [-1, 1] gives 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(1 for t in itertools.product(a, b, c, d) if t[0] + t[1] + t[2] + t[3] == 0)
+
+
+def four_sum_count_cases(rng: random.Random) -> list[tuple]:
+    # four short lists over a small range, so sums of zero are common
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    def side():
+        return [rng.choice((-2, -1, 0, 1, 2, True)) for _ in range(rng.randint(0, 5))]
+
+    return [(side(), side(), side(), side()) for _ in range(300)]
+
+
+def four_sum_count_worst(n: int, rng: random.Random) -> list[tuple]:
+    # four lists of ~sqrt(n) items: the quadruple scan is ~n^2, the pair table ~n
+    m = max(2, math.isqrt(n))
+    side = list(range(-(m // 2), m - m // 2))
+    return [(side, side, side, side)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8052,7 +8241,7 @@ SPECS: dict[str, Spec] = {
             (n, [list(u) for u in ups])
             for n in range(5)
             for ups in lists(
-                [(lo, hi, v) for lo in range(5) for hi in range(lo, 5) for v in (-1, 1)], 0, 2
+                tuple((lo, hi, v) for lo in range(5) for hi in range(lo, 5) for v in (-1, 1)), 0, 2
             )
             if all(hi <= n for _lo, hi, _v in ups)
         ),
@@ -8342,5 +8531,116 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(2, max(3, n | 1))],
         # two integer arguments: integer lists cannot reach them, --prove reports unsupported
         ProofDomain(nested=True),
+    ),
+    "count_smaller_after": Spec(
+        "count_smaller_after",
+        1,
+        "for each item, how many later items are strictly smaller",
+        oracle_count_smaller_after,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, True), 0, 5)),
+        lambda rng: [
+            ([rng.randint(-5, 5) for _ in range(rng.randint(0, 20))],) for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
+    ),
+    "running_median": Spec(
+        "running_median",
+        1,
+        "median of every prefix (mean of the two middle items for even lengths)",
+        oracle_running_median,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2, True), 0, 5)),
+        lambda rng: [
+            ([rng.randint(-5, 5) for _ in range(rng.randint(0, 20))],) for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        # sorted() of each prefix runs in C: one line, O(n log n) time per step
+        timed=True,
+        guarded=True,
+    ),
+    "range_sum_queries": Spec(
+        "range_sum_queries",
+        2,
+        "sum(a[l:r]) for each (l, r) query, Python slice rules included",
+        oracle_range_sum_queries,
+        lambda: (
+            (a, [(lo, hi)])
+            for a in lists((-1, 0, 2), 0, 3)
+            for lo in range(-4, 5)
+            for hi in range(-4, 5)
+        ),
+        range_sum_queries_cases,
+        # n queries over the whole list: n slice sums of n items each
+        lambda n, rng: [(s, [(i % 3, n) for i in range(n)]) for s in shapes(n, rng)],
+        # a list of query tuples: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        timed=True,
+        guarded=True,
+    ),
+    "maximal_rectangle": Spec(
+        "maximal_rectangle",
+        1,
+        "area of the largest all-ones (== 1) axis-aligned rectangle in a grid",
+        oracle_maximal_rectangle,
+        maximal_rectangle_exhaustive,
+        maximal_rectangle_cases,
+        # 2 x n and n x 2 grids of ones: ~n^2 rectangles, ~n cells
+        lambda n, rng: [([[1] * n, [1] * n],), ([[1, 1] for _ in range(n)],)],
+        ProofDomain(nested=True),
+    ),
+    "subarray_xor_k": Spec(
+        "subarray_xor_k",
+        2,
+        "number of non-empty contiguous runs whose XOR is k",
+        oracle_subarray_xor_k,
+        lambda: ((a, k) for a in lists((0, 1, 2, 3), 0, 4) for k in range(-1, 5)),
+        lambda rng: [
+            (a, rng.randint(0, 7))
+            for a in ([rng.randint(0, 7) for _ in range(rng.randint(0, 20))] for _ in range(300))
+        ],
+        lambda n, rng: [(s, 0) for s in shapes(n, rng)],
+        ProofDomain(with_target=True),
+        guarded=True,
+    ),
+    "longest_valid_parentheses": Spec(
+        "longest_valid_parentheses",
+        1,
+        "length of the longest balanced substring of '(' and ')'",
+        oracle_longest_valid_parentheses,
+        lambda: (("".join(t),) for n in range(8) for t in itertools.product("()x", repeat=n)),
+        lambda rng: [
+            ("".join(rng.choice("(()))x") for _ in range(rng.randint(0, 24))),) for _ in range(300)
+        ],
+        # every start scans to the end: all opens, and balanced pairs
+        lambda n, rng: [("(" * n,), ("()" * (n // 2),)],
+        ProofDomain(nested=True),
+    ),
+    "celebrity": Spec(
+        "celebrity",
+        1,
+        "the person everybody else knows who knows nobody else, or -1",
+        oracle_celebrity,
+        celebrity_exhaustive,
+        celebrity_cases,
+        celebrity_worst,
+        ProofDomain(nested=True),
+    ),
+    "four_sum_count": Spec(
+        "four_sum_count",
+        4,
+        "number of index tuples (i, j, k, l) with a[i] + b[j] + c[k] + d[l] == 0",
+        oracle_four_sum_count,
+        lambda: (
+            (a, b, c, d)
+            for a in lists((-1, 0, 1), 0, 2)
+            for b in lists((-1, 1), 0, 2)
+            for c in lists((0, 1), 0, 2)
+            for d in lists((-1, 0), 0, 1)
+        ),
+        four_sum_count_cases,
+        four_sum_count_worst,
+        # four lists: integer lists cannot reach them, --prove reports unsupported
+        ProofDomain(nested=True),
+        guarded=True,
     ),
 }

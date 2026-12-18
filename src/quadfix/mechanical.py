@@ -8,6 +8,7 @@ rewritten function against the original on the input model before applying.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from .air import counting_while, is_field, is_store, own_walk, positional_args, ts_text
 
@@ -158,35 +159,41 @@ def _empty_list_init(node) -> bool:
     )
 
 
-def _queue_candidates(fn_node) -> tuple[dict[str, object], set[str]]:
+def _record_assignment(node, inits: dict[str, Any], bad: set[str]) -> None:
+    """`name = value`: an empty-list value is a queue init (a second one makes
+    the name unusable); anything else bound to the name rules it out."""
+    target = node.child_by_field_name("left")
+    value = node.child_by_field_name("right")
+    if target is None or target.type != "identifier":
+        return
+    name = ts_text(target)
+    if value is not None and _empty_list_init(value):
+        if name in inits:
+            bad.add(name)  # two inits: no single switch site
+        inits[name] = value
+        return
+    bad.add(name)  # bound to something else: not ours to re-type
+
+
+def _queue_candidates(fn_node) -> tuple[dict[str, Any], set[str]]:
     """(empty-list inits, names unusable as queues): a container qualifies only
     when it has exactly one `[]`/`list()` init and every use is queue-safe."""
-    inits: dict[str, object] = {}
+    inits: dict[str, Any] = {}
     bad: set[str] = set()
     for node in own_walk(fn_node):
         if node.type == "assignment":
-            target = node.child_by_field_name("left")
-            value = node.child_by_field_name("right")
-            if target is None or target.type != "identifier":
-                continue
-            name = ts_text(target)
-            if value is not None and _empty_list_init(value):
-                if name in inits:
-                    bad.add(name)  # two inits: no single switch site
-                inits[name] = value
-            else:
-                bad.add(name)  # bound to something else: not ours to re-type
-        elif node.type == "identifier" and (
-            (not is_field(node, "left") and not _queue_use_ok(node))
+            _record_assignment(node, inits, bad)
+        elif node.type == "identifier" and not is_field(node, "left") and not _queue_use_ok(node):
+            bad.add(ts_text(node))
+        elif (
+            node.type == "identifier"
+            and is_store(node)
+            and ts_text(node) in inits
+            and node.parent is not None
+            and node.parent.type not in ("assignment", "expression_statement")
+        ):
             # `for q in a:` rebinds q (a plain assignment is the init, handled
             # above): it is no longer the queue
-            or (
-                is_store(node)
-                and ts_text(node) in inits
-                and node.parent is not None
-                and node.parent.type not in ("assignment", "expression_statement")
-            )
-        ):
             bad.add(ts_text(node))
     return inits, bad
 

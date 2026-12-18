@@ -474,13 +474,14 @@ def proof_funcs(domain: ProofDomain) -> tuple:
     return PROOF_FUNCS if domain.with_funcs else ()
 
 
-def _found_counterexample(proof: Proof, f: Callable, g: Callable, cex: list) -> None:
+def _record_counterexample(proof: Proof, f: Callable, g: Callable, cex: list) -> None:
+    """Mark the proof refuted by cex, with both sides' behaviour on it."""
     proof.status = "counterexample"
     proof.counterexample = cex
     proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
 
 
-def _prove_int_arg(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
+def _prove_int(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
     """One symbolic integer: every integer at once, no lengths to enumerate;
     max_n only bounds what a report shows. with_funcs fills the (g, f)
     callables in after it."""
@@ -488,15 +489,15 @@ def _prove_int_arg(f, g, domain: ProofDomain, max_n: int, deadline: float, proof
     tail = proof_funcs(domain)
     model = _explore(f, g, lambda: (n, *tail), [], deadline, proof)
     if model is not None:
-        _found_counterexample(
-            proof, f, g, [model.eval(n.e, model_completion=True).as_long(), *tail]
-        )
+        cex = [model.eval(n.e, model_completion=True).as_long(), *tail]
+        _record_counterexample(proof, f, g, cex)
         return
     proof.proved_up_to = max_n
 
 
-def _prove_int_lists(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
-    """Every integer list of length 0..max_n, shortest first."""
+def _prove_lists(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
+    """Every integer list of length 0..max_n, with its second argument if any;
+    stops at the first counterexample."""
     for n in range(max_n + 1):
         xs = [SymInt(z3.Int(f"a{i}")) for i in range(n)]
         assumptions = [x.e >= 0 for x in xs] if domain.nonneg else []
@@ -511,7 +512,7 @@ def _prove_int_lists(f, g, domain: ProofDomain, max_n: int, deadline: float, pro
 
             model = _explore(f, g, args, assumptions, deadline, proof)
             if model is not None:
-                _found_counterexample(proof, f, g, _counterexample(model, xs, k))
+                _record_counterexample(proof, f, g, _counterexample(model, xs, k))
                 return
         proof.proved_up_to = n
 
@@ -545,7 +546,7 @@ def prove_equivalent(
         return proof
     try:
         with _Alarm(deadline):
-            prove = _prove_int_arg if domain.with_int else _prove_int_lists
+            prove = _prove_int if domain.with_int else _prove_lists
             prove(f, g, domain, max_n, deadline, proof)
     except SymbolicUnsupported as exc:
         proof.status, proof.reason = "unsupported", str(exc)

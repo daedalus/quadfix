@@ -349,30 +349,9 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
     return head + "\n".join(lines)
 
 
-def _module_import_names(tree) -> set[str]:
-    """Names bound by module-level import statements."""
-    # module-level imports only: a function-local `import heapq` does not bind
-    # heapq for a module-level rewrite
-    # quadfix false positive: reports O(n^2) for imports x walk, but each import
-    # statement is walked once, so the work is linear in the import block.
-    imports = [
-        child
-        for child in tree.root_node.named_children
-        if child.type in ("import_statement", "import_from_statement")
-    ]
-    return {
-        ts_text(node)
-        for stmt in imports
-        for node in ts_walk(stmt)
-        if node.type in ("dotted_name", "identifier")
-        and node.parent is not None
-        and node.parent.type in ("import_statement", "import_from_statement", "aliased_import")
-    }
-
-
-def _import_insert_at(tree) -> int:
-    """Byte offset after the module docstring, __future__ imports and leading
-    comments: where new imports go. 0 when there are none."""
+def _import_offset(tree) -> int:
+    """Byte offset after the module's leading docstring, __future__ imports and
+    comments: where new import lines go (0 when the module starts with code)."""
     insert_at = 0
     for child in tree.root_node.named_children:
         is_doc = (
@@ -390,11 +369,27 @@ def ensure_imports(src: str, needed: dict[str, str]) -> str:
     """Insert import lines for names the replacements use, after any module
     docstring and __future__ imports, unless the module already binds them."""
     tree = ts_parse(src, strict=False)
-    bound = _module_import_names(tree)
+    # module-level imports only: a function-local `import heapq` does not bind
+    # heapq for a module-level rewrite
+    # quadfix false positive: reports O(n^2) for imports x walk, but each import
+    # statement is walked once, so the work is linear in the import block.
+    imports = [
+        child
+        for child in tree.root_node.named_children
+        if child.type in ("import_statement", "import_from_statement")
+    ]
+    bound = {
+        ts_text(node)
+        for stmt in imports
+        for node in ts_walk(stmt)
+        if node.type in ("dotted_name", "identifier")
+        and node.parent is not None
+        and node.parent.type in ("import_statement", "import_from_statement", "aliased_import")
+    }
     missing = [line for name, line in needed.items() if name not in bound]
     if not missing:
         return src
-    insert_at = _import_insert_at(tree)
+    insert_at = _import_offset(tree)
     block = "\n".join(missing)
     if insert_at == 0:
         return block + "\n" + src

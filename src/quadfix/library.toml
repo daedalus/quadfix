@@ -18278,3 +18278,544 @@ def order_no_gcd_decoy(a, n):
         k += 1
     return k if x == 1 else n
 '''
+
+# ---- count_smaller_after ----------------------------------------------
+# Every later item compared with every item: O(n^2).
+[[impl]]
+name = "csa_scan"
+spec = "count_smaller_after"
+decoy = false
+src = '''
+def csa_scan(a):
+    out = []
+    for i in range(len(a)):
+        count = 0
+        for j in range(i + 1, len(a)):
+            if a[j] < a[i]:
+                count += 1
+        out.append(count)
+    return out
+'''
+
+# Right to left, a Fenwick tree over value ranks counts the smaller items seen
+# so far: O(n log n). Ints only (a total order); anything else keeps the scan.
+[[impl]]
+name = "csa_fenwick"
+spec = "count_smaller_after"
+decoy = false
+src = '''
+def csa_fenwick(a):
+    n = len(a)
+    # exact int/bool only: floats bring NaN, a subclass may redefine <
+    if not all(x.__class__ in (int, bool) for x in a):
+        return [sum(1 for j in range(i + 1, n) if a[j] < a[i]) for i in range(n)]
+    rank = {v: r for r, v in enumerate(sorted(set(a)), 1)}
+    tree = [0] * (len(rank) + 1)
+    out = [0] * n
+    for i in range(n - 1, -1, -1):
+        # items seen so far with a rank below a[i]'s
+        r = rank[a[i]] - 1
+        total = 0
+        while r > 0:
+            total += tree[r]
+            r -= r & -r
+        out[i] = total
+        r = rank[a[i]]
+        while r < len(tree):
+            tree[r] += 1
+            r += r & -r
+    return out
+'''
+
+# Queries the rank itself, so an equal later item counts: [0, 0] gives [1, 0], not [0, 0].
+[[impl]]
+name = "csa_leq_decoy"
+spec = "count_smaller_after"
+decoy = true
+src = '''
+def csa_leq_decoy(a):
+    n = len(a)
+    rank = {v: r for r, v in enumerate(sorted(set(a)), 1)}
+    tree = [0] * (len(rank) + 1)
+    out = [0] * n
+    for i in range(n - 1, -1, -1):
+        r = rank[a[i]]
+        total = 0
+        while r > 0:
+            total += tree[r]
+            r -= r & -r
+        out[i] = total
+        r = rank[a[i]]
+        while r < len(tree):
+            tree[r] += 1
+            r += r & -r
+    return out
+'''
+
+# ---- running_median ---------------------------------------------------
+# Every prefix sorted again: O(n^2 log n), most of it inside sorted().
+[[impl]]
+name = "median_sorted"
+spec = "running_median"
+decoy = false
+src = '''
+def median_sorted(a):
+    out = []
+    for i in range(len(a)):
+        s = sorted(a[: i + 1])
+        m = len(s) // 2
+        out.append(s[m] if len(s) % 2 else (s[m - 1] + s[m]) / 2)
+    return out
+'''
+
+# A max-heap of the lower half and a min-heap of the upper half, balanced so the
+# lower half holds the middle item: O(n log n). Entries carry their index so a
+# tie never compares the items themselves (True and 1 stay distinct objects).
+# Ints only (a total order); anything else keeps the sorted prefixes.
+[[impl]]
+name = "median_heaps"
+spec = "running_median"
+decoy = false
+src = '''
+def median_heaps(a):
+    import heapq
+
+    # exact int/bool only: floats bring NaN, a subclass may redefine <
+    if not all(x.__class__ in (int, bool) for x in a):
+        out = []
+        for i in range(len(a)):
+            s = sorted(a[: i + 1])
+            m = len(s) // 2
+            out.append(s[m] if len(s) % 2 else (s[m - 1] + s[m]) / 2)
+        return out
+    low = []
+    high = []
+    out = []
+    for i, x in enumerate(a):
+        if low and x > low[0][2]:
+            heapq.heappush(high, (x, i, x))
+        else:
+            heapq.heappush(low, (-x, -i, x))
+        # rebalance: len(low) is len(high) or len(high) + 1
+        if len(low) > len(high) + 1:
+            v = heapq.heappop(low)[2]
+            heapq.heappush(high, (v, i, v))
+        elif len(high) > len(low):
+            v = heapq.heappop(high)[2]
+            heapq.heappush(low, (-v, -i, v))
+        if len(low) > len(high):
+            out.append(low[0][2])
+        else:
+            out.append((low[0][2] + high[0][2]) / 2)
+    return out
+'''
+
+# An even prefix reports its upper middle item, not the mean: [1, 2] gives [1, 2], not [1, 1.5].
+[[impl]]
+name = "running_median_upper_decoy"
+spec = "running_median"
+decoy = true
+src = '''
+def running_median_upper_decoy(a):
+    import heapq
+
+    low = []
+    high = []
+    out = []
+    for i, x in enumerate(a):
+        if low and x > low[0][2]:
+            heapq.heappush(high, (x, i, x))
+        else:
+            heapq.heappush(low, (-x, -i, x))
+        if len(low) > len(high) + 1:
+            v = heapq.heappop(low)[2]
+            heapq.heappush(high, (v, i, v))
+        elif len(high) > len(low):
+            v = heapq.heappop(high)[2]
+            heapq.heappush(low, (-v, -i, v))
+        out.append(low[0][2] if len(low) > len(high) else high[0][2])
+    return out
+'''
+
+# ---- range_sum_queries ------------------------------------------------
+# One slice sum per query: O(n * q), inside sum().
+[[impl]]
+name = "rsq_slices"
+spec = "range_sum_queries"
+decoy = false
+src = '''
+def rsq_slices(a, queries):
+    return [sum(a[lo:hi]) for lo, hi in queries]
+'''
+
+# Bounds normalised by slice.indices, then one prefix-sum table answers every
+# query: O(n + q). While the slices cover at most 2n items, the slice sums in C
+# are as fast as building the table, so they stay. Int items and int bounds only;
+# anything else (floats are not associative, None is a valid bound) keeps the slices.
+[[impl]]
+name = "rsq_prefix"
+spec = "range_sum_queries"
+decoy = false
+src = '''
+def rsq_prefix(a, queries):
+    from itertools import accumulate
+
+    n = len(a)
+    if not all(lo.__class__ in (int, bool) and hi.__class__ in (int, bool) for lo, hi in queries):
+        return [sum(a[lo:hi]) for lo, hi in queries]
+    bounds = [slice(lo, hi).indices(n)[:2] for lo, hi in queries]
+    work = sum(stop - start for start, stop in bounds if stop > start)
+    # set(map(type, a)) runs in C: an O(n) Python guard would cost more than the slices
+    if work <= 2 * n or not set(map(type, a)) <= {int, bool}:
+        return [sum(a[start:stop]) for start, stop in bounds]
+    prefix = [0, *accumulate(a)]
+    return [prefix[stop] - prefix[start] if stop > start else 0 for start, stop in bounds]
+'''
+
+# Raw bounds index the prefix table, so -1 is its last entry, not len - 1:
+# [1, 2] with (-1, 2) gives [0], not [2].
+[[impl]]
+name = "rsq_raw_index_decoy"
+spec = "range_sum_queries"
+decoy = true
+src = '''
+def rsq_raw_index_decoy(a, queries):
+    prefix = [0]
+    for x in a:
+        prefix.append(prefix[-1] + x)
+    return [prefix[hi] - prefix[lo] for lo, hi in queries]
+'''
+
+# ---- maximal_rectangle ------------------------------------------------
+# Every (top, left, bottom, right) checked against a 2D prefix count of ones: O(R^2 C^2).
+[[impl]]
+name = "rect_corners"
+spec = "maximal_rectangle"
+decoy = false
+src = '''
+def rect_corners(grid):
+    rows = len(grid)
+    cols = len(grid[0]) if rows else 0
+    ones = [[0] * (cols + 1) for _ in range(rows + 1)]
+    for i in range(rows):
+        for j in range(cols):
+            cell = 1 if grid[i][j] == 1 else 0
+            ones[i + 1][j + 1] = ones[i][j + 1] + ones[i + 1][j] - ones[i][j] + cell
+    best = 0
+    for top in range(rows):
+        for left in range(cols):
+            for bottom in range(top + 1, rows + 1):
+                for right in range(left + 1, cols + 1):
+                    area = (bottom - top) * (right - left)
+                    inside = ones[bottom][right] - ones[top][right] - ones[bottom][left] + ones[top][left]
+                    if inside == area and area > best:
+                        best = area
+    return best
+'''
+
+# Each row turns the grid into a histogram of column heights of ones; a stack of
+# increasing heights finds the largest rectangle under it: O(R C).
+[[impl]]
+name = "rect_histogram"
+spec = "maximal_rectangle"
+decoy = false
+src = '''
+def rect_histogram(grid):
+    best = 0
+    cols = len(grid[0]) if grid else 0
+    heights = [0] * cols
+    for row in grid:
+        for j in range(cols):
+            heights[j] = heights[j] + 1 if row[j] == 1 else 0
+        # j == cols is a sentinel of height 0 that empties the stack
+        stack = []
+        for j in range(cols + 1):
+            h = heights[j] if j < cols else 0
+            while stack and heights[stack[-1]] >= h:
+                top = stack.pop()
+                width = j - stack[-1] - 1 if stack else j
+                best = max(best, heights[top] * width)
+            stack.append(j)
+    return best
+'''
+
+# A zero cell does not reset its column's height: [[0, 1], [1, 0]] gives 2, not 1.
+[[impl]]
+name = "rect_noreset_decoy"
+spec = "maximal_rectangle"
+decoy = true
+src = '''
+def rect_noreset_decoy(grid):
+    best = 0
+    cols = len(grid[0]) if grid else 0
+    heights = [0] * cols
+    for row in grid:
+        for j in range(cols):
+            if row[j] == 1:
+                heights[j] += 1
+        stack = []
+        for j in range(cols + 1):
+            h = heights[j] if j < cols else 0
+            while stack and heights[stack[-1]] >= h:
+                top = stack.pop()
+                width = j - stack[-1] - 1 if stack else j
+                best = max(best, heights[top] * width)
+            stack.append(j)
+    return best
+'''
+
+# ---- subarray_xor_k ---------------------------------------------------
+# Every run XORed from its start: O(n^2).
+[[impl]]
+name = "sxk_pairs"
+spec = "subarray_xor_k"
+decoy = false
+src = '''
+def sxk_pairs(a, k):
+    count = 0
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total ^= a[j]
+            if total == k:
+                count += 1
+    return count
+'''
+
+# Prefix XORs in a dict: a[i:j] XORs to k when prefix[j] ^ prefix[i] == k: O(n).
+# Ints only (exact); anything else keeps the pair scan.
+[[impl]]
+name = "sxk_prefix"
+spec = "subarray_xor_k"
+decoy = false
+src = '''
+def sxk_prefix(a, k):
+    count = 0
+    # exact int/bool only: a subclass may redefine ^, and k == 3.0 matches 3 by ==, not by hash lookup of ^
+    if k.__class__ in (int, bool) and all(x.__class__ in (int, bool) for x in a):
+        seen = {0: 1}
+        total = 0
+        for x in a:
+            total ^= x
+            count += seen.get(total ^ k, 0)
+            seen[total] = seen.get(total, 0) + 1
+        return count
+    for i in range(len(a)):
+        total = 0
+        for j in range(i, len(a)):
+            total ^= a[j]
+            if total == k:
+                count += 1
+    return count
+'''
+
+# No {0: 1} seed: a run starting at index 0 is never counted. [2] with k = 2 gives 0, not 1.
+[[impl]]
+name = "sxk_noseed_decoy"
+spec = "subarray_xor_k"
+decoy = true
+src = '''
+def sxk_noseed_decoy(a, k):
+    seen = {}
+    total = 0
+    count = 0
+    for x in a:
+        total ^= x
+        count += seen.get(total ^ k, 0)
+        seen[total] = seen.get(total, 0) + 1
+    return count
+'''
+
+# ---- longest_valid_parentheses ----------------------------------------
+# Every start scanned with a depth counter until it closes too much: O(n^2).
+[[impl]]
+name = "lvp_starts"
+spec = "longest_valid_parentheses"
+decoy = false
+src = '''
+def lvp_starts(s):
+    best = 0
+    for i in range(len(s)):
+        depth = 0
+        for j in range(i, len(s)):
+            if s[j] == "(":
+                depth += 1
+            elif s[j] == ")":
+                depth -= 1
+            else:
+                break
+            if depth < 0:
+                break
+            if depth == 0:
+                best = max(best, j - i + 1)
+    return best
+'''
+
+# A stack of open indices over a base: the index before the current valid run.
+# A close that empties the stack, or any other character, becomes the new base: O(n).
+[[impl]]
+name = "lvp_stack"
+spec = "longest_valid_parentheses"
+decoy = false
+src = '''
+def lvp_stack(s):
+    best = 0
+    stack = [-1]
+    for i, c in enumerate(s):
+        if c == "(":
+            stack.append(i)
+        elif c == ")":
+            stack.pop()
+            if stack:
+                best = max(best, i - stack[-1])
+            else:
+                stack.append(i)
+        else:
+            stack = [i]
+    return best
+'''
+
+# One left-to-right counter pass: an open run is never closed from the right.
+# "(()" gives 0, not 2.
+[[impl]]
+name = "lvp_onepass_decoy"
+spec = "longest_valid_parentheses"
+decoy = true
+src = '''
+def lvp_onepass_decoy(s):
+    best = 0
+    opened = 0
+    closed = 0
+    for c in s:
+        if c == "(":
+            opened += 1
+        elif c == ")":
+            closed += 1
+        else:
+            opened = 0
+            closed = 0
+        if opened == closed:
+            best = max(best, 2 * closed)
+        elif closed > opened:
+            opened = 0
+            closed = 0
+    return best
+'''
+
+# ---- celebrity --------------------------------------------------------
+# Every candidate checked against everybody: O(n^2) cells read.
+[[impl]]
+name = "celeb_scan"
+spec = "celebrity"
+decoy = false
+src = '''
+def celeb_scan(knows):
+    n = len(knows)
+    for c in range(n):
+        ok = True
+        for j in range(n):
+            if j != c and (knows[c][j] or not knows[j][c]):
+                ok = False
+                break
+        if ok:
+            return c
+    return -1
+'''
+
+# Elimination: if c knows i, c is out, else i is out; the survivor is the only
+# possible celebrity, then one pass verifies it: O(n) cells read.
+[[impl]]
+name = "celeb_eliminate"
+spec = "celebrity"
+decoy = false
+src = '''
+def celeb_eliminate(knows):
+    n = len(knows)
+    if n == 0:
+        return -1
+    c = 0
+    for i in range(1, n):
+        if knows[c][i]:
+            c = i
+    for j in range(n):
+        if j != c and (knows[c][j] or not knows[j][c]):
+            return -1
+    return c
+'''
+
+# The survivor is returned unverified: [[0, 0], [0, 0]] gives 0, not -1.
+[[impl]]
+name = "celeb_noverify_decoy"
+spec = "celebrity"
+decoy = true
+src = '''
+def celeb_noverify_decoy(knows):
+    n = len(knows)
+    if n == 0:
+        return -1
+    c = 0
+    for i in range(1, n):
+        if knows[c][i]:
+            c = i
+    return c
+'''
+
+# ---- four_sum_count ---------------------------------------------------
+# Every quadruple summed: O(n^4).
+[[impl]]
+name = "foursum_quads"
+spec = "four_sum_count"
+decoy = false
+src = '''
+def foursum_quads(a, b, c, d):
+    count = 0
+    for w in a:
+        for x in b:
+            for y in c:
+                for z in d:
+                    if w + x + y + z == 0:
+                        count += 1
+    return count
+'''
+
+# How many (a, b) pairs give each sum, then each (c, d) pair looks up the sum
+# that cancels it: O(n^2). Ints only: w + x + y + z == 0 iff w + x == -(y + z)
+# holds exactly for ints, not for floats; anything else keeps the quadruples.
+[[impl]]
+name = "foursum_pairs"
+spec = "four_sum_count"
+decoy = false
+src = '''
+def foursum_pairs(a, b, c, d):
+    from itertools import chain
+
+    # exact int/bool only: floats round, a subclass may redefine +
+    if not all(v.__class__ in (int, bool) for v in chain(a, b, c, d)):
+        return sum(1 for w in a for x in b for y in c for z in d if w + x + y + z == 0)
+    sums = {}
+    for w in a:
+        for x in b:
+            sums[w + x] = sums.get(w + x, 0) + 1
+    count = 0
+    for y in c:
+        for z in d:
+            count += sums.get(-(y + z), 0)
+    return count
+'''
+
+# A set of pair sums counts each sum once, not once per pair:
+# [0, 0], [0], [0], [0] gives 1, not 2.
+[[impl]]
+name = "foursum_distinct_decoy"
+spec = "four_sum_count"
+decoy = true
+src = '''
+def foursum_distinct_decoy(a, b, c, d):
+    sums = {w + x for w in a for x in b}
+    count = 0
+    for y in c:
+        for z in d:
+            if -(y + z) in sums:
+                count += 1
+    return count
+'''
