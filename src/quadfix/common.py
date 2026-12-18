@@ -198,7 +198,7 @@ def load(src: str, tag: str) -> Callable:
     return fns[0]
 
 
-def lists(alphabet: tuple, lo: int, hi: int) -> Iterable[list]:
+def lists(alphabet: Iterable, lo: int, hi: int) -> Iterable[list]:
     # quadfix false positive: reports O(alphabet*hi), but the product is the
     # bounded-exhaustive enumeration itself: a spec's case list, exponential by
     # design over tiny alphabets and lengths.

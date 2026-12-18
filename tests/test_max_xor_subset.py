@@ -105,7 +105,10 @@ def test_adversarial_inputs(a):
     assert lib("maxxor_basis")(a) == reference(a)
 
 
-def test_identified_and_rewritten(tmp_path):
+def test_identified_but_rewrite_withheld(tmp_path):
+    # the basis holds at most one value per bit (31 on the worst model), so the scan
+    # is linear in n too: a constant factor, no rewrite. At 50..200 the timed slopes
+    # are too noisy to tell; 1000..8000 keeps the gap well under SLOPE_MARGIN.
     out = tmp_path / "fast.py"
     opts = argparse.Namespace(
         function=None,
@@ -113,13 +116,12 @@ def test_identified_and_rewritten(tmp_path):
         rewrite=str(out),
         input_gen=None,
         sizes=[20, 40, 80],
-        time_sizes=[50, 100, 200],
+        time_sizes=[1000, 2000, 4000, 8000],
         budget=3_000_000,
     )
     report = acl.analyze_program("t.py", SURFACE, opts)
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
     assert dyn["replacement"]["origin"] == "library maxxor_basis"
-    ns = {}
-    exec(out.read_text(), ns)
-    assert ns["best_xor"]([3, 5]) == 6
+    assert "rewrite_skipped" in dyn
+    assert not out.exists()

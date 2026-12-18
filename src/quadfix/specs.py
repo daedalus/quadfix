@@ -6283,7 +6283,8 @@ SPECS: dict[str, Spec] = {
         # runs on opts.budget // 10; n = 60 would blow that budget before
         # the spec can confirm a match.
         lambda rng: [(rng.randint(0, 30),) for _ in range(60)],
-        lambda n, rng: [(n,)],
+        # n // 2 seeds: tchoukaillon_loop traces ~n^2.8 lines, n = 400 cost the demo 25 s
+        lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
         timed=True,
     ),
@@ -8300,12 +8301,13 @@ SPECS: dict[str, Spec] = {
             (pts,) for pts in lists(tuple((x, y) for x in range(3) for y in (-1, 0, 1)), 0, 4)
         ),
         max_points_on_line_cases,
-        # one line, a grid (many lines), duplicates on a line, general position
+        # one line, a grid (many lines), duplicates on a line, general position;
+        # n // 2 points: maxpts_triples is cubic, and n = 400 cost the demo 30 s
         lambda n, rng: [
-            ([(i, i) for i in range(n)],),
-            ([(i % 5, i // 5) for i in range(n)],),
-            ([(0, 0)] * (n // 2) + [(i, i) for i in range(n - n // 2)],),
-            ([(rng.randint(-n, n), rng.randint(-n, n)) for _ in range(n)],),
+            ([(i, i) for i in range(n // 2)],),
+            ([(i % 5, i // 5) for i in range(n // 2)],),
+            ([(0, 0)] * (n // 4) + [(i, i) for i in range(n // 2 - n // 4)],),
+            ([(rng.randint(-n, n), rng.randint(-n, n)) for _ in range(n // 2)],),
         ],
         ProofDomain(nested=True),
         guarded=True,

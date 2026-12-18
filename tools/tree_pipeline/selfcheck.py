@@ -114,8 +114,10 @@ if not check(rpath.exists(), f"missing {rpath}"):
     sys.exit(1)
 R = rpath.read_text()
 check(len(R) > 2000, "report.md: suspiciously short")
+# the header quotes the HEAD commit subject: its words are no placeholder
+body = R.replace(F["meta"]["head_subject"], "", 1) if F["meta"].get("head_subject") else R
 for pat in ["TODO", "XXX", "待补充", "【", "None |", "| None"]:
-    check(pat not in R, f"report.md: leftover placeholder '{pat}'")
+    check(pat not in body, f"report.md: leftover placeholder '{pat}'")
 for sec in [
     "## 1.",
     "## 2.",
