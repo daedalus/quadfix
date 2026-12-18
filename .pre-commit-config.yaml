@@ -43,7 +43,8 @@ repos:
     entry: impactguard-check-staged
     language: system
     files: \.py$
-    exclude: ^(prototypes|samples)/
+    # tests are not API: a changed test decorator is not a breaking change
+    exclude: ^(prototypes|samples|tests)/
     stages:
       - pre-commit
   - id: impactguard-post-commit

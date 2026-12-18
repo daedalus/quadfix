@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -79,6 +80,30 @@ def test_recursive_glob_reaches_subdirectories(tree):
 def test_directory_recurses_and_skips_hidden_and_cache_dirs(tree):
     result = expand_paths([str(tree)])
     assert _names(result.paths, tree) == ["a.py", "b.py", "sub/c.py"]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
+def test_regression_recursive_glob_skips_symlinked_dirs(tree):
+    # `**` followed pkg/sub/loop -> pkg round after round (dozens of copies of
+    # every file); the directory walk never enters a symlinked directory
+    (tree / "sub" / "loop").symlink_to(tree, target_is_directory=True)
+    by_glob = expand_paths([str(tree / "**" / "*.py")]).paths
+    by_dir = expand_paths([str(tree)]).paths
+    assert _names(by_glob, tree) == ["a.py", "b.py", "sub/c.py"]
+    assert sorted(by_glob) == sorted(by_dir)
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
+def test_symlinked_root_is_still_expanded(tree, tmp_path):
+    # falsification: a link the user names (the literal part) is followed, as
+    # the directory walk follows its root
+    link = tmp_path / "link"
+    link.symlink_to(tree, target_is_directory=True)
+    assert _names(expand_paths([str(link / "**" / "*.py")]).paths, link) == [
+        "a.py",
+        "b.py",
+        "sub/c.py",
+    ]
 
 
 def test_overlapping_patterns_deduplicate_keeping_first_position(tree):

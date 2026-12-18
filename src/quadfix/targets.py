@@ -265,13 +265,18 @@ def suppression_reason(node) -> str | None:
 def discover_functions(tree) -> list[TargetFunction]:
     """Every function/method, with a qualified name, plus <module> if the
     top-level code itself contains loops."""
-    # quadfix false positive: reports O(n^2) for the nested loops, but the recursion visits each
+    # quadfix false positive: reports O(n^2) for the nested loops, but the stack visits each
     # child once and the final any() walks each top-level statement's own subtree once, so the work
     # is linear in the tree.
     found = []
+    # Explicit stack instead of recursion, so a deeply nested expression cannot
+    # overflow the interpreter stack. Items are blocks to visit or functions to
+    # emit; children go on reversed, so functions come out in source order.
+    stack: list[TargetFunction | tuple] = [(tree.root_node, "", False, True)]
 
     def visit(node, prefix, in_class, top):
-        for child in node.named_children:
+        # schedule one block's children; nothing here recurses
+        for child in reversed(node.named_children):
             inner = child
             if child.type == "decorated_definition":
                 inner = child.child_by_field_name("definition")
@@ -280,15 +285,21 @@ def discover_functions(tree) -> list[TargetFunction]:
             if inner.type == "function_definition":
                 name = ts_text(inner.child_by_field_name("name"))
                 q = f"{prefix}{name}"
-                found.append(TargetFunction(q, inner, in_class, top))
-                visit(inner.child_by_field_name("body"), q + ".", False, False)
+                stack.append((inner.child_by_field_name("body"), q + ".", False, False))
+                stack.append(TargetFunction(q, inner, in_class, top))
             elif inner.type == "class_definition":
                 name = ts_text(inner.child_by_field_name("name"))
-                visit(inner.child_by_field_name("body"), f"{prefix}{name}.", True, False)
+                stack.append((inner.child_by_field_name("body"), f"{prefix}{name}.", True, False))
             elif inner.type not in COMPREHENSIONS:
-                visit(inner, prefix, in_class, top)
+                stack.append((inner, prefix, in_class, top))
 
-    visit(tree.root_node, "", False, True)
+    while stack:
+        item = stack.pop()
+        if isinstance(item, TargetFunction):
+            found.append(item)
+        else:
+            visit(*item)
+
     root = tree.root_node
     if any(
         n.type in {"for_statement", "while_statement"} | COMPREHENSIONS

@@ -67,18 +67,20 @@ def _counting_edits(fn_node) -> list[MechanicalEdit]:
         stmts = [c for c in body.named_children if c.type != "comment"]
         inc = stmts[-1]
         init = _init_statement(counting.start)
-        indent = " " * body.start_point[1]
+        colon = next(c for c in node.children if c.type == ":")
         # one note for the whole group: the report row shows the first edit's
         note = (
             f"counting `while` over `{counting.var}` -> "
             f"`for {counting.var} in {counting.range_text()}`"
         )
         edits.append(_drop_statement(init, init.start_point[0] + 1, note))
+        # only the header up to its colon: the colon, any comment and the body's
+        # own indentation (tabs too) stay as written
         edits.append(
             MechanicalEdit(
                 node.start_byte,
-                body.start_byte,
-                f"for {counting.var} in {counting.range_text()}:\n{indent}",
+                colon.start_byte,
+                f"for {counting.var} in {counting.range_text()}",
                 node.start_point[0] + 1,
                 "counting_while",
                 note,

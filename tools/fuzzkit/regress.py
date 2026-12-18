@@ -80,6 +80,7 @@ COUNT_BODY = (
 )
 COUNT_AFTER = ("", "    total += i\n")  # i used after the loop: not dead, must not rewrite
 BODY_INDENT = " " * 8
+TAB_SHARE = 0.3  # cases indented with tabs
 
 
 def _counting_body(rng: random.Random, step: int) -> list[str]:
@@ -104,12 +105,14 @@ def _counting_source(rng: random.Random) -> str:
     init = rng.choice(
         [f"total = 0; i = {start}", f"i = {start}\n    total = 0", f"total = 0\n    i = {start}"]
     )
-    return (
+    src = (
         f"def f(n, k, it, a):\n    out = []\n    {init}\n    while i {cmp} {bound}:\n"
         + "".join(f"{BODY_INDENT}{line}\n" for line in _counting_body(rng, step))
         + rng.choice(COUNT_AFTER)
         + "    return total, out\n"
     )
+    # tab indentation (test_regression_counting_while_tab_indent_compiles)
+    return src.replace("    ", "\t") if rng.random() < TAB_SHARE else src
 
 
 def _counting_args(n: int, k: int) -> tuple:
@@ -253,12 +256,44 @@ def spaced_aggregate(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── deep expressions (tests/test_acl.py *_does_not_overflow) ────────────────
+
+DEPTHS = (1_200, 4_000)  # past the default recursion limit of 1000
+DEEP_SHAPES = (
+    lambda d: " + ".join(["x"] * d),  # left-deep binary chain
+    lambda d: "(" * d + "x" + ")" * d,  # parentheses
+    lambda d: "g(" * d + "x" + ")" * d,  # nested calls
+    lambda d: "x" + "[0]" * d,  # subscripts
+    lambda d: "x" + ".a" * d,  # attributes
+    lambda d: "not " * d + "x",  # unary
+)
+
+
+def deep_nesting(rng: random.Random) -> RegressionCheck:
+    expr = rng.choice(DEEP_SHAPES)(rng.randint(*DEPTHS))
+    where = rng.choice(("loop", "module"))
+    if where == "loop":
+        src = f"def f(a):\n    for x in a:\n        y = {expr}\n    return a\n"
+    else:
+        src = f"x = 1\ny = {expr}\ndef f(a):\n    for x in a:\n        pass\n    return a\n"
+
+    def check() -> str | None:
+        from quadfix.analysis import analyze_program
+
+        report = analyze_program("p.py", src, static_opts())
+        names = [fn["name"] for fn in report["functions"]]
+        return None if "f" in names else f"function f lost in a deep {where} expression: {names}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
     "slice_bounds": slice_bounds,
     "amortized_refill": amortized_refill,
     "spaced_aggregate": spaced_aggregate,
+    "deep_nesting": deep_nesting,
 }
 
 

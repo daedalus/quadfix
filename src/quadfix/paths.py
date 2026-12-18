@@ -37,13 +37,33 @@ def _python_files_under(root: str) -> list[str]:
     return found
 
 
+def _literal_depth(pattern: str) -> int:
+    """How many leading path components of `pattern` have no glob character."""
+    parts = pattern.split(os.sep)
+    return next((i for i, part in enumerate(parts) if GLOB_CHARS.intersection(part)), len(parts))
+
+
+def _through_link(path: str, depth: int) -> bool:
+    """Whether a directory a wildcard matched on the way to `path` is a symlink.
+    `**` follows them (a link back to an ancestor repeats the tree); the
+    directory walk does not, so neither does a glob."""
+    parts = path.split(os.sep)
+    return any(os.path.islink(os.sep.join(parts[: i + 1])) for i in range(depth, len(parts) - 1))
+
+
+def _glob_files(pattern: str) -> list[str]:
+    depth = _literal_depth(pattern)
+    matches = glob.glob(pattern, recursive=True)
+    return sorted(m for m in matches if _is_python_file(m) and not _through_link(m, depth))
+
+
 def _expand_one(pattern: str) -> list[str]:
     if pattern == STDIN_ARG or os.path.isfile(pattern):
         return [pattern]  # an existing file wins, even if its name has glob characters
     if os.path.isdir(pattern):
         return _python_files_under(pattern)
     if GLOB_CHARS.intersection(pattern):
-        return sorted(m for m in glob.glob(pattern, recursive=True) if _is_python_file(m))
+        return _glob_files(pattern)
     return [pattern]  # missing: the reader reports it
 
 
