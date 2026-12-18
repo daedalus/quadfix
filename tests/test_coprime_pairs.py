@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 import copy
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 from quadfix import analysis
@@ -181,12 +181,5 @@ def test_replacement_is_faster_on_a_large_input():
     args = (500,)
     expected = call(SLOW, args)
     assert same(call(FAST, args), expected)
-    t_slow = t_fast = float("inf")
-    for _ in range(3):  # interleaved min-of-N: a loss within noise is not slower
-        t0 = time.perf_counter()
-        call(SLOW, args)
-        t_slow = min(t_slow, time.perf_counter() - t0)
-        t0 = time.perf_counter()
-        call(FAST, args)
-        t_fast = min(t_fast, time.perf_counter() - t0)
+    _, _, t_slow, t_fast = race(lambda: call(SLOW, args), lambda: call(FAST, args))
     assert t_fast < t_slow

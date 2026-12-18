@@ -7,9 +7,9 @@ copies its whole left operand, so the left-nested chain is quadratic.
 from __future__ import annotations
 
 import argparse
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -126,12 +126,7 @@ def test_run_identifies_and_rewrites(tmp_path):
 def test_replacement_is_faster_on_many_chunks():
     chunks = [[i] for i in range(4000)]
     slow, fast = lib("concat_prepend_scan"), lib("concat_reversed_extend")
-    t0 = time.perf_counter()
-    expected = slow(chunks)
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(chunks)
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(chunks), lambda: fast(chunks))
     assert got == expected
     assert t_fast < t_slow
 

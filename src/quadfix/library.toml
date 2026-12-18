@@ -1048,6 +1048,9 @@ def csort_counting(a):
         return []
     lo = min(a)
     hi = max(a)
+    # wide range: counters would outnumber the items ([0, 10**15] is 10**15 of them)
+    if hi - lo > 2 * len(a):
+        return sorted(a)
     counts = [0] * (hi - lo + 1)
     for x in a:
         counts[x - lo] += 1
@@ -19130,4 +19133,163 @@ decoy = true
 src = '''
 def matching_leftcount_decoy(adj):
     return sum(1 for row in adj if row)
+'''
+
+# ---- comparison sort -----------------------------------------------
+# Gnome sort: step back after each swap. O(n^2) swaps on a reversed list.
+[[impl]]
+name = "cmpsort_gnome"
+spec = "comparison_sort"
+decoy = false
+src = '''
+def cmpsort_gnome(a):
+    a = list(a)
+    i = 0
+    while i < len(a):
+        if i == 0 or a[i - 1] <= a[i]:
+            i += 1
+        else:
+            a[i - 1], a[i] = a[i], a[i - 1]
+            i -= 1
+    return a
+'''
+
+# Cocktail shaker sort: bubble passes in both directions. O(n^2).
+[[impl]]
+name = "cmpsort_cocktail"
+spec = "comparison_sort"
+decoy = false
+src = '''
+def cmpsort_cocktail(a):
+    a = list(a)
+    lo = 0
+    hi = len(a) - 1
+    while lo < hi:
+        for j in range(lo, hi):
+            if a[j + 1] < a[j]:
+                a[j], a[j + 1] = a[j + 1], a[j]
+        hi -= 1
+        for j in range(hi, lo, -1):
+            if a[j] < a[j - 1]:
+                a[j], a[j - 1] = a[j - 1], a[j]
+        lo += 1
+    return a
+'''
+
+# Odd-even transposition sort: n alternating passes over disjoint pairs. O(n^2).
+[[impl]]
+name = "cmpsort_odd_even"
+spec = "comparison_sort"
+decoy = false
+src = '''
+def cmpsort_odd_even(a):
+    a = list(a)
+    n = len(a)
+    for p in range(n):
+        for j in range(p % 2, n - 1, 2):
+            if a[j + 1] < a[j]:
+                a[j], a[j + 1] = a[j + 1], a[j]
+    return a
+'''
+
+# Insertion sort by shifting: move larger items right, then drop x in. O(n^2).
+[[impl]]
+name = "cmpsort_shift"
+spec = "comparison_sort"
+decoy = false
+src = '''
+def cmpsort_shift(a):
+    a = list(a)
+    for i in range(1, len(a)):
+        x = a[i]
+        j = i - 1
+        while j >= 0 and x < a[j]:
+            a[j + 1] = a[j]
+            j -= 1
+        a[j + 1] = x
+    return a
+'''
+
+# Bottom-up merge sort: runs of width 1, 2, 4, ...; ties take the left run
+# first, so it is stable like the swap sorts. O(n log n).
+[[impl]]
+name = "cmpsort_merge"
+spec = "comparison_sort"
+decoy = false
+src = '''
+def cmpsort_merge(a):
+    src = list(a)
+    n = len(src)
+    width = 1
+    while width < n:
+        dst = []
+        for lo in range(0, n, 2 * width):
+            mid = min(lo + width, n)
+            hi = min(lo + 2 * width, n)
+            i = lo
+            j = mid
+            while i < mid and j < hi:
+                if src[j] < src[i]:
+                    dst.append(src[j])
+                    j += 1
+                else:
+                    dst.append(src[i])
+                    i += 1
+            dst.extend(src[i:mid])
+            dst.extend(src[j:hi])
+        src = dst
+        width *= 2
+    return src
+'''
+
+# Timsort in C: stable, O(n log n). Preferred: its cost hides in C, so line
+# counts cannot rank it against merge sort.
+[[impl]]
+name = "cmpsort_builtin"
+spec = "comparison_sort"
+decoy = false
+prefer = true
+src = '''
+def cmpsort_builtin(a):
+    return sorted(a)
+'''
+
+# Sorts the distinct items: [0, 0] gives [0].
+[[impl]]
+name = "cmpsort_set_decoy"
+spec = "comparison_sort"
+decoy = true
+src = '''
+def cmpsort_set_decoy(a):
+    return sorted(set(a))
+'''
+
+# Merge sort that never copies the right run's tail: [0, 1] gives [0].
+[[impl]]
+name = "cmpsort_merge_tail_decoy"
+spec = "comparison_sort"
+decoy = true
+src = '''
+def cmpsort_merge_tail_decoy(a):
+    src = list(a)
+    n = len(src)
+    width = 1
+    while width < n:
+        dst = []
+        for lo in range(0, n, 2 * width):
+            mid = min(lo + width, n)
+            hi = min(lo + 2 * width, n)
+            i = lo
+            j = mid
+            while i < mid and j < hi:
+                if src[j] < src[i]:
+                    dst.append(src[j])
+                    j += 1
+                else:
+                    dst.append(src[i])
+                    i += 1
+            dst.extend(src[i:mid])
+        src = dst
+        width *= 2
+    return src
 '''

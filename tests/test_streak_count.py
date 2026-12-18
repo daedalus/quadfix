@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 import math
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -140,11 +140,6 @@ def test_run_identifies_and_rewrites(tmp_path):
 
 def test_fast_is_faster_on_a_large_input():
     slow, fast = lib("streak_count_walk"), lib("streak_count_lcm")
-    t0 = time.perf_counter()
-    expected = slow(2, 100_000)
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(2, 100_000)
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(2, 100_000), lambda: fast(2, 100_000))
     assert got == expected
     assert t_fast < t_slow

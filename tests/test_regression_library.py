@@ -472,6 +472,8 @@ HAND = [
     ("benjamini_hochberg", ([0.5, 0.01],), [0.5, 0.02]),
     ("max_bipartite_matching", ([[0, 1], [0]],), 2),  # left 0 must reroute to 1
     ("max_bipartite_matching", ([[0], [0]],), 1),  # both only reach right 0
+    ("comparison_sort", (["b", "", "a"],), ["", "a", "b"]),  # str order, not ints
+    ("comparison_sort", ([10**12, 0, 0.5],), [0, 0.5, 10**12]),  # wide range, floats
 ]
 
 

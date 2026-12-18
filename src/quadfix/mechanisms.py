@@ -44,6 +44,7 @@ SPEC_MECHANISM = {
     "convex_hull": MONOTONIC,
     "count_each": INDEXED_STATE,
     "count_inversions": OUTPUT_BOUND,
+    "comparison_sort": RUNNING_STATE,
     "counting_sort": RUNNING_STATE,
     "cycle_detection": INDEXED_STATE,
     "daily_temperatures": MONOTONIC,

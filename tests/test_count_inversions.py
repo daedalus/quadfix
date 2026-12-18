@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -141,11 +141,6 @@ def test_run_identifies_and_rewrites(tmp_path):
 def test_replacement_is_faster_on_a_long_input():
     args = (list(range(1500, 0, -1)),)
     slow, fast = lib("inversions_pairs"), lib("inversions_merge")
-    t0 = time.perf_counter()
-    expected = slow(*args)
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(*args)
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(*args), lambda: fast(*args))
     assert got == expected
     assert t_fast < t_slow
