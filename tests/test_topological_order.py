@@ -41,9 +41,7 @@ def reference(adj):
         pos = [0] * n
         for i, v in enumerate(perm):
             pos[v] = i
-        if all(pos[u] < pos[v] for u in range(n) for v in adj[u]) and (
-            best is None or perm < best
-        ):
+        if all(pos[u] < pos[v] for u in range(n) for v in adj[u]) and (best is None or perm < best):
             best = perm
     return list(best) if best is not None else []
 
