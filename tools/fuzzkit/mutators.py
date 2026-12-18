@@ -375,6 +375,8 @@ def _check_edit_ranges(edits: list, size: int) -> str | None:
 def run_mechanical_target(src: str) -> str | None:
     """Oracle: mechanical edits stay in range, never overlap, and keep a
     compiling program compiling."""
+    # quadfix false positive: reports O(n*src), but each function's edits come from its own body
+    # (own_walk; nested defs are their own targets): one pass over the program.
     from quadfix.air import ts_parse
     from quadfix.mechanical import mechanical_edits
     from quadfix.targets import discover_functions

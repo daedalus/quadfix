@@ -81,6 +81,8 @@ w(
 )
 w("")
 
+# quadfix false positive: reports O(n^3) for the module, but its nested loops walk fixed tables
+# (shapes x techniques) or one group's members: linear in analysis.json.
 # ---- census ---------------------------------------------------------------------
 w("## 1. Complexity-class census")
 w("")

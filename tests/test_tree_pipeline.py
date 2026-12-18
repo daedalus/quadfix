@@ -167,3 +167,78 @@ def test_selfcheck_fails_on_dangling_table_entry(out, tmp_path):
     r = run("selfcheck.py", "--out", str(tmp_path))
     assert r.returncode != 0
     assert "missing from the library" in r.stdout
+
+
+# -- best_split: one sorted sweep per feature, not a rescan per threshold -----
+
+SPLIT_SEEDS = range(40)
+SPLIT_LABELS = ("slow", "fast", "decoy")
+
+
+def _analyze_functions(*names):
+    # Load analyze.py's functions (helpers too) without running its module-level pipeline.
+    import ast
+    import math
+    from collections import Counter
+
+    tree = ast.parse((PIPE / "analyze.py").read_text(encoding="utf-8"))
+    defs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    scope = {"Counter": Counter, "math": math}
+    exec(compile(ast.Module(defs, []), "analyze.py", "exec"), scope)  # noqa: S102 - repo source
+    return [scope[n] for n in names]
+
+
+def _best_split_rescan(entropy, X, y, idxs):
+    # Reference: the original split search, every threshold rescans every row.
+    n = len(idxs)
+    base = entropy([y[i] for i in idxs])
+    best = None
+    for fi in range(len(X[0])):
+        for v in sorted({X[i][fi] for i in idxs}):
+            left = [i for i in idxs if X[i][fi] <= v]
+            right = [i for i in idxs if X[i][fi] > v]
+            if not left or not right:
+                continue
+            e = len(left) / n * entropy([y[i] for i in left]) + len(right) / n * entropy(
+                [y[i] for i in right]
+            )
+            gain = base - e
+            if best is None or gain > best[0]:
+                best = (gain, fi, v)
+    return best
+
+
+def _split_case(rng):
+    # Small value ranges force ties; a constant column and a lone row are in range.
+    rows = rng.randint(1, 14)
+    X = [[rng.randint(0, 3), rng.random(), 7] for _ in range(rows)]
+    y = [rng.choice(SPLIT_LABELS[: rng.randint(1, 3)]) for _ in range(rows)]
+    idxs = rng.sample(range(rows), rng.randint(1, rows))
+    return X, y, idxs
+
+
+@pytest.mark.parametrize("seed", SPLIT_SEEDS)
+def test_best_split_matches_rescan(seed):
+    import random
+
+    entropy, best_split = _analyze_functions("entropy", "best_split")
+    X, y, idxs = _split_case(random.Random(seed))
+    want = _best_split_rescan(entropy, X, y, idxs)
+    # control: the reference agrees with itself
+    assert _best_split_rescan(entropy, X, y, list(idxs)) == want
+    assert best_split(X, y, idxs) == want  # bit-identical gain, same tie-break
+
+
+def test_best_split_no_split_for_one_value():
+    # Adversarial: every row equal on every feature leaves no threshold.
+    _entropy, best_split = _analyze_functions("entropy", "best_split")
+    assert best_split([[1, 2], [1, 2]], [0, 1], [0, 1]) is None
+
+
+def test_regression_best_split_linear_per_threshold():
+    # The rescan needs ~22 s here (thresholds x rows), over the test timeout.
+    _entropy, best_split = _analyze_functions("entropy", "best_split")
+    n = 10_000
+    X = [[i, n - i] for i in range(n)]
+    y = [i * 2 >= n for i in range(n)]
+    assert best_split(X, y, list(range(n)))[1:] == (0, n // 2 - 1)

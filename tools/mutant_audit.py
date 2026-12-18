@@ -109,6 +109,8 @@ def _off_by_one(tree):
 
 
 def _swap_statements(tree):
+    # quadfix false positive: reports O(n*tree), but next() stops at the first statement block and
+    # each list field is checked once: one walk of the tree.
     block = next(
         (
             getattr(n, f)
@@ -201,6 +203,9 @@ def judge(spec, mutant):
     return "killed" if cex is not None else "escaped"
 
 
+# quadfix false positive: reports O(n^3) for specs x library sources x mutant kinds; the sources
+# scan per spec is a few hundred thousand string compares, and the cost is the budgeted mutant runs,
+# one per impl x kind.
 totals = {"impls": 0, "mutants": 0, "witnessed": 0, "killed": 0, "escaped": 0, "unjudged": 0}
 escapes = []
 start = time.perf_counter()
