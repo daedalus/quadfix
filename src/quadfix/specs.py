@@ -4987,7 +4987,7 @@ def oracle_drop_columns(rows, columns):
 
 def drop_columns_exhaustive():
     rows_pool = ["", "a", "ab", "baa", "abc"]
-    columns_pool = ([], [0], [1], [0, 1], [2, 0], [-1], [9], [1, 1])
+    columns_pool: tuple[list[int], ...] = ([], [0], [1], [0, 1], [2, 0], [-1], [9], [1, 1])
     for k in range(3):
         for rows in itertools.product(rows_pool, repeat=k):
             for columns in columns_pool:
