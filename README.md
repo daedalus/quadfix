@@ -1016,6 +1016,9 @@ src/quadfix/        the tool, split by concern
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
 tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
+tools/fuzz.py, tools/fuzzkit/  robustness fuzzer: `python tools/fuzz.py [analyze paths mutate] [--seed N] [--replay FILE]`
+tools/lint_ratchet.sh  mypy/lizard against .github/*-baseline.txt (CI, pre-commit)
+tools/scan_use_before_def.py  import-time loads of names bound later (CI)
 samples/sample.py   quadratic functions under unrelated names + everyday code
 samples/broken.py   a file with a syntax error
 samples/sentinel.py a bug that tests miss and --prove catches
