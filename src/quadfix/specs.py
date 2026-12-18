@@ -4543,7 +4543,7 @@ def topological_order_cases(rng: random.Random) -> list[tuple]:
     cases = []
     for _ in range(200):
         n = rng.randint(0, 6)
-        adj = [[] for _ in range(n)]
+        adj: list[list[int]] = [[] for _ in range(n)]
         for u in range(n):
             for v in range(n):
                 if rng.random() < 0.25:
@@ -4643,7 +4643,7 @@ def oracle_dijkstra(adj):
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
     n = len(adj)
-    dist = [None] * n
+    dist: list[int | None] = [None] * n
     if n:
         dist[0] = 0
     for _ in range(n):
@@ -8240,7 +8240,7 @@ SPECS: dict[str, Spec] = {
             (n, [list(u) for u in ups])
             for n in range(5)
             for ups in lists(
-                [(lo, hi, v) for lo in range(5) for hi in range(lo, 5) for v in (-1, 1)], 0, 2
+                tuple((lo, hi, v) for lo in range(5) for hi in range(lo, 5) for v in (-1, 1)), 0, 2
             )
             if all(hi <= n for _lo, hi, _v in ups)
         ),

@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
 from .common import CALL_ERRORS, UNKNOWN, copy_args, is_unknown
@@ -229,7 +230,7 @@ def trace_run(
 @dataclass
 class TargetFunction:
     qualname: str
-    node: object
+    node: Any  # tree-sitter Node: the bindings ship no type stubs
     in_class: bool
     module_level: bool
 
