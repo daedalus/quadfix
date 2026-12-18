@@ -320,12 +320,37 @@ def run_analyze_target(path: Path) -> str | None:
     return check_report(analyze_program(str(path), src, static_opts()), src)
 
 
+FEW_EDITS = 3  # up to this many, splicing each edit is cheaper than one join (interleaved min-of-9)
+
+
+def _splice(data: bytes, ordered: list) -> str:
+    # quadfix false positive: reports O(n^2), and it is O(len * edits), but apply_edits calls it
+    # only for at most FEW_EDITS edits or for overlapping ones.
+    # One buffer copy per edit, last start first.
+    for e in ordered:
+        data = data[: e.start] + e.text.encode() + data[e.end :]
+    return data.decode("utf-8", errors="surrogatepass")
+
+
 def apply_edits(src: str, edits: list) -> str:
     """Apply byte-range edits (tree-sitter offsets) back to front."""
     data = src.encode("utf-8", errors="surrogatepass")
-    for e in sorted(edits, key=lambda e: -e.start):
-        data = data[: e.start] + e.text.encode() + data[e.end :]
-    return data.decode("utf-8", errors="surrogatepass")
+    ordered = sorted(edits, key=lambda e: -e.start)
+    if len(ordered) <= FEW_EDITS:
+        return _splice(data, ordered)
+
+    # quadfix false positive: reports O(n^2) for the slices in the loop, but they are disjoint
+    # pieces of data: together one copy of it.
+    # last piece first: one join instead of a copy per edit, as in analysis._rewritten_source
+    pieces, pos = [], len(data)
+    for e in ordered:
+        if e.end > pos:  # overlapping edits: apply one at a time on the shifting buffer
+            return _splice(data, ordered)
+        pieces += [data[e.end : pos], e.text.encode()]
+        pos = e.start
+    pieces.append(data[:pos])
+    pieces.reverse()
+    return b"".join(pieces).decode("utf-8", errors="surrogatepass")
 
 
 def _compiles(src: str) -> bool:

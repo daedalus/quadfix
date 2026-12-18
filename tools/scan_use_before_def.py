@@ -187,11 +187,14 @@ def _sub_bodies(st: ast.stmt) -> list[list[ast.stmt]]:
     return []
 
 
-def _local_targets(st: ast.stmt) -> set[str]:
-    """Names bound locally within this statement's own expression level:
-    comprehension targets (used inside the same statement legitimately)."""
+def _local_targets(units: list[ast.AST]) -> set[str]:
+    """Names bound locally within the statement's evaluated units:
+    comprehension targets (used inside the same statement legitimately).
+    Sub-bodies are excluded: `if a: y = [a for a in b]` still loads `a` first."""
+    # quadfix false positive: reports O(n^2) for the walk per unit, but the units are disjoint
+    # subtrees of one statement: one walk over its evaluated part.
     names: set[str] = set()
-    for node in ast.walk(st):
+    for node in (n for unit in units for n in ast.walk(unit)):
         if isinstance(node, ast.comprehension):
             for n in ast.walk(node.target):
                 if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
@@ -221,7 +224,7 @@ def _walk_exec(stmts: list[ast.stmt], defined: set[str], path: Path, findings: l
             ),
         ):
             units.append(st)
-        locals_now = _local_targets(st)
+        locals_now = _local_targets(units)
         for unit in units:
             c = _ImportTimeLoads()
             c.visit(unit)
