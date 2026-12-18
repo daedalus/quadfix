@@ -53,6 +53,8 @@ def _through_link(path: str, depth: int) -> bool:
     """Whether a directory a wildcard matched on the way to `path` is a symlink.
     glob.glob follows them; the directory walk does not, so neither does a
     glob (`**` patterns never enter them: see _walk_glob)."""
+    # quadfix false positive: reports O(n*depth) for the prefix joins, but n and depth are
+    # both the component count of one path: a few components, checked once per match.
     parts = path.split(os.sep)
     return any(os.path.islink(os.sep.join(parts[: i + 1])) for i in range(depth, len(parts) - 1))
 
@@ -85,11 +87,13 @@ def _visible_match(match: Callable[[str], object], name: str) -> object:
 def _closures(pats: tuple[Matcher, ...]) -> list[frozenset[int]]:
     """Per pattern position, the positions reached by letting each `**` from
     there match zero components."""
+    # quadfix false positive: reports O(n^2) for the set unions in the loop, but n is the
+    # pattern's component count (a handful), computed once per pattern.
     table = [frozenset({len(pats)})]
     for j in range(len(pats) - 1, -1, -1):
-        skip = table[0] if pats[j] is None else frozenset()
-        table.insert(0, frozenset({j}) | skip)
-    return table
+        skip = table[-1] if pats[j] is None else frozenset()
+        table.append(frozenset({j}) | skip)
+    return table[::-1]
 
 
 def _step(states: frozenset[int], name: str, pats: tuple[Matcher, ...], closure) -> frozenset[int]:
@@ -130,6 +134,8 @@ def _walk_glob(pattern: str, depth: int) -> list[str]:
     link cycles made glob.glob exponential; the directory walk does not follow
     links either). Each directory's pattern states carry to its children, and
     a directory no file below can match is not entered."""
+    # quadfix false positive: reports O(n^2) for the entry loop inside the directory loop, but
+    # each directory is popped once and each entry listed once: linear in the tree.
     parts = pattern.split(os.sep)
     root, pats = _walk_root(parts, depth), _matchers(tuple(parts[depth:]))
     closure = _closures(pats)
