@@ -19131,3 +19131,98 @@ src = '''
 def matching_leftcount_decoy(adj):
     return sum(1 for row in adj if row)
 '''
+
+# ---- n-th permutation ------------------------------------------------
+# Walk itertools.permutations until the n-th: O(n) permutations of k items.
+[[impl]]
+name = "nthperm_scan"
+spec = "nth_permutation"
+decoy = false
+src = '''
+def nthperm_scan(items, n):
+    from itertools import permutations
+
+    for i, p in enumerate(permutations(items)):
+        if i == n:
+            return p
+    return None
+'''
+
+# The factorial number system: digit j of n in base (k-j)! picks the next
+# position from the pool, O(k^2) for k items. Exact int/bool n only; anything
+# else takes the scan.
+[[impl]]
+name = "nthperm_factoradic"
+spec = "nth_permutation"
+decoy = false
+src = '''
+def nthperm_factoradic(items, n):
+    from math import factorial
+
+    # a float or subclass index compares by ==, not by position: scan
+    if n.__class__ not in (int, bool):
+        from itertools import permutations
+
+        for i, p in enumerate(permutations(items)):
+            if i == n:
+                return p
+        return None
+    k = len(items)
+    f = factorial(k)
+    if n < 0 or n >= f:
+        return None
+    pool = list(items)
+    out = []
+    for j in range(k, 0, -1):
+        f //= j  # (j - 1)!: orderings of the rest
+        idx, n = divmod(n, f)
+        out.append(pool.pop(idx))
+    return tuple(out)
+'''
+
+# A 1-based index (n - 1): the single permutation of [] is lost
+# ([], 0 gives None, not ()).
+[[impl]]
+name = "nthperm_onebased_decoy"
+spec = "nth_permutation"
+decoy = true
+src = '''
+def nthperm_onebased_decoy(items, n):
+    from math import factorial
+
+    n -= 1
+    k = len(items)
+    f = factorial(k)
+    if n < 0 or n >= f:
+        return None
+    pool = list(items)
+    out = []
+    for j in range(k, 0, -1):
+        f //= j
+        idx, n = divmod(n, f)
+        out.append(pool.pop(idx))
+    return tuple(out)
+'''
+
+# The pool sorted first, as Euler 24 sorts its digits: by value, not by
+# position ([1, 0], 0 gives (0, 1), not (1, 0)).
+[[impl]]
+name = "nthperm_sorted_decoy"
+spec = "nth_permutation"
+decoy = true
+src = '''
+def nthperm_sorted_decoy(items, n):
+    from math import factorial
+
+    k = len(items)
+    f = factorial(k)
+    if n < 0 or n >= f:
+        return None
+    pool = sorted(items)
+    out = []
+    for j in range(k, 0, -1):
+        f //= j
+        idx, n = divmod(n, f)
+        out.append(pool.pop(idx))
+    return tuple(out)
+'''

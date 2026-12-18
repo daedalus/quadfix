@@ -230,6 +230,7 @@ SPEC_MECHANISM = {
     "max_xor_subset": ALGEBRAIC_IDENTITY,
     "median_two_sorted": RUNNING_STATE,
     "dijkstra": REORDER,
+    "nth_permutation": ALGEBRAIC_IDENTITY,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

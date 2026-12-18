@@ -5091,6 +5091,39 @@ def matching_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_nth_permutation(items, n):
+    # the n-th (0-based) ordering of the positions of items in lexicographic
+    # order, as itertools.permutations yields them; None outside [0, k!).
+    # ([0, 1, 2], 3) gives (1, 2, 0)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    orders = sorted(itertools.permutations(range(len(items))))
+    if not 0 <= n < len(orders):
+        return None
+    return tuple(items[i] for i in orders[n])
+
+
+def nth_permutation_cases(rng: random.Random) -> list[tuple]:
+    # up to 6 items with duplicates, indices just past both ends included
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        items = [rng.randint(-2, 3) for _ in range(rng.randint(0, 6))]
+        cases.append((items, rng.randint(-2, math.factorial(len(items)) + 1)))
+    return cases
+
+
+def nth_permutation_worst(n: int, rng: random.Random) -> list[tuple]:
+    # index n over the fewest items with k! > n: the scan walks n permutations
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    k = 1
+    while math.factorial(k) <= n:
+        k += 1
+    return [(list(range(k)), n), ([rng.randint(0, 3) for _ in range(k)], n)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8845,5 +8878,19 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([list(range(min(6, 1 + n // 40))) for _ in range(min(6, 1 + n // 40))],)],
         # a list of neighbour lists: integer lists cannot reach it, --prove reports unsupported
         ProofDomain(nested=True),
+    ),
+    "nth_permutation": Spec(
+        "nth_permutation",
+        2,
+        "the n-th (0-based) permutation of items in itertools.permutations order, None outside [0, k!)",
+        oracle_nth_permutation,
+        lambda: (
+            (items, n)
+            for items in lists((0, 1, "a"), 0, 4)
+            for n in range(-1, math.factorial(len(items)) + 1)
+        ),
+        nth_permutation_cases,
+        nth_permutation_worst,
+        ProofDomain(with_k=True),
     ),
 }

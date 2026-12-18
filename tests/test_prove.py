@@ -1427,3 +1427,17 @@ def test_max_bipartite_matching_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("matching_search"), lib("matching_kuhn"), domain, 4)
     assert p.status == "unsupported"
+
+
+def test_nth_permutation_proof_is_not_vacuous():
+    # k is enumerated concretely over symbolic items: the factoradic is proved
+    # and both decoys give counterexamples
+    domain = acl.SPECS["nth_permutation"].proof_domain
+    assert domain.with_k
+    assert (
+        acl.prove_equivalent(lib("nthperm_scan"), lib("nthperm_factoradic"), domain, 4).status
+        == "proved"
+    )
+    for decoy in ("nthperm_onebased_decoy", "nthperm_sorted_decoy"):
+        p = acl.prove_equivalent(lib("nthperm_scan"), lib(decoy), domain, 4)
+        assert p.status == "counterexample", decoy
