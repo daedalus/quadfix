@@ -102,6 +102,9 @@ jobs:
       - name: Run opengrep
         run: ~/.opengrep/cli/latest/opengrep scan --config=auto --severity=ERROR src/
 
+      - name: Scan import-time use-before-def
+        run: python tools/scan_use_before_def.py src/quadfix tools
+
       - name: Run vulture (dead code detection)
         run: uv run vulture --min-confidence 90 src/
 
