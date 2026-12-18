@@ -274,6 +274,7 @@ DEEP_SHAPES = (
     lambda d: "x" + "[0]" * d,  # subscripts
     lambda d: "x" + ".a" * d,  # attributes
     lambda d: "not " * d + "x",  # unary
+    lambda d: "x" + ".a()" * d,  # method chain (test_regression_long_method_chain_is_linear)
 )
 
 

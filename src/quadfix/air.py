@@ -1151,6 +1151,14 @@ class AIRExtractor:
         for n in self._walk():
             if n.type == "call":
                 func = n.child_by_field_name("function")
+                if func.type == "attribute":  # p.append(...): a method called on p
+                    obj = func.child_by_field_name("object")
+                    if (
+                        obj.type == "identifier"
+                        and ts_text(func.child_by_field_name("attribute")) in SEQUENCE_METHODS
+                    ):
+                        seq.add(ts_text(obj))
+                    continue
                 args = positional_args(n)
                 if (
                     func.type == "identifier"
@@ -1167,13 +1175,6 @@ class AIRExtractor:
                 right = n.child_by_field_name("right")
                 if right is not None and right.type == "identifier":
                     seq.add(ts_text(right))
-            elif n.type == "attribute" and n.parent is not None and n.parent.type == "call":
-                obj = n.child_by_field_name("object")
-                if (
-                    obj.type == "identifier"
-                    and ts_text(n.child_by_field_name("attribute")) in SEQUENCE_METHODS
-                ):
-                    seq.add(ts_text(obj))
         return seq & set(self.size_params)
 
     @staticmethod
