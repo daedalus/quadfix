@@ -142,7 +142,8 @@ def _private_dup(fd: int) -> int:
 def save_stdio() -> tuple:
     """Before a call into user code: the stream objects and the identity of each
     open stdio fd, with a private copy of the fd kept for restore_stdio. The
-    copy is renewed only when the harness itself moved the fd (pytest capture)."""
+    copy is renewed only when the harness itself moved the fd (pytest capture).
+    Until restore_stdio, sys.stdout is sys.stderr."""
     # quadfix false positive: reports O(n^2) and a hidden slice copy, but the loop runs over the
     # three STDIO_FDS and `copy[1:]` slices a 3-tuple: O(1).
     seen = []
@@ -160,7 +161,12 @@ def save_stdio() -> tuple:
         if copy is not None:
             os.close(copy[0])
         _STDIO_COPIES[fd] = (_private_dup(fd), st.st_dev, st.st_ino)
-    return (sys.stdin, sys.stdout, sys.stderr), seen
+
+    # stdout carries only the report: the call's prints go to stderr, so a
+    # target that prints cannot break `--json`
+    streams = (sys.stdin, sys.stdout, sys.stderr)
+    sys.stdout = sys.stderr
+    return streams, seen
 
 
 def restore_stdio(saved: tuple) -> None:

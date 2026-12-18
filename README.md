@@ -147,7 +147,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
    runaway there is reported as an import error.
    After each call the harness takes back stdin, stdout and stderr: a function
    handed an int path (`open(1)` closes fd 1) or one that rebinds `sys.stdout`
-   no longer kills the report. `sys.exit()` in a call is its behaviour
+   no longer kills the report. While the program runs, its prints go to stderr:
+   stdout carries only the report, so `--json` stays parseable. `sys.exit()` in a call is its behaviour
    (`raise SystemExit`); at import it is an import error. `os._exit()` and
    signals still end quadfix: they never reach Python's exception handling.
    Line counting cannot see work done inside C builtins (`max` over a slice,
