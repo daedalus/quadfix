@@ -210,3 +210,78 @@ def test_hoist_does_not_solve_running_or_lookalike_specs():
     for spec in ("prefix_sums", "prefix_max", "suffix_max", "concat_reversed", "unique"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "hoist" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- the set_filter family (build a set, then filter or dedup against it) -----
+SET_FILTER_SPECS = {
+    # spec: (test, dedup) of its correct filling, derived from the oracle
+    "unique": ("none", True),
+    "filter_in": ("in", False),
+    "filter_notin": ("not in", False),
+    "unique_intersection": ("in", True),
+}
+SET_FILTER_HOLES = ("test", "dedup")
+
+
+def _set_filter(spec):
+    return dict(zip(SET_FILTER_HOLES, SET_FILTER_SPECS[spec], strict=True))
+
+
+def test_set_filter_sketch_solves_the_membership_family():
+    for spec in SET_FILTER_SPECS:
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        found = [s.holes for s in result.solutions if s.sketch == "set_filter"]
+        assert found == [_set_filter(spec)], spec
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_set_filter_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23) with the control first (Rule 19)
+    wrong = {
+        "unique": dict(dedup=False),  # keeps repeats
+        "filter_in": dict(test="not in"),
+        "filter_notin": dict(dedup=True),  # drops repeats the oracle keeps
+        "unique_intersection": dict(dedup=False),  # keeps repeats of a
+    }
+    for spec in SET_FILTER_SPECS:
+        good = _set_filter(spec)
+        assert acl.SPECS[spec].verify(_filled("set_filter", **good))[0] is None, spec
+        bad = _filled("set_filter", **dict(good, **wrong[spec]))
+        assert acl.SPECS[spec].verify(bad)[0] is not None, spec
+
+
+def test_set_filter_wrong_arity_hole_is_pruned():
+    # unique_intersection with test="none" is a one-argument program: CEGIS prunes it
+    src = next(s for s in SKETCHES if s.name == "set_filter").template(
+        dict(_set_filter("unique_intersection"), test="none")
+    )
+    assert src.startswith("def synth(xs):")
+
+
+def test_set_filter_unhashable_and_iterator_inputs_take_the_fallback():
+    # edge cases: unhashable items fall back to list membership, one-shot
+    # iterators are listed first so the fallback can reread them
+    uniq = _filled("set_filter", **_set_filter("unique"))
+    assert uniq([[0], [0], 1, True]) == [[0], 1]  # 1 == True, list `in` semantics
+    assert uniq(iter([[1], [1]])) == [[1]]
+    keep = _filled("set_filter", **_set_filter("filter_in"))
+    assert keep(iter([[2], 3, 4]), iter([[2], 3])) == [[2], 3]
+    nan = float("nan")
+    assert _filled("set_filter", **_set_filter("unique_intersection"))([nan], [nan]) == [nan]
+    assert uniq([]) == [] and keep([], []) == []
+
+
+def test_set_filter_without_the_fallback_fails_its_spec():
+    # adversarial: the TypeError fallback is load-bearing, not decoration
+    src = next(s for s in SKETCHES if s.name == "set_filter").template(_set_filter("filter_in"))
+    lines = src.splitlines()
+    t, e = lines.index("    try:"), lines.index("    except TypeError:")
+    fast_only = "\n".join(lines[:t] + [line[4:] for line in lines[t + 1 : e]]) + "\n"
+    assert acl.SPECS["filter_in"].verify(acl.load(fast_only, "test:unguarded"))[0] is not None
+
+
+def test_set_filter_does_not_solve_other_membership_specs():
+    for spec in ("two_sum", "duplicate", "count_each", "subset_check"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "set_filter" not in {s.sketch for s in result.solutions}, spec

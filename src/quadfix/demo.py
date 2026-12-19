@@ -270,6 +270,11 @@ def run_demo(argv: list[str]) -> int:
         "normalized",
         "min_shifted",
         "max_scaled",
+        # the set_filter family
+        "unique",
+        "filter_in",
+        "filter_notin",
+        "unique_intersection",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:

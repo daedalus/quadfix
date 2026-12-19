@@ -191,6 +191,9 @@ def test_regression_replacement_ranking_sees_c_builtin_work():
     assert origin == "library wsum_running"
 
 
+CEGIS_SOLVED = {"unique"}  # the set_filter sketch
+
+
 @pytest.mark.parametrize(
     "spec, fast",
     [
@@ -201,4 +204,6 @@ def test_regression_replacement_ranking_sees_c_builtin_work():
     ],
 )
 def test_replacement_is_the_fast_library_version(spec, fast):
-    assert acl.replacement_for(spec)[1] == f"library {fast}"
+    # a spec a CEGIS sketch solves takes the synthesized form instead
+    expected = "synthesized by CEGIS" if spec in CEGIS_SOLVED else f"library {fast}"
+    assert acl.replacement_for(spec)[1] == expected

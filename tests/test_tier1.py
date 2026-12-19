@@ -41,7 +41,7 @@ WIRING = {
     ),
     "filter_in": (
         "def keep_seen(items, seen):\n    return [x for x in items if x in seen]\n",
-        "library filter_in_guarded",
+        "synthesized by CEGIS",  # the set_filter sketch solves it
     ),
     "subset_check": (
         "def covered(items, pool):\n    return all(x in pool for x in items)\n",
