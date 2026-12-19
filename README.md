@@ -425,7 +425,7 @@ report gives the largest length that was fully proved.
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
 | `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, flat tuples of those and frozenset chains: NaN and incomparable sets have no total order |
 | `counting_sort` | sorted copy of a list of ints | counting sort (library), `sorted` once the range exceeds 2n; bubble, selection (XOR swap) and insertion sorts are the slow references |
-| `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (library) |
+| `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (CEGIS; library `nge_stack`) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |
 | `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |
 | `levenshtein_coarse` | number of differing 64-element blocks | slice compare per block (library); already linear |
@@ -604,7 +604,7 @@ report gives the largest length that was fully proved.
 | `clean_product_roots` | `prod(xs) mod P` for two value lists of equal length below `P − 1` and an odd prime `P`, recovered as minus the sum over the `P − 1` powers of a primitive root `ω` of `∏ᵢ(ωʲ·τᵢ + xᵢ)`, whatever the junk values `τᵢ` are (Lemma 7 of the Cook–Mertz algorithm: the clean AND) | one running product (library); `P − 1` products of `n` terms is `O(n²)` |
 | `three_sum` | every distinct value triple `x ≤ y ≤ z` from three distinct positions with `x + y + z == 0`, each once | sort the distinct values, walk a two-pointer pair per first element, O(n²) (library; Tier-3 precedent); the triple loop is O(n³) |
 | `rod_cutting` | best revenue of a rod of length `n` cut into pieces, piece `k` sold at `prices[k − 1]` (the empty rod sells for 0) | bottom-up DP over the total length, O(n²) (library); recomputing every prefix is O(n³), the naive recursion exponential |
-| `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (library); O(n) |
+| `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (CEGIS; library `daily_stack`); O(n) |
 | `valid_parentheses` | is a string over `()[]{}` properly nested | stack of openers (library); the repeated-`replace` form is O(n^2) |
 | `first_missing_positive` | smallest integer >= 1 not in the list | hash set on exact ints (library); the `while k in a` form is O(n^2) |
 | `move_zeroes` | non-zero items in order, then the zeros | write-pointer swap on exact ints (library); `pop(i)` per zero is O(n^2) |
@@ -905,7 +905,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict; 523 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl; 559 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the

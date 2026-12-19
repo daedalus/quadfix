@@ -68,7 +68,7 @@ two ways:
 | `WeightedWindowSum` | `wwsum_running` (int path) / `wwsum_stale_decoy` (`WeightedWindowSum_decoy.cfg`) | output = oracle, window sum and weighted total match the current window, termination |
 | `Interleave` | `interleave_stack` (Bader–Moret–Yan) / `interleave_ownend_decoy` | output = interleaving components (Theorem 1), no empty-stack access, parents point left, stack begins increasing, pops + stack ≤ n, termination |
 | `WindowMinDeque` | `swmin_deque` / `swmin_noexpiry_decoy` | output = oracle for every k, indices increasing and values strictly increasing, front = window min, pops ≤ n, termination |
-| `NextGreater` | `nge_stack` / `nge_left_decoy` | output = oracle on every visited index, stack decreasing, top of stack = answer after the pops, pops + stack = pushes ≤ n, termination |
+| `NextGreater` | `next_greater_element` replacement, CEGIS-synthesized by the `frontier_rtl` sketch (the algorithm of `nge_stack`) / `nge_left_decoy` | output = oracle on every visited index, stack decreasing, top of stack = answer after the pops, pops + stack = pushes ≤ n, termination |
 | `PrefixMax` | `pmax_running` / `pmax_identity_decoy` | output = oracle, best = max of the prefix, termination |
 | `Merge` | `merge_two` / `merge_b_tail_decoy` | output sorted and a permutation of `a ++ b`, emitted prefix ≤ everything left, one element per main-loop step (the tails are appended in one `Tails` step), termination |
 | `Majority` | `majority_boyer` / `majority_first_decoy` | output = oracle, the vote invariant (pairs of distinct values + `count` copies of the candidate), a majority is the candidate after pass 1, termination |
@@ -260,7 +260,7 @@ two ways:
 | `RodCutting` | `rod_cutting_dp` / `rod_cutting_uncut_decoy` (`RodCutting_decoy.cfg`) | every filled entry = the composition oracle for its total length, output = oracle (the decoy sells the whole rod), termination; every total length over the price constants |
 | `RabinKarp` | `substr_rolling` / `substr_hash_decoy` (`RabinKarp_decoy.cfg`) | the rolling hash = the true window hash after every roll, emitted starts = the oracle's (the decoy emits a hash collision), termination; the slice verify is folded into the emission condition |
 
-| `DailyTemperatures` | `daily_stack` / `daily_equal_decoy` (`DailyTemperatures_decoy.cfg`) | stack values strictly rise from the top down, every position right of `i` already answered, output = oracle, termination; the left-looking decoy is checked in Python |
+| `DailyTemperatures` | `daily_temperatures` replacement, CEGIS-synthesized by the `frontier_rtl` sketch (the algorithm of `daily_stack`) / `daily_equal_decoy` (`DailyTemperatures_decoy.cfg`) | stack values strictly rise from the top down, every position right of `i` already answered, output = oracle, termination; the left-looking decoy is checked in Python |
 | `ValidParentheses` | `paren_stack` / `paren_no_final_decoy` (`ValidParentheses_decoy.cfg`) | only openers on the stack, a `False` answer is a real mismatch, result = pair-deletion oracle, termination; the count decoy is checked in Python |
 | `FirstMissingPositive` | `missing_set` / `missing_zero_decoy` (`FirstMissingPositive_decoy.cfg`) | set = items read so far, every value below `k` present, `k` = smallest missing, termination; the count decoy is checked in Python |
 | `MoveZeroes` | `move_two_pointer` / `move_swap_end_decoy` (`MoveZeroes_decoy.cfg`) | prefix before the write pointer = non-zero items read so far in order, output = stable partition, termination; the skip decoy is checked in Python |
