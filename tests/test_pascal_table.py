@@ -173,6 +173,17 @@ def test_replacement_is_faster_on_a_large_input():
     assert t_fast < t_slow
 
 
+ROWS_MARGIN = 1.15  # the triangle-only rows measured 1.3-1.5x at n = 600; the padded form 1.0-1.2x
+
+
+def test_regression_rows_skip_the_zero_triangle():
+    # CI 3.11/3.12/3.14 timed pascal_rows slower than the cell loop at n = 600:
+    # it added across the zero padding, 0 + 0 over the zero triangle included
+    args = (600,)
+    _, _, t_slow, t_fast = race(lambda: call(SLOW, args), lambda: call(FAST, args))
+    assert t_fast * ROWS_MARGIN < t_slow
+
+
 def comb_table(n):
     # independent of the code under test: math.comb(i, j) is 0 above the diagonal
     return [[math.comb(i, j) for j in range(n + 1)] for i in range(n + 1)]

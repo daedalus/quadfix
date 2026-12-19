@@ -1472,3 +1472,120 @@ def test_elimination_proofs_report_unsupported_not_vacuous(spec, slow, fast, dec
     assert domain.nested
     assert acl.prove_equivalent(lib(slow), lib(fast), domain, 4).status == "unsupported"
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
+
+
+def test_nth_permutation_proof_is_not_vacuous():
+    # k is enumerated concretely over symbolic items: the factoradic is proved
+    # and both decoys give counterexamples
+    domain = acl.SPECS["nth_permutation"].proof_domain
+    assert domain.with_k
+    assert (
+        acl.prove_equivalent(lib("nthperm_scan"), lib("nthperm_factoradic"), domain, 4).status
+        == "proved"
+    )
+    for decoy in ("nthperm_onebased_decoy", "nthperm_sorted_decoy"):
+        p = acl.prove_equivalent(lib("nthperm_scan"), lib(decoy), domain, 4)
+        assert p.status == "counterexample", decoy
+
+
+def test_count_larger_perms_proof_reports_unsupported_not_vacuous():
+    # str() of a symbolic int: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["count_larger_perms"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("clp_scan"), lib("clp_multiset_rank"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_restricted_strings_count_proof_reports_unsupported_not_vacuous():
+    # a symbolic repeat count: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["restricted_strings_count"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("rs_enumerate"), lib("rs_state_dp"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_subset_sum_counts_proof_reports_unsupported_not_vacuous():
+    # sum(items) sizes the output: a symbolic length, never a vacuous proof
+    domain = acl.SPECS["subset_sum_counts"].proof_domain
+    assert domain.nonneg
+    p = acl.prove_equivalent(lib("ssc_subsets"), lib("ssc_dp"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_prime_partition_count_proof_reports_unsupported_not_vacuous():
+    # range(2, n + 1) on a symbolic n: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["prime_partition_count"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("pp_recursive"), lib("pp_coin_dp"), domain, 4)
+    assert p.status == "unsupported"
+
+
+def test_permutation_rank_proof_is_not_vacuous():
+    # below 40 items the replacement runs the scan: proved for lengths <= 4
+    domain = acl.SPECS["permutation_rank"].proof_domain
+    assert (
+        acl.prove_equivalent(lib("prank_scan"), lib("prank_fenwick"), domain, 4).status == "proved"
+    )
+
+
+def test_permutation_rank_proof_reports_unsupported_not_vacuous():
+    # the decoys' sorted-position dict hashes symbolic items: never proved
+    domain = acl.SPECS["permutation_rank"].proof_domain
+    for decoy in ("prank_selfcount_decoy", "prank_anywhere_decoy"):
+        assert (
+            acl.prove_equivalent(lib("prank_scan"), lib(decoy), domain, 4).status == "unsupported"
+        ), decoy
+
+
+def test_inverse_permutation_proof_is_not_vacuous():
+    # below 32 items the replacement runs index(): proved for lengths <= 4;
+    # the copy decoy gets a counterexample, the square decoy is never proved
+    domain = acl.SPECS["inverse_permutation"].proof_domain
+    assert (
+        acl.prove_equivalent(lib("invperm_index"), lib("invperm_scatter"), domain, 4).status
+        == "proved"
+    )
+    assert (
+        acl.prove_equivalent(lib("invperm_index"), lib("invperm_copy_decoy"), domain, 4).status
+        == "counterexample"
+    )
+    assert (
+        acl.prove_equivalent(lib("invperm_index"), lib("invperm_square_decoy"), domain, 4).status
+        != "proved"
+    )
+
+
+def test_is_permutation_proof_is_not_vacuous():
+    # below 32 items the replacement runs count(): proved for short lists;
+    # the membership decoy gets a counterexample
+    domain = acl.SPECS["is_permutation"].proof_domain
+    assert domain.with_list
+    assert (
+        acl.prove_equivalent(lib("isperm_count"), lib("isperm_counter"), domain, 3).status
+        == "proved"
+    )
+    p = acl.prove_equivalent(lib("isperm_count"), lib("isperm_member_decoy"), domain, 3)
+    assert p.status == "counterexample"
+
+
+def test_permutation_parity_proof_is_not_vacuous():
+    # below 12 items the replacement runs the inversion scan: proved for
+    # lengths <= 4; the descents decoy gets a counterexample, the cycle-count
+    # decoy (a while loop) is never proved
+    domain = acl.SPECS["permutation_parity"].proof_domain
+    assert (
+        acl.prove_equivalent(lib("parity_inversions"), lib("parity_cycles"), domain, 4).status
+        == "proved"
+    )
+    assert (
+        acl.prove_equivalent(
+            lib("parity_inversions"), lib("parity_descents_decoy"), domain, 4
+        ).status
+        == "counterexample"
+    )
+    assert (
+        acl.prove_equivalent(
+            lib("parity_inversions"), lib("parity_cyclecount_decoy"), domain, 4
+        ).status
+        != "proved"
+    )

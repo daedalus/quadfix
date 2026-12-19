@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 
 import quadfix.acl as acl
 from quadfix.cegis import SKETCHES, cegis
@@ -43,14 +44,36 @@ def test_guarded_specs_keep_the_library_replacement():
         assert origin.startswith("library "), (spec, origin)
 
 
+# an exact-type check in any spelling: `x.__class__ in (int, bool)`,
+# `n.__class__ is not int`, `m.__class__ not in ints`, `type(n) is not int`,
+# `type(x) in (int, bool)`; not isinstance, which admits subclasses
+EXACT_TYPE_GUARD = re.compile(r"(?:\.__class__|\btype\([^()]*\))\s+(?:is not|is|not in|in)\b")
+
+
+def test_exact_type_guard_matches_every_spelling():
+    # control for the pattern below: each spelling matches, isinstance does not
+    for src in (
+        "x.__class__ in (int, bool)",
+        "n.__class__ is not int",
+        "s.__class__ is str",
+        "m.__class__ not in ints",
+        "type(n) is not int",
+        "type(x) in (int, bool)",
+    ):
+        assert EXACT_TYPE_GUARD.search(src), src
+    assert not EXACT_TYPE_GUARD.search("isinstance(x, int)")
+    assert not EXACT_TYPE_GUARD.search("x.__class__.__name__")
+    assert not EXACT_TYPE_GUARD.search("type(x)(0)")
+
+
 def test_guarded_flag_matches_the_guarded_library_impls():
-    # rule 19 control: every spec whose fast impls carry the exact-type guard
+    # rule 19 control: every spec whose fast impls carry an exact-type guard
     # is flagged. Not the converse: other specs are guarded for unhashable,
     # NaN or float inputs their library source does not spell the same way.
     guarded_libs = {
         spec
         for _name, spec, decoy, src in acl.LIBRARY_SOURCES
-        if not decoy and "__class__ in (int, bool)" in src
+        if not decoy and EXACT_TYPE_GUARD.search(src)
     }
     flagged = {name for name, spec in acl.SPECS.items() if spec.guarded}
     assert guarded_libs <= flagged  # every guarded impl's spec is flagged

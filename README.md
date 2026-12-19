@@ -657,6 +657,15 @@ report gives the largest length that was fully proved.
 | `determinant` | `det A` of a square integer matrix (the empty matrix gives 1) | fraction-free Gaussian elimination (Bareiss), exact; ints only, below 3 x 3 the sum unrolled (library); O(d³) instead of the O(d · d!) Leibniz sum |
 | `linear_solve` | `x` of `A x = b` as exact `Fraction`s for a square integer `A`, `None` when `det A = 0` | fraction-free Gauss-Jordan elimination, one `Fraction` per unknown; ints only, below 2 x 2 Cramer's rule unrolled (library); O(d³) instead of Cramer's rule, d + 1 Leibniz sums |
 | `tridiagonal_solve` | `x` of a tridiagonal system (bands `a`, `b`, `c`, right side `d`) as dense float Gaussian elimination without pivoting computes it | the Thomas algorithm in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); finite int/float bands from 5 rows only, a zero pivot or a non-finite step keeps the dense form (library); O(d) instead of O(d³) |
+| `nth_permutation` | the `n`-th (0-based) permutation of `items` in `itertools.permutations` order (by position), `None` outside `[0, k!)` (Euler 24) | the factorial number system: each digit of `n` picks the next position from the pool, exact int `n >= 3k` (the scan is faster below) (library); O(k²) instead of walking `n` permutations |
+| `count_larger_perms` | how many distinct integers from rearranging the digits of `n >= 0` exceed `n` (Euler 862) | multiset ranking: each larger available digit `e` at a position leaves `rest! · count[e] / prod(count!)` larger arrangements, exact int of 4 or more digits (library); O(k · 10) instead of O(k!) |
+| `restricted_strings_count` | attendance strings of length `days` over O, A, L with at most one L and no AAA (Euler 191) | six states (lates used, trailing absences), one step a day (library); O(days) instead of O(3^days) |
+| `subset_sum_counts` | for each `s` in `0..sum(items)`, how many subsets of `items` (ints `>= 0`) sum to `s` (Euler 249's table) | count DP over the sums, descending so each item is used once, exact int/bool (library); O(n · total) instead of O(2^n · n) |
+| `prime_partition_count` | how many multisets of primes sum to `n` (1 for `n == 0`, 0 for `n < 0`; Euler 77) | a sieve, then the coin-change DP with the primes as coins, exact int/bool (library); O(n · π(n)) instead of the exponential recursion |
+| `permutation_rank` | the 0-based lexicographic rank of `perm` among the orderings of its distinct items (Euler 24 backwards) | Lehmer digits from the right with a Fenwick tree, Horner fold, exact int/bool, 40 or more items (library); O(n log n) instead of O(n²) |
+| `inverse_permutation` | `q` with `q[perm[i]] == i`, for `perm` a permutation of `0..n-1` | one write per position, exact int/bool, 32 or more items; a non-permutation takes the `index()` scan, which raises as the original does (library, timed); O(n) instead of O(n²) |
+| `is_permutation` | is `b` a rearrangement of `a` (the same items with the same multiplicities, by `==`)? | one `Counter` per side, exact int/bool/str items, 32 or more (library, timed); O(n) expected instead of O(n²) |
+| `permutation_parity` | sign of a permutation of 0..n-1: +1 for an even number of inversions, −1 for odd | cycle walk, sign (−1)^(n − cycles), exact int/bool items forming a permutation, 12 or more (library); O(n) instead of O(n²) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -891,6 +900,15 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `linear_solve`: a zero pivot read as singular, no swap tried (`[[0, 1], [1, 0]]`, `[1, 2]` gives `None`, not `[2, 1]`).
 - `tridiagonal_solve`: the textbook Thomas order `c'[i] = c[i] / den`, exact in reals, rounded differently (`[0, 0]`, `[3, 2]`, `[1, 0]`, `[2, -1]` gives `x[0] = 0.8333333333333333`, not `2.5 / 3 = 0.8333333333333334`).
 - `comparison_sort`: `sorted(set(a))` drops repeats (`[0, 0]` gives `[0]`); a merge sort that never copies the right run's tail (`[0, 1]` gives `[0]`).
+- `nth_permutation`: a 1-based index (`[], 0` gives `None`, not `()`); the pool sorted by value first, as Euler 24 sorts its digits (`[1, 0], 0` gives `(0, 1)`, not `(1, 0)`).
+- `count_larger_perms`: `>=` counts `n` itself (0 gives 1, not 0); no dedupe, positions instead of integers (101 gives 2, not 1: 110 counted twice).
+- `restricted_strings_count`: the absence run off by one, AAA allowed (3 gives 20, not 19); two lates allowed (2 gives 9, not 8).
+- `subset_sum_counts`: reachability instead of counts (`[0]` gives `[1]`, not `[2]`); the inner loop ascending reuses an item (`[1, 1]` gives `[1, 2, 3]`, not `[1, 2, 1]`).
+- `prime_partition_count`: 1 counted as a prime (1 gives 1, not 0); amount outer, primes inner counts orderings (5 gives 3, not 2).
+- `permutation_rank`: the query after the insert counts the item itself (`[0]` gives 1, not 0); smaller items anywhere, the value's rank (`[0, 1]` gives 1, not 0).
+- `inverse_permutation`: the permutation applied twice, right only for orders up to 3 (`[1, 2, 3, 0]` gives `[2, 3, 0, 1]`, not `[3, 0, 1, 2]`); `perm` returned as it is, right only for involutions (`[1, 2, 0]` gives `[1, 2, 0]`).
+- `is_permutation`: sets drop multiplicities and lengths (`[0, 0], [0]` gives True); membership instead of counts (`[0, 0], [0, 1]` gives True).
+- `permutation_parity`: sign of the cycle count instead of n − cycles (`[0]` gives −1); adjacent descents only (`[1, 2, 0]` gives −1).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
