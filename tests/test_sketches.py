@@ -460,3 +460,72 @@ def test_frontier_rtl_does_not_solve_left_to_right_specs():
     for spec in ("nearest", "prefix_max", "window", "suffix_max"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "frontier_rtl" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- divisor_sieve: each d added to its multiples, O(n log n) -----------------
+
+DIVISOR_SIEVE_SPECS = {
+    # spec: holes of its correct filling, derived from the definitions: proper
+    # divisors (k excluded, so d <= n / 2 suffices), divisor counts, squares
+    "aliquot_sums_upto": dict(add="d", self="2 * d", bound="n // 2 + 1"),
+    "divisor_counts_upto": dict(add="1", self="d", bound="n + 1"),
+    "divisor_square_sums_upto": dict(add="d * d", self="d", bound="n + 1"),
+}
+
+
+def test_divisor_sieve_sketch_solves_the_divisor_family():
+    for spec, holes in DIVISOR_SIEVE_SPECS.items():
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        found = [s.holes for s in result.solutions if s.sketch == "divisor_sieve"]
+        assert found[0] == holes, spec  # first: the n // 2 bound wins where it is right
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_divisor_sieve_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23), control first (Rule 19): each wrong hole is a
+    # library decoy's shape (self_decoy, half_decoy, skip_self_decoy)
+    wrong = {
+        "aliquot_sums_upto": dict(self="d"),
+        "divisor_counts_upto": dict(bound="n // 2 + 1"),
+        "divisor_square_sums_upto": dict(self="2 * d"),
+    }
+    for spec, holes in DIVISOR_SIEVE_SPECS.items():
+        assert acl.SPECS[spec].verify(_filled("divisor_sieve", **holes))[0] is None, spec
+        bad = _filled("divisor_sieve", **dict(holes, **wrong[spec]))
+        assert acl.SPECS[spec].verify(bad)[0] is not None, spec
+
+
+def test_divisor_sieve_edge_cases():
+    # expected values by hand from the definitions (k = 0 sums nothing)
+    s = _filled("divisor_sieve", **DIVISOR_SIEVE_SPECS["aliquot_sums_upto"])
+    c = _filled("divisor_sieve", **DIVISOR_SIEVE_SPECS["divisor_counts_upto"])
+    q = _filled("divisor_sieve", **DIVISOR_SIEVE_SPECS["divisor_square_sums_upto"])
+    assert s(-1) == c(-1) == q(-1) == []  # negative: empty table
+    assert s(0) == c(0) == q(0) == [0]
+    assert (s(1), c(1), q(1)) == ([0, 0], [0, 1], [0, 1])  # length 2: 1 divides itself
+    assert s(6) == [0, 0, 1, 1, 3, 1, 6]  # 6 = 1 + 2 + 3, perfect
+    assert c(6) == [0, 1, 2, 2, 3, 2, 4]
+    assert q(6) == [0, 1, 5, 10, 21, 26, 50]
+
+
+class _HalvingInt(int):
+    # an int subclass whose // lies: the sieve's n // 2 bound would stop early
+    def __floordiv__(self, other):
+        return 0
+
+
+def test_divisor_sieve_keeps_the_scan_for_non_exact_ints():
+    # adversarial: CEGIS checks exact ints only, so the guard and scan fallback
+    # must come from the template; True and an int subclass take the scan
+    for spec, holes in DIVISOR_SIEVE_SPECS.items():
+        fn = _filled("divisor_sieve", **holes)
+        oracle = getattr(acl, f"oracle_{spec}")
+        assert fn(_HalvingInt(6)) == oracle(6), spec
+        assert fn(True) == oracle(1), spec
+
+
+def test_divisor_sieve_does_not_solve_other_divisor_specs():
+    for spec in ("totients_upto", "proper_divisors", "divisor_power_summatory"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "divisor_sieve" not in {s.sketch for s in result.solutions}, spec

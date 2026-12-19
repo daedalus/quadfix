@@ -283,6 +283,10 @@ def run_demo(argv: list[str]) -> int:
         # the frontier_rtl family
         "next_greater_element",
         "daily_temperatures",
+        # the divisor_sieve family
+        "aliquot_sums_upto",
+        "divisor_counts_upto",
+        "divisor_square_sums_upto",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:

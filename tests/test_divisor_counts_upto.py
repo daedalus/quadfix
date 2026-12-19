@@ -142,7 +142,8 @@ def test_run_rewrites_the_slow_form(tmp_path):
     report = acl.analyze_program("t.py", source.strip() + "\n", opts(rewrite=str(out)))
     dyn = report["functions"][-1]["dynamic"]
     assert dyn["identified_as"] == SPEC
-    assert dyn["replacement"]["origin"] == "library divisor_counts_upto_sieve"
+    # the divisor_sieve sketch synthesizes it
+    assert dyn["replacement"]["origin"] == "synthesized by CEGIS"
     namespace = {}
     exec(compile(out.read_text(), "fast.py", "exec"), namespace)  # noqa: S102
     for args in [(0,), (1,), (30,)]:
