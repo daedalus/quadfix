@@ -19587,3 +19587,420 @@ def matpow_k0_decoy(A, k):
         R = C
     return R
 '''
+
+# ---- determinant -------------------------------------------------------------
+# The Leibniz sum: one signed product per permutation, O(d * d!) for d x d.
+[[impl]]
+name = "det_leibniz"
+spec = "determinant"
+decoy = false
+src = '''
+def det_leibniz(A):
+    from itertools import permutations
+
+    n = len(A)
+    total = 0
+    for p in permutations(range(n)):
+        term = 1
+        for i in range(n):
+            for j in range(i + 1, n):
+                if p[i] > p[j]:
+                    term = -term
+        for i in range(n):
+            term *= A[i][p[i]]
+        total += term
+    return total
+'''
+
+# Gaussian elimination, fraction-free (Bareiss): O(d^3), every division exact.
+# Exact ints on a square only (an int subclass may redefine *); else the sum,
+# unrolled below 3 x 3.
+[[impl]]
+name = "det_bareiss"
+spec = "determinant"
+decoy = false
+src = '''
+def det_bareiss(A):
+    n = len(A)
+
+    # below 3 x 3: the Leibniz sum unrolled, the same operations in the same order
+    # (n = 2: 0 + 1 * A[0][0] * A[1][1], then + -1 * A[0][1] * A[1][0])
+    if n < 3:
+        total = 0
+        term = 1
+        if n == 0:
+            total += term
+            return total
+        term *= A[0][0]
+        if n == 1:
+            total += term
+            return total
+        term *= A[1][1]
+        total += term
+        term = -1
+        term *= A[0][1]
+        term *= A[1][0]
+        total += term
+        return total
+
+    # outside exact ints on a square: the Leibniz sum
+    if any(len(r) != n for r in A) or not all(v.__class__ in (int, bool) for r in A for v in r):
+        from itertools import permutations
+
+        total = 0
+        for p in permutations(range(n)):
+            term = 1
+            for i in range(n):
+                for j in range(i + 1, n):
+                    if p[i] > p[j]:
+                        term = -term
+            for i in range(n):
+                term *= A[i][p[i]]
+            total += term
+        return total
+
+    # step k: M[i][j] = (M[i][j] * M[k][k] - M[i][k] * M[k][j]) / previous pivot,
+    # a 2 x 2 minor ratio that is always an exact integer
+    M = [[int(v) for v in r] for r in A]
+    sign = 1
+    prev = 1
+    for k in range(n - 1):
+        # a zero pivot: swap in the first row below with a nonzero, which flips the sign
+        p = k
+        while p < n and not M[p][k]:
+            p += 1
+        if p == n:
+            return 0
+        if p != k:
+            M[k], M[p] = M[p], M[k]
+            sign = -sign
+
+        Mk = M[k]
+        pk = Mk[k]
+        for i in range(k + 1, n):
+            Mi = M[i]
+            f = Mi[k]
+            for j in range(k + 1, n):
+                Mi[j] = (Mi[j] * pk - f * Mk[j]) // prev
+        prev = pk
+
+    return sign * M[n - 1][n - 1]
+'''
+
+# Swaps rows without flipping the sign: [[0, 1], [1, 0]] gives 1, not -1.
+[[impl]]
+name = "det_noswap_sign_decoy"
+spec = "determinant"
+decoy = true
+src = '''
+def det_noswap_sign_decoy(A):
+    n = len(A)
+    if n == 0:
+        return 1
+    M = [[int(v) for v in r] for r in A]
+    prev = 1
+    for k in range(n - 1):
+        p = k
+        while p < n and not M[p][k]:
+            p += 1
+        if p == n:
+            return 0
+        M[k], M[p] = M[p], M[k]
+        Mk = M[k]
+        pk = Mk[k]
+        for i in range(k + 1, n):
+            Mi = M[i]
+            f = Mi[k]
+            for j in range(k + 1, n):
+                Mi[j] = (Mi[j] * pk - f * Mk[j]) // prev
+        prev = pk
+    return M[n - 1][n - 1]
+'''
+
+# ---- linear solve ------------------------------------------------------------
+# Cramer's rule: d + 1 Leibniz determinants, O(d^2 * d!) for d x d.
+[[impl]]
+name = "solve_cramer"
+spec = "linear_solve"
+decoy = false
+src = '''
+def solve_cramer(A, b):
+    from fractions import Fraction
+    from itertools import permutations
+
+    def det(M):
+        n = len(M)
+        total = 0
+        for p in permutations(range(n)):
+            term = 1
+            for i in range(n):
+                for j in range(i + 1, n):
+                    if p[i] > p[j]:
+                        term = -term
+            for i in range(n):
+                term *= M[i][p[i]]
+            total += term
+        return total
+
+    d = det(A)
+    if d == 0:
+        return None
+    return [Fraction(det([r[:i] + [b[k]] + r[i + 1 :] for k, r in enumerate(A)]), d) for i in range(len(A))]
+'''
+
+# Gauss-Jordan elimination, fraction-free (Bareiss): O(d^3) exact integer steps,
+# one Fraction per unknown at the end. Exact ints, a square A and len(b) = d only
+# (an int subclass may redefine *); anything else takes Cramer's rule, unrolled
+# below 2 x 2.
+[[impl]]
+name = "solve_gauss_jordan"
+spec = "linear_solve"
+decoy = false
+src = '''
+def solve_gauss_jordan(A, b):
+    n = len(A)
+
+    # 0 x 0: det A = 1, no unknowns
+    if n == 0:
+        return []
+
+    from fractions import Fraction
+
+    # 1 x 1: Cramer's rule unrolled, the same operations in the same order
+    if n == 1:
+        d = 0
+        term = 1
+        term *= A[0][0]
+        d += term
+        if d == 0:
+            return None
+        C = [r[:0] + [b[k]] + r[1:] for k, r in enumerate(A)]
+        e = 0
+        term = 1
+        term *= C[0][0]
+        e += term
+        return [Fraction(e, d)]
+
+    # outside exact ints on a square system: Cramer's rule
+    if (
+        any(len(r) != n for r in A)
+        or len(b) != n
+        or not all(v.__class__ in (int, bool) for r in A for v in r)
+        or not all(v.__class__ in (int, bool) for v in b)
+    ):
+        from itertools import permutations
+
+        def det(M):
+            m = len(M)
+            total = 0
+            for p in permutations(range(m)):
+                term = 1
+                for i in range(m):
+                    for j in range(i + 1, m):
+                        if p[i] > p[j]:
+                            term = -term
+                for i in range(m):
+                    term *= M[i][p[i]]
+                total += term
+            return total
+
+        d = det(A)
+        if d == 0:
+            return None
+        return [Fraction(det([r[:i] + [b[k]] + r[i + 1 :] for k, r in enumerate(A)]), d) for i in range(n)]
+
+    # the augmented matrix [A | b]; step k clears column k in every other row with
+    # an exact 2 x 2 minor ratio. At the end every M[i][i] is +-det A and M[i][n] is
+    # the matching +-det A_i: x_i = M[i][n] / M[i][i]
+    M = [[int(v) for v in r] + [int(b[i])] for i, r in enumerate(A)]
+    prev = 1
+    for k in range(n):
+        # a zero pivot: swap in the first row below with a nonzero; none means det A = 0
+        p = k
+        while p < n and not M[p][k]:
+            p += 1
+        if p == n:
+            return None
+        M[k], M[p] = M[p], M[k]
+
+        Mk = M[k]
+        pk = Mk[k]
+        for i in range(n):
+            if i == k:
+                continue
+            Mi = M[i]
+            f = Mi[k]
+            for j in range(k + 1, n + 1):
+                Mi[j] = (Mi[j] * pk - f * Mk[j]) // prev
+            Mi[k] = 0
+            # a finished row keeps its diagonal in step: it scales like the minors
+            if i < k:
+                Mi[i] = Mi[i] * pk // prev
+        prev = pk
+
+    return [Fraction(M[i][n], M[i][i]) for i in range(n)]
+'''
+
+# A zero pivot read as singular, no row swap tried:
+# ([[0, 1], [1, 0]], [1, 2]) gives None, not [2, 1].
+[[impl]]
+name = "solve_zero_pivot_decoy"
+spec = "linear_solve"
+decoy = true
+src = '''
+def solve_zero_pivot_decoy(A, b):
+    from fractions import Fraction
+
+    n = len(A)
+    M = [[int(v) for v in r] + [int(b[i])] for i, r in enumerate(A)]
+    prev = 1
+    for k in range(n):
+        if not M[k][k]:
+            return None
+        Mk = M[k]
+        pk = Mk[k]
+        for i in range(n):
+            if i == k:
+                continue
+            Mi = M[i]
+            f = Mi[k]
+            for j in range(k + 1, n + 1):
+                Mi[j] = (Mi[j] * pk - f * Mk[j]) // prev
+            Mi[k] = 0
+            if i < k:
+                Mi[i] = Mi[i] * pk // prev
+        prev = pk
+    return [Fraction(M[i][n], M[i][i]) for i in range(n)]
+'''
+
+# ---- tridiagonal solve -------------------------------------------------------
+# Dense Gaussian elimination without pivoting on the n x n matrix: O(n^3), mostly
+# zeros eliminated by zeros.
+[[impl]]
+name = "tri_dense"
+spec = "tridiagonal_solve"
+decoy = false
+src = '''
+def tri_dense(a, b, c, d):
+    n = len(d)
+    M = [[0] * n for _ in range(n)]
+    for i in range(n):
+        M[i][i] = b[i]
+        if i > 0:
+            M[i][i - 1] = a[i]
+        if i < n - 1:
+            M[i][i + 1] = c[i]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, n):
+            f = M[k][i] / M[i][i]
+            for j in range(i, n):
+                M[k][j] -= f * M[i][j]
+            r[k] -= f * r[i]
+    x = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, n):
+            s -= M[i][j] * x[j]
+        x[i] = s / M[i][i]
+    return x
+'''
+
+# The Thomas algorithm: O(n), the dense float operations on the bands in the
+# same order (m = a / p; p = b - m * c), so every rounding matches; the skipped
+# steps only subtract +-0.0 (a zero may come out -0.0, == 0.0). Plain int/float
+# bands within +-1e300 from 5 rows only, and only while every pivot is nonzero and
+# every step finite (0 * inf is NaN in the dense form); else the dense elimination.
+[[impl]]
+name = "tri_thomas"
+spec = "tridiagonal_solve"
+decoy = false
+src = '''
+def tri_thomas(a, b, c, d):
+    n = len(d)
+
+    # from 5 rows (below, dense is as cheap), on bands of one length holding plain
+    # int/float values within float range (no NaN, no inf): the Thomas sweep
+    if (
+        n >= 5
+        and len(a) == len(b) == len(c) == n
+        and all(
+            v.__class__ in (int, float) and -1e300 < v < 1e300 for band in (a, b, c, d) for v in band
+        )
+    ):
+        # None on a zero pivot or an overflow: the dense zeros would turn into NaN
+        def thomas(a, b, c, d, n):
+            from math import isfinite
+
+            # forward sweep: row i + 1 minus m times row i, as the dense k = i + 1 step
+            p = list(b)
+            r = list(d)
+            m = [0.0] * n
+            for i in range(n - 1):
+                if not p[i]:
+                    return None
+                m[i] = a[i + 1] / p[i]
+                p[i + 1] = b[i + 1] - m[i] * c[i]
+                r[i + 1] = r[i + 1] - m[i] * r[i]
+            if not p[n - 1]:
+                return None
+
+            # back substitution: one super-diagonal term per row
+            x = [0] * n
+            for i in reversed(range(n)):
+                s = r[i]
+                if i < n - 1:
+                    s = s - c[i] * x[i + 1]
+                x[i] = s / p[i]
+
+            return x if all(map(isfinite, p + r + m + x)) else None
+
+        x = thomas(a, b, c, d, n)
+        if x is not None:
+            return x
+
+    # otherwise the dense elimination
+    M = [[0] * n for _ in range(n)]
+    for i in range(n):
+        M[i][i] = b[i]
+        if i > 0:
+            M[i][i - 1] = a[i]
+        if i < n - 1:
+            M[i][i + 1] = c[i]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, n):
+            f = M[k][i] / M[i][i]
+            for j in range(i, n):
+                M[k][j] -= f * M[i][j]
+            r[k] -= f * r[i]
+    x = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, n):
+            s -= M[i][j] * x[j]
+        x[i] = s / M[i][i]
+    return x
+'''
+
+# The textbook Thomas order c'[i] = c[i] / den, x[i] = d'[i] - c'[i] * x[i + 1]:
+# exact in reals, rounded differently: ([0, 0], [3, 2], [1, 0], [2, -1]) gives
+# x[0] = 0.8333333333333333, not 2.5 / 3 = 0.8333333333333334.
+[[impl]]
+name = "tri_textbook_decoy"
+spec = "tridiagonal_solve"
+decoy = true
+src = '''
+def tri_textbook_decoy(a, b, c, d):
+    n = len(d)
+    cp = [0.0] * n
+    dp = [0.0] * n
+    for i in range(n):
+        den = b[i] - (a[i] * cp[i - 1] if i else 0)
+        cp[i] = c[i] / den if i < n - 1 else 0
+        dp[i] = (d[i] - (a[i] * dp[i - 1] if i else 0)) / den
+    x = [0.0] * n
+    for i in reversed(range(n)):
+        x[i] = dp[i] - (cp[i] * x[i + 1] if i < n - 1 else 0)
+    return x
+'''
