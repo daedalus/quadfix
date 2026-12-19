@@ -255,6 +255,7 @@ SPEC_MECHANISM = {
     "determinant": ALGEBRAIC_IDENTITY,
     "linear_solve": ALGEBRAIC_IDENTITY,
     "tridiagonal_solve": RUNNING_STATE,
+    "sort_by_key": RUNNING_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
