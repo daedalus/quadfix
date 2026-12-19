@@ -10,6 +10,7 @@ import pytest
 from timing import race
 
 import quadfix.acl as acl
+from quadfix import analysis
 
 SPEC = "matrix_multiply"
 SOURCE_LOOP = (
@@ -31,6 +32,7 @@ SOURCE_SUM = (
 )
 SURFACE = {"loop": SOURCE_LOOP, "sum": SOURCE_SUM}
 BIG = 12  # above the zip cutoff
+STRASSEN_MIN = 256  # the Strassen form recurses from this many rows
 
 
 def lib(name):
@@ -168,6 +170,54 @@ def test_decoys_fail_on_their_counterexample():
     assert lib("matmul_no_transpose_decoy")(a, b) != acl.oracle_matrix_multiply(a, b)
     # inner sum one term short: [[1]] * [[1]] is [[1]]
     assert lib("matmul_short_inner_decoy")([[1]], [[1]]) != acl.oracle_matrix_multiply([[1]], [[1]])
+    # Strassen with m6 = (A21 + A11)(B11 + B12): the lone A11 * B11 = 1 also lands in C22
+    e11 = [[1, 0], [0, 0]]
+    assert acl.oracle_matrix_multiply(e11, e11) == e11
+    assert lib("matmul_strassen_sign_decoy")(e11, e11) == [[1, 0], [0, 2]]
+
+
+# -- Strassen: the recursion runs only from STRASSEN_MIN rows -----------------------
+@pytest.mark.parametrize(
+    "n, lo, hi",
+    [
+        (STRASSEN_MIN, 0, 1),  # one level, 0/1 entries
+        (STRASSEN_MIN + 2, -9, 9),  # one level, then an odd 129-row leaf
+        (STRASSEN_MIN, -(10**12), 10**12),  # one level, big ints
+    ],
+)
+def test_strassen_recursion_matches_the_zip_form(n, lo, hi):
+    # the zip form is not the code under test, and it passes the oracle above
+    rng = random.Random(n)
+    a, b = matrix(n, rng, lo, hi), matrix(n, rng, lo, hi)
+    fast = lib("matmul_strassen")
+    assert fast(a, identity(n)) == a  # independent of both forms
+    assert fast(a, b) == lib("matmul_zip")(a, b)
+
+
+def test_strassen_two_levels_keep_the_identity():
+    # 512 rows recurse twice; one call against the identity keeps the test fast
+    rng = random.Random(11)
+    n = 2 * STRASSEN_MIN
+    a = matrix(n, rng)
+    assert lib("matmul_strassen")(a, identity(n)) == a
+
+
+def test_strassen_keeps_float_and_bool_semantics_above_the_cutoff():
+    # adversarial: the recursion reassociates sums, so non-int input keeps the loop
+    rng = random.Random(9)
+    n = STRASSEN_MIN
+    a = [[rng.random() for _ in range(n)] for _ in range(n)]
+    b = [[rng.random() for _ in range(n)] for _ in range(n)]
+    b[0][0] = True
+    assert lib("matmul_strassen")(a, b) == lib("matmul_loop")(a, b)
+
+
+def test_strassen_inputs_are_not_modified():
+    rng = random.Random(10)
+    a, b = matrix(STRASSEN_MIN, rng), matrix(STRASSEN_MIN, rng)
+    before = ([r[:] for r in a], [r[:] for r in b])
+    lib("matmul_strassen")(a, b)
+    assert (a, b) == before
 
 
 # -- adversarial: mismatched shapes keep the loop's behaviour ------------------------
@@ -215,6 +265,12 @@ def test_run_names_a_library_replacement_and_keeps_behaviour(tmp_path):
     assert namespace["matrix_multiply"](a, b) == acl.oracle_matrix_multiply(a, b)
 
 
+def test_run_picks_the_strassen_form(monkeypatch):
+    # wiring: below its cutoff it is the zip form, so `prefer` settles the tie
+    monkeypatch.setattr(analysis, "_REPLACEMENTS", {})
+    assert acl.replacement_for(SPEC)[1] == "library matmul_strassen"
+
+
 # -- never slower (Rule 33): interleaved min-of-N -----------------------------------
 @pytest.mark.parametrize("n", [1, 2, 4, 5, 6, 8, 16, 32])
 def test_zip_form_is_not_slower(n):
@@ -225,3 +281,15 @@ def test_zip_form_is_not_slower(n):
     slow, fast = lib("matmul_loop"), lib("matmul_zip")
     _, _, best_slow, best_fast = race(lambda: slow(a, b), lambda: fast(a, b), repeats=60)
     assert best_fast < best_slow * 1.25  # a gap inside timer noise
+
+
+@pytest.mark.parametrize("n", [STRASSEN_MIN // 4, STRASSEN_MIN - 1, STRASSEN_MIN])
+def test_strassen_form_is_not_slower(n):
+    if sys.gettrace() is not None:
+        pytest.skip("timing under a tracer (coverage) is meaningless")
+    # 0/1 entries: cheap multiplies, Strassen's worst case against the zip form
+    rng = random.Random(n)
+    a, b = matrix(n, rng, 0, 1), matrix(n, rng, 0, 1)
+    slow, fast = lib("matmul_zip"), lib("matmul_strassen")
+    _, _, best_slow, best_fast = race(lambda: slow(a, b), lambda: fast(a, b), repeats=5)
+    assert best_fast < best_slow * 1.1  # a gap inside timer noise

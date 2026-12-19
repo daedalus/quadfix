@@ -657,6 +657,8 @@ def test_matrix_multiply_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("matmul_loop"), lib("matmul_short_inner_decoy"), domain, 3)
     assert p.status == "unsupported"
+    p = acl.prove_equivalent(lib("matmul_loop"), lib("matmul_strassen_sign_decoy"), domain, 3)
+    assert p.status == "unsupported"
 
 
 def test_pascal_table_proof_reports_unsupported_not_vacuous():

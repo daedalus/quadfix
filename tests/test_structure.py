@@ -34,6 +34,7 @@ LAYER = {
     "mechanical": 3,
     "fragments": 3,
     "sarif": 3,
+    "tensor": 3,
     "proof": 4,
     "analysis": 5,
     "demo": 5,

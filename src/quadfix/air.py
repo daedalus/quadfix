@@ -1892,7 +1892,9 @@ def _render_into(src: bytes, node, rename: dict, flip: Callable[[object], bool],
             and node.parent.type == "function_definition"
             and is_field(node, "name")
         ):
-            out.append(rename.get(None, name))
+            # a def named in `rename` takes its own name (nested defs under mutate),
+            # any other the function's new name (rename[None])
+            out.append(rename.get(name, rename.get(None, name)))
         else:
             out.append(rename.get(name, name) if is_variable(node) else name)
         return
@@ -1966,19 +1968,23 @@ def mutate(src: str, rng: random.Random) -> str:
     fn = ts_function(tree)
     used: set[str] = set()
     mapping: dict = {}
-    for name in function_locals(fn):
+
+    def fresh() -> str:
         while True:
             new = f"{rng.choice(WORDS)}_{rng.randrange(1000)}"
             if new not in used:
                 used.add(new)
-                mapping[name] = new
-                break
+                return new
+
+    for name in function_locals(fn):
+        mapping[name] = fresh()
     mapping[None] = f"fn_{rng.randrange(10**6)}"
-    # Rename all function definition names so that references to them
-    # (calls like ``rec(...)``) are renamed to the new function name too,
-    # keeping the rename consistent with the definition position.
-    for nm in _function_def_names(tree):
-        mapping[nm] = mapping[None]
+    # Each nested def gets its own new name, so calls like ``rec(...)`` follow
+    # their definition; one sharing the root's name takes the root's new name.
+    # Sorted: set order varies with PYTHONHASHSEED, and the rng must not.
+    root = ts_text(fn.child_by_field_name("name"))
+    for nm in sorted(_function_def_names(tree)):
+        mapping[nm] = mapping[None] if nm == root else fresh()
     out = render(src.encode(), tree.root_node, mapping, lambda _n: rng.random() < 0.5)
     ts_parse(out)  # the rewrite must still parse cleanly
     return out

@@ -134,6 +134,31 @@ def test_mutate_preserves_normalized_hash():
     assert acl.normalized_hash(mutated) == acl.normalized_hash(src)
 
 
+def test_regression_mutate_keeps_nested_defs_distinct():
+    # every nested def was renamed to the outer function's new name: the last
+    # one shadowed the others (matmul_strassen_sign_decoy recursed forever)
+    src = (
+        "def f(a):\n"
+        "    def double(x):\n"
+        "        return 2 * x\n"
+        "\n"
+        "    def inc(x):\n"
+        "        return x + 1\n"
+        "\n"
+        "    return inc(double(a))\n"
+    )
+    for seed in range(8):
+        mutated = acl.mutate(src, random.Random(seed))
+        assert acl.load(mutated, "m")(3) == 7, mutated
+        assert acl.normalized_hash(mutated) == acl.normalized_hash(src)
+
+
+def test_mutate_keeps_a_nested_def_named_like_the_outer():
+    # an inner def may reuse the outer name: calls inside resolve to the inner one
+    src = "def f(a):\n    def f(x):\n        return x + 1\n\n    return f(a)\n"
+    assert acl.load(acl.mutate(src, random.Random(0)), "m")(3) == 4
+
+
 def test_extract_air_basic():
     src = "def f(a):\n    for x in a:\n        pass\n    return a\n"
     air = acl.extract_air(src)

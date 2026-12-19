@@ -18,6 +18,7 @@ MONOTONIC = "a monotonic stack/deque"  # ordered state, amortized pops
 REORDER = "a sort + linear sweep"  # reorder the input, then one pass
 ALGEBRAIC_IDENTITY = "an algebraic identity"  # closed form or builtin offload
 OUTPUT_BOUND = "an output-sized result"  # the output itself is quadratic
+LOW_RANK_TENSOR = "a low-rank tensor decomposition"  # fewer products per bilinear block (tensor.py)
 
 MECHANISMS = (
     RUNNING_STATE,
@@ -26,6 +27,7 @@ MECHANISMS = (
     REORDER,
     ALGEBRAIC_IDENTITY,
     OUTPUT_BOUND,
+    LOW_RANK_TENSOR,
 )
 
 SPEC_MECHANISM = {
@@ -152,7 +154,7 @@ SPEC_MECHANISM = {
     "longest_palindrome_str": RUNNING_STATE,
     "longest_unique": INDEXED_STATE,
     "majority_vote": RUNNING_STATE,
-    "matrix_multiply": MONOTONIC,
+    "matrix_multiply": LOW_RANK_TENSOR,
     "max_product": RUNNING_STATE,
     "max_profit": RUNNING_STATE,
     "max_scaled": RUNNING_STATE,
