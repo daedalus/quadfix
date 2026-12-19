@@ -65,6 +65,9 @@ file, and the exit status is the worst of the files (`analyze`: 2 if a pattern
 matches nothing or a file cannot be read, else 1 if a rewrite fails; `prove`:
 2, then 1, then 3, then 0). Hidden directories and `__pycache__` are skipped,
 duplicates are dropped, and `-` (stdin) cannot be combined with other files.
+`analyze` reads only Python: a file named `x.java`, `x.js`, `x.rs`, `x.c`, `x.php`
+(any extension but `.py`, `.pyw`, `.pyi`, or none) is refused as `not a Python
+file` and counts as unreadable (exit 2). There is no translation from other languages.
 `demo` reads no files.
 
 ### Static analysis (default)
