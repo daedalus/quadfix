@@ -195,7 +195,7 @@ two ways:
 | `MaxProduct` | `maxprod_extremes` (int path; also what the `best_minmax` sketch synthesizes) / `maxprod_maxonly_decoy` | `hi` and `lo` = the extreme products of runs ending at the last element, best = oracle on every prefix, termination |
 | `ClosestPair` | `closest_inf_sorted` (int path) / `closest_inf_order_decoy` | as `MinPairDiff`, with `inf` for fewer than two items decided before the loop |
 | `LongestPalindromeStr` | `palstr_manacher` / the last-widest tie rule (`LongestPalindromeStr_decoy.cfg`) | as `LongestPalindrome`, plus widest radius and its centre name the leftmost longest palindrome |
-| `PascalTable` | `pascal_rows` (the `n >= 256` path) / `pascal_ragged_decoy` | every stored row = the oracle's row, `cur` = the last row at full width, termination |
+| `PascalTable` | `pascal_rows` (the `n >= 256` path) / `pascal_ragged_decoy` | every stored row = the oracle's row, one add per interior cell (`AddsAreTriangle`), termination |
 | `CoprimeSieve` | `coprime_sieve` (the `n >= 128` path) / `coprime_self_decoy` | the crossed-out set keeps exactly the coprime `j`, pairs so far = oracle's pairs for `i' < i`, termination |
 | `CongruentBuckets` | `congruent_buckets` (int path, length ≥ 2) / `congruent_order_decoy` | buckets = scanned indices per residue in order, `slot` = position in the bucket, pairs emitted = oracle's for indices `< e`, termination |
 | `GoldbachSieve` | `goldbach_sieve` (`n >= 4`) / `goldbach_one_decoy` | primes never crossed out, composites with a smaller factor crossed out, sieve = primes once `p * p > n`, output = oracle, termination |

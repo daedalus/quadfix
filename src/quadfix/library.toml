@@ -4632,10 +4632,13 @@ def pascal_cells(n):
     return C
 '''
 
-# A row is the previous row plus itself shifted right, one C-level map per row.
-# The table has n^2 entries, so this is the same O(n^2) work at a constant factor
-# below the cell loop: ~1.3x at n = 400, no gain below ~250, so small n keeps the
-# cell loop. Ints only, anything else keeps the cell loop.
+# Each row's interior is the previous row's adjacent sums, one C-level map per
+# row into the preallocated table: the cell loop's n^2 / 2 adds, out of Python.
+# The table has n^2 entries, so this is the same O(n^2) work at a constant factor:
+# 0.58-0.84x the cell loop at n = 256..2000 on 3.11-3.13. n < 256 keeps the cell
+# loop (it would win from ~32) so the line-count sizes measure the same loop and
+# the constant factor does not read as a lower slope. Ints only, anything else
+# keeps the cell loop.
 [[impl]]
 name = "pascal_rows"
 spec = "pascal_table"
@@ -4649,14 +4652,16 @@ def pascal_rows(n):
             for j in range(1, i):
                 C[i][j] = C[i - 1][j - 1] + C[i - 1][j]
         return C
+    from itertools import islice
     from operator import add
 
-    row = [1] + [0] * n
-    rows = [row]
-    for _ in range(n):
-        row = [*map(add, [0, *row[:n]], row)]
-        rows.append(row)
-    return rows
+    C = [[0] * (n + 1) for _ in range(n + 1)]
+    C[0][0] = 1
+    for i in range(1, n + 1):
+        prev, row = C[i - 1], C[i]
+        row[0] = row[i] = 1
+        row[1:i] = map(add, prev, islice(prev, 1, i))
+    return C
 '''
 
 # Rows stop at the diagonal: n = 1 returns [[1], [1, 1]], not [[1, 0], [1, 1]].
