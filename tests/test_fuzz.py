@@ -12,6 +12,7 @@ import os
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -29,6 +30,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "scan_head_shadow",
     "ratchet_crash",
     "foreign_suffix",
+    "nested_defs",
 )
 FALSIFY_SEEDS = range(6)
 LINK_DEPTH = 3
@@ -77,6 +79,23 @@ def test_falsification_counting_while_off_by_one(fuzzkit, monkeypatch):
 
     _rewrite_text(monkeypatch, "range(", "range(1 + ")
     assert run_regression("counting_while", 0).startswith("counting_while rewrite changed")
+
+
+def test_falsification_nested_defs_collapsed(fuzzkit, monkeypatch):
+    # The bug test_regression_mutate_keeps_nested_defs_distinct fixed, put back:
+    # every def takes the function's new name.
+    from fuzzkit.regress import run_regression
+
+    import quadfix.air as air
+
+    real = air.render
+
+    def collapsed(src, node, rename, flip):
+        defs = air._function_def_names(SimpleNamespace(root_node=node))
+        return real(src, node, {**rename, **dict.fromkeys(defs, rename[None])}, flip)
+
+    monkeypatch.setattr(air, "render", collapsed)
+    assert run_regression("nested_defs", 0).startswith("mutation changed")
 
 
 def test_falsification_foreign_suffix_analyzed(fuzzkit, monkeypatch):

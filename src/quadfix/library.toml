@@ -4320,6 +4320,141 @@ def matmul_short_inner_decoy(A, B):
     return C
 '''
 
+# Strassen: the 2 x 2 block product as a rank-7 tensor decomposition, 7 block products for 8:
+# O(n^2.81). Recurses on even sizes from 256 rows down to a 128-row leaf that runs the zip form;
+# smaller leaves lose to it on 0/1 entries. Int matrices only (floats would round differently);
+# below 256 rows it is the zip form, so it wins the tie.
+[[impl]]
+name = "matmul_strassen"
+spec = "matrix_multiply"
+decoy = false
+prefer = true
+src = '''
+def matmul_strassen(A, B):
+    n = len(A)
+
+    # outside the fast domain: the plain triple loop
+    if (
+        n < 6
+        or len(B) != n
+        or any(len(r) != n for r in A)
+        or any(len(r) != n for r in B)
+        or not all(type(v) is int for r in A for v in r)
+        or not all(type(v) is int for r in B for v in r)
+    ):
+        C = [[0] * n for _ in range(n)]
+
+        for i in range(n):
+            for j in range(n):
+                for k in range(n):
+                    C[i][j] += A[i][k] * B[k][j]
+
+        return C
+
+    from operator import add, mul, sub
+
+    # Strassen's rank-7 decomposition of the 2 x 2 block product (tensor.py checks the Brent
+    # equations). Blocks in row-major order 11, 12, 21, 22; product r is
+    # (sum U[r][b] * A_b) * (sum V[r][b] * B_b), and C_c = sum W[r][c] * m_r:
+    # m1 = (A11 + A22) * (B11 + B22), C11 = m1 + m4 - m5 + m7.
+    U = ((1, 0, 0, 1), (0, 0, 1, 1), (1, 0, 0, 0), (0, 0, 0, 1), (1, 1, 0, 0), (-1, 0, 1, 0), (0, 1, 0, -1))
+    V = ((1, 0, 0, 1), (1, 0, 0, 0), (0, 1, 0, -1), (-1, 0, 1, 0), (0, 0, 0, 1), (1, 1, 0, 0), (0, 0, 1, 1))
+    W = ((1, 0, 0, 1), (0, 0, 1, -1), (0, 1, 0, 1), (1, 0, 1, 0), (-1, 1, 0, 0), (0, 0, 0, 1), (1, 0, 0, 0))
+    LEAF = 128  # halves down to this; 0/1 entries make smaller leaves slower
+
+    def zipmm(X, Y):
+        cols = list(zip(*Y))
+        return [[sum(map(mul, row, col)) for col in cols] for row in X]
+
+    def combine(coeffs, blocks, h):
+        # sum of c * block over the nonzero c: (1, 0, 0, -1) over [P, Q, R, S] is P - S
+        acc = None
+        for c, X in zip(coeffs, blocks):
+            if c == 0:
+                continue
+            if acc is None:
+                acc = X if c == 1 else [[c * x for x in row] for row in X]
+                continue
+            term = X if c in (1, -1) else [[c * x for x in row] for row in X]
+            op = sub if c < 0 else add
+            acc = [list(map(op, a, t)) for a, t in zip(acc, term)]
+
+        return acc if acc is not None else [[0] * h for _ in range(h)]
+
+    def quarters(X, h):
+        top, bottom = X[:h], X[h:]
+        return [[r[:h] for r in top], [r[h:] for r in top], [r[:h] for r in bottom], [r[h:] for r in bottom]]
+
+    def strassen(X, Y):
+        m = len(X)
+        if m < 2 * LEAF or m % 2:
+            return zipmm(X, Y)
+
+        h = m // 2
+        xs, ys = quarters(X, h), quarters(Y, h)
+        prods = [strassen(combine(u, xs, h), combine(v, ys, h)) for u, v in zip(U, V)]
+        c11, c12, c21, c22 = (combine(w, prods, h) for w in zip(*W))
+        return [a + b for a, b in zip(c11, c12)] + [a + b for a, b in zip(c21, c22)]
+
+    return strassen(A, B)
+'''
+
+# Strassen recursed down to 1 x 1 with m6 = (A21 + A11) * (B11 + B12), a sign lost:
+# [[1, 0], [0, 0]] squared gives [[1, 0], [0, 2]], not [[1, 0], [0, 0]].
+[[impl]]
+name = "matmul_strassen_sign_decoy"
+spec = "matrix_multiply"
+decoy = true
+src = '''
+def matmul_strassen_sign_decoy(A, B):
+    from operator import add, mul, sub
+
+    # Strassen's rank-7 decomposition of the 2 x 2 block product (tensor.py checks the Brent
+    # equations). Blocks in row-major order 11, 12, 21, 22; product r is
+    # (sum U[r][b] * A_b) * (sum V[r][b] * B_b), and C_c = sum W[r][c] * m_r:
+    # m1 = (A11 + A22) * (B11 + B22), C11 = m1 + m4 - m5 + m7.
+    U = ((1, 0, 0, 1), (0, 0, 1, 1), (1, 0, 0, 0), (0, 0, 0, 1), (1, 1, 0, 0), (1, 0, 1, 0), (0, 1, 0, -1))
+    V = ((1, 0, 0, 1), (1, 0, 0, 0), (0, 1, 0, -1), (-1, 0, 1, 0), (0, 0, 0, 1), (1, 1, 0, 0), (0, 0, 1, 1))
+    W = ((1, 0, 0, 1), (0, 0, 1, -1), (0, 1, 0, 1), (1, 0, 1, 0), (-1, 1, 0, 0), (0, 0, 0, 1), (1, 0, 0, 0))
+    LEAF = 1  # every even size recurses
+
+    def zipmm(X, Y):
+        cols = list(zip(*Y))
+        return [[sum(map(mul, row, col)) for col in cols] for row in X]
+
+    def combine(coeffs, blocks, h):
+        # sum of c * block over the nonzero c: (1, 0, 0, -1) over [P, Q, R, S] is P - S
+        acc = None
+        for c, X in zip(coeffs, blocks):
+            if c == 0:
+                continue
+            if acc is None:
+                acc = X if c == 1 else [[c * x for x in row] for row in X]
+                continue
+            term = X if c in (1, -1) else [[c * x for x in row] for row in X]
+            op = sub if c < 0 else add
+            acc = [list(map(op, a, t)) for a, t in zip(acc, term)]
+
+        return acc if acc is not None else [[0] * h for _ in range(h)]
+
+    def quarters(X, h):
+        top, bottom = X[:h], X[h:]
+        return [[r[:h] for r in top], [r[h:] for r in top], [r[:h] for r in bottom], [r[h:] for r in bottom]]
+
+    def strassen(X, Y):
+        m = len(X)
+        if m < 2 * LEAF or m % 2:
+            return zipmm(X, Y)
+
+        h = m // 2
+        xs, ys = quarters(X, h), quarters(Y, h)
+        prods = [strassen(combine(u, xs, h), combine(v, ys, h)) for u, v in zip(U, V)]
+        c11, c12, c21, c22 = (combine(w, prods, h) for w in zip(*W))
+        return [a + b for a, b in zip(c11, c12)] + [a + b for a, b in zip(c21, c22)]
+
+    return strassen(A, B)
+'''
+
 # ---- maximum subarray sum, -inf when empty --------------------------------
 # Every run: O(n^2).
 [[impl]]

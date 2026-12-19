@@ -543,6 +543,40 @@ def ratchet_crash(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── nested defs under mutate (tests/test_core.py test_regression_mutate_keeps_nested_defs_distinct) ─
+
+NESTED_DEFS = (2, 4)  # inner functions per case
+NESTED_OPS = ("+", "-", "*")
+NESTED_INPUTS = range(-3, 4)
+
+
+def nested_defs(rng: random.Random) -> RegressionCheck:
+    """Alpha-renaming keeps each nested def distinct: every def had been renamed to
+    the outer function's new name, so the last one shadowed the rest.
+    Oracle: the mutant returns what the original returns."""
+    from quadfix.air import mutate
+    from quadfix.common import load
+
+    k = rng.randint(*NESTED_DEFS)
+    defs = [
+        f"    def g{i}(x):\n        return x {rng.choice(NESTED_OPS)} {rng.randint(1, 9)}\n\n"
+        for i in range(k)
+    ]
+    order = rng.sample(range(k), k)
+    call = "a"
+    for i in order:
+        call = f"g{i}({call})"
+    src = "def f(a):\n" + "".join(defs) + f"    return {call}\n"
+    mutant = mutate(src, random.Random(rng.randrange(2**32)))
+
+    def check() -> str | None:
+        want, got = load(src, "orig"), load(mutant, "mutant")
+        bad = [x for x in NESTED_INPUTS if want(x) != got(x)]
+        return None if not bad else f"mutation changed {src} at {bad}:\n{mutant}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
@@ -555,6 +589,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "scan_head_shadow": scan_head_shadow,
     "ratchet_crash": ratchet_crash,
     "foreign_suffix": foreign_suffix,
+    "nested_defs": nested_defs,
 }
 
 

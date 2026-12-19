@@ -80,7 +80,7 @@ someone else's program unguarded.
 42. Empty lines between logical blocks.
 43. A short comment per block: *what* and *why*, with an example when possible.
 44. A big class with many members is preferable to a big procedure.
-45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
+45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif/tensor → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
 
 ### Process and communication
 
@@ -151,6 +151,7 @@ src/quadfix/        the tool, split by concern
   fragments.py      statement runs inside a function, as callable wrappers
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
   sarif.py          SARIF 2.1.0 export of the report
+  tensor.py         bilinear maps as 3-tensors: Brent check, Z3 low-rank synthesis
   config.py         [tool.quadfix] defaults from pyproject.toml
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs

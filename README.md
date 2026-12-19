@@ -591,7 +591,7 @@ report gives the largest length that was fully proved.
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `topological_order` | lexicographically smallest topological order of a DAG, `[]` if cyclic | Kahn with a heap, exact int adjacency lists (library); O((n + m) log n) instead of O(n²) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
-| `matrix_multiply` | `A * B` for square integer matrices | columns of `B` once, then `sum(map(mul, row, col))` per cell, int matrices of 6 or more rows only, timed (library); still O(n^3), a constant factor |
+| `matrix_multiply` | `A * B` for square integer matrices | int matrices of 6 or more rows: columns of `B` once, then `sum(map(mul, row, col))` per cell, timed (library); from 256 rows Strassen's rank-7 tensor decomposition on even sizes down to 128-row leaves, O(n^2.81) (`matmul_strassen`; 0.85-0.95x at 256-512 rows); below 256 rows still O(n^3), a constant factor |
 | `max_subarray_ninf` | largest sum of a non-empty contiguous run, `-inf` for `[]` (`max_subarray` returns 0) | Kadane on exact ints (library); O(n) |
 | `max_product` | largest product of a non-empty contiguous run, `-inf` for `[]` | best and worst product ending at each element, exact ints (library); O(n) |
 | `closest_pair` | smallest `abs(a[i] - a[j])` over `i < j`, `inf` without a pair (`min_pair_diff` returns `None`) | sort and compare neighbours, exact ints (library); O(n log n) |
@@ -846,7 +846,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `primes_upto`: marking loop that stops before sqrt(n) (`4` stays prime); striking from `p` instead of `p * p` (`n = 4` loses `2`).
 - `transitive_closure`: intermediate node as the middle loop (the 3-cycle `0 -> 1 -> 2 -> 0` stays incomplete); diagonal set first (`[[0]]` gives `[[1]]`).
 - `floyd_warshall`: intermediate node as the innermost loop (wrong on 4 nodes); a missing edge ending the pass instead of skipping the row (`[[0, 1, 1], [inf, 0, 1], [1, inf, 0]]`).
-- `matrix_multiply`: rows of `B` used as columns, i.e. `A * B^T` (`[[0, 0], [0, 1]]` times `[[0, 0], [1, 0]]`); inner sum one term short (`[[1]]` times `[[1]]` gives `[[0]]`).
+- `matrix_multiply`: rows of `B` used as columns, i.e. `A * B^T` (`[[0, 0], [0, 1]]` times `[[0, 0], [1, 0]]`); inner sum one term short (`[[1]]` times `[[1]]` gives `[[0]]`); Strassen down to 1 x 1 with `m6 = (A21 + A11)(B11 + B12)` (`[[1, 0], [0, 0]]` squared gives `[[1, 0], [0, 2]]`).
 - `max_subarray_ninf`: best starts at the value 0 (`[-1]` gives 0, not -1); largest prefix sum (`[-1, 2]` gives 1, not 2).
 - `max_product`: only the best product carried (`[-2, 1, -2]` gives 1, not 4); no fresh start at an element (`[-2, 1]` gives -2, not 1).
 - `closest_pair`: neighbours in the original order (`[-1, 0, -1]` gives 1, not 0); 0 for "no pair" (`[]` gives 0, not `inf`).
@@ -963,6 +963,10 @@ results:
    index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve, count_map, set_all, eliminate, thomas, band_sweep; 607 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
+   It then checks every library tensor table (`U`, `V`, `W`) against the Brent
+   equations of its block product (decoys must fail) and asks Z3 for a scheme at
+   the same rank: `found`, `none at this rank over {-1, 0, 1}`, `unknown
+   (timeout)` or `unsupported (z3 not installed)`.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
    source over tree-sitter byte ranges. Thousands of program variants reduce to a
    few hundred normalized trees and a couple of hundred behaviours (the demo
@@ -1047,6 +1051,11 @@ Not established:
   the dense form's float operations on the band in the same order: TLA+ checks
   this on operation terms for n ≤ 4 and every zero pattern, under the same
   assumptions, and the tests compare bit for bit from 16 rows.
+- **`matmul_strassen`'s recursion against the spec.** The specification's cases stop
+  below 10 rows; the recursion starts at 256. Its table is proved (Brent
+  equations: `tensor.py`, TLA+, Lean for every `Int`), one level is model-checked
+  on 2 x 2 matrices, and the tests compare it with `matmul_zip` at 256 to 512
+  rows; the spec verifier itself never reaches it.
 - **Growth in the matrix dimension.** The slow sides of `determinant` and
   `linear_solve` are factorial, so their worst-case input of size n has
   dimension about log2 n: the measured growth is in n, not in the dimension.
@@ -1076,7 +1085,8 @@ Not established:
 and of the CEGIS loop,
 for the TLC model checker, and Lean 4 proofs that `nearest_stack`,
 `dup_guarded`, `nge_stack`, `pmax_running` and `majority_boyer` match their
-specifications on all integer inputs (`Int`; `nge_stack` in index form). It also proves the
+specifications on all integer inputs (`Int`; `nge_stack` in index form), and that
+`matmul_strassen`'s rank-7 table multiplies 2 x 2 integer matrices. It also proves the
 amortized bound of `nearest_stack` and that CEGIS returns exactly the correct
 candidates. See [`formal/README.md`](formal/README.md). TLC passes every model
 and reports a violation for every decoy; `lake build` checks every proof.
@@ -1105,6 +1115,7 @@ src/quadfix/        the tool, split by concern
   fragments.py      statement runs inside a function (partial matches)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
   sarif.py          SARIF 2.1.0 export of the report
+  tensor.py         bilinear maps as tensors: Brent check, Z3 synthesis of low-rank decompositions
   config.py         [tool.quadfix] defaults from pyproject.toml
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs

@@ -24,6 +24,7 @@ from .growth import Growth, bound_rank, measure_growth
 from .library import LIBRARY_SOURCES, Impl
 from .signatures import behaviour_signature
 from .specs import NAN, SPECS, oracle_duplicate
+from .tensor import Status, block_tensor, holds, impl_decomposition, synthesize
 
 # ============================================================================
 # Main experiment
@@ -32,6 +33,32 @@ from .specs import NAN, SPECS, oracle_duplicate
 
 def holes_str(holes: dict) -> str:
     return ", ".join(f"{k}={v}" for k, v in holes.items())
+
+
+def tensor_report(library: list[Impl]) -> None:
+    """Every library table (U, V, W) against the Brent equations of its block
+    product: non-decoys hold, decoys fail. Then Z3 re-derives a scheme at each
+    non-decoy's rank: matmul_strassen's 7 for the 2 x 2 product."""
+    print("\n  Tensor decompositions (Brent equations of the block product):")
+    for impl in library:
+        d = impl_decomposition(impl.src)
+        if d is None:
+            continue
+        target = block_tensor(d)
+        if target is None:
+            continue
+        ok = holds(target, d)
+        print(f"    {impl.name}: rank {d.rank}, {'holds' if ok else 'FAILS'}")
+        check(
+            ok != impl.decoy,
+            f"{impl.name}: Brent equations should {'fail' if impl.decoy else 'hold'}",
+        )
+        if impl.decoy:
+            continue
+        found = synthesize(target, d.rank)
+        print(f"    Z3 at rank {d.rank} over {{-1, 0, 1}}: {found.status.value}")
+        # a timeout or a missing z3 is no failure; "none exists" would contradict the table
+        check(found.status is not Status.UNSAT, f"Z3 should not refute rank {d.rank}")
 
 
 def run_demo(argv: list[str]) -> int:
@@ -306,6 +333,7 @@ def run_demo(argv: list[str]) -> int:
         f"CEGIS should still solve the specs the sketches were measured to cover "
         f"(tools/cegis_bench.py); missing: {missing}",
     )
+    tensor_report(library)
 
     # ------------------------------------------------------------------ 6
     section(f"6. Semantic convergence under mutation ({n_mutants} mutants per program)")

@@ -14,6 +14,7 @@ wrong rewrites (decoys). Everything else derives from those two files:
 | `SKETCHES` | `src/quadfix/cegis.py` | program skeletons CEGIS fills; only for problems the grammar can express. `tools/sketcher.py IMPL` drafts one from an impl. |
 | `PROBES` | `src/quadfix/signatures.py` | behavioural signatures, one probe set per arity. |
 | `ProofDomain` | `src/quadfix/specs.py` | the input space `--prove` ranges over (wired in `proof.py`). |
+| tensor tables | `U`, `V`, `W` literals in an `[[impl]]` `src` | a block recursion's rank-r decomposition; `tensor.py` checks its Brent equations (tests, demo), `with_decomposition` splices a Z3-found one in. |
 | TLA+ models | `formal/tla/<Problem>.tla` | the replacement as a state machine, plus a `<Problem>_decoy.cfg`. |
 | rows to update | `README.md`, `CHANGELOG.md`, `formal/README.md` | problem table, decoy list, model table, status claim. |
 | hand-derived cases | `tests/test_regression_library.py` (`HAND`) | a `(spec, args, expected)` triple per spec, derived independently of the oracle; `by_hand()` lists the few specs still exempt. |
