@@ -498,6 +498,7 @@ HAND = [
     ("collatz_longest", (10,), 9),  # Euler 14 example: 20 terms
     ("square_digit_chain_count", (10,), 7),  # 2..9 but 7
     ("digit_count_upto", (13, 1), 6),  # Euler 156: 1, 10, 11, 11, 12, 13
+    ("next_poly_terms", ([1, 8, 27, 64],), [1, 15, 58, 125]),  # Euler 101: OP(k, k + 1) for n^3
 ]
 
 

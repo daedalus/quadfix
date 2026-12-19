@@ -21127,3 +21127,99 @@ def dcu_exclusive_decoy(n, d):
         total += str(k).count(str(d))
     return total
 '''
+
+# Euler 101's fit per prefix: Lagrange in exact Fractions, k^2 terms for prefix
+# k, O(n^3) in total.
+[[impl]]
+name = "npt_lagrange"
+spec = "next_poly_terms"
+decoy = false
+src = '''
+def npt_lagrange(ys):
+    from fractions import Fraction
+    out = []
+    for k in range(1, len(ys) + 1):
+        v = Fraction(0)
+        for i in range(1, k + 1):
+            term = Fraction(ys[i - 1])
+            for j in range(1, k + 1):
+                if j != i:
+                    term *= Fraction(k + 1 - j, i - j)
+            v += term
+        out.append(int(v))
+    return out
+'''
+
+# One difference table kept along ys: diag[j] is the j-th difference ending at the
+# latest value, so a new value updates it in O(k), and P_k(k + 1) is sum(diag)
+# (the next k-th difference is 0). O(n^2) in total. Exact int items only,
+# anything else keeps the fit; empty ys returns at once (the type scan costs more).
+[[impl]]
+name = "npt_differences"
+spec = "next_poly_terms"
+decoy = false
+src = '''
+def npt_differences(ys):
+    if not ys:
+        return []
+    if any(type(y) is not int for y in ys):
+        from fractions import Fraction
+        out = []
+        for k in range(1, len(ys) + 1):
+            v = Fraction(0)
+            for i in range(1, k + 1):
+                term = Fraction(ys[i - 1])
+                for j in range(1, k + 1):
+                    if j != i:
+                        term *= Fraction(k + 1 - j, i - j)
+                v += term
+            out.append(int(v))
+        return out
+    diag = []
+    out = []
+    for y in ys:
+        for j in range(len(diag)):
+            diag[j], y = y, y - diag[j]
+        diag.append(y)
+        out.append(sum(diag))
+    return out
+'''
+
+# Lagrange with float division: 2 * (2^53 + 1) rounds to 2^54 ([0, 2^53 + 1]
+# gives 2^54 for the second term, not 2^54 + 2).
+[[impl]]
+name = "npt_float_decoy"
+spec = "next_poly_terms"
+decoy = true
+src = '''
+def npt_float_decoy(ys):
+    out = []
+    for k in range(1, len(ys) + 1):
+        v = 0
+        for i in range(1, k + 1):
+            term = ys[i - 1]
+            for j in range(1, k + 1):
+                if j != i:
+                    term = term * (k + 1 - j) / (i - j)
+            v += term
+        out.append(v)
+    return out
+'''
+
+# The top difference dropped: prefix k fitted with degree k - 2 ([0, 1] gives
+# [0, 1], not [0, 2]).
+[[impl]]
+name = "npt_lowdegree_decoy"
+spec = "next_poly_terms"
+decoy = true
+src = '''
+def npt_lowdegree_decoy(ys):
+    diag = []
+    out = []
+    for y in ys:
+        for j in range(len(diag)):
+            diag[j], y = y, y - diag[j]
+        diag.append(y)
+        out.append(sum(diag[:-1]) if len(diag) > 1 else diag[0])
+    return out
+'''

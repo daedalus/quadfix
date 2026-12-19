@@ -5721,6 +5721,34 @@ def oracle_digit_count_upto(n, d):
     return sum(str(k).count(str(d)) for k in range(1, n + 1))
 
 
+def oracle_next_poly_terms(ys):
+    # out[k - 1] = P_k(k + 1), P_k the polynomial of degree < k through
+    # (1, ys[0]), ..., (k, ys[k - 1]), each fitted by Lagrange in exact
+    # Fractions: Euler 101's OP(k, k + 1); ([1, 8, 27, 64],) gives [1, 15, 58, 125]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = []
+    for k in range(1, len(ys) + 1):
+        v = Fraction(0)
+        for i in range(1, k + 1):
+            term = Fraction(ys[i - 1])
+            for j in range(1, k + 1):
+                if j != i:
+                    term *= Fraction(k + 1 - j, i - j)
+            v += term
+        out.append(int(v))
+    return out
+
+
+NEXT_POLY_MAX_LEN = 60  # worst-model cap: the fits cost k^2 per prefix, n^3 / 3 lines
+
+
+def next_poly_cases():
+    # every list up to length 4 over four values, then values past a float's 53 bits
+    yield from ((ys,) for ys in lists((-2, 0, 1, 5), 0, 4))
+    yield from (([0, 2**53 + 1],), ([2**60, -(2**60), 3],), ([10**18] * 5,))
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9805,5 +9833,23 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, 1), (n, 0)],
         ProofDomain(nested=True),
         guarded=True,  # the position count assumes exact int n and d
+    ),
+    "next_poly_terms": Spec(
+        "next_poly_terms",
+        1,
+        "for each prefix of ys (ints, the values at x = 1..k), the value at k + 1 of the "
+        "lowest-degree polynomial through it (Euler 101's OP(k, k + 1))",
+        oracle_next_poly_terms,
+        next_poly_cases,
+        lambda rng: (
+            [([rng.randint(-20, 20) for _ in range(rng.randint(0, 12))],) for _ in range(60)]
+            + [
+                ([rng.randint(-(10**20), 10**20) for _ in range(rng.randint(1, 8))],)
+                for _ in range(20)
+            ]
+        ),
+        lambda n, rng: [([rng.randint(-9, 9) for _ in range(min(NEXT_POLY_MAX_LEN, 4 + n // 4))],)],
+        ProofDomain(),
+        guarded=True,  # the difference table assumes exact int items
     ),
 }

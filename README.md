@@ -670,6 +670,7 @@ report gives the largest length that was fully proved.
 | `collatz_longest` | the start below `ub` with the longest Collatz chain, the smallest on a tie; 0 when `ub <= 1` (Euler 14) | a table of chain lengths: walk each start only until it drops below itself (library); O(ub) instead of O(ub log ub), a log factor, decisive at the ranking sizes |
 | `square_digit_chain_count` | how many starts below `limit` reach 89 by repeatedly summing the squares of their digits (Euler 92) | digit DP: count the numbers below `limit` per digit-square sum (at most 81 per digit), then run each sum's chain once; exact ints, 40 or more (library); O(digits² · 810) instead of O(limit) chains |
 | `digit_count_upto` | how often digit `d` is written in 1..`n` (leading zeros not written) | per position p = 10^k: `high * p` from full cycles (zero drops its first), plus `p` or `low + 1` from the current digit; exact ints, `d` in 0..9 (library); O(log n) instead of O(n log n) |
+| `next_poly_terms` | for each prefix of `ys` (the values at x = 1..k), the value at k + 1 of the lowest-degree polynomial through it (Euler 101's OP(k, k + 1)) | one difference table along `ys`: a new value shifts down its diagonal in O(k), the next term is the diagonal's sum; exact ints (library); O(n²) instead of a Lagrange fit per prefix, O(n³) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -917,6 +918,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `collatz_longest`: a value at or above `ub` ends the walk (4 gives 2, not 3); ties keep the later start (20 gives 19, not 18).
 - `square_digit_chain_count`: stops at the first repeated value and tests it, as Euler 74's loop does (3 gives 0, not 1: 2's chain repeats at 4); counts `limit` itself (3 gives 2).
 - `digit_count_upto`: counts zero like any digit, leading zeros included ((1, 0) gives 1, not 0); counts 1..n − 1 ((1, 1) gives 0, not 1).
+- `next_poly_terms`: Lagrange with float division (`[0, 2^53 + 1]` gives 2^54, not 2^54 + 2); drops the top difference (`[0, 1]` gives `[0, 1]`, not `[0, 2]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

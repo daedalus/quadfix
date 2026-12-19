@@ -1630,6 +1630,15 @@ def test_digit_count_upto_proof_reports_unsupported_not_vacuous():
         assert p.status == "unsupported", other
 
 
+def test_next_poly_terms_proof_reports_unsupported_not_vacuous():
+    # the Lagrange fit builds Fractions, which a symbolic int cannot enter: the
+    # replacement and the decoys report unsupported, never proved
+    domain = acl.SPECS["next_poly_terms"].proof_domain
+    for other in ("npt_differences", "npt_float_decoy", "npt_lowdegree_decoy"):
+        p = acl.prove_equivalent(lib("npt_lagrange"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
 @pytest.mark.parametrize(
     "domain",
     [acl.ProofDomain(with_int=True), acl.ProofDomain(), acl.ProofDomain(with_k=True)],
