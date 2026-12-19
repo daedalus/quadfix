@@ -5680,6 +5680,23 @@ def triangle_worst(n, rng):
     return [([[rng.randint(-9, 9) for _ in range(i + 1)] for i in range(n_rows)],)]
 
 
+def oracle_collatz_longest(ub):
+    # the start 1 <= s < ub whose Collatz chain (s down to 1, both counted) has
+    # the most terms, the smallest such s on a tie; 0 when ub <= 1. (10,) gives
+    # 9: 20 terms; (20,) gives 18, tied with 19 at 21 terms
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    best, best_terms = 0, 0
+    for s in range(1, ub):
+        x, terms = s, 1
+        while x != 1:
+            x = x // 2 if x % 2 == 0 else 3 * x + 1
+            terms += 1
+        if terms > best_terms:
+            best, best_terms = s, terms
+    return best
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9732,5 +9749,15 @@ SPECS: dict[str, Spec] = {
         triangle_worst,
         # a triangle is a list of lists: no integer domain reaches it
         ProofDomain(nested=True),
+    ),
+    "collatz_longest": Spec(
+        "collatz_longest",
+        1,
+        "the start below ub with the longest Collatz chain, the smallest on a tie (0 when ub <= 1)",
+        oracle_collatz_longest,
+        lambda: ((ub,) for ub in range(-2, 130)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(100)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

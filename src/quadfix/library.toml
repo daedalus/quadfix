@@ -20841,3 +20841,95 @@ src = '''
 def tri_rowmax_decoy(rows):
     return sum(max(row) for row in rows)
 '''
+
+# ---- collatz longest -------------------------------------------------------
+# Every chain from scratch (Euler 14 as written): the chain of s costs its own
+# length, ~ log s steps, so O(ub log ub) lines.
+[[impl]]
+name = "collatz_scan"
+spec = "collatz_longest"
+decoy = false
+src = '''
+def collatz_scan(ub):
+    best, best_terms = 0, 0
+    for s in range(1, ub):
+        x, terms = s, 1
+        while x != 1:
+            x = x // 2 if x % 2 == 0 else 3 * x + 1
+            terms += 1
+        if terms > best_terms:
+            best, best_terms = s, terms
+    return best
+'''
+
+# A table of chain lengths below ub: walk s only until it drops below s, whose
+# length is already known (a few steps on average), so O(ub) lines and memory.
+[[impl]]
+name = "collatz_table"
+spec = "collatz_longest"
+decoy = false
+src = '''
+def collatz_table(ub):
+    # below 5 the answer is ub - 1 (1, 2 and 3 have 1, 2 and 8 terms): no table,
+    # which costs more than those chains
+    if ub <= 4:
+        return ub - 1 if ub > 1 else 0
+    terms = [0] * ub
+    terms[1] = 1
+    best, best_terms = 1, 1
+    for s in range(2, ub):
+        x, steps = s, 0
+        while x >= s:
+            x = x // 2 if x % 2 == 0 else 3 * x + 1
+            steps += 1
+        t = steps + terms[x]
+        terms[s] = t
+        if t > best_terms:
+            best, best_terms = s, t
+    return best
+'''
+
+# The table caps the walk: a value at or above ub ends it as if it were 1
+# (4 gives 2, not 3: 3 -> 10 leaves the table after one step).
+[[impl]]
+name = "collatz_cap_decoy"
+spec = "collatz_longest"
+decoy = true
+src = '''
+def collatz_cap_decoy(ub):
+    if ub <= 1:
+        return 0
+    terms = [0] * ub
+    terms[1] = 1
+    best, best_terms = 1, 1
+    for s in range(2, ub):
+        x, steps = s, 0
+        while x >= s:
+            x = x // 2 if x % 2 == 0 else 3 * x + 1
+            steps += 1
+            if x >= ub:
+                break
+        t = steps + (terms[x] if x < ub else 0)
+        terms[s] = t
+        if t > best_terms:
+            best, best_terms = s, t
+    return best
+'''
+
+# Ties go to the larger start (20 gives 19, not 18: both have 21 terms).
+[[impl]]
+name = "collatz_lasttie_decoy"
+spec = "collatz_longest"
+decoy = true
+src = '''
+def collatz_lasttie_decoy(ub):
+    best, best_terms = 0, 0
+    for s in range(1, ub):
+        x, terms = s, 1
+        while x != 1:
+            x = x // 2 if x % 2 == 0 else 3 * x + 1
+            terms += 1
+        if terms >= best_terms:
+            best, best_terms = s, terms
+    return best
+'''

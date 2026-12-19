@@ -245,6 +245,7 @@ SPEC_MECHANISM = {
     "is_permutation": INDEXED_STATE,
     "permutation_parity": INDEXED_STATE,
     "triangle_max_path": INDEXED_STATE,
+    "collatz_longest": INDEXED_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

@@ -1598,3 +1598,13 @@ def test_triangle_max_path_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("tri_recursive"), lib("tri_greedy_decoy"), domain, 3)
     assert p.status == "unsupported"
+
+
+def test_collatz_longest_proof_reports_unsupported_not_vacuous():
+    # every chain is an unbounded while loop: the bounded prover cannot unroll it,
+    # so the replacement and the decoys report unsupported, never proved
+    domain = acl.SPECS["collatz_longest"].proof_domain
+    assert domain.with_int
+    for other in ("collatz_table", "collatz_cap_decoy", "collatz_lasttie_decoy"):
+        p = acl.prove_equivalent(lib("collatz_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
