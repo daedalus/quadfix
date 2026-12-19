@@ -21046,3 +21046,84 @@ def sdc_inclusive_decoy(limit):
             count += 1
     return count
 '''
+
+# ---- digit count up to n -------------------------------------------------
+# A string per number (Euler 156 as written): O(n log n).
+[[impl]]
+name = "dcu_scan"
+spec = "digit_count_upto"
+decoy = false
+src = '''
+def dcu_scan(n, d):
+    total = 0
+    for k in range(1, n + 1):
+        total += str(k).count(str(d))
+    return total
+'''
+
+# One step per digit position p = 10^k: with high = n // (10p), cur = n // p % 10
+# and low = n % p, d appears high * p times there from full cycles, plus p if
+# cur > d, plus low + 1 if cur == d. Zero cannot lead, so its first cycle is
+# dropped (high - 1) and positions above n's top digit add nothing. O(log n).
+# Exact int n and a digit 0..9 only, anything else keeps the scan.
+[[impl]]
+name = "dcu_positions"
+spec = "digit_count_upto"
+decoy = false
+src = '''
+def dcu_positions(n, d):
+    if type(n) is not int or type(d) is not int or not 0 <= d <= 9:
+        total = 0
+        for k in range(1, n + 1):
+            total += str(k).count(str(d))
+        return total
+    total = 0
+    p = 1
+    while p <= n:
+        high, cur, low = n // (p * 10), n // p % 10, n % p
+        if d:
+            total += high * p
+        elif high:
+            total += (high - 1) * p
+        else:
+            break
+        if cur > d:
+            total += p
+        elif cur == d:
+            total += low + 1
+        p *= 10
+    return total
+'''
+
+# Zero counted like any other digit: leading zeros included (1, 0 gives 1, not 0).
+[[impl]]
+name = "dcu_leadingzero_decoy"
+spec = "digit_count_upto"
+decoy = true
+src = '''
+def dcu_leadingzero_decoy(n, d):
+    total = 0
+    p = 1
+    while p <= n:
+        high, cur, low = n // (p * 10), n // p % 10, n % p
+        total += high * p
+        if cur > d:
+            total += p
+        elif cur == d:
+            total += low + 1
+        p *= 10
+    return total
+'''
+
+# 1..n - 1: n itself left out (1, 1 gives 0, not 1).
+[[impl]]
+name = "dcu_exclusive_decoy"
+spec = "digit_count_upto"
+decoy = true
+src = '''
+def dcu_exclusive_decoy(n, d):
+    total = 0
+    for k in range(1, n):
+        total += str(k).count(str(d))
+    return total
+'''

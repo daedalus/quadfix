@@ -1620,6 +1620,16 @@ def test_square_digit_chain_count_proof_reports_unsupported_not_vacuous():
         assert p.status == "unsupported", other
 
 
+def test_digit_count_upto_proof_reports_unsupported_not_vacuous():
+    # two integer arguments: no symbolic domain fills them, so the replacement and the
+    # decoys report unsupported, never proved
+    domain = acl.SPECS["digit_count_upto"].proof_domain
+    assert domain.nested
+    for other in ("dcu_positions", "dcu_leadingzero_decoy", "dcu_exclusive_decoy"):
+        p = acl.prove_equivalent(lib("dcu_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
 @pytest.mark.parametrize(
     "domain",
     [acl.ProofDomain(with_int=True), acl.ProofDomain(), acl.ProofDomain(with_k=True)],

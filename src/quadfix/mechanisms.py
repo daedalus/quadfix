@@ -247,6 +247,7 @@ SPEC_MECHANISM = {
     "triangle_max_path": INDEXED_STATE,
     "collatz_longest": INDEXED_STATE,
     "square_digit_chain_count": INDEXED_STATE,
+    "digit_count_upto": ALGEBRAIC_IDENTITY,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

@@ -497,6 +497,7 @@ HAND = [
     ("triangle_max_path", ([[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]],), 23),  # Euler 18 example
     ("collatz_longest", (10,), 9),  # Euler 14 example: 20 terms
     ("square_digit_chain_count", (10,), 7),  # 2..9 but 7
+    ("digit_count_upto", (13, 1), 6),  # Euler 156: 1, 10, 11, 11, 12, 13
 ]
 
 

@@ -5712,6 +5712,15 @@ def oracle_square_digit_chain_count(limit):
     return count
 
 
+def oracle_digit_count_upto(n, d):
+    # how many times the digit d (0..9) is written in 1, 2, ..., n, no leading
+    # zeros; 0 when n < 1. Euler 156's f(n, d): (13, 1) gives 6 (1, 10, 11
+    # twice, 12, 13)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(str(k).count(str(d)) for k in range(1, n + 1))
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9785,5 +9794,16 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         guarded=True,  # the DP reads str(limit)'s digits: exact ints only
+    ),
+    "digit_count_upto": Spec(
+        "digit_count_upto",
+        2,
+        "how many times the digit d (0..9) is written in 1..n (Euler 156's f(n, d))",
+        oracle_digit_count_upto,
+        lambda: ((n, d) for n in range(-2, 260) for d in range(10)),
+        lambda rng: [(rng.randint(0, 5000), rng.randint(0, 9)) for _ in range(60)],
+        lambda n, rng: [(n, 1), (n, 0)],
+        ProofDomain(nested=True),
+        guarded=True,  # the position count assumes exact int n and d
     ),
 }
