@@ -1449,3 +1449,11 @@ def test_count_larger_perms_proof_reports_unsupported_not_vacuous():
     assert domain.with_int
     p = acl.prove_equivalent(lib("clp_scan"), lib("clp_multiset_rank"), domain, 4)
     assert p.status == "unsupported"
+
+
+def test_restricted_strings_count_proof_reports_unsupported_not_vacuous():
+    # a symbolic repeat count: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["restricted_strings_count"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("rs_enumerate"), lib("rs_state_dp"), domain, 4)
+    assert p.status == "unsupported"

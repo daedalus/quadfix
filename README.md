@@ -638,6 +638,7 @@ report gives the largest length that was fully proved.
 | `max_bipartite_matching` | largest number of left nodes matched to distinct right neighbours | Kuhn's augmenting paths (library); polynomial instead of the exhaustive search |
 | `nth_permutation` | the `n`-th (0-based) permutation of `items` in `itertools.permutations` order (by position), `None` outside `[0, k!)` (Euler 24) | the factorial number system: each digit of `n` picks the next position from the pool, exact int `n` (library); O(k²) instead of walking `n` permutations |
 | `count_larger_perms` | how many distinct integers from rearranging the digits of `n >= 0` exceed `n` (Euler 862) | multiset ranking: each larger available digit at a position leaves `rest! / prod(count!)` larger arrangements, exact int (library); O(k · 10²) instead of O(k!) |
+| `restricted_strings_count` | attendance strings of length `days` over O, A, L with at most one L and no AAA (Euler 191) | six states (lates used, trailing absences), one step a day (library); O(days) instead of O(3^days) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -866,6 +867,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `max_bipartite_matching`: greedy first free neighbour, no rerouting (`[[0, 1], [0]]` gives 1, not 2); every left node with a neighbour counted, collisions ignored (`[[0], [0]]` gives 2, not 1).
 - `nth_permutation`: a 1-based index (`[], 0` gives `None`, not `()`); the pool sorted by value first, as Euler 24 sorts its digits (`[1, 0], 0` gives `(0, 1)`, not `(1, 0)`).
 - `count_larger_perms`: `>=` counts `n` itself (0 gives 1, not 0); no dedupe, positions instead of integers (101 gives 2, not 1: 110 counted twice).
+- `restricted_strings_count`: the absence run off by one, AAA allowed (3 gives 20, not 19); two lates allowed (2 gives 9, not 8).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

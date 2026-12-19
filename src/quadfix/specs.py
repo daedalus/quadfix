@@ -5141,6 +5141,24 @@ def count_larger_perms_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(int("12345678"[:k]),), (int("11223344"[:k]),)]
 
 
+def oracle_restricted_strings_count(days):
+    # attendance records of length days over O (on time), A (absent), L
+    # (late) with at most one L and never three A in a row, grown one day
+    # at a time from the definition; (4,) gives 43 (Euler 191)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    def grow(left, lates, run):
+        if lates > 1 or run > 2:
+            return 0
+        if left == 0:
+            return 1
+        return (
+            grow(left - 1, lates, 0) + grow(left - 1, lates, run + 1) + grow(left - 1, lates + 1, 0)
+        )
+
+    return grow(days, 0, 0)
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8918,6 +8936,19 @@ SPECS: dict[str, Spec] = {
         lambda: ((n,) for n in range(0, 2200)),
         lambda rng: [(rng.randint(0, 10 ** rng.randint(1, 6)),) for _ in range(200)],
         count_larger_perms_worst,
+        ProofDomain(with_int=True),
+    ),
+    "restricted_strings_count": Spec(
+        "restricted_strings_count",
+        1,
+        "attendance strings of length days over O, A, L with at most one L and no AAA",
+        oracle_restricted_strings_count,
+        # days <= 8: a scan of 3^8 strings stays inside identify's line budget
+        lambda: ((days,) for days in range(9)),
+        lambda rng: [(rng.randint(0, 8),) for _ in range(30)],
+        # days = min(10, 1 + n // 80): the scan reads 3^days strings, capped
+        # inside the line budget
+        lambda n, rng: [(min(10, 1 + n // 80),)],
         ProofDomain(with_int=True),
     ),
 }

@@ -19324,3 +19324,80 @@ def clp_positional_decoy(n):
             count += 1
     return count
 '''
+
+# ---- restricted attendance strings ------------------------------------
+# Every string over O, A, L tested: O(3^days * days).
+[[impl]]
+name = "rs_enumerate"
+spec = "restricted_strings_count"
+decoy = false
+src = '''
+def rs_enumerate(days):
+    from itertools import product
+
+    count = 0
+    for t in product("OAL", repeat=days):
+        s = "".join(t)
+        if s.count("L") < 2 and "AAA" not in s:
+            count += 1
+    return count
+'''
+
+# Six states (lates used 0/1, trailing absences 0..2), one step a day:
+# O(days).
+[[impl]]
+name = "rs_state_dp"
+spec = "restricted_strings_count"
+decoy = false
+src = '''
+def rs_state_dp(days):
+    if days < 0:
+        raise ValueError("repeat argument cannot be negative")  # as product does
+    ways = [[1, 0, 0], [0, 0, 0]]  # ways[lates][trailing absences]
+    for _ in range(days):
+        nxt = [[0, 0, 0], [0, 0, 0]]
+        for lates in (0, 1):
+            row = ways[lates]
+            total = row[0] + row[1] + row[2]
+            nxt[lates][0] += total  # on time ends any run of absences
+            nxt[lates][1] += row[0]  # first absence
+            nxt[lates][2] += row[1]  # second absence in a row
+            if lates == 0:
+                nxt[1][0] += total  # the one late
+        ways = nxt
+    return sum(ways[0]) + sum(ways[1])
+'''
+
+# The absence run off by one: AAA allowed, AAAA forbidden (3 gives 20, not 19).
+[[impl]]
+name = "rs_run_offbyone_decoy"
+spec = "restricted_strings_count"
+decoy = true
+src = '''
+def rs_run_offbyone_decoy(days):
+    from itertools import product
+
+    count = 0
+    for t in product("OAL", repeat=days):
+        s = "".join(t)
+        if s.count("L") < 2 and "AAAA" not in s:
+            count += 1
+    return count
+'''
+
+# Two lates allowed (2 gives 9, not 8: LL counted).
+[[impl]]
+name = "rs_twolate_decoy"
+spec = "restricted_strings_count"
+decoy = true
+src = '''
+def rs_twolate_decoy(days):
+    from itertools import product
+
+    count = 0
+    for t in product("OAL", repeat=days):
+        s = "".join(t)
+        if s.count("L") < 3 and "AAA" not in s:
+            count += 1
+    return count
+'''
