@@ -498,3 +498,128 @@ def test_selfcheck_fails_on_law_missing_from_report(laws_out, tmp_path):
     r = run("selfcheck.py", "--out", str(tmp_path))
     assert r.returncode != 0
     assert law in r.stdout
+
+
+# -- tensor stage: nonnegative CP and Tucker of the impl cube -------------------
+@pytest.fixture(scope="module")
+def cp():
+    """tools/tree_pipeline/cp.py loaded by path: sys.path stays untouched."""
+    import importlib.util
+
+    np = pytest.importorskip("numpy")
+    spec = importlib.util.spec_from_file_location("tree_pipeline_cp", PIPE / "cp.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module, np
+
+
+def _planted(np, rank, shape=(30, 12, 8), seed=0):
+    # an exact nonnegative rank-`rank` tensor and its factors
+    rng = np.random.default_rng(seed)
+    factors = [rng.random((s, rank)) for s in shape]
+    return np.einsum("ir,jr,kr->ijk", *factors), factors
+
+
+def test_cp_congruence_control(cp):
+    """Control: factors match themselves, also with components permuted."""
+    m, np = cp
+    _, f = _planted(np, 3)
+    assert m.congruence(f, f) == pytest.approx(1.0)
+    assert m.congruence(f, [x[:, ::-1] for x in f]) == pytest.approx(1.0)
+    _, other = _planted(np, 3, seed=1)
+    assert m.congruence(f, other) < 1.0
+
+
+def test_cp_recovers_planted_rank(cp):
+    """Falsification: an exact rank-2 tensor fits at rank 2 and its core is diagonal."""
+    m, np = cp
+    x, planted = _planted(np, 2)
+    f, fit = m.ncp_hals(x, 2, seed=0, iters=500)
+    assert fit > 0.99
+    assert m.corcondia(x, f) > 90
+    assert m.congruence(f, planted) > 0.99
+    assert m.tucker_fit(x, (2, 2, 2)) > 0.99
+
+
+@pytest.mark.parametrize("fill", [0.0, 1.0], ids=["zeros", "all-equal"])
+def test_cp_degenerate_tensor_is_finite(cp, fill):
+    """Adversarial: an all-zero or all-equal tensor gives finite fits, no NaN."""
+    m, np = cp
+    x = np.full((5, 4, 3), fill)
+    f, fit = m.ncp_hals(x, 2, seed=0, iters=50)
+    assert np.isfinite(fit) and np.isfinite(m.corcondia(x, f))
+    assert fit == pytest.approx(1.0, abs=1e-2)
+    assert np.isfinite(m.tucker_fit(x, (1, 1, 1)))
+
+
+def _tensor(features, out, *extra):
+    r = run("tensor.py", "--features", str(features), "--out", str(out), "--iters", "40", *extra)
+    assert r.returncode == 0, r.stderr
+    return _strict_json(out / "tensor.json")
+
+
+@pytest.fixture(scope="module")
+def tensor_out(out, tmp_path_factory):
+    """The stage outputs plus tensor.json on every 8th impl (fits the per-test timeout)."""
+    d = tmp_path_factory.mktemp("tensor")
+    for name in ("analysis.json", "report.md"):
+        (d / name).write_text((out / name).read_text())
+    feat = json.loads((out / "features.json").read_text())
+    feat["rows"] = [r for r in feat["rows"] if "cls" in r][::8]
+    (d / "features.json").write_text(json.dumps(feat))
+    _tensor(d / "features.json", d)
+    (d / "features.json").write_text((out / "features.json").read_text())
+    r = run("report.py", "--out", str(d))
+    assert r.returncode == 0, r.stderr
+    return d
+
+
+def test_tensor_reports_every_encoding(tensor_out):
+    t = _strict_json(tensor_out / "tensor.json")
+    assert set(t["encodings"]) == {"transition", "depth"}
+    for name, enc in t["encodings"].items():
+        assert enc["shape"][0] == t["n_impls"], name
+        ranks = enc["ranks"]
+        assert ranks["1"]["corcondia"] >= 99, name  # a rank-1 core is trivially consistent
+        assert all(0.0 <= r["fit"] <= 1.0 and 0.0 <= r["acc"] <= 1.0 for r in ranks.values())
+        assert str(enc["chosen_rank"]) in ranks, name
+        assert 0.0 <= enc["stability"] <= 1.0 + 1e-9, name
+        assert enc["tucker_fit"] >= enc["chosen_fit"] - 1e-3, name  # Tucker contains CP
+        assert len(enc["components"]) == enc["chosen_rank"], name
+
+
+def test_report_shows_tensor_section(tensor_out):
+    t = json.loads((tensor_out / "tensor.json").read_text())
+    report = (tensor_out / "report.md").read_text()
+    assert "## 11. Tensor decomposition" in report
+    for name, enc in t["encodings"].items():
+        assert f"| {name} | {enc['chosen_rank']} |" in report
+
+
+def test_report_without_tensor_says_not_run(out):
+    """Adversarial: no tensor.json renders the section as not run, it does not crash."""
+    assert "tensor decomposition not run" in (out / "report.md").read_text()
+
+
+def test_selfcheck_passes_with_tensor(tensor_out):
+    """Control: the gate accepts the untouched tensor.json."""
+    r = run("selfcheck.py", "--out", str(tensor_out))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda t: t["encodings"]["depth"]["ranks"]["1"].update(fit=1.5),
+        lambda t: t["encodings"]["depth"].update(chosen_rank=99),
+    ],
+    ids=["fit-above-1", "chosen-rank-unswept"],
+)
+def test_selfcheck_fails_on_corrupted_tensor(tensor_out, tmp_path, edit):
+    """Falsification: an impossible fit or an unswept chosen rank trips the gate."""
+    for f in tensor_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    t = json.loads((tmp_path / "tensor.json").read_text())
+    edit(t)
+    (tmp_path / "tensor.json").write_text(json.dumps(t))
+    assert run("selfcheck.py", "--out", str(tmp_path)).returncode != 0

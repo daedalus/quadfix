@@ -1,4 +1,4 @@
-"""The impl cube shared by spectral.py and rref.py: one matrix per [[impl]].
+"""The impl cube shared by spectral.py, rref.py and tensor.py: one matrix per [[impl]].
 
   transition  parent node type x child node type counts
   depth       node type x enclosing-loop depth counts (0..3, 4 = deeper)
@@ -79,3 +79,20 @@ class Cube:
         cls = self.column("cls")
         labelled = np.isin(cls, list(SLOW | FAST)) & ~self.column("decoy").astype(bool)
         return labelled, np.isin(cls, list(SLOW))[labelled]
+
+
+def unit_log(cube):
+    """log1p, then each impl's matrix scaled to unit norm: size removed."""
+    cube = np.log1p(cube)
+    return cube / np.linalg.norm(cube.reshape(len(cube), -1), axis=1)[:, None, None]
+
+
+def loo_centroid(z, y):
+    """Leave-one-out nearest-centroid accuracy of boolean labels y."""
+    ok = 0
+    for i in range(len(y)):
+        keep = np.arange(len(y)) != i
+        to_true = np.linalg.norm(z[i] - z[keep & y].mean(0))
+        to_false = np.linalg.norm(z[i] - z[keep & ~y].mean(0))
+        ok += (to_true < to_false) == y[i]
+    return ok / len(y)

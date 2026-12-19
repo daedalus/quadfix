@@ -31,7 +31,7 @@ test = [
     "pytest-cov",
     "pytest-timeout",
     "z3-solver>=4.12",
-    "numpy",  # tools/tree_pipeline/{cube,spectral,rref}.py
+    "numpy",  # tools/tree_pipeline/{cube,cp,spectral,rref,tensor}.py
 ]
 lint = [
     "ruff",
