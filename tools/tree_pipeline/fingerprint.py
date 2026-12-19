@@ -20,6 +20,7 @@ Usage:
 """
 
 import argparse
+import builtins
 import difflib
 import io
 import json
@@ -100,7 +101,7 @@ def kind(x: dict, y: dict) -> str:
 
 
 # --- independent check: masked-token similarity -------------------------------
-BUILTIN_NAMES = set(dir(__builtins__)) | set(keyword.kwlist)
+BUILTIN_NAMES = set(dir(builtins)) | set(keyword.kwlist)
 
 
 def masked_tokens(src: str) -> list:
