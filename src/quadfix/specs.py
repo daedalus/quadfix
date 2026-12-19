@@ -9303,6 +9303,7 @@ SPECS: dict[str, Spec] = {
         nth_permutation_cases,
         nth_permutation_worst,
         ProofDomain(with_k=True),
+        guarded=True,
     ),
     "count_larger_perms": Spec(
         "count_larger_perms",
@@ -9313,6 +9314,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 10 ** rng.randint(1, 6)),) for _ in range(200)],
         count_larger_perms_worst,
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "restricted_strings_count": Spec(
         "restricted_strings_count",
