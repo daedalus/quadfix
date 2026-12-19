@@ -507,6 +507,7 @@ HAND = [
     ("next_poly_terms", ([1, 8, 27, 64],), [1, 15, 58, 125]),  # Euler 101: OP(k, k + 1) for n^3
     ("cube_roots_of_unity_count", (91,), 9),  # Euler 272: C(91) = 8, plus x = 1
     ("farey_count_between", (8,), 3),  # Euler 73: 3/8, 2/5, 3/7
+    ("banded_solve", ([[2, 1], [1, 2]], [3, 3]), [1.0, 1.0]),
 ]
 
 

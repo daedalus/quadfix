@@ -52,6 +52,7 @@ class ProofDomain:
 class ItemOrder(Enum):
     EXACT_INT = "exact int"  # the guard admits exact int/bool items only
     TOTAL = "total order"  # also NaN-free floats beside ints, or str alone: `<` is total
+    ANY = "any"  # every item: the rewrite agreed on widened items; only scalar floors are guarded
 
 
 class Spec:
@@ -348,6 +349,26 @@ def widened_shapes(spec) -> dict[int, set[ArgShape]]:
             if shape is not None:
                 out.setdefault(i, set()).add(shape)
     return out
+
+
+def scalar_floors(spec) -> dict[int, int]:
+    """Argument position -> the smallest value the spec's cases verify there, for
+    SCALAR arguments never verified below zero (sizes, counts): window verifies
+    k >= 1 only, so {1: 1}. Below the floor a user's original may do anything
+    (max() of an empty slice raises, a negative slice sums), so the guard runs
+    the original body there. Scalars verified below zero get no floor."""
+    # quadfix false positive: reports O(n*spec), but the outer loop is over the
+    # spec's argument positions (a few): one pass over the cases per scalar.
+    ex, rd = spec.cases()
+    every = [args for args, _ in ex] + [args for args, _ in rd]
+    floors = {}
+    for i, shapes_ in widened_shapes(spec).items():
+        if ArgShape.SCALAR not in shapes_:
+            continue
+        low = min(args[i] for args in every if i < len(args) and type(args[i]) is int)
+        if low >= 0:
+            floors[i] = low
+    return floors
 
 
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
@@ -5845,6 +5866,88 @@ def oracle_farey_count_between(limit):
     )
 
 
+BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
+BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
+
+
+def oracle_banded_solve(a, d):
+    # x of A x = d as dense Gaussian elimination without pivoting computes it in
+    # floats: the float result depends on the operation order, so the order is
+    # part of the definition; a banded A leaves most steps eliminating zeros:
+    # ([[2, 1], [1, 2]], [3, 3]) gives [1.0, 1.0]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(a)
+    m = [list(row) for row in a]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, n):
+            f = m[k][i] / m[i][i]
+            for j in range(i, n):
+                m[k][j] -= f * m[i][j]
+            r[k] -= f * r[i]
+    x: list[float] = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, n):
+            s -= m[i][j] * x[j]
+        x[i] = s / m[i][i]
+    return x
+
+
+def band_matrix(n, lo, hi, side, diag, rng):
+    """An n x n matrix with lo bands below and hi above the diagonal."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    a = [[rng.choice(side) if -lo <= j - i <= hi else 0 for j in range(n)] for i in range(n)]
+    for i in range(n):
+        a[i][i] = rng.choice(diag)
+    return a
+
+
+def banded_solve_exhaustive():
+    # every system up to 2 x 2 the oracle solves (no zero pivot)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [([], [])]
+    cases += [([[a]], [b]) for a in (-1, 2, 3) for b in (-1, 0, 2)]
+    rhs = list(itertools.product((-1, 0, 2), repeat=2))
+    for a in square_matrices((-1, 0, 1, 2), 2):
+        if a[0][0] and a[1][1] - a[1][0] / a[0][0] * a[0][1]:
+            cases += [(a, list(b)) for b in rhs]
+    return cases
+
+
+def banded_solve_cases(rng: random.Random) -> list[tuple]:
+    # diagonally dominant float band systems (off-diagonal cells within 1, at most
+    # 6 a row, below |diagonal| >= 7) up to 6 x 6, and some from the band path's
+    # cutoff: values such as 0.1 are inexact in binary, so a reordered rewrite
+    # rounds differently
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    side = (-1, 0, 1, 0.1, 0.3, -0.7)
+    diag = (7, 8, 9.5, -7.3)
+    cases = []
+    for k in range(150):
+        n = rng.randint(*BAND_PATH_ROWS) if k % 5 == 0 else rng.randint(0, 6)
+        lo, hi = rng.randint(0, 3), rng.randint(0, 3)
+        a = band_matrix(n, lo, hi, side, diag, rng)
+        cases.append((a, [rng.choice((*side, 2.5, 1000)) for _ in range(n)]))
+    return cases
+
+
+def banded_solve_worst(n: int, rng: random.Random) -> list[tuple]:
+    # n cells of the dense matrix: dimension sqrt(n), a few bands, diagonally dominant
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    m = math.isqrt(n)
+    w = BAND_WORST_WIDTH
+    a = [[rng.uniform(-1, 1) if abs(j - i) <= w else 0 for j in range(m)] for i in range(m)]
+    for i in range(m):
+        a[i][i] = rng.uniform(2 * w + 1, 2 * w + 2)
+    return [(a, [rng.uniform(-1, 1) for _ in range(m)])]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9982,5 +10085,17 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         guarded=True,  # the sieve assumes an exact int limit
+    ),
+    "banded_solve": Spec(
+        "banded_solve",
+        2,
+        "x of A x = d as dense float Gaussian elimination without pivoting (A often banded)",
+        oracle_banded_solve,
+        banded_solve_exhaustive,
+        banded_solve_cases,
+        banded_solve_worst,
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        guarded=True,
     ),
 }

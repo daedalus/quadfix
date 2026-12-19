@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import random
 import re
+from fractions import Fraction
 
 import quadfix.acl as acl
 from quadfix.cegis import SKETCHES, cegis
@@ -675,3 +677,94 @@ def test_set_all_does_not_solve_list_membership_specs():
     for spec in ("filter_in", "filter_notin", "unique_intersection", "duplicate"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "set_all" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- the elimination family (eliminate, thomas, band_sweep) ------------------
+ELIMINATION_SPECS = {
+    # spec: (sketch, holes of its correct filling), derived from the definitions:
+    # det flips sign per row swap and a zero pivot needs a swap; x[i] = M[i][n] /
+    # M[i][i] after Gauss-Jordan; the dense float order m = a / p; the lower band
+    # bounds the rows, the upper the columns
+    "determinant": ("eliminate", dict(pivot="search", out="sign * det")),
+    "linear_solve": ("eliminate", dict(pivot="search", out="solve")),
+    "tridiagonal_solve": ("thomas", dict(order="dense", pivot="p[i]")),
+    "banded_solve": ("band_sweep", dict(rows="p", cols="q")),
+}
+# wrong holes per spec: each the shape of a library decoy or a near miss
+ELIMINATION_WRONG = {
+    "determinant": (dict(pivot="first"), dict(out="det")),  # det_noswap_sign_decoy
+    "linear_solve": (dict(pivot="first"),),  # solve_zero_pivot_decoy
+    "tridiagonal_solve": (dict(order="textbook"), dict(pivot="b[i]")),  # tri_textbook_decoy
+    "banded_solve": (dict(cols="p"), dict(rows="q")),  # band_lower_width_decoy
+}
+
+
+def test_elimination_sketches_solve_their_specs():
+    # guarded specs: the library forms stay the replacements
+    for spec, (sketch, holes) in ELIMINATION_SPECS.items():
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        found = [s.holes for s in result.solutions if s.sketch == sketch]
+        assert found == [holes], spec
+        _src, origin = acl.replacement_for(spec)
+        assert origin.startswith("library "), spec
+
+
+def test_elimination_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23) with the control first (Rule 19)
+    for spec, (sketch, holes) in ELIMINATION_SPECS.items():
+        assert acl.SPECS[spec].verify(_filled(sketch, **holes))[0] is None, spec
+        for wrong in ELIMINATION_WRONG[spec]:
+            bad = _filled(sketch, **dict(holes, **wrong))
+            assert acl.SPECS[spec].verify(bad)[0] is not None, (spec, wrong)
+
+
+def test_elimination_edge_cases():
+    det = _filled("eliminate", **ELIMINATION_SPECS["determinant"][1])
+    solve = _filled("eliminate", **ELIMINATION_SPECS["linear_solve"][1])
+    thomas = _filled("thomas", **ELIMINATION_SPECS["tridiagonal_solve"][1])
+    band = _filled("band_sweep", **ELIMINATION_SPECS["banded_solve"][1])
+    assert (
+        det([]) == 1 and solve([], []) == [] and thomas([], [], [], []) == [] and band([], []) == []
+    )
+    assert det([[-3]]) == -3 and solve([[2]], [3]) == [Fraction(3, 2)]  # length 1
+    assert det([[0, 1], [1, 0]]) == -1  # a zero pivot: one swap
+    assert det([[1, 1], [1, 1]]) == 0 and solve([[1, 1], [1, 1]], [1, 2]) is None  # all equal
+    assert det([[True, False], [False, True]]) == 1  # 1 == True
+    assert thomas([0, 1], [2, 2], [1, 0], [3, 3]) == [1.0, 1.0]
+    assert band([[1, 1], [0, 1]], [0, 1]) == [-1.0, 1.0]  # the decoy's counterexample
+    assert band([[-2, 1], [1, -2]], [-1, -1]) == [1.0, 1.0]  # negative values
+
+
+def test_elimination_sketches_match_oracles_on_seeded_inputs():
+    # adversarial: seeded systems beyond the spec cases, against the oracles
+    # (Leibniz, Cramer, dense elimination: derived independently, Rule 27)
+    rng = random.Random(29)
+    det = _filled("eliminate", **ELIMINATION_SPECS["determinant"][1])
+    solve = _filled("eliminate", **ELIMINATION_SPECS["linear_solve"][1])
+    thomas = _filled("thomas", **ELIMINATION_SPECS["tridiagonal_solve"][1])
+    band = _filled("band_sweep", **ELIMINATION_SPECS["banded_solve"][1])
+    for _ in range(60):
+        n = rng.randint(0, 5)
+        a = [[rng.choice((-2, -1, 0, 0, 1, 3)) for _ in range(n)] for _ in range(n)]
+        b = [rng.randint(-3, 3) for _ in range(n)]
+        assert det(a) == acl.SPECS["determinant"].oracle(a)
+        assert solve(a, b) == acl.SPECS["linear_solve"].oracle(a, b)
+    for _ in range(60):
+        n = rng.randint(0, 9)
+        lo, up, d = ([rng.uniform(-1, 1) for _ in range(n)] for _ in range(3))
+        diag = [rng.uniform(3, 4) for _ in range(n)]
+        assert thomas(lo, diag, up, d) == acl.SPECS["tridiagonal_solve"].oracle(lo, diag, up, d)
+        A = [
+            [up[i] if j == i + 1 else lo[i] if j == i - 1 else 0 for j in range(n)]
+            for i in range(n)
+        ]
+        for i in range(n):
+            A[i][i] = diag[i]
+        assert band(A, d) == acl.SPECS["banded_solve"].oracle(A, d)
+
+
+def test_elimination_sketches_do_not_solve_other_matrix_specs():
+    family = {"eliminate", "thomas", "band_sweep"}
+    for spec in ("matrix_power", "matrix_trace", "set_matrix_zeroes", "submatrix_sum_k"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert not family & {s.sketch for s in result.solutions}, spec

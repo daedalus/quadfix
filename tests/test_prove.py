@@ -1725,3 +1725,13 @@ def test_real_raise_on_both_sides_still_proves():
     f = acl.load("def f(xs):\n    return xs[0]\n", "a")
     g = acl.load("def g(xs):\n    return xs[:1][0]\n", "b")
     assert acl.prove_equivalent(f, g, acl.ProofDomain(), 3).status == "proved"
+
+
+def test_banded_proof_reports_unsupported_not_vacuous():
+    # a list of rows: integer lists cannot reach it, an honest unsupported
+    domain = acl.SPECS["banded_solve"].proof_domain
+    assert domain.nested
+    for other in ("band_elimination", "band_lower_width_decoy"):
+        assert (
+            acl.prove_equivalent(lib("band_dense"), lib(other), domain, 4).status == "unsupported"
+        )

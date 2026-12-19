@@ -377,6 +377,142 @@ def prefix_dict_template(h: dict) -> str:
     )
 
 
+# eliminate hole -> how a zero pivot is met: search a lower row (a swap flips the
+# sign), or give up as singular
+ELIMINATE_PIVOTS = {
+    "search": [
+        "        p = next((i for i in range(k, n) if M[i][k]), None)",
+        "        if p is None:",
+        "            return {none}",
+        "        if p != k:",
+        "            M[k], M[p] = M[p], M[k]",
+        "            sign = -sign",
+    ],
+    "first": ["        if not M[k][k]:", "            return {none}"],
+}
+# eliminate hole -> (parameters, extra column, singular result, result)
+ELIMINATE_OUTPUTS = {
+    "sign * det": ("a", "", "0", "sign * M[n - 1][n - 1] if n else 1"),
+    "det": ("a", "", "0", "M[n - 1][n - 1] if n else 1"),
+    "solve": ("a, b", " + [b[i]]", "None", "[Fraction(M[i][n], M[i][i]) for i in range(n)]"),
+}
+
+
+def eliminate_template(h: dict) -> str:
+    """Elimination sketch: fraction-free Gauss-Jordan over exact ints (every
+    division by the previous pivot is exact; finished rows rescaled), so the last
+    pivot is det A and M[i][n] / M[i][i] is x[i]. Holes: the zero-pivot policy and
+    what is read off. Covers determinant and linear_solve, the O(d!) Leibniz and
+    Cramer forms."""
+    params, extra, none, result = ELIMINATE_OUTPUTS[h["out"]]
+    pivot = [line.format(none=none) for line in ELIMINATE_PIVOTS[h["pivot"]]]
+    lines = [
+        f"def synth({params}):",
+        "    from fractions import Fraction",
+        "",
+        "    n = len(a)",
+        f"    M = [list(row){extra} for i, row in enumerate(a)]",
+        "    sign = prev = 1",
+        "    for k in range(n):",
+        *pivot,
+        "        Mk = M[k]",
+        "        pk = Mk[k]",
+        "        for i in range(n):",
+        "            if i == k:",
+        "                continue",
+        "            Mi = M[i]",
+        "            f = Mi[k]",
+        "            for j in range(k + 1, len(Mk)):",
+        "                Mi[j] = (Mi[j] * pk - f * Mk[j]) // prev",
+        "            Mi[k] = 0",
+        "            if i < k:",
+        "                Mi[i] = Mi[i] * pk // prev",
+        "        prev = pk",
+        f"    return {result}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+# thomas hole -> the forward sweep and back substitution of one operation order
+THOMAS_ORDERS = {
+    # the dense elimination's own operations: m = a / p, p = b - m c, r = r - m r
+    "dense": (
+        [
+            "    for i in range(n - 1):",
+            "        m = a[i + 1] / p[i]",
+            "        p[i + 1] = b[i + 1] - m * c[i]",
+            "        r[i + 1] = r[i + 1] - m * r[i]",
+        ],
+        "(r[i] - c[i] * x[i + 1] if i < n - 1 else r[i]) / {pivot}",
+    ),
+    # the textbook c' = c / p, d' = (d - a d') / p: exact in reals, other roundings
+    "textbook": (
+        [
+            "    for i in range(n):",
+            "        den = b[i] - (a[i] * p[i - 1] if i else 0)",
+            "        p[i] = c[i] / den if i < n - 1 else 0",
+            "        r[i] = (d[i] - (a[i] * r[i - 1] if i else 0)) / den",
+        ],
+        "r[i] - (p[i] * x[i + 1] if i < n - 1 else 0)",
+    ),
+}
+
+
+def thomas_template(h: dict) -> str:
+    """Thomas sketch: one forward sweep down the bands, one back substitution.
+    Holes: the operation order (the result is a float, so the order is part of the
+    answer) and the divisor of the dense order's back substitution: the updated
+    pivot p[i] or the untouched diagonal b[i].
+    Covers tridiagonal_solve, the O(d^3) dense elimination of a tridiagonal matrix."""
+    forward, back = THOMAS_ORDERS[h["order"]]
+    lines = [
+        "def synth(a, b, c, d):",
+        "    n = len(d)",
+        "    p = list(b)",
+        "    r = list(d)",
+        *forward,
+        "    x = [0] * n",
+        "    for i in reversed(range(n)):",
+        f"        x[i] = {back.format(pivot=h['pivot'])}",
+        "    return x",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def band_sweep_template(h: dict) -> str:
+    """Band sweep sketch: scan the bandwidths p (below the diagonal) and q (above),
+    then the dense elimination without pivoting restricted to rows i + 1..i + rows
+    and columns i..i + cols. Covers banded_solve, the O(d^3) dense elimination of a
+    banded matrix; the fill stays inside p and q only."""
+    rows, cols = h["rows"], h["cols"]
+    lines = [
+        "def synth(A, d):",
+        "    n = len(A)",
+        "    p = q = 0",
+        "    for i, row in enumerate(A):",
+        "        for j, v in enumerate(row):",
+        "            if v:",
+        "                p = max(p, i - j)",
+        "                q = max(q, j - i)",
+        "    M = [list(row) for row in A]",
+        "    r = list(d)",
+        "    for i in range(n):",
+        f"        for k in range(i + 1, min(i + {rows} + 1, n)):",
+        "            f = M[k][i] / M[i][i]",
+        f"            for j in range(i, min(i + {cols} + 1, n)):",
+        "                M[k][j] -= f * M[i][j]",
+        "            r[k] -= f * r[i]",
+        "    x = [0] * n",
+        "    for i in reversed(range(n)):",
+        "        s = r[i]",
+        f"        for j in range(i + 1, min(i + {cols} + 1, n)):",
+        "            s -= M[i][j] * x[j]",
+        "        x[i] = s / M[i][i]",
+        "    return x",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 # set_filter hole -> the kept-item condition against the set; none tests only `xs`
 SET_TESTS = {"none": [], "in": ["x in _members"], "not in": ["x not in _members"]}
 
@@ -614,6 +750,21 @@ SKETCHES = [
         count_map_template,
     ),
     Sketch("set_all", {"test": ["in", "not in"], "reduce": ["all", "any"]}, set_all_template),
+    Sketch(
+        "eliminate",
+        {"pivot": ["search", "first"], "out": ["sign * det", "det", "solve"]},
+        eliminate_template,
+    ),
+    Sketch(
+        "thomas",
+        {"order": ["dense", "textbook"], "pivot": ["p[i]", "b[i]"]},
+        thomas_template,
+    ),
+    Sketch(
+        "band_sweep",
+        {"rows": ["p", "q"], "cols": ["q", "p"]},
+        band_sweep_template,
+    ),
 ]
 
 
