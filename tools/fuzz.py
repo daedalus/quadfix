@@ -95,6 +95,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _run_suites(args: argparse.Namespace) -> list[Failure]:
     """Run each selected suite in its own temp dir and print its failures."""
+    # quadfix false positive: reports O(n^2) for the failure loop inside the suite loop, but each
+    # suite prints only its own failures: one pass over all failures.
     total: list[Failure] = []
     with tempfile.TemporaryDirectory(prefix="quadfix_fuzz_") as tmp:
         for name in args.suites:

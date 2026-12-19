@@ -7,9 +7,9 @@ the whole list: both are quadratic. The result is x_n + ... + x_1.
 from __future__ import annotations
 
 import argparse
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -136,11 +136,6 @@ def test_run_identifies_and_rewrites(tmp_path):
 def test_replacement_is_faster_on_many_pieces():
     pieces = ["x" * 16] * 4000
     slow, fast = lib("prepend_concat"), lib("prepend_append_reverse")
-    t0 = time.perf_counter()
-    expected = slow(list(pieces))
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(list(pieces))
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(list(pieces)), lambda: fast(list(pieces)))
     assert got == expected
     assert t_fast < t_slow

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -163,11 +163,6 @@ def test_run_rewrites_the_slow_form(tmp_path):
 
 def test_fast_is_faster_on_a_large_input():
     slow, fast = lib("sum_two_squares_pairs"), lib("sum_two_squares_isqrt")
-    t0 = time.perf_counter()
-    expected = slow(*(200000,))
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(*(200000,))
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(*(200000,)), lambda: fast(*(200000,)))
     assert got == expected
     assert t_fast < t_slow

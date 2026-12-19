@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 import sys
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -172,11 +172,6 @@ def test_replacement_is_faster_on_a_long_input():
         pytest.skip("timing under a tracer (coverage) is meaningless")
     args = ("".join(chr(0x4E00 + i) for i in range(20000)),)
     slow, fast = lib("partition_labels_rindex"), lib("partition_labels_last")
-    t0 = time.perf_counter()
-    expected = slow(*fresh(args))
-    t_slow = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    got = fast(*fresh(args))
-    t_fast = time.perf_counter() - t0
+    expected, got, t_slow, t_fast = race(lambda: slow(*fresh(args)), lambda: fast(*fresh(args)))
     assert got == expected
     assert t_fast < t_slow

@@ -196,9 +196,17 @@ def test_growth_classes(slow, fast):
         assert acl.measure_growth(lib(slow), spec, [50, 100, 200]).label == "~n^2"
 
 
+# specs a CEGIS sketch now solves: the synthesized form replaces the library one
+CEGIS_SOLVED = {"centered"}  # the hoist sketch
+
+
 @pytest.mark.parametrize("slow, fast", SLOW_FAST)
 def test_replacement_is_the_fast_library_version(slow, fast):
     src, origin = acl.replacement_for(spec_of(slow))
+    if spec_of(slow) in CEGIS_SOLVED:
+        assert origin == "synthesized by CEGIS"
+        assert acl.SPECS[spec_of(slow)].verify(acl.load(src, f"test:rep:{fast}"))[0] is None
+        return
     assert origin == f"library {fast}"
     library_src = next(s for n, _spec, _d, s in acl.LIBRARY_SOURCES if n == fast)
     assert src.strip() == library_src.strip()
@@ -243,7 +251,7 @@ def test_run_identifies_and_rewrites(tmp_path):
     }
     assert applied == {
         "pareto": ("library pareto_sweep, int-guarded", True, True),
-        "deviations": ("library center_hoisted", True, True),
+        "deviations": ("synthesized by CEGIS", True, True),
     }
     out = (tmp_path / "out.py").read_text()
     assert "sum(entropies)" in out and "for e in entropies:" not in out

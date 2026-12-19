@@ -63,6 +63,8 @@ N_SPECS = len(by_spec)
 N_DECOY = sum(1 for r in ROWS if r["decoy"])
 N_ND = len(ROWS) - N_DECOY
 
+# quadfix false positive: reports O(n^4) for the module, but its nested loops walk one spec's impls,
+# one pair or one pair's token diff; the cost is the leave-one-out trees (loo), ~7 s on 871 rows.
 # ---- class census -------------------------------------------------------------
 classes = defaultdict(lambda: Counter())
 for r in ROWS:
@@ -212,10 +214,10 @@ for k, v in averages.items():
     print(f"  {k:20s} slow {v['slow']:6.2f}  fast {v['fast']:6.2f}")
 
 # ---- same-class family: improvements invisible to the static bound ------------
-param_pairs = [
-    t for t in family_pairs if pure_param(t[1]["air_bound"]) or pure_param(t[2]["air_bound"])
-]
-nworld_pairs = [t for t in family_pairs if t not in param_pairs]
+# one flag per pair, so the split needs no `t in param_pairs` scan
+is_param = [pure_param(s["air_bound"]) or pure_param(f["air_bound"]) for _, s, f in family_pairs]
+param_pairs = [t for t, flag in zip(family_pairs, is_param, strict=True) if flag]
+nworld_pairs = [t for t, flag in zip(family_pairs, is_param, strict=True) if not flag]
 same_cls = sum(1 for _, s, f in family_pairs if s["cls"] == f["cls"])
 fam_stats = {
     "n_specs": len(family_pairs),
@@ -391,23 +393,56 @@ def entropy(labels):
     return -sum(v / tot * math.log2(v / tot) for v in c.values())
 
 
+def _counts_entropy(counts, first):
+    # entropy() from running counts: terms summed in the order each label first
+    # appears in the row list, as Counter sees them, so the float is bit-identical
+    tot = sum(counts.values())
+    order = sorted(counts, key=first.__getitem__)
+    return -sum(counts[k] / tot * math.log2(counts[k] / tot) for k in order)
+
+
+def _side_entropies(groups, labels):
+    """Entropy of the rows in groups[0..g], for every g. groups: row positions
+    sharing one value; labels[p]: label of position p."""
+    counts, first, out = Counter(), {}, []
+    for group in groups:
+        for p in group:
+            lab = labels[p]
+            counts[lab] += 1
+            first[lab] = min(first.get(lab, p), p)
+        out.append(_counts_entropy(counts, first))
+    return out
+
+
 def best_split(X, y, idxs):
+    """(gain, feature, threshold) of the best `x[feature] <= threshold` split.
+    One sort and two sweeps per feature: O(F n log n), not a rescan per threshold."""
+    # quadfix false positive: reports O(n^2) for features x rows, but the feature list is fixed: one
+    # sort and two sweeps per feature, O(n log n).
     n = len(idxs)
-    base = entropy([y[i] for i in idxs])
+    labels = [y[i] for i in idxs]
+    base = entropy(labels)
     best = None
     for fi in range(len(X[0])):
-        vals = sorted({X[i][fi] for i in idxs})
-        for v in vals:
-            left = [i for i in idxs if X[i][fi] <= v]
-            right = [i for i in idxs if X[i][fi] > v]
-            if not left or not right:
-                continue
-            e = len(left) / n * entropy([y[i] for i in left]) + len(right) / n * entropy(
-                [y[i] for i in right]
-            )
+        # positions grouped by value, ascending; group g is the threshold vals[g]
+        vals, groups = [], []
+        for p in sorted(range(n), key=lambda p: X[idxs[p]][fi]):
+            v = X[idxs[p]][fi]
+            if not vals or v != vals[-1]:
+                vals.append(v)
+                groups.append([])
+            groups[-1].append(p)
+
+        # left of threshold g: groups 0..g; right: groups g+1..; the last leaves none
+        left_e = _side_entropies(groups, labels)
+        right_e = _side_entropies(groups[:0:-1], labels)[::-1]
+        size = 0
+        for g in range(len(groups) - 1):
+            size += len(groups[g])
+            e = size / n * left_e[g] + (n - size) / n * right_e[g]
             gain = base - e
             if best is None or gain > best[0]:
-                best = (gain, fi, v)
+                best = (gain, fi, vals[g])
     return best
 
 
@@ -432,6 +467,8 @@ def predict(t, x):
 
 
 def loo(X, y, depth=3):
+    # quadfix false positive: reports O(n^2), and leave-one-out retrains once per row by definition:
+    # n trees of O(n log n) each; 871 rows take ~7 s.
     if len(set(y)) < 2:
         return None
     ok = 0

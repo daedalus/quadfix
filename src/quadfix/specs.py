@@ -49,6 +49,11 @@ class ProofDomain:
     nested: bool = False  # argument is a list of lists or strings: integer lists cannot reach it
 
 
+class ItemOrder(Enum):
+    EXACT_INT = "exact int"  # the guard admits exact int/bool items only
+    TOTAL = "total order"  # also NaN-free floats beside ints, or str alone: `<` is total
+
+
 class Spec:
     """A problem defined by an oracle plus the input sets used to check it."""
 
@@ -64,6 +69,7 @@ class Spec:
         proof_domain=ProofDomain(),
         timed=False,
         guarded=False,
+        items=ItemOrder.EXACT_INT,
     ):
         self.name = name
         self.arity = arity_
@@ -83,6 +89,9 @@ class Spec:
         # (unguarded) replacements must not take over: replacement_for keeps
         # the library form for these specs.
         self.guarded = guarded
+        # which items an int guard may also admit (ItemOrder.TOTAL: NaN-free
+        # floats and str, for problems defined by `<` alone, such as sorting)
+        self.items = items
         self._cases = None
 
     def cases(self):
@@ -115,6 +124,7 @@ CJK_BASE = 0x4E00  # first CJK ideograph: a large run of distinct characters
 PARTITION_CUTOFF = 12288  # partition_labels_last: characters below which rindex (C) wins
 PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 > the cutoff
 FIGURATE_SCALE = 1000  # value per size unit of figurate_intersection: the lists grow as sqrt(value)
+SORT_WIDE = 10**12  # comparison_sort ints span +-this: a counting sort cannot index them
 OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
 
 
@@ -503,10 +513,20 @@ def oracle_cycle_detection(a):
     return -1
 
 
-def oracle_counting_sort(a):
-    # a sorted copy
+def oracle_comparison_sort(a):
+    # a sorted copy under the items' own `<`: ints, floats, str, tuples
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
+    return sorted(a)
+
+
+def oracle_counting_sort(a):
+    # a sorted copy of ints; other items raise, as counting by index does
+    # (["a"] -> TypeError): this keeps it apart from comparison_sort
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if any(x.__class__ not in (int, bool) for x in a):
+        raise TypeError("counting sort indexes by int")
     return sorted(a)
 
 
@@ -3131,6 +3151,35 @@ def is_isomorphic_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def comparison_sort_exhaustive() -> list[tuple]:
+    # one item family per list: ints (with 1 == True), int/float, str, tuples
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    families = (
+        ((-1, 0, 1), 6),
+        ((True, 0, -0.5), 4),
+        (("", "a", "b"), 4),
+        (((), (0,), (0, 1)), 3),
+    )
+    return [(a,) for alphabet, hi in families for a in lists(alphabet, 0, hi)]
+
+
+def comparison_sort_cases(rng: random.Random) -> list[tuple]:
+    # wide ints (no counting sort can index them), floats, strings, tuples,
+    # (int, str) tuples, frozensets that nest (a chain: `<` is total there)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    families = (
+        lambda: rng.randint(-SORT_WIDE, SORT_WIDE),
+        lambda: rng.uniform(-10, 10),
+        lambda: "".join(rng.choice("ab") for _ in range(rng.randint(0, 3))),
+        lambda: tuple(rng.randint(0, 2) for _ in range(rng.randint(0, 2))),
+        lambda: (rng.randint(0, 2), rng.choice("ab"))[: rng.randint(0, 2)],
+        lambda: frozenset(range(rng.randint(0, 4))),
+    )
+    return [([item() for _ in range(rng.randint(0, 20))],) for item in families for _ in range(75)]
+
+
 def search_sorted_matrix_exhaustive() -> list[tuple]:
     # two fillings per shape: row-major (flattening sorted) and column-major
     # (rows and columns sorted, flattening not: [[0, 2], [1, 3]])
@@ -5091,6 +5140,161 @@ def matching_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_matrix_trace(m):
+    # sum of the main diagonal from the definition: every cell (i, j) with
+    # i == j, rows too short to reach the diagonal add nothing; summed in row
+    # order with + (not sum(), which compensates floats): [[1, 2], [3, 4]] gives 5
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    total = 0
+    for i, row in enumerate(m):
+        for j, v in enumerate(row):
+            if i == j:
+                total += v
+    return total
+
+
+def matrix_trace_cases(rng: random.Random) -> list[tuple]:
+    # rectangles and ragged rows of ints, bools and floats whose order matters
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-9, -1, 0, 1, 2, 9, True, False, 0.1, 0.2, 0.7, -0.0)
+    cases = []
+    for _ in range(300):
+        rows = rng.randint(0, 6)
+        width = rng.randint(0, 6)
+        ragged = rng.random() < 0.3
+        cases.append(
+            (
+                [
+                    [rng.choice(pool) for _ in range(rng.randint(0, 6) if ragged else width)]
+                    for _ in range(rows)
+                ],
+            )
+        )
+    return cases
+
+
+def oracle_set_matrix_zeroes(m):
+    # a copy where cell (i, j) is 0 when row i or column j of the input holds a
+    # cell == 0 (False and 0.0 count, NaN does not); the input is unchanged:
+    # [[0, 1], [1, 1]] gives [[0, 0], [0, 1]]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = []
+    for row in m:
+        new = []
+        for j, v in enumerate(row):
+            in_row = any(x == 0 for x in row)
+            in_col = any(len(r) > j and r[j] == 0 for r in m)
+            new.append(0 if in_row or in_col else v)
+        out.append(new)
+    return out
+
+
+def set_matrix_zeroes_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for rows in range(4):
+        for cols in range(4):
+            if rows * cols <= 6:
+                yield from ((g,) for g in rect_matrices((0, 1, 2), rows, cols))
+
+
+def set_matrix_zeroes_cases(rng: random.Random) -> list[tuple]:
+    # ragged rows; zeros as 0, 0.0, -0.0 and False; NaN and unhashable cells
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (0, 1, 2, -1, 0.0, -0.0, False, True, 0.5, NAN, UNHASHABLE, "0")
+    cases = []
+    for _ in range(300):
+        rows = rng.randint(0, 6)
+        width = rng.randint(0, 6)
+        ragged = rng.random() < 0.3
+        grid = [
+            [rng.choice(pool) for _ in range(rng.randint(0, 6) if ragged else width)]
+            for _ in range(rows)
+        ]
+        cases.append((grid,))
+    return cases
+
+
+def oracle_submatrix_sum_k(m, k):
+    # number of non-empty rectangles (rows top..bottom, columns left..right)
+    # whose cells sum to k, every rectangle summed from scratch; the matrix is
+    # rectangular: ([[1, -1], [-1, 1]], 0) gives 5 (two rows, two columns, the whole)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    rows = len(m)
+    cols = len(m[0]) if rows else 0
+    count = 0
+    for top in range(rows):
+        for bottom in range(top, rows):
+            for left in range(cols):
+                for right in range(left, cols):
+                    cells = (
+                        m[i][j] for i in range(top, bottom + 1) for j in range(left, right + 1)
+                    )
+                    count += sum(cells) == k
+    return count
+
+
+def submatrix_sum_k_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for rows in range(4):
+        for cols in range(4):
+            if rows * cols <= 4:
+                for g in rect_matrices((-1, 0, 1), rows, cols):
+                    yield from ((g, k) for k in (-1, 0, 1, 2))
+
+
+def submatrix_sum_k_cases(rng: random.Random) -> list[tuple]:
+    # wide, tall and square rectangles of small ints and bools, k ints or a bool
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-2, -1, 0, 1, 2, 3, True, False)
+    cases = []
+    for _ in range(200):
+        rows, cols = rng.randint(0, 6), rng.randint(0, 6)
+        grid = [[rng.choice(pool) for _ in range(cols)] for _ in range(rows)]
+        cases.append((grid, rng.choice((-2, -1, 0, 1, 2, 3, 4, True))))
+    return cases
+
+
+def oracle_matrix_power(a, k):
+    # A^k for a square matrix and k >= 0 from the definition: the identity
+    # multiplied by A, k times; k = 0 gives the identity:
+    # ([[1, 1], [1, 0]], 5) gives [[8, 5], [5, 3]] (Fibonacci F6, F5, F4)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(a)
+    r = [[int(i == j) for j in range(n)] for i in range(n)]
+    for _ in range(k):
+        r = [[sum(r[i][t] * a[t][j] for t in range(n)) for j in range(n)] for i in range(n)]
+    return r
+
+
+def matrix_power_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    mats = [[], *square_matrices((-1, 0, 2), 1), *square_matrices((0, 1), 2)]
+    return ((a, k) for a in mats for k in range(5))
+
+
+def matrix_power_cases(rng: random.Random) -> list[tuple]:
+    # square int matrices up to 4 x 4 with a few bool cells, exponents to 12
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-3, -2, -1, 0, 1, 2, 3, True, False)
+    cases = []
+    for _ in range(150):
+        n = rng.randint(0, 4)
+        a = [[rng.choice(pool) for _ in range(n)] for _ in range(n)]
+        cases.append((a, rng.randint(0, 12)))
+    return cases
+
+
 def oracle_nth_permutation(items, n):
     # the n-th (0-based) ordering of the positions of items in lexicographic
     # order, as itertools.permutations yields them; None outside [0, k!).
@@ -5495,6 +5699,18 @@ SPECS: dict[str, Spec] = {
             ([rng.randrange(-2, n + 2) for _ in range(n)],) for n in range(1, 12) for _ in range(30)
         ],
         lambda n, rng: [([rng.randrange(n) for _ in range(n)],) for _ in range(5)],
+    ),
+    # before counting_sort: identify() takes the first match, and a generic
+    # sort also passes counting_sort's int cases
+    "comparison_sort": Spec(
+        "comparison_sort",
+        1,
+        "sorted copy of a list of mutually comparable items (int, float, str, tuple)",
+        oracle_comparison_sort,
+        comparison_sort_exhaustive,
+        comparison_sort_cases,
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        items=ItemOrder.TOTAL,
     ),
     "counting_sort": Spec(
         "counting_sort",
@@ -8979,6 +9195,56 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([list(range(min(6, 1 + n // 40))) for _ in range(min(6, 1 + n // 40))],)],
         # a list of neighbour lists: integer lists cannot reach it, --prove reports unsupported
         ProofDomain(nested=True),
+    ),
+    "matrix_trace": Spec(
+        "matrix_trace",
+        1,
+        "sum of the main diagonal m[i][i] (rows too short to reach it add nothing)",
+        oracle_matrix_trace,
+        lambda: ((g,) for r in range(4) for c in range(4) for g in rect_matrices((-1, 0, 2), r, c)),
+        matrix_trace_cases,
+        # an n x n matrix: the scan reads n^2 cells, the diagonal n
+        lambda n, rng: [([[1] * n for _ in range(n)],)],
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+    ),
+    "set_matrix_zeroes": Spec(
+        "set_matrix_zeroes",
+        1,
+        "a copy with every row and column that holds a 0 set to 0",
+        oracle_set_matrix_zeroes,
+        set_matrix_zeroes_exhaustive,
+        set_matrix_zeroes_cases,
+        # one row of zeros: every zero clears the whole row again
+        lambda n, rng: [([[0] * n],)],
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+    ),
+    "submatrix_sum_k": Spec(
+        "submatrix_sum_k",
+        2,
+        "number of non-empty rectangles of a rectangular matrix whose cells sum to k",
+        oracle_submatrix_sum_k,
+        submatrix_sum_k_exhaustive,
+        submatrix_sum_k_cases,
+        # one row of zeros, k = 0: every column pair is a hit
+        lambda n, rng: [([[0] * n], 0)],
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        guarded=True,
+    ),
+    "matrix_power": Spec(
+        "matrix_power",
+        2,
+        "A^k of a square integer matrix for k >= 0 (A^0 is the identity)",
+        oracle_matrix_power,
+        matrix_power_exhaustive,
+        matrix_power_cases,
+        # the Fibonacci matrix to the n: n multiplications against log n squarings
+        lambda n, rng: [([[1, 1], [1, 0]], n)],
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        guarded=True,
     ),
     "nth_permutation": Spec(
         "nth_permutation",

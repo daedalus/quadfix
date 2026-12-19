@@ -128,6 +128,8 @@ def _counting_args(n: int, k: int) -> tuple:
 
 
 def counting_while(rng: random.Random) -> RegressionCheck:
+    # quadfix false positive: reports O(n^2) for the input grid, but it is a fixed 10 x 3 grid of
+    # constants.
     src = _counting_source(rng)
     inputs = [functools.partial(_counting_args, n, k) for n in range(-2, 8) for k in (-1, 0, 2)]
     return lambda: _differential(src, "counting_while", "f", inputs)

@@ -249,6 +249,18 @@ def test_tri_pairs_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
+def test_comparison_sort_proof_is_not_vacuous():
+    # the list domain fills the one argument: a decoy gets a counterexample,
+    # hashing (set) is an honest unsupported, two real sorts are proved equal
+    domain = acl.SPECS["comparison_sort"].proof_domain
+    merge, tail = lib("cmpsort_merge"), lib("cmpsort_merge_tail_decoy")
+    assert acl.prove_equivalent(merge, tail, domain, 4, timeout=10).status == "counterexample"
+    gnome, dedup = lib("cmpsort_gnome"), lib("cmpsort_set_decoy")
+    assert acl.prove_equivalent(gnome, dedup, domain, 4, timeout=10).status == "unsupported"
+    shift = lib("cmpsort_shift")
+    assert acl.prove_equivalent(gnome, shift, domain, 4, timeout=10).status == "proved"
+
+
 def test_ncr_proof_reports_unsupported_not_vacuous():
     # (n, r) fills no integer-list or single-integer domain: both sides would
     # raise the same TypeError, a vacuous equivalence that hides the decoys
@@ -1427,6 +1439,23 @@ def test_max_bipartite_matching_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("matching_search"), lib("matching_kuhn"), domain, 4)
     assert p.status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, fast, decoy",
+    [
+        ("matrix_trace", "trace_scan", "trace_diagonal", "trace_square_decoy"),
+        ("set_matrix_zeroes", "zeroes_clear", "zeroes_marks", "zeroes_cascade_decoy"),
+        ("submatrix_sum_k", "submat_pairs", "submat_prefix_counts", "submat_noseed_decoy"),
+        ("matrix_power", "matpow_repeat", "matpow_squaring", "matpow_k0_decoy"),
+    ],
+)
+def test_matrix_proofs_report_unsupported_not_vacuous(spec, slow, fast, decoy):
+    # a list of rows: integer lists cannot reach it, an honest unsupported
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(fast), domain, 4).status == "unsupported"
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
 
 
 def test_nth_permutation_proof_is_not_vacuous():

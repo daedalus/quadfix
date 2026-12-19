@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import random
 import sys
-import time
 
 import pytest
+from timing import race
 
 import quadfix.acl as acl
 
@@ -223,12 +223,5 @@ def test_zip_form_is_not_slower(n):
     rng = random.Random(n)
     a, b = matrix(n, rng), matrix(n, rng)
     slow, fast = lib("matmul_loop"), lib("matmul_zip")
-    best_slow = best_fast = float("inf")
-    for _ in range(60):
-        t0 = time.perf_counter()
-        slow(a, b)
-        best_slow = min(best_slow, time.perf_counter() - t0)
-        t0 = time.perf_counter()
-        fast(a, b)
-        best_fast = min(best_fast, time.perf_counter() - t0)
+    _, _, best_slow, best_fast = race(lambda: slow(a, b), lambda: fast(a, b), repeats=60)
     assert best_fast < best_slow * 1.25  # a gap inside timer noise

@@ -105,7 +105,7 @@ def test_run_identifies_and_rewrites(tmp_path):
     report = acl.analyze_program("t.py", SOURCE, opts(rewrite=str(out)))
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
-    assert dyn["replacement"]["origin"] == "library filter_notin_guarded"
+    assert dyn["replacement"]["origin"] == "synthesized by CEGIS"  # the set_filter sketch
     assert "set(" in out.read_text()
 
 
@@ -122,7 +122,7 @@ def test_regression_rewrite_survives_parameter_named_like_a_local(tmp_path):
 
 def test_replacement_is_the_guarded_set_version():
     acl._REPLACEMENTS.pop(SPEC, None)
-    assert acl.replacement_for(SPEC)[1] == "library filter_notin_guarded"
+    assert acl.replacement_for(SPEC)[1] == "synthesized by CEGIS"  # the set_filter sketch
 
 
 # -- --prove: a second symbolic list ---------------------------------------------

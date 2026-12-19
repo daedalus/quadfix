@@ -167,3 +167,138 @@ def test_selfcheck_fails_on_dangling_table_entry(out, tmp_path):
     r = run("selfcheck.py", "--out", str(tmp_path))
     assert r.returncode != 0
     assert "missing from the library" in r.stdout
+
+
+# -- best_split: one sorted sweep per feature, not a rescan per threshold -----
+
+SPLIT_SEEDS = range(40)
+SPLIT_LABELS = ("slow", "fast", "decoy")
+
+
+def _analyze_functions(*names):
+    # Load analyze.py's functions (helpers too) without running its module-level pipeline.
+    import ast
+    import math
+    from collections import Counter
+
+    tree = ast.parse((PIPE / "analyze.py").read_text(encoding="utf-8"))
+    defs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    scope = {"Counter": Counter, "math": math}
+    exec(compile(ast.Module(defs, []), "analyze.py", "exec"), scope)  # noqa: S102 - repo source
+    return [scope[n] for n in names]
+
+
+def _best_split_rescan(entropy, X, y, idxs):
+    # Reference: the original split search, every threshold rescans every row.
+    n = len(idxs)
+    base = entropy([y[i] for i in idxs])
+    best = None
+    for fi in range(len(X[0])):
+        for v in sorted({X[i][fi] for i in idxs}):
+            left = [i for i in idxs if X[i][fi] <= v]
+            right = [i for i in idxs if X[i][fi] > v]
+            if not left or not right:
+                continue
+            e = len(left) / n * entropy([y[i] for i in left]) + len(right) / n * entropy(
+                [y[i] for i in right]
+            )
+            gain = base - e
+            if best is None or gain > best[0]:
+                best = (gain, fi, v)
+    return best
+
+
+def _split_case(rng):
+    # Small value ranges force ties; a constant column and a lone row are in range.
+    rows = rng.randint(1, 14)
+    X = [[rng.randint(0, 3), rng.random(), 7] for _ in range(rows)]
+    y = [rng.choice(SPLIT_LABELS[: rng.randint(1, 3)]) for _ in range(rows)]
+    idxs = rng.sample(range(rows), rng.randint(1, rows))
+    return X, y, idxs
+
+
+@pytest.mark.parametrize("seed", SPLIT_SEEDS)
+def test_best_split_matches_rescan(seed):
+    import random
+
+    entropy, best_split = _analyze_functions("entropy", "best_split")
+    X, y, idxs = _split_case(random.Random(seed))
+    want = _best_split_rescan(entropy, X, y, idxs)
+    # control: the reference agrees with itself
+    assert _best_split_rescan(entropy, X, y, list(idxs)) == want
+    assert best_split(X, y, idxs) == want  # bit-identical gain, same tie-break
+
+
+def test_best_split_no_split_for_one_value():
+    # Adversarial: every row equal on every feature leaves no threshold.
+    _entropy, best_split = _analyze_functions("entropy", "best_split")
+    assert best_split([[1, 2], [1, 2]], [0, 1], [0, 1]) is None
+
+
+def test_regression_best_split_linear_per_threshold():
+    # The rescan needs ~22 s here (thresholds x rows), over the test timeout.
+    _entropy, best_split = _analyze_functions("entropy", "best_split")
+    n = 10_000
+    X = [[i, n - i] for i in range(n)]
+    y = [i * 2 >= n for i in range(n)]
+    assert best_split(X, y, list(range(n)))[1:] == (0, n // 2 - 1)
+
+
+# -- fingerprint stage: near-duplicates by type x loop-depth -------------------
+@pytest.fixture(scope="module")
+def fp(tmp_path_factory):
+    d = tmp_path_factory.mktemp("fingerprint")
+    r = run("fingerprint.py", "--repo", str(ROOT), "--out", str(d), "--coverage")
+    assert r.returncode == 0, r.stderr
+    return json.loads((d / "fingerprints.json").read_text())
+
+
+def test_fingerprint_control_self_distance_is_zero(fp):
+    """Control (Rule 19): an impl against itself is at distance 0."""
+    assert fp["self_distance_max"] < 1e-9
+
+
+def test_fingerprint_covers_every_impl_pair(fp):
+    """Equivalence: counts derive from library.toml, not from the stage."""
+    n = len(library_impls())
+    assert fp["n_impls"] == n
+    assert fp["n_pairs"] == n * (n - 1) // 2
+
+
+def test_fingerprint_pairs_are_near_and_clusters_exclude_decoys(fp):
+    decoys = {e["name"] for e in library_impls() if e["decoy"]}
+    assert all(p["d"] < fp["threshold"] for p in fp["pairs"])
+    assert not any(set(c["members"]) & decoys for c in fp["clusters"])
+
+
+def test_fingerprint_close_pairs_share_code(fp):
+    """Adversarial: close fingerprints must mean close code, by an independent
+    measure (masked tokens), not only close by construction."""
+    assert fp["check"]["close_median"] > fp["check"]["random_median"]
+
+
+def test_fingerprint_coverage_finds_the_hoist_family(fp):
+    """The rescan specs the hoist sketch solves are reported as covered."""
+    cov = {s: c["coverage"][s] for c in fp["clusters"] if "coverage" in c for s in c["coverage"]}
+    assert all("hoist" in cov[s] for s in ("centered", "normalized") if s in cov)
+    assert {c["covered"] for c in fp["clusters"] if "covered" in c} <= {"all", "partial", "none"}
+
+
+def test_fingerprint_zero_threshold_finds_nothing(tmp_path):
+    """Falsification: no pair is closer than distance 0."""
+    r = run("fingerprint.py", "--repo", str(ROOT), "--out", str(tmp_path), "--threshold", "0")
+    assert r.returncode == 0, r.stderr
+    data = json.loads((tmp_path / "fingerprints.json").read_text())
+    assert data["pairs"] == [] and data["clusters"] == []
+
+
+# -- spectral stage: SVD/PCA/HOSVD of the impl cube ----------------------------
+def test_spectral_reports_every_encoding(out, tmp_path):
+    r = run("spectral.py", "--features", str(out / "features.json"), "--out", str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    sp = json.loads((tmp_path / "spectral.json").read_text())
+    assert sp["n_impls"] == json.loads((out / "features.json").read_text())["n_ok"]
+    assert set(sp["encodings"]) == {"transition_raw", "transition_unit", "depth_raw", "depth_unit"}
+    for enc in sp["encodings"].values():
+        assert enc["shape"][0] == sp["n_impls"]
+        assert 0.0 <= enc["slow_fast_acc"] <= 1.0

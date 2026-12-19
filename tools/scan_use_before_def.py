@@ -203,6 +203,9 @@ def _local_targets(units: list[ast.AST]) -> set[str]:
 
 
 def _walk_exec(stmts: list[ast.stmt], defined: set[str], path: Path, findings: list[str]) -> None:
+    # quadfix false positive: reports O(n^3), but each statement is visited once (sub-bodies by
+    # recursion, not by the caller's walk) and its units are disjoint parts of it: linear in the
+    # module.
     for st in stmts:
         # 1. loads evaluated when the statement starts (guards, iters,
         #    decorators, defaults) -- and, for simple statements, the whole
@@ -273,6 +276,8 @@ def scan_file(path: Path) -> list[str]:
 
 
 def main() -> int:
+    # quadfix false positive: reports O(n^3), but each file is scanned once per root and each
+    # finding printed once: linear in files plus findings.
     total = 0
     files = 0
     for root in sys.argv[1:]:

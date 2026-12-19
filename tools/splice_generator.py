@@ -51,6 +51,8 @@ def nondecoy(spec_name):
 
 def slots(tree):
     """(container, index) for every statement slot inside the function, in walk order."""
+    # quadfix false positive: reports O(n^2), but ast.walk visits each node once and each statement
+    # list is one node's field: linear in the tree.
     fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))
     out = []
     for node in ast.walk(fn):
@@ -89,6 +91,8 @@ def splice(slow_src, fast_src, slow_slot, fast_slot):
     return ast.unparse(tree)
 
 
+# quadfix false positive: reports O(n*A.cap): specs times the --cap attempt budget, by design; each
+# attempt runs under a wall-clock budget.
 rows = []
 start = time.perf_counter()
 for name in names:

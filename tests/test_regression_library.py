@@ -472,6 +472,14 @@ HAND = [
     ("benjamini_hochberg", ([0.5, 0.01],), [0.5, 0.02]),
     ("max_bipartite_matching", ([[0, 1], [0]],), 2),  # left 0 must reroute to 1
     ("max_bipartite_matching", ([[0], [0]],), 1),  # both only reach right 0
+    ("comparison_sort", (["b", "", "a"],), ["", "a", "b"]),  # str order, not ints
+    ("comparison_sort", ([10**12, 0, 0.5],), [0, 0.5, 10**12]),  # wide range, floats
+    ("matrix_trace", ([[1, 2], [3, 4]],), 5),
+    ("matrix_trace", ([[1], [2]],), 1),  # tall: one diagonal cell
+    ("set_matrix_zeroes", ([[0, 1], [1, 1]],), [[0, 0], [0, 1]]),
+    ("submatrix_sum_k", ([[1, -1], [-1, 1]], 0), 5),  # two rows, two columns, the whole
+    ("matrix_power", ([[1, 1], [1, 0]], 5), [[8, 5], [5, 3]]),
+    ("matrix_power", ([[2]], 0), [[1]]),  # A^0 is the identity
     ("nth_permutation", ([0, 1, 2], 3), (1, 2, 0)),  # 012 021 102 120
     ("count_larger_perms", (2021,), 4),  # 2102 2120 2201 2210
     ("restricted_strings_count", (4,), 43),  # Euler 191's example
