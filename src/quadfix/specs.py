@@ -5462,6 +5462,17 @@ def is_permutation_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_permutation_parity(perm):
+    # the sign of a permutation of 0..n-1: the sign of the product of
+    # (perm[j] - perm[i]) over i < j, 1 even, -1 odd; ([1, 2, 0],) gives 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    negative = sum(
+        1 for i, j in itertools.combinations(range(len(perm)), 2) if perm[j] - perm[i] < 0
+    )
+    return -1 if negative % 2 else 1
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9382,5 +9393,16 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(with_list=True),
         timed=True,  # count() is one line, its O(n) scan is inside list.count
+    ),
+    "permutation_parity": Spec(
+        "permutation_parity",
+        1,
+        "the sign of a permutation of 0..n-1: 1 for even, -1 for odd",
+        oracle_permutation_parity,
+        lambda: ((list(p),) for k in range(7) for p in itertools.permutations(range(k))),
+        lambda rng: [(shuffled(rng.randint(0, 40), rng),) for _ in range(100)],
+        # every pair is read by the inversion scan, whatever the order
+        lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
+        ProofDomain(),
     ),
 }

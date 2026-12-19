@@ -20264,3 +20264,93 @@ src = '''
 def isperm_member_decoy(a, b):
     return len(a) == len(b) and all(x in b for x in a)
 '''
+
+# ---- permutation parity --------------------------------------------------
+# Every pair tested for an inversion: O(n^2).
+[[impl]]
+name = "parity_inversions"
+spec = "permutation_parity"
+decoy = false
+src = '''
+def parity_inversions(perm):
+    n = len(perm)
+    inversions = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            if perm[i] > perm[j]:
+                inversions += 1
+    return -1 if inversions % 2 else 1
+'''
+
+# n minus the number of cycles is the number of transpositions: O(n).
+# Exact int/bool items forming a permutation of 0..n-1, 12 or more, only;
+# anything else takes the inversion scan (faster below 12: measured).
+[[impl]]
+name = "parity_cycles"
+spec = "permutation_parity"
+decoy = false
+src = '''
+def parity_cycles(perm):
+    n = len(perm)
+    valid = n >= 12 and all(v.__class__ in (int, bool) for v in perm)
+    if valid:
+        seen = [False] * n
+        for v in perm:
+            # out of range or repeated: not a permutation
+            if not 0 <= v < n or seen[v]:
+                valid = False
+                break
+            seen[v] = True
+    if not valid:
+        inversions = 0
+        for i in range(n):
+            for j in range(i + 1, n):
+                if perm[i] > perm[j]:
+                    inversions += 1
+        return -1 if inversions % 2 else 1
+    seen = [False] * n
+    cycles = 0
+    for i in range(n):
+        if seen[i]:
+            continue
+        cycles += 1
+        j = i
+        while not seen[j]:
+            seen[j] = True
+            j = perm[j]
+    return -1 if (n - cycles) % 2 else 1
+'''
+
+# The cycle count's parity, n ignored: a fixed point is one odd cycle
+# ([0] gives -1, not 1).
+[[impl]]
+name = "parity_cyclecount_decoy"
+spec = "permutation_parity"
+decoy = true
+src = '''
+def parity_cyclecount_decoy(perm):
+    n = len(perm)
+    seen = [False] * n
+    cycles = 0
+    for i in range(n):
+        if seen[i]:
+            continue
+        cycles += 1
+        j = i
+        while not seen[j]:
+            seen[j] = True
+            j = perm[j]
+    return -1 if cycles % 2 else 1
+'''
+
+# Adjacent descents only: one pass of comparisons, not every pair
+# ([1, 2, 0] gives -1, not 1: one descent, two inversions).
+[[impl]]
+name = "parity_descents_decoy"
+spec = "permutation_parity"
+decoy = true
+src = '''
+def parity_descents_decoy(perm):
+    descents = sum(1 for i in range(len(perm) - 1) if perm[i] > perm[i + 1])
+    return -1 if descents % 2 else 1
+'''

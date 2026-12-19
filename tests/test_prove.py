@@ -1550,3 +1550,26 @@ def test_is_permutation_proof_is_not_vacuous():
     )
     p = acl.prove_equivalent(lib("isperm_count"), lib("isperm_member_decoy"), domain, 3)
     assert p.status == "counterexample"
+
+
+def test_permutation_parity_proof_is_not_vacuous():
+    # below 12 items the replacement runs the inversion scan: proved for
+    # lengths <= 4; the descents decoy gets a counterexample, the cycle-count
+    # decoy (a while loop) is never proved
+    domain = acl.SPECS["permutation_parity"].proof_domain
+    assert (
+        acl.prove_equivalent(lib("parity_inversions"), lib("parity_cycles"), domain, 4).status
+        == "proved"
+    )
+    assert (
+        acl.prove_equivalent(
+            lib("parity_inversions"), lib("parity_descents_decoy"), domain, 4
+        ).status
+        == "counterexample"
+    )
+    assert (
+        acl.prove_equivalent(
+            lib("parity_inversions"), lib("parity_cyclecount_decoy"), domain, 4
+        ).status
+        != "proved"
+    )

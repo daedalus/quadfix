@@ -488,6 +488,7 @@ HAND = [
     ("permutation_rank", ([1, 2, 0],), 3),  # 012 021 102 120
     ("inverse_permutation", ([1, 2, 0],), [2, 0, 1]),
     ("is_permutation", ([0, 0, 1], [0, 1, 1]), False),  # same items, other counts
+    ("permutation_parity", ([1, 2, 0],), 1),  # 3-cycle: two inversions
 ]
 
 
