@@ -68,17 +68,31 @@ def test_exact_type_guard_matches_every_spelling():
     assert not EXACT_TYPE_GUARD.search("type(x)(0)")
 
 
+# exact-type checks that only pick the fast path (a speed cutoff), not a
+# correctness guard: the synthesized sieve / count map passes the spec, so
+# CEGIS may replace these (test_divisor_sieve_sketch_..., test_count_map_...)
+SPEED_ONLY_GUARDS = {
+    "aliquot_sums_upto",
+    "divisor_counts_upto",
+    "divisor_square_sums_upto",
+    "distinct_in_windows",
+}
+
+
 def test_guarded_flag_matches_the_guarded_library_impls():
     # rule 19 control: every spec whose fast impls carry an exact-type guard
-    # is flagged. Not the converse: other specs are guarded for unhashable,
-    # NaN or float inputs their library source does not spell the same way.
+    # is flagged, SPEED_ONLY_GUARDS aside. Not the converse: other specs are
+    # guarded for unhashable, NaN or float inputs their library source does
+    # not spell the same way.
     guarded_libs = {
         spec
         for _name, spec, decoy, src in acl.LIBRARY_SOURCES
         if not decoy and EXACT_TYPE_GUARD.search(src)
     }
     flagged = {name for name, spec in acl.SPECS.items() if spec.guarded}
-    assert guarded_libs <= flagged  # every guarded impl's spec is flagged
+    assert guarded_libs >= SPEED_ONLY_GUARDS  # each exemption still has a guard
+    assert not SPEED_ONLY_GUARDS & flagged  # and is left to CEGIS
+    assert guarded_libs - SPEED_ONLY_GUARDS <= flagged  # every other one is flagged
 
 
 def test_trap_domains_reject_the_unguarded_forms():

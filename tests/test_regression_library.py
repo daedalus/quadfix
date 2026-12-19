@@ -474,6 +474,12 @@ HAND = [
     ("max_bipartite_matching", ([[0], [0]],), 1),  # both only reach right 0
     ("comparison_sort", (["b", "", "a"],), ["", "a", "b"]),  # str order, not ints
     ("comparison_sort", ([10**12, 0, 0.5],), [0, 0.5, 10**12]),  # wide range, floats
+    # ties keep their order: the second row with a = 0 stays after the first
+    (
+        "sort_by_key",
+        ([{"a": 1, "b": 0}, {"a": 0, "b": 1}, {"a": 0, "b": 2}], "a"),
+        [{"a": 0, "b": 1}, {"a": 0, "b": 2}, {"a": 1, "b": 0}],
+    ),
     ("matrix_trace", ([[1, 2], [3, 4]],), 5),
     ("matrix_trace", ([[1], [2]],), 1),  # tall: one diagonal cell
     ("set_matrix_zeroes", ([[0, 1], [1, 1]],), [[0, 0], [0, 1]]),
@@ -494,6 +500,11 @@ HAND = [
     ("inverse_permutation", ([1, 2, 0],), [2, 0, 1]),
     ("is_permutation", ([0, 0, 1], [0, 1, 1]), False),  # same items, other counts
     ("permutation_parity", ([1, 2, 0],), 1),  # 3-cycle: two inversions
+    ("triangle_max_path", ([[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]],), 23),  # Euler 18 example
+    ("collatz_longest", (10,), 9),  # Euler 14 example: 20 terms
+    ("square_digit_chain_count", (10,), 7),  # 2..9 but 7
+    ("digit_count_upto", (13, 1), 6),  # Euler 156: 1, 10, 11, 11, 12, 13
+    ("next_poly_terms", ([1, 8, 27, 64],), [1, 15, 58, 125]),  # Euler 101: OP(k, k + 1) for n^3
     ("banded_solve", ([[2, 1], [1, 2]], [3, 3]), [1.0, 1.0]),
 ]
 

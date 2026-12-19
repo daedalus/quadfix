@@ -229,14 +229,18 @@ tuples item by item (`[((0,), (0,))]` fails it), a deeper tree by a
 `_quadfix_<name>_int_tuple_tree`. The checkers walk the tree without recursion
 and fail on a node that contains itself, so such input goes to your original.
 A problem defined by `<` alone (`comparison_sort`) also admits a list of 4 or
-more NaN-free floats (ints allowed beside them) or plain `str` items
-(`_v == _v` keeps NaN out), and a list of 16 or more plain tuples of those,
-one kind (number or `str`) per position (`_quadfix_<name>_ordered_tuples`
-checks it), and a list of 24 or more plain frozensets of those that nest by
+more NaN-free floats (ints allowed beside them) or plain `str` items, 8 or more plain `bytes`
+(`_v == _v` keeps NaN out), a list of 16 or more plain tuples, or of plain
+lists (never both: a list and a tuple do not compare), of those, one kind
+(number or `str`) per position (`_quadfix_<name>_ordered_tuples` checks it), and a list of 24 or more plain frozensets, or plain sets (never both), of those that nest by
 inclusion (`_quadfix_<name>_frozenset_chain`: `<` is a subset test, total only
-on a chain), unless the rewrite differs on `str` or tuple items. Shorter lists
-keep your body, where the extra scans cost more than they save. Frozensets that
+on a chain), unless the rewrite differs on `str`, tuple or list items. Shorter lists
+keep your body, where the extra scans cost more than they save. Sets that
 do not nest keep your body too: their order depends on the algorithm.
+For `sort_by_key(rows, k)` the guard checks only the key column: 11 or more
+plain dicts that all hold a `str` key `k`, its values NaN-free numbers or all
+`str` (`_quadfix_<name>_keyed_column`); other fields may hold anything. A dict
+subclass, a row without `k`, a non-`str` key or fewer rows keep your body.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over
 (`while a != b` never ends on NaN) shows no difference; it is not counted, and
@@ -426,7 +430,7 @@ report gives the largest length that was fully proved.
 | `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
 | `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
-| `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, flat tuples of those and frozenset chains: NaN and incomparable sets have no total order |
+| `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, `bytes`, flat tuples or lists of those and set or frozenset chains: NaN and incomparable sets have no total order |
 | `counting_sort` | sorted copy of a list of ints | counting sort (library), `sorted` once the range exceeds 2n; bubble, selection (XOR swap) and insertion sorts are the slow references |
 | `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (CEGIS; library `nge_stack`) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |
@@ -666,6 +670,12 @@ report gives the largest length that was fully proved.
 | `inverse_permutation` | `q` with `q[perm[i]] == i`, for `perm` a permutation of `0..n-1` | one write per position, exact int/bool, 32 or more items; a non-permutation takes the `index()` scan, which raises as the original does (library, timed); O(n) instead of O(n²) |
 | `is_permutation` | is `b` a rearrangement of `a` (the same items with the same multiplicities, by `==`)? | one `Counter` per side, exact int/bool/str items, 32 or more (library, timed); O(n) expected instead of O(n²) |
 | `permutation_parity` | sign of a permutation of 0..n-1: +1 for an even number of inversions, −1 for odd | cycle walk, sign (−1)^(n − cycles), exact int/bool items forming a permutation, 12 or more (library); O(n) instead of O(n²) |
+| `triangle_max_path` | the largest top-to-bottom path sum of a triangle (row i has i + 1 entries), each step to column j or j + 1; 0 when empty (Euler 18) | bottom-up row fold, `best[j] = row[j] + max(best[j], best[j + 1])` (library); O(cells) instead of O(2^rows) |
+| `collatz_longest` | the start below `ub` with the longest Collatz chain, the smallest on a tie; 0 when `ub <= 1` (Euler 14) | a table of chain lengths: walk each start only until it drops below itself (library); O(ub) instead of O(ub log ub), a log factor, decisive at the ranking sizes |
+| `square_digit_chain_count` | how many starts below `limit` reach 89 by repeatedly summing the squares of their digits (Euler 92) | digit DP: count the numbers below `limit` per digit-square sum (at most 81 per digit), then run each sum's chain once; exact ints, 40 or more (library); O(digits² · 810) instead of O(limit) chains |
+| `digit_count_upto` | how often digit `d` is written in 1..`n` (leading zeros not written) | per position p = 10^k: `high * p` from full cycles (zero drops its first), plus `p` or `low + 1` from the current digit; exact ints, `d` in 0..9 (library); O(log n) instead of O(n log n) |
+| `next_poly_terms` | for each prefix of `ys` (the values at x = 1..k), the value at k + 1 of the lowest-degree polynomial through it (Euler 101's OP(k, k + 1)) | one difference table along `ys`: a new value shifts down its diagonal in O(k), the next term is the diagonal's sum; exact ints (library); O(n²) instead of a Lagrange fit per prefix, O(n³) |
+| `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 | `banded_solve` | `x` of `A x = d` as dense float Gaussian elimination without pivoting computes it | elimination inside the band (`p` bands below, `q` above the diagonal: no pivoting keeps the fill inside them) in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); from 16 rows, plain int/float cells within ±2^53, while the band work stays under a ninth of the dense; a wide band, a zero pivot or a non-finite step keeps the dense form (library); O(d·p·q) after an O(d²) scan instead of O(d³) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
@@ -900,6 +910,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `determinant`: a row swap without the sign flip (`[[0, 1], [1, 0]]` gives 1, not -1).
 - `linear_solve`: a zero pivot read as singular, no swap tried (`[[0, 1], [1, 0]]`, `[1, 2]` gives `None`, not `[2, 1]`).
 - `tridiagonal_solve`: the textbook Thomas order `c'[i] = c[i] / den`, exact in reals, rounded differently (`[0, 0]`, `[3, 2]`, `[1, 0]`, `[2, -1]` gives `x[0] = 0.8333333333333333`, not `2.5 / 3 = 0.8333333333333334`).
+- `sort_by_key`: a merge that takes the right row on a tie (`<=`) is unstable; indexing rows by key keeps one row per key (both: two rows with key 0 come out as the second first, or alone).
 - `banded_solve`: the lower bandwidth `p` also bounds the columns (`[[1, 1], [0, 1]]`, `[0, 1]` gives `[0.0, 1.0]`, not `[-1.0, 1.0]`).
 - `comparison_sort`: `sorted(set(a))` drops repeats (`[0, 0]` gives `[0]`); a merge sort that never copies the right run's tail (`[0, 1]` gives `[0]`).
 - `nth_permutation`: a 1-based index (`[], 0` gives `None`, not `()`); the pool sorted by value first, as Euler 24 sorts its digits (`[1, 0], 0` gives `(0, 1)`, not `(1, 0)`).
@@ -911,6 +922,11 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `inverse_permutation`: the permutation applied twice, right only for orders up to 3 (`[1, 2, 3, 0]` gives `[2, 3, 0, 1]`, not `[3, 0, 1, 2]`); `perm` returned as it is, right only for involutions (`[1, 2, 0]` gives `[1, 2, 0]`).
 - `is_permutation`: sets drop multiplicities and lengths (`[0, 0], [0]` gives True); membership instead of counts (`[0, 0], [0, 1]` gives True).
 - `permutation_parity`: sign of the cycle count instead of n − cycles (`[0]` gives −1); adjacent descents only (`[1, 2, 0]` gives −1).
+- `triangle_max_path`: the larger child each step (`[[0], [0, 1], [5, 0, 0]]` gives 1, not 5); each row's maximum, adjacency ignored (the same triangle gives 6).
+- `collatz_longest`: a value at or above `ub` ends the walk (4 gives 2, not 3); ties keep the later start (20 gives 19, not 18).
+- `square_digit_chain_count`: stops at the first repeated value and tests it, as Euler 74's loop does (3 gives 0, not 1: 2's chain repeats at 4); counts `limit` itself (3 gives 2).
+- `digit_count_upto`: counts zero like any digit, leading zeros included ((1, 0) gives 1, not 0); counts 1..n − 1 ((1, 1) gives 0, not 1).
+- `next_poly_terms`: Lagrange with float division (`[0, 2^53 + 1]` gives 2^54, not 2^54 + 2); drops the top difference (`[0, 1]` gives `[0, 1]`, not `[0, 2]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
@@ -1039,6 +1055,9 @@ Not established:
   `**`, `&`, `|`, `^`, `~`, hashing into a set/dict, indexing with a value,
   `str()`, float arithmetic, `1 << n` with a symbolic `n`) stops the proof as
   `unsupported` instead of guessing.
+  A raise seen symbolically is re-run on a concrete input of its path: one
+  Python does not make there (`Fraction(x)`, `x.bit_length()`) is `unsupported`
+  too, never an equal behaviour; so is a difference absent on the concrete input.
 
 ## Formal models
 

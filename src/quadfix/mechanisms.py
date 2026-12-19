@@ -244,12 +244,18 @@ SPEC_MECHANISM = {
     "inverse_permutation": INDEXED_STATE,
     "is_permutation": INDEXED_STATE,
     "permutation_parity": INDEXED_STATE,
+    "triangle_max_path": INDEXED_STATE,
+    "collatz_longest": INDEXED_STATE,
+    "square_digit_chain_count": INDEXED_STATE,
+    "digit_count_upto": ALGEBRAIC_IDENTITY,
+    "next_poly_terms": INDEXED_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,
     "determinant": ALGEBRAIC_IDENTITY,
     "linear_solve": ALGEBRAIC_IDENTITY,
     "tridiagonal_solve": RUNNING_STATE,
+    "sort_by_key": RUNNING_STATE,
     "banded_solve": RUNNING_STATE,
 }
 
