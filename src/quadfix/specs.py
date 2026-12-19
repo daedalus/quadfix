@@ -9339,6 +9339,7 @@ SPECS: dict[str, Spec] = {
         # capped inside the line budget
         lambda n, rng: [([rng.randint(1, 3) for _ in range(min(14, 2 + n // 60))],)],
         ProofDomain(nonneg=True),
+        guarded=True,
     ),
     "prime_partition_count": Spec(
         "prime_partition_count",
@@ -9364,6 +9365,7 @@ SPECS: dict[str, Spec] = {
         # each suffix
         lambda n, rng: [(list(range(n, 0, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
+        guarded=True,
     ),
     "inverse_permutation": Spec(
         "inverse_permutation",
@@ -9376,6 +9378,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
         timed=True,  # index() is one line, its O(n) scan is inside list.index
+        guarded=True,
     ),
     "is_permutation": Spec(
         "is_permutation",
@@ -9404,5 +9407,6 @@ SPECS: dict[str, Spec] = {
         # every pair is read by the inversion scan, whatever the order
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
+        guarded=True,
     ),
 }
