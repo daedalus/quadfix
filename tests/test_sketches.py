@@ -529,3 +529,53 @@ def test_divisor_sieve_does_not_solve_other_divisor_specs():
     for spec in ("totients_upto", "proper_divisors", "divisor_power_summatory"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "divisor_sieve" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- count_map: sliding window counts, one item in and one out ----------------
+
+COUNT_MAP_HOLES = dict(drop="0", lead="k - 1", emit="len(counts)")
+
+
+def test_count_map_sketch_solves_distinct_in_windows():
+    result = cegis(acl.SPECS["distinct_in_windows"], SKETCHES)
+    found = [s.holes for s in result.solutions if s.sketch == "count_map"]
+    assert found == [COUNT_MAP_HOLES]
+    _src, origin = acl.replacement_for("distinct_in_windows")
+    assert origin == "synthesized by CEGIS"
+
+
+def test_count_map_correct_filling_passes_and_wrong_holes_fail():
+    # falsification (Rule 23), control first (Rule 19); drop=None never deletes
+    # a zero count, the library decoy's shape (distinct_in_windows_stale_decoy)
+    spec = acl.SPECS["distinct_in_windows"]
+    assert spec.verify(_filled("count_map", **COUNT_MAP_HOLES))[0] is None
+    for wrong in (dict(drop="None"), dict(lead="k"), dict(emit="k - len(counts)")):
+        bad = _filled("count_map", **dict(COUNT_MAP_HOLES, **wrong))
+        assert spec.verify(bad)[0] is not None, wrong
+
+
+def test_count_map_edge_cases():
+    # small inputs take the set path: values by hand from the definition
+    fn = _filled("count_map", **COUNT_MAP_HOLES)
+    assert fn([], 1) == []  # empty
+    assert fn([7], 1) == [1]  # length 1
+    assert fn([3, 3, 3], 2) == [1, 1]  # all equal
+    assert fn([1, True, 2], 2) == [1, 2]  # 1 == True hashes as one key
+    assert fn([-1, -2], 3) == []  # k past the end: no window
+
+
+def test_count_map_sliding_path_matches_the_oracle():
+    # adversarial: past the 16 / 16 cutover the dict path runs; NaN objects,
+    # 1 == True and a key that leaves and comes back, against the list-equality oracle
+    nan = float("nan")
+    a = [nan, 1, True, float("nan"), 0, 0] * 8 + list(range(20))
+    fn = _filled("count_map", **COUNT_MAP_HOLES)
+    for k in (16, 17, 30):
+        assert len(a) - k + 1 >= 16
+        assert fn(a, k) == acl.oracle_distinct_in_windows(a, k), k
+
+
+def test_count_map_does_not_solve_other_window_specs():
+    for spec in ("window", "sliding_window_min", "max_window_product"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "count_map" not in {s.sketch for s in result.solutions}, spec

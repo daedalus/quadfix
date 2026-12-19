@@ -116,6 +116,37 @@ def divisor_sieve_template(h: dict) -> str:
     )
 
 
+def count_map_template(h: dict) -> str:
+    """Count-map sketch: counts of the window's items, one in and one out per
+    step, a key deleted when its count drops to `drop`, so the dict size is the
+    distinct count (distinct_in_windows). The cutover (k and window count from
+    16, sets below: they run in C) and the exact-int k guard are the library's,
+    fixed: CEGIS cannot time a candidate."""
+    return (
+        "\n".join(
+            [
+                "def synth(a, k):",
+                "    least = 16",
+                "    if k.__class__ is not int or k < least or len(a) - k + 1 < least:",
+                "        return [len(set(a[i : i + k])) for i in range(len(a) - k + 1)]",
+                "    counts = {}",
+                "    out = []",
+                "    for j, x in enumerate(a):",
+                "        counts[x] = counts.get(x, 0) + 1",
+                "        if j >= k:",
+                "            old = a[j - k]",
+                "            counts[old] -= 1",
+                f"            if counts[old] == {h['drop']}:",
+                "                del counts[old]",
+                f"        if j >= {h['lead']}:",
+                f"            out.append({h['emit']})",
+                "    return out",
+            ]
+        )
+        + "\n"
+    )
+
+
 def resolve_template(h: dict) -> str:
     """Resolve-on-pop sketch: when an element is popped, compute a value for the
     interval it dominated, then aggregate with max."""
@@ -547,6 +578,15 @@ SKETCHES = [
             "bound": ["n // 2 + 1", "n + 1"],
         },
         divisor_sieve_template,
+    ),
+    Sketch(
+        "count_map",
+        {
+            "drop": ["0", "1", "None"],
+            "lead": ["k - 1", "k"],
+            "emit": ["len(counts)", "k - len(counts)", "len(counts) == k"],
+        },
+        count_map_template,
     ),
 ]
 

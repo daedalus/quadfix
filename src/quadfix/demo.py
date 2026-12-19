@@ -287,6 +287,8 @@ def run_demo(argv: list[str]) -> int:
         "aliquot_sums_upto",
         "divisor_counts_upto",
         "divisor_square_sums_upto",
+        # the count_map family
+        "distinct_in_windows",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:

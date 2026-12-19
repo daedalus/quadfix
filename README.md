@@ -533,7 +533,7 @@ report gives the largest length that was fully proved.
 | `pivot_index` | smallest index whose left items sum to its right items; -1 if none | running left sum against `total - left - a[i]`; exact int/bool items (library); O(n) |
 | `subarray_min_sum` | sum of the minimum of every non-empty contiguous run | previous-smaller / next-smaller-or-equal by one monotonic stack, `a[i] · (i - left) · (right - i)`; exact int/bool items (library); O(n) |
 | `max_width_ramp` | largest `j - i` with `i <= j` and `a[i] <= a[j]`; 0 for the empty list | stack of strict prefix minima, popped by a right-to-left scan; exact int/bool items (library); O(n) |
-| `distinct_in_windows` | number of distinct items in each length-`k` window (`k >= 1`, hashable items) | sliding count dict, a key deleted at 0; from `k = 16` and 16 windows; same hashing as `set()` (library); O(n) |
+| `distinct_in_windows` | number of distinct items in each length-`k` window (`k >= 1`, hashable items) | sliding count dict, a key deleted at 0; from `k = 16` and 16 windows; same hashing as `set()` (CEGIS `count_map`; library `distinct_in_windows_counts`); O(n) |
 | `anagram_starts` | start indices of the windows of `s` that are anagrams of `p` | sliding count difference and the number of characters off; from a 16-character pattern and 32 windows, exact `str` (library); O(n) |
 | `group_anagrams` | words with the same letter counts grouped, groups by first appearance, words in order | dict keyed by the sorted word; from 16 words, exact `str` (library); O(n · w log w) |
 | `kth_largest` | the k-th largest item, duplicates counted (`1 <= k <= len(a)`) | `heapq.nlargest(k, a)[-1]`; from `k = 16`, exact int/bool/non-NaN float items (library); O(n log k) |
@@ -908,7 +908,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve; 571 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve, count_map; 589 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
