@@ -5159,6 +5159,18 @@ def oracle_restricted_strings_count(days):
     return grow(days, 0, 0)
 
 
+def oracle_subset_sum_counts(items):
+    # out[s] = how many index subsets of items (ints >= 0) sum to s, for s in
+    # 0..sum(items); ([1, 1],) gives [1, 2, 1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = [0] * (sum(items) + 1)
+    for k in range(len(items) + 1):
+        for idx in itertools.combinations(range(len(items)), k):
+            out[sum(items[i] for i in idx)] += 1
+    return out
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8950,5 +8962,18 @@ SPECS: dict[str, Spec] = {
         # inside the line budget
         lambda n, rng: [(min(10, 1 + n // 80),)],
         ProofDomain(with_int=True),
+    ),
+    "subset_sum_counts": Spec(
+        "subset_sum_counts",
+        1,
+        "for each s in 0..sum(items), how many subsets of items (ints >= 0) sum to s",
+        oracle_subset_sum_counts,
+        lambda: ((a,) for a in lists((0, 1, 2, 5), 0, 4)),
+        # up to 10 items: 2^10 subsets stay inside identify's line budget
+        lambda rng: [([rng.randint(0, 9) for _ in range(rng.randint(0, 10))],) for _ in range(100)],
+        # k = min(14, 2 + n // 60) small items: the scan visits 2^k subsets,
+        # capped inside the line budget
+        lambda n, rng: [([rng.randint(1, 3) for _ in range(min(14, 2 + n // 60))],)],
+        ProofDomain(nonneg=True),
     ),
 }

@@ -475,6 +475,7 @@ HAND = [
     ("nth_permutation", ([0, 1, 2], 3), (1, 2, 0)),  # 012 021 102 120
     ("count_larger_perms", (2021,), 4),  # 2102 2120 2201 2210
     ("restricted_strings_count", (4,), 43),  # Euler 191's example
+    ("subset_sum_counts", ([1, 2, 3],), [1, 1, 1, 2, 1, 1, 1]),  # 3 = {3} = {1, 2}
 ]
 
 

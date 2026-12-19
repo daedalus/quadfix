@@ -19401,3 +19401,83 @@ def rs_twolate_decoy(days):
             count += 1
     return count
 '''
+
+# ---- subset sum counts -------------------------------------------------
+# Every subset as a bitmask, summed bit by bit: O(2^n * n).
+[[impl]]
+name = "ssc_subsets"
+spec = "subset_sum_counts"
+decoy = false
+src = '''
+def ssc_subsets(items):
+    n = len(items)
+    out = [0] * (sum(items) + 1)
+    for mask in range(1 << n):
+        s = 0
+        for i in range(n):
+            if mask >> i & 1:
+                s += items[i]
+        out[s] += 1
+    return out
+'''
+
+# Item by item over the sums, descending so each item is used once:
+# O(n * total). Exact int/bool only; anything else takes the scan.
+[[impl]]
+name = "ssc_dp"
+spec = "subset_sum_counts"
+decoy = false
+src = '''
+def ssc_dp(items):
+    # exact int/bool only: a subclass may redefine +, and indices need ints
+    if not all(x.__class__ in (int, bool) for x in items):
+        n = len(items)
+        out = [0] * (sum(items) + 1)
+        for mask in range(1 << n):
+            s = 0
+            for i in range(n):
+                if mask >> i & 1:
+                    s += items[i]
+            out[s] += 1
+        return out
+    total = sum(items)
+    ways = [0] * (total + 1)
+    ways[0] = 1  # the empty subset
+    for x in items:
+        for s in range(total, x - 1, -1):
+            ways[s] += ways[s - x]
+    return ways
+'''
+
+# Reachability instead of counts, as subset_sum ([0] gives [1], not [2]).
+[[impl]]
+name = "ssc_reachable_decoy"
+spec = "subset_sum_counts"
+decoy = true
+src = '''
+def ssc_reachable_decoy(items):
+    total = sum(items)
+    ways = [0] * (total + 1)
+    ways[0] = 1
+    for x in items:
+        for s in range(total, x - 1, -1):
+            ways[s] = ways[s] or ways[s - x]
+    return ways
+'''
+
+# The inner loop ascending: an item is reused within its own pass
+# ([1, 1] gives [1, 2, 3], not [1, 2, 1]).
+[[impl]]
+name = "ssc_forward_decoy"
+spec = "subset_sum_counts"
+decoy = true
+src = '''
+def ssc_forward_decoy(items):
+    total = sum(items)
+    ways = [0] * (total + 1)
+    ways[0] = 1
+    for x in items:
+        for s in range(x, total + 1):
+            ways[s] += ways[s - x]
+    return ways
+'''

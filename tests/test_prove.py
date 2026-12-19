@@ -1457,3 +1457,11 @@ def test_restricted_strings_count_proof_reports_unsupported_not_vacuous():
     assert domain.with_int
     p = acl.prove_equivalent(lib("rs_enumerate"), lib("rs_state_dp"), domain, 4)
     assert p.status == "unsupported"
+
+
+def test_subset_sum_counts_proof_reports_unsupported_not_vacuous():
+    # sum(items) sizes the output: a symbolic length, never a vacuous proof
+    domain = acl.SPECS["subset_sum_counts"].proof_domain
+    assert domain.nonneg
+    p = acl.prove_equivalent(lib("ssc_subsets"), lib("ssc_dp"), domain, 4)
+    assert p.status == "unsupported"
