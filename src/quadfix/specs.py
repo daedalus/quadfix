@@ -82,8 +82,8 @@ class Spec:
         # work hides in C builtins on a container the static pass cannot type (a
         # parameter): always time the worst case, not only when the bound exceeds it
         self.timed = timed
-        # the linear mechanisms for this problem assume exact int/bool
-        # arithmetic: an int subclass may redefine + or -, so the linear form
+        # the linear mechanisms for this problem assume exact types (int/bool
+        # arithmetic, str): a subclass may redefine + or -, so the linear form
         # is only valid behind the exact-type guard (with the naive scan as
         # fallback) that every guarded library impl carries. Synthesized
         # (unguarded) replacements must not take over: replacement_for keeps
@@ -5530,6 +5530,184 @@ def tridiagonal_solve_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(a, [rng.uniform(3, 4) for _ in range(m)], c, d)]
 
 
+def oracle_nth_permutation(items, n):
+    # the n-th (0-based) ordering of the positions of items in lexicographic
+    # order, as itertools.permutations yields them; None outside [0, k!).
+    # ([0, 1, 2], 3) gives (1, 2, 0)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    orders = sorted(itertools.permutations(range(len(items))))
+    if not 0 <= n < len(orders):
+        return None
+    return tuple(items[i] for i in orders[n])
+
+
+def nth_permutation_cases(rng: random.Random) -> list[tuple]:
+    # up to 6 items with duplicates, indices just past both ends included
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        items = [rng.randint(-2, 3) for _ in range(rng.randint(0, 6))]
+        cases.append((items, rng.randint(-2, math.factorial(len(items)) + 1)))
+    return cases
+
+
+def nth_permutation_worst(n: int, rng: random.Random) -> list[tuple]:
+    # index n over the fewest items with k! > n: the scan walks n permutations
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    k = 1
+    while math.factorial(k) <= n:
+        k += 1
+    return [(list(range(k)), n), ([rng.randint(0, 3) for _ in range(k)], n)]
+
+
+def oracle_count_larger_perms(n):
+    # how many distinct integers, rearranging the digits of n >= 0, exceed n;
+    # (112,) gives 2 (121, 211)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return len({v for v in (int("".join(p)) for p in itertools.permutations(str(n))) if v > n})
+
+
+def count_larger_perms_worst(n: int, rng: random.Random) -> list[tuple]:
+    # k = min(8, 4 + n // 50) digits ascending, so every arrangement but n is
+    # larger; repeated digits too. 4 digits at least: the replacement's
+    # cutoff; the cap keeps k! inside the line budget
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    k = min(8, 4 + n // 50)
+    return [(int("12345678"[:k]),), (int("11223344"[:k]),)]
+
+
+def oracle_restricted_strings_count(days):
+    # attendance records of length days over O (on time), A (absent), L
+    # (late) with at most one L and never three A in a row, grown one day
+    # at a time from the definition; (4,) gives 43 (Euler 191)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    def grow(left, lates, run):
+        if lates > 1 or run > 2:
+            return 0
+        if left == 0:
+            return 1
+        return (
+            grow(left - 1, lates, 0) + grow(left - 1, lates, run + 1) + grow(left - 1, lates + 1, 0)
+        )
+
+    return grow(days, 0, 0)
+
+
+def oracle_subset_sum_counts(items):
+    # out[s] = how many index subsets of items (ints >= 0) sum to s, for s in
+    # 0..sum(items); ([1, 1],) gives [1, 2, 1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = [0] * (sum(items) + 1)
+    for k in range(len(items) + 1):
+        for idx in itertools.combinations(range(len(items)), k):
+            out[sum(items[i] for i in idx)] += 1
+    return out
+
+
+def oracle_prime_partition_count(n):
+    # how many multisets of primes sum to n (0 for n < 0, 1 for n == 0):
+    # choose the largest part p, then partition the rest into primes <= p;
+    # (10,) gives 5 (Euler 77)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    primes = [p for p in range(2, n + 1) if all(p % d for d in range(2, math.isqrt(p) + 1))]
+
+    @functools.cache
+    def parts(rest, largest):
+        if rest == 0:
+            return 1
+        return sum(parts(rest - p, p) for p in primes if p <= min(rest, largest))
+
+    return parts(n, n) if n >= 0 else 0
+
+
+def oracle_permutation_rank(perm):
+    # the 0-based position of perm among every ordering of its (distinct)
+    # items in lexicographic order; ([1, 2, 0],) gives 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sorted(itertools.permutations(perm)).index(tuple(perm))
+
+
+def distinct_orderings(alphabet: tuple, hi: int):
+    # every ordering of every subset of up to hi distinct items of alphabet
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for k in range(hi + 1):
+        for combo in itertools.combinations(alphabet, k):
+            for perm in itertools.permutations(combo):
+                yield (list(perm),)
+
+
+def shuffled(n: int, rng: random.Random) -> list[int]:
+    # a seeded shuffle of 0..n-1
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    perm = list(range(n))
+    rng.shuffle(perm)
+    return perm
+
+
+def oracle_inverse_permutation(perm):
+    # q with q[perm[i]] == i, for perm a permutation of 0..n-1: q[v] is the
+    # position holding v; ([1, 2, 0],) gives [2, 0, 1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(perm)
+    return [next(i for i in range(n) if perm[i] == v) for v in range(n)]
+
+
+def oracle_is_permutation(a, b):
+    # is b a rearrangement of a: every item of a matched to its own item of
+    # b (container equality: `is` or ==), nothing of b left over;
+    # ([0, 0], [0, 1]) gives False
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    used = [False] * len(b)
+    for x in a:
+        j = next((j for j, y in enumerate(b) if not used[j] and (y is x or y == x)), None)
+        if j is None:
+            return False
+        used[j] = True
+    return all(used)
+
+
+def is_permutation_cases(rng: random.Random) -> list[tuple]:
+    # half shuffles (True), half near misses: one item changed or dropped
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (0, 1, 2, True, "a", -1)
+    cases = []
+    for t in range(200):
+        a = [rng.choice(pool) for _ in range(rng.randint(0, 8))]
+        b = list(a)
+        rng.shuffle(b)
+        if t % 4 == 1 and b:
+            b[rng.randrange(len(b))] = rng.choice(pool)  # one item changed
+        elif t % 4 == 3 and b:
+            b.pop()  # one item dropped
+        cases.append((a, b))
+    return cases
+
+
+def oracle_permutation_parity(perm):
+    # the sign of a permutation of 0..n-1: the sign of the product of
+    # (perm[j] - perm[i]) over i < j, 1 even, -1 odd; ([1, 2, 0],) gives 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    negative = sum(
+        1 for i, j in itertools.combinations(range(len(perm)), 2) if perm[j] - perm[i] < 0
+    )
+    return -1 if negative % 2 else 1
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -5609,6 +5787,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s, -1) for s in shapes(n, rng)],  # values >= 0: no pair
         ProofDomain(with_target=True),
+        guarded=True,
     ),
     "unique": Spec(
         "unique",
@@ -6439,6 +6618,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "count_inversions": Spec(
         "count_inversions",
@@ -6451,6 +6631,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "min_pair_diff": Spec(
         "min_pair_diff",
@@ -6492,6 +6673,7 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "longest_palindrome": Spec(
         "longest_palindrome",
@@ -6588,6 +6770,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(random_matrix(math.isqrt(n), rng), random_matrix(math.isqrt(n), rng))],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "max_subarray_ninf": Spec(
         "max_subarray_ninf",
@@ -6659,6 +6842,7 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "pascal_table": Spec(
         "pascal_table",
@@ -6670,6 +6854,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "coprime_pairs": Spec(
         "coprime_pairs",
@@ -6680,6 +6865,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 60),) for _ in range(60)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "congruent_pairs": Spec(
         "congruent_pairs",
@@ -6700,6 +6886,7 @@ SPECS: dict[str, Spec] = {
         # distinct residues: no output, so only the pair scan itself is measured
         lambda n, rng: [(list(range(n)), n * n + 1)],
         ProofDomain(with_target=True),
+        guarded=True,
     ),
     "goldbach_pairs": Spec(
         "goldbach_pairs",
@@ -6711,6 +6898,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "convex_hull": Spec(
         "convex_hull",
@@ -6722,6 +6910,7 @@ SPECS: dict[str, Spec] = {
         # every point is a vertex: a wrap walks all of them, n scans each
         lambda n, rng: [([(i, i * i) for i in range(n)],)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "distance_matrix": Spec(
         "distance_matrix",
@@ -6744,6 +6933,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [([(i, 2 * i) for i in range(n)],)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "knapsack": Spec(
         "knapsack",
@@ -6761,6 +6951,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([1 + i % 7 for i in range(n)], [1 + i % 11 for i in range(n)], n)],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "binom_sum_incl": Spec(
         "binom_sum_incl",
@@ -6801,6 +6992,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 300), rng.randint(1, 300)) for _ in range(200)],
         lambda n, rng: [(n, 1), (n, n - 1)],  # subtraction takes n steps
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "mult": Spec(
         "mult",
@@ -6811,6 +7003,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-50, 50), rng.randint(0, 60)) for _ in range(200)],
         lambda n, rng: [(3, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "powmod": Spec(
         "powmod",
@@ -6823,6 +7016,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(3, n, 1000003)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "sub_mod": Spec(
         "sub_mod",
@@ -6833,6 +7027,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 40), rng.randint(0, 400)) for _ in range(200)],
         lambda n, rng: [(1, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "sub_divmod": Spec(
         "sub_divmod",
@@ -6843,6 +7038,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 40), rng.randint(0, 400)) for _ in range(200)],
         lambda n, rng: [(1, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "legendre": Spec(
         "legendre",
@@ -6853,6 +7049,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-500, 500), rng.randint(1, 400)) for _ in range(200)],
         lambda n, rng: [legendre_worst(n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "prime_factors": Spec(
         "prime_factors",
@@ -6863,6 +7060,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(2, 3000),) for _ in range(150)],
         lambda n, rng: [(max(n, 2),)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "pow10": Spec(
         "pow10",
@@ -6873,6 +7071,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 10**12), rng.randint(-2, 40)) for _ in range(200)],
         lambda n, rng: [(7, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "tchoukaillon": Spec(
         "tchoukaillon",
@@ -6923,6 +7122,7 @@ SPECS: dict[str, Spec] = {
             (a, b, base) for a in shapes(n, rng) for b in shapes(n, rng) for base in [10]
         ],
         ProofDomain(with_int=True, with_funcs=True),
+        guarded=True,
     ),
     "trapping_rain_water": Spec(
         "trapping_rain_water",
@@ -6959,6 +7159,7 @@ SPECS: dict[str, Spec] = {
         # the answer is the whole text: every window of every width is checked
         lambda n, rng: [("ab" * (n // 2), "ab" * (n // 4) + "c"), ("a" * n, "a" * n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "product_except_self": Spec(
         "product_except_self",
@@ -7072,6 +7273,7 @@ SPECS: dict[str, Spec] = {
         # all characters distinct: no start ever stops early
         lambda n, rng: [("".join(chr(0x100 + i) for i in range(n)),), ("ab" * (n // 2),)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "container_water": Spec(
         "container_water",
@@ -7096,6 +7298,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "power_swap_ordered": Spec(
         "power_swap_ordered",
@@ -7107,6 +7310,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "falling_path_sum": Spec(
         "falling_path_sum",
@@ -7321,6 +7525,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(3, n, 1000003)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "daily_temperatures": Spec(
         "daily_temperatures",
@@ -7770,6 +7975,7 @@ SPECS: dict[str, Spec] = {
         discrete_log_cases,
         discrete_log_worst,
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "remove_all": Spec(
         "remove_all",
@@ -7853,6 +8059,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)), n // 2), ([0, 1] * (n // 2), n // 2)],
         ProofDomain(with_k=True),
         timed=True,
+        guarded=True,
     ),
     "anagram_starts": Spec(
         "anagram_starts",
@@ -7933,6 +8140,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 3000),) for _ in range(200)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "figurate_intersection": Spec(
         "figurate_intersection",
@@ -7945,6 +8153,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n * FIGURATE_SCALE,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "streak_count": Spec(
         "streak_count",
@@ -7956,6 +8165,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 8), rng.randint(0, 3000)) for _ in range(100)],
         lambda n, rng: [(2, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "eulercoin_sum": Spec(
         "eulercoin_sum",
@@ -7973,6 +8183,7 @@ SPECS: dict[str, Spec] = {
         # inc = m - 1 makes every term a coin: m - 1, m - 2, ..., 1
         lambda n, rng: [(n - 1, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "prime_pair_connection": Spec(
         "prime_pair_connection",
@@ -7985,6 +8196,7 @@ SPECS: dict[str, Spec] = {
         # p2 = 10j + 9 and p1 = 1: x = p2 - j - 1, about 0.9 p2 steps
         lambda n, rng: [(1, 10 * (n // 10) + 9)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "totient": Spec(
         "totient",
@@ -7996,6 +8208,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "binom_prime_factor_sum": Spec(
         "binom_prime_factor_sum",
@@ -8009,6 +8222,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, n // 2)],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "totient_chain_lengths": Spec(
         "totient_chain_lengths",
@@ -8020,6 +8234,7 @@ SPECS: dict[str, Spec] = {
         # the walk costs about L^2 / 2 gcd lines per call: a quarter of the size keeps it measurable
         lambda n, rng: [(n // 4,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "reciprocal_pair_count": Spec(
         "reciprocal_pair_count",
@@ -8031,6 +8246,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "divisor_power_summatory": Spec(
         "divisor_power_summatory",
@@ -8042,6 +8258,7 @@ SPECS: dict[str, Spec] = {
         divisor_power_cases,
         lambda n, rng: [(n, 2, 10**9 + 7)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "floor_div_sum": Spec(
         "floor_div_sum",
@@ -8052,6 +8269,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(60)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "block_fill_count": Spec(
         "block_fill_count",
@@ -8065,6 +8283,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "aliquot_sums_upto": Spec(
         "aliquot_sums_upto",
@@ -8075,6 +8294,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "divisor_counts_upto": Spec(
         "divisor_counts_upto",
@@ -8085,6 +8305,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "divisor_square_sums_upto": Spec(
         "divisor_square_sums_upto",
@@ -8095,6 +8316,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "totients_upto": Spec(
         "totients_upto",
@@ -8105,6 +8327,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "mobius_upto": Spec(
         "mobius_upto",
@@ -8116,6 +8339,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "smallest_factor_upto": Spec(
         "smallest_factor_upto",
@@ -8126,6 +8350,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "radicals_upto": Spec(
         "radicals_upto",
@@ -8136,6 +8361,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 200),) for _ in range(30)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "first_n_primes": Spec(
         "first_n_primes",
@@ -8148,6 +8374,7 @@ SPECS: dict[str, Spec] = {
         # the trip count of `while len(primes) < n` depends on the primes found: symbolic
         # execution on an int n never bounds it, so --prove reports unsupported up front
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "smallest_prime_factor_sum": Spec(
         "smallest_prime_factor_sum",
@@ -8158,6 +8385,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 600),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "squarefree_count": Spec(
         "squarefree_count",
@@ -8169,6 +8397,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 1500),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "semiprime_count": Spec(
         "semiprime_count",
@@ -8180,6 +8409,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 800),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "smooth_count": Spec(
         "smooth_count",
@@ -8194,6 +8424,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, n // 4)],
         # two integer arguments: integer lists cannot reach them, --prove reports unsupported
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "cube_full_divisor_count": Spec(
         "cube_full_divisor_count",
@@ -8206,6 +8437,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "eight_divisor_count": Spec(
         "eight_divisor_count",
@@ -8217,6 +8449,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "gcd_pair_sum": Spec(
         "gcd_pair_sum",
@@ -8228,6 +8461,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "coprime_pair_count": Spec(
         "coprime_pair_count",
@@ -8239,6 +8473,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 350),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "range_lcm_sum": Spec(
         "range_lcm_sum",
@@ -8251,6 +8486,7 @@ SPECS: dict[str, Spec] = {
         # half-size N: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "sum_two_squares": Spec(
         "sum_two_squares",
@@ -8262,6 +8498,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 20000),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "right_triangle_count": Spec(
         "right_triangle_count",
@@ -8274,6 +8511,7 @@ SPECS: dict[str, Spec] = {
         # half-size p: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "max_window_product": Spec(
         "max_window_product",
@@ -8288,6 +8526,7 @@ SPECS: dict[str, Spec] = {
         # nonzero digits, half-length windows: the rescan multiplies n / 2 items per window
         lambda n, rng: [([rng.randint(1, 9) for _ in range(n)], max(1, n // 2))],
         ProofDomain(with_k=True),
+        guarded=True,
     ),
     "power_of_two_with_prefix": Spec(
         "power_of_two_with_prefix",
@@ -8308,6 +8547,7 @@ SPECS: dict[str, Spec] = {
         ProofDomain(nested=True),
         # str(2^j) costs O(j) inside a C builtin: the line count misses it
         timed=True,
+        guarded=True,
     ),
     "tree_eval": Spec(
         "tree_eval",
@@ -8421,6 +8661,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(3, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "triple_with_sum": Spec(
         "triple_with_sum",
@@ -8433,6 +8674,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-20, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "abundant_sum_free": Spec(
         "abundant_sum_free",
@@ -8445,6 +8687,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-10, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "balanced_mobius_ranges": Spec(
         "balanced_mobius_ranges",
@@ -8458,6 +8701,7 @@ SPECS: dict[str, Spec] = {
         # half-size n: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "longest_prime_run_sum": Spec(
         "longest_prime_run_sum",
@@ -8474,6 +8718,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([1] * n, n // 64)],
         ProofDomain(with_target=True),
         timed=True,
+        guarded=True,
     ),
     "mtf": Spec(
         "mtf",
@@ -9381,6 +9626,129 @@ SPECS: dict[str, Spec] = {
         tridiagonal_solve_worst,
         # four lists of floats: no domain fills the arity, --prove reports unsupported
         ProofDomain(nested=True),
+        guarded=True,
+    ),
+    "nth_permutation": Spec(
+        "nth_permutation",
+        2,
+        "the n-th (0-based) permutation of items in itertools.permutations order, None outside [0, k!)",
+        oracle_nth_permutation,
+        lambda: (
+            (items, n)
+            for items in lists((0, 1, "a"), 0, 4)
+            for n in range(-1, math.factorial(len(items)) + 1)
+        ),
+        nth_permutation_cases,
+        nth_permutation_worst,
+        ProofDomain(with_k=True),
+        guarded=True,
+    ),
+    "count_larger_perms": Spec(
+        "count_larger_perms",
+        1,
+        "how many distinct integers from rearranging the digits of n >= 0 exceed n",
+        oracle_count_larger_perms,
+        lambda: ((n,) for n in range(0, 2200)),
+        lambda rng: [(rng.randint(0, 10 ** rng.randint(1, 6)),) for _ in range(200)],
+        count_larger_perms_worst,
+        ProofDomain(with_int=True),
+        guarded=True,
+    ),
+    "restricted_strings_count": Spec(
+        "restricted_strings_count",
+        1,
+        "attendance strings of length days over O, A, L with at most one L and no AAA",
+        oracle_restricted_strings_count,
+        # days <= 8: a scan of 3^8 strings stays inside identify's line budget
+        lambda: ((days,) for days in range(9)),
+        lambda rng: [(rng.randint(0, 8),) for _ in range(30)],
+        # days = min(10, 1 + n // 80): the scan reads 3^days strings, capped
+        # inside the line budget
+        lambda n, rng: [(min(10, 1 + n // 80),)],
+        ProofDomain(with_int=True),
+    ),
+    "subset_sum_counts": Spec(
+        "subset_sum_counts",
+        1,
+        "for each s in 0..sum(items), how many subsets of items (ints >= 0) sum to s",
+        oracle_subset_sum_counts,
+        lambda: ((a,) for a in lists((0, 1, 2, 5), 0, 4)),
+        # up to 10 items: 2^10 subsets stay inside identify's line budget
+        lambda rng: [([rng.randint(0, 9) for _ in range(rng.randint(0, 10))],) for _ in range(100)],
+        # k = min(14, 2 + n // 60) small items: the scan visits 2^k subsets,
+        # capped inside the line budget
+        lambda n, rng: [([rng.randint(1, 3) for _ in range(min(14, 2 + n // 60))],)],
+        ProofDomain(nonneg=True),
+        guarded=True,
+    ),
+    "prime_partition_count": Spec(
+        "prime_partition_count",
+        1,
+        "how many multisets of primes sum to n (1 for n == 0, 0 for n < 0)",
+        oracle_prime_partition_count,
+        # n <= 45: the recursion's partitions stay inside identify's line budget
+        lambda: ((n,) for n in range(-3, 46)),
+        lambda rng: [(rng.randint(0, 45),) for _ in range(30)],
+        # n = min(60, 10 + n // 20): the recursion visits every partition,
+        # capped inside the line budget
+        lambda n, rng: [(min(60, 10 + n // 20),)],
+        ProofDomain(with_int=True),
+        guarded=True,
+    ),
+    "permutation_rank": Spec(
+        "permutation_rank",
+        1,
+        "the 0-based lexicographic rank of perm among the orderings of its distinct items",
+        oracle_permutation_rank,
+        lambda: distinct_orderings((-1, 0, True, 2, 5), 5),
+        lambda rng: [(rng.sample(range(-20, 20), rng.randint(0, 7)),) for _ in range(200)],
+        # descending (every later item smaller) and shuffled: the scan rereads
+        # each suffix
+        lambda n, rng: [(list(range(n, 0, -1)),), (shuffled(n, rng),)],
+        ProofDomain(),
+        guarded=True,
+    ),
+    "inverse_permutation": Spec(
+        "inverse_permutation",
+        1,
+        "q with q[perm[i]] == i, for perm a permutation of 0..n-1",
+        oracle_inverse_permutation,
+        lambda: ((list(p),) for k in range(6) for p in itertools.permutations(range(k))),
+        lambda rng: [(shuffled(rng.randint(0, 30), rng),) for _ in range(100)],
+        # descending and shuffled: each index() walks half the list on average
+        lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
+        ProofDomain(),
+        timed=True,  # index() is one line, its O(n) scan is inside list.index
+        guarded=True,
+    ),
+    "is_permutation": Spec(
+        "is_permutation",
+        2,
+        "is b a rearrangement of a (the same items with the same multiplicities, by ==)?",
+        oracle_is_permutation,
+        lambda: (
+            (list(a), list(b)) for a in lists((0, 1, "a"), 0, 3) for b in lists((0, 1, "a"), 0, 3)
+        ),
+        is_permutation_cases,
+        # a rearrangement (every count() runs to the end) of distinct items
+        lambda n, rng: [
+            (list(range(n)), list(range(n - 1, -1, -1))),
+            (shuffled(n, rng), list(range(n))),
+        ],
+        ProofDomain(with_list=True),
+        timed=True,  # count() is one line, its O(n) scan is inside list.count
+        guarded=True,
+    ),
+    "permutation_parity": Spec(
+        "permutation_parity",
+        1,
+        "the sign of a permutation of 0..n-1: 1 for even, -1 for odd",
+        oracle_permutation_parity,
+        lambda: ((list(p),) for k in range(7) for p in itertools.permutations(range(k))),
+        lambda rng: [(shuffled(rng.randint(0, 40), rng),) for _ in range(100)],
+        # every pair is read by the inversion scan, whatever the order
+        lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
+        ProofDomain(),
         guarded=True,
     ),
     "sort_by_key": Spec(

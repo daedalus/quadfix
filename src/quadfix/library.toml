@@ -20010,6 +20010,773 @@ def tri_textbook_decoy(a, b, c, d):
     return x
 '''
 
+# ---- n-th permutation ------------------------------------------------
+# Walk itertools.permutations until the n-th: O(n) permutations of k items.
+[[impl]]
+name = "nthperm_scan"
+spec = "nth_permutation"
+decoy = false
+src = '''
+def nthperm_scan(items, n):
+    from itertools import permutations
+
+    for i, p in enumerate(permutations(items)):
+        if i == n:
+            return p
+    return None
+'''
+
+# The factorial number system: digit j of n in base (k-j)! picks the next
+# position from the pool, O(k^2) for k items. Exact int n only; anything
+# else, and 0 <= n < 3k (the scan is faster there: n * k steps in C), takes
+# the scan.
+[[impl]]
+name = "nthperm_factoradic"
+spec = "nth_permutation"
+decoy = false
+src = '''
+def nthperm_factoradic(items, n):
+    k = len(items)
+    # a bool, float or subclass index compares by ==, not by position; a
+    # small index is reached faster by the scan (n < 3k: measured crossover)
+    if n.__class__ is not int or 0 <= n < 3 * k:
+        from itertools import permutations
+
+        for i, p in enumerate(permutations(items)):
+            if i == n:
+                return p
+        return None
+    from math import factorial
+
+    f = factorial(k)
+    if n < 0 or n >= f:
+        return None
+    pool = list(items)
+    out = []
+    for j in range(k, 0, -1):
+        f //= j  # (j - 1)!: orderings of the rest
+        idx, n = divmod(n, f)
+        out.append(pool.pop(idx))
+    return tuple(out)
+'''
+
+# A 1-based index (n - 1): the single permutation of [] is lost
+# ([], 0 gives None, not ()).
+[[impl]]
+name = "nthperm_onebased_decoy"
+spec = "nth_permutation"
+decoy = true
+src = '''
+def nthperm_onebased_decoy(items, n):
+    from math import factorial
+
+    n -= 1
+    k = len(items)
+    f = factorial(k)
+    if n < 0 or n >= f:
+        return None
+    pool = list(items)
+    out = []
+    for j in range(k, 0, -1):
+        f //= j
+        idx, n = divmod(n, f)
+        out.append(pool.pop(idx))
+    return tuple(out)
+'''
+
+# The pool sorted first, as Euler 24 sorts its digits: by value, not by
+# position ([1, 0], 0 gives (0, 1), not (1, 0)).
+[[impl]]
+name = "nthperm_sorted_decoy"
+spec = "nth_permutation"
+decoy = true
+src = '''
+def nthperm_sorted_decoy(items, n):
+    from math import factorial
+
+    k = len(items)
+    f = factorial(k)
+    if n < 0 or n >= f:
+        return None
+    pool = sorted(items)
+    out = []
+    for j in range(k, 0, -1):
+        f //= j
+        idx, n = divmod(n, f)
+        out.append(pool.pop(idx))
+    return tuple(out)
+'''
+
+# ---- digit permutations larger than n --------------------------------
+# Every arrangement of the digits, deduplicated by a set: O(k!) for k digits.
+[[impl]]
+name = "clp_scan"
+spec = "count_larger_perms"
+decoy = false
+src = '''
+def clp_scan(n):
+    from itertools import permutations
+
+    # a Python loop, not set(permutations(...)): one C call the line budget
+    # cannot stop on a long digit string
+    seen = set()
+    for p in permutations(str(n)):
+        v = int("".join(p))
+        if v > n:
+            seen.add(v)
+    return len(seen)
+'''
+
+# Multiset ranking: at each position, every larger available digit e placed
+# there leaves rest! * count[e] / prod(count!) arrangements, all larger; the
+# product is kept up to date. O(k * 10). Exact int of 4 or more digits only;
+# anything else takes the scan (faster below 4 digits: measured crossover).
+[[impl]]
+name = "clp_multiset_rank"
+spec = "count_larger_perms"
+decoy = false
+src = '''
+def clp_multiset_rank(n):
+    # a bool or subclass has a different str; under 4 digits the scan is faster
+    if n.__class__ is not int or n < 1000:
+        from itertools import permutations
+
+        seen = set()
+        for p in permutations(str(n)):
+            v = int("".join(p))
+            if v > n:
+                seen.add(v)
+        return len(seen)
+    from math import factorial
+
+    s = str(n)
+    cnt = [0] * 10
+    for ch in s:
+        cnt[ord(ch) - 48] += 1
+    den = 1  # prod(count!) over the digits not yet placed
+    for c in cnt:
+        den *= factorial(c)
+    k = len(s)
+    total = 0
+    for i, ch in enumerate(s):
+        d = ord(ch) - 48
+        base = factorial(k - i - 1)
+        # a larger digit e here: every arrangement of the rest is larger
+        for e in range(d + 1, 10):
+            if cnt[e]:
+                total += base * cnt[e] // den
+        den //= cnt[d]
+        cnt[d] -= 1
+    return total
+'''
+
+# >= instead of >: n itself counts (0 gives 1, not 0).
+[[impl]]
+name = "clp_equal_decoy"
+spec = "count_larger_perms"
+decoy = true
+src = '''
+def clp_equal_decoy(n):
+    from itertools import permutations
+
+    seen = set()
+    for p in permutations(str(n)):
+        v = int("".join(p))
+        if v >= n:
+            seen.add(v)
+    return len(seen)
+'''
+
+# No dedupe: every arrangement of positions counts, repeated digits give
+# the same integer twice (101 gives 2, not 1: 110 counted twice).
+[[impl]]
+name = "clp_positional_decoy"
+spec = "count_larger_perms"
+decoy = true
+src = '''
+def clp_positional_decoy(n):
+    from itertools import permutations
+
+    count = 0
+    for p in permutations(str(n)):
+        if int("".join(p)) > n:
+            count += 1
+    return count
+'''
+
+# ---- restricted attendance strings ------------------------------------
+# Every string over O, A, L tested: O(3^days * days).
+[[impl]]
+name = "rs_enumerate"
+spec = "restricted_strings_count"
+decoy = false
+src = '''
+def rs_enumerate(days):
+    from itertools import product
+
+    count = 0
+    for t in product("OAL", repeat=days):
+        s = "".join(t)
+        if s.count("L") < 2 and "AAA" not in s:
+            count += 1
+    return count
+'''
+
+# Six states (lates used 0/1, trailing absences 0..2), one step a day:
+# O(days).
+[[impl]]
+name = "rs_state_dp"
+spec = "restricted_strings_count"
+decoy = false
+src = '''
+def rs_state_dp(days):
+    if days < 0:
+        raise ValueError("repeat argument cannot be negative")  # as product does
+    ways = [[1, 0, 0], [0, 0, 0]]  # ways[lates][trailing absences]
+    for _ in range(days):
+        nxt = [[0, 0, 0], [0, 0, 0]]
+        for lates in (0, 1):
+            row = ways[lates]
+            total = row[0] + row[1] + row[2]
+            nxt[lates][0] += total  # on time ends any run of absences
+            nxt[lates][1] += row[0]  # first absence
+            nxt[lates][2] += row[1]  # second absence in a row
+            if lates == 0:
+                nxt[1][0] += total  # the one late
+        ways = nxt
+    return sum(ways[0]) + sum(ways[1])
+'''
+
+# The absence run off by one: AAA allowed, AAAA forbidden (3 gives 20, not 19).
+[[impl]]
+name = "rs_run_offbyone_decoy"
+spec = "restricted_strings_count"
+decoy = true
+src = '''
+def rs_run_offbyone_decoy(days):
+    from itertools import product
+
+    count = 0
+    for t in product("OAL", repeat=days):
+        s = "".join(t)
+        if s.count("L") < 2 and "AAAA" not in s:
+            count += 1
+    return count
+'''
+
+# Two lates allowed (2 gives 9, not 8: LL counted).
+[[impl]]
+name = "rs_twolate_decoy"
+spec = "restricted_strings_count"
+decoy = true
+src = '''
+def rs_twolate_decoy(days):
+    from itertools import product
+
+    count = 0
+    for t in product("OAL", repeat=days):
+        s = "".join(t)
+        if s.count("L") < 3 and "AAA" not in s:
+            count += 1
+    return count
+'''
+
+# ---- subset sum counts -------------------------------------------------
+# Every subset as a bitmask, summed bit by bit: O(2^n * n).
+[[impl]]
+name = "ssc_subsets"
+spec = "subset_sum_counts"
+decoy = false
+src = '''
+def ssc_subsets(items):
+    n = len(items)
+    out = [0] * (sum(items) + 1)
+    for mask in range(1 << n):
+        s = 0
+        for i in range(n):
+            if mask >> i & 1:
+                s += items[i]
+        out[s] += 1
+    return out
+'''
+
+# Item by item over the sums, descending so each item is used once:
+# O(n * total). Exact int/bool only; anything else takes the scan.
+[[impl]]
+name = "ssc_dp"
+spec = "subset_sum_counts"
+decoy = false
+src = '''
+def ssc_dp(items):
+    # exact int/bool only: a subclass may redefine +, and indices need ints
+    if not all(x.__class__ in (int, bool) for x in items):
+        n = len(items)
+        out = [0] * (sum(items) + 1)
+        for mask in range(1 << n):
+            s = 0
+            for i in range(n):
+                if mask >> i & 1:
+                    s += items[i]
+            out[s] += 1
+        return out
+    total = sum(items)
+    ways = [0] * (total + 1)
+    ways[0] = 1  # the empty subset
+    for x in items:
+        for s in range(total, x - 1, -1):
+            ways[s] += ways[s - x]
+    return ways
+'''
+
+# Reachability instead of counts, as subset_sum ([0] gives [1], not [2]).
+[[impl]]
+name = "ssc_reachable_decoy"
+spec = "subset_sum_counts"
+decoy = true
+src = '''
+def ssc_reachable_decoy(items):
+    total = sum(items)
+    ways = [0] * (total + 1)
+    ways[0] = 1
+    for x in items:
+        for s in range(total, x - 1, -1):
+            ways[s] = ways[s] or ways[s - x]
+    return ways
+'''
+
+# The inner loop ascending: an item is reused within its own pass
+# ([1, 1] gives [1, 2, 3], not [1, 2, 1]).
+[[impl]]
+name = "ssc_forward_decoy"
+spec = "subset_sum_counts"
+decoy = true
+src = '''
+def ssc_forward_decoy(items):
+    total = sum(items)
+    ways = [0] * (total + 1)
+    ways[0] = 1
+    for x in items:
+        for s in range(x, total + 1):
+            ways[s] += ways[s - x]
+    return ways
+'''
+
+# ---- prime partitions --------------------------------------------------
+# The include/skip recursion over the primes <= n, unmemoised: one call per
+# partial partition, exponential in sqrt(n).
+[[impl]]
+name = "pp_recursive"
+spec = "prime_partition_count"
+decoy = false
+src = '''
+def pp_recursive(n):
+    if n < 0:
+        return 0
+    primes = []
+    for p in range(2, n + 1):
+        d = 2
+        while d * d <= p and p % d:
+            d += 1
+        if d * d > p:
+            primes.append(p)
+
+    def count(rest, i):
+        if rest == 0:
+            return 1
+        if rest < 0 or i == len(primes):
+            return 0
+        return count(rest - primes[i], i) + count(rest, i + 1)
+
+    return count(n, 0)
+'''
+
+# A sieve, then the coin-change DP with the primes as coins: O(n * pi(n)).
+# Exact int/bool only; anything else takes the recursion.
+[[impl]]
+name = "pp_coin_dp"
+spec = "prime_partition_count"
+decoy = false
+src = '''
+def pp_coin_dp(n):
+    # a float or subclass n: range() decides, as in the recursion
+    if n.__class__ not in (int, bool):
+        if n < 0:
+            return 0
+        primes = []
+        for p in range(2, n + 1):
+            d = 2
+            while d * d <= p and p % d:
+                d += 1
+            if d * d > p:
+                primes.append(p)
+
+        def count(rest, i):
+            if rest == 0:
+                return 1
+            if rest < 0 or i == len(primes):
+                return 0
+            return count(rest - primes[i], i) + count(rest, i + 1)
+
+        return count(n, 0)
+    if n < 0:
+        return 0
+    composite = [False] * (n + 1)
+    ways = [0] * (n + 1)
+    ways[0] = 1  # the empty sum
+    for p in range(2, n + 1):
+        if composite[p]:
+            continue
+        for m in range(p * p, n + 1, p):
+            composite[m] = True
+        for a in range(p, n + 1):
+            ways[a] += ways[a - p]
+    return ways[n]
+'''
+
+# 1 counted as a prime (1 gives 1, not 0).
+[[impl]]
+name = "pp_one_decoy"
+spec = "prime_partition_count"
+decoy = true
+src = '''
+def pp_one_decoy(n):
+    if n < 0:
+        return 0
+    composite = [False] * (n + 1)
+    ways = [0] * (n + 1)
+    ways[0] = 1
+    for p in range(1, n + 1):
+        if composite[p]:
+            continue
+        if p > 1:
+            for m in range(p * p, n + 1, p):
+                composite[m] = True
+        for a in range(p, n + 1):
+            ways[a] += ways[a - p]
+    return ways[n]
+'''
+
+# Amount outer, primes inner: counts orderings (5 gives 3, not 2: 2+3, 3+2).
+[[impl]]
+name = "pp_ordered_decoy"
+spec = "prime_partition_count"
+decoy = true
+src = '''
+def pp_ordered_decoy(n):
+    if n < 0:
+        return 0
+    primes = [p for p in range(2, n + 1) if all(p % d for d in range(2, p))]
+    ways = [0] * (n + 1)
+    ways[0] = 1
+    for a in range(1, n + 1):
+        for p in primes:
+            if p <= a:
+                ways[a] += ways[a - p]
+    return ways[n]
+'''
+
+# ---- permutation rank ----------------------------------------------------
+# Lehmer digits by rescanning each suffix, folded by Horner: O(n^2).
+[[impl]]
+name = "prank_scan"
+spec = "permutation_rank"
+decoy = false
+src = '''
+def prank_scan(perm):
+    n = len(perm)
+    rank = 0
+    for i in range(n):
+        smaller = 0
+        for j in range(i + 1, n):
+            if perm[j] < perm[i]:
+                smaller += 1
+        rank = rank * (n - i) + smaller
+    return rank
+'''
+
+# Lehmer digits from the right with a Fenwick tree over the items' sorted
+# positions, folded by Horner: O(n log n). Exact int/bool and 40 or more
+# items only; anything else takes the scan (faster below 32: measured).
+[[impl]]
+name = "prank_fenwick"
+spec = "permutation_rank"
+decoy = false
+src = '''
+def prank_fenwick(perm):
+    n = len(perm)
+    # exact int/bool only: other items may order or hash unlike ints
+    if n < 40 or not all(x.__class__ in (int, bool) for x in perm):
+        rank = 0
+        for i in range(n):
+            smaller = 0
+            for j in range(i + 1, n):
+                if perm[j] < perm[i]:
+                    smaller += 1
+            rank = rank * (n - i) + smaller
+        return rank
+    pos = {v: k for k, v in enumerate(sorted(perm))}
+    tree = [0] * (n + 1)
+    digits = [0] * n
+    for i in range(n - 1, -1, -1):
+        k = pos[perm[i]]
+        # later items below perm[i]: prefix count of positions < k
+        c = 0
+        j = k
+        while j > 0:
+            c += tree[j]
+            j -= j & -j
+        digits[i] = c
+        j = k + 1
+        while j <= n:
+            tree[j] += 1
+            j += j & -j
+    rank = 0
+    for i in range(n):
+        rank = rank * (n - i) + digits[i]
+    return rank
+'''
+
+# The query after the insert: each item counts itself ([0] gives 1, not 0).
+[[impl]]
+name = "prank_selfcount_decoy"
+spec = "permutation_rank"
+decoy = true
+src = '''
+def prank_selfcount_decoy(perm):
+    n = len(perm)
+    pos = {v: k for k, v in enumerate(sorted(perm))}
+    tree = [0] * (n + 1)
+    digits = [0] * n
+    for i in range(n - 1, -1, -1):
+        k = pos[perm[i]]
+        j = k + 1
+        while j <= n:
+            tree[j] += 1
+            j += j & -j
+        c = 0
+        j = k + 1
+        while j > 0:
+            c += tree[j]
+            j -= j & -j
+        digits[i] = c
+    rank = 0
+    for i in range(n):
+        rank = rank * (n - i) + digits[i]
+    return rank
+'''
+
+# Smaller items anywhere, not only later: the value's rank as the digit
+# ([0, 1] gives 1, not 0).
+[[impl]]
+name = "prank_anywhere_decoy"
+spec = "permutation_rank"
+decoy = true
+src = '''
+def prank_anywhere_decoy(perm):
+    n = len(perm)
+    pos = {v: k for k, v in enumerate(sorted(perm))}
+    rank = 0
+    for i in range(n):
+        rank = rank * (n - i) + pos[perm[i]]
+    return rank
+'''
+
+# ---- inverse permutation -------------------------------------------------
+# One index() per value: O(n^2), the scan inside list.index.
+[[impl]]
+name = "invperm_index"
+spec = "inverse_permutation"
+decoy = false
+src = '''
+def invperm_index(perm):
+    return [perm.index(v) for v in range(len(perm))]
+'''
+
+# One write per position, q[perm[i]] = i: O(n). Exact int/bool items that
+# form a permutation, 32 or more, only; anything else takes the index()
+# scan, which raises as the original does (and is faster below 32: measured).
+[[impl]]
+name = "invperm_scatter"
+spec = "inverse_permutation"
+decoy = false
+src = '''
+def invperm_scatter(perm):
+    n = len(perm)
+    if n < 32 or not all(v.__class__ in (int, bool) for v in perm):
+        return [perm.index(v) for v in range(n)]
+    q = [-1] * n
+    for i, v in enumerate(perm):
+        # out of range or repeated: not a permutation, index() raises
+        if not (0 <= v < n and q[v] < 0):
+            return [perm.index(v) for v in range(n)]
+        q[v] = i
+    return q
+'''
+
+# The permutation applied twice: the inverse only for orders 1, 2 and 3
+# ([1, 2, 3, 0] gives [2, 3, 0, 1], not [3, 0, 1, 2]).
+[[impl]]
+name = "invperm_square_decoy"
+spec = "inverse_permutation"
+decoy = true
+src = '''
+def invperm_square_decoy(perm):
+    return [perm[perm[i]] for i in range(len(perm))]
+'''
+
+# perm returned as it is: the inverse only for involutions
+# ([1, 2, 0] gives [1, 2, 0], not [2, 0, 1]).
+[[impl]]
+name = "invperm_copy_decoy"
+spec = "inverse_permutation"
+decoy = true
+src = '''
+def invperm_copy_decoy(perm):
+    return list(perm)
+'''
+
+# ---- is a rearrangement --------------------------------------------------
+# A count() on each side per item of a: O(n^2), the scans inside list.count.
+[[impl]]
+name = "isperm_count"
+spec = "is_permutation"
+decoy = false
+src = '''
+def isperm_count(a, b):
+    return len(a) == len(b) and all(a.count(x) == b.count(x) for x in a)
+'''
+
+# One Counter per side: O(n) expected. Exact int/bool/str items (a hash
+# consistent with ==, no NaN), 32 or more, only; anything else takes the
+# count() scan (faster below 32: measured crossover).
+[[impl]]
+name = "isperm_counter"
+spec = "is_permutation"
+decoy = false
+src = '''
+def isperm_counter(a, b):
+    if len(a) != len(b):
+        return False
+    if len(a) < 32:
+        return all(a.count(x) == b.count(x) for x in a)
+    kinds = (int, bool, str)
+    if not (all(x.__class__ in kinds for x in a) and all(x.__class__ in kinds for x in b)):
+        return all(a.count(x) == b.count(x) for x in a)
+    from collections import Counter
+
+    return Counter(a) == Counter(b)
+'''
+
+# Sets: multiplicities and lengths dropped ([0, 0], [0] gives True).
+[[impl]]
+name = "isperm_set_decoy"
+spec = "is_permutation"
+decoy = true
+src = '''
+def isperm_set_decoy(a, b):
+    return set(a) == set(b)
+'''
+
+# Membership, not counts ([0, 0], [0, 1] gives True).
+[[impl]]
+name = "isperm_member_decoy"
+spec = "is_permutation"
+decoy = true
+src = '''
+def isperm_member_decoy(a, b):
+    return len(a) == len(b) and all(x in b for x in a)
+'''
+
+# ---- permutation parity --------------------------------------------------
+# Every pair tested for an inversion: O(n^2).
+[[impl]]
+name = "parity_inversions"
+spec = "permutation_parity"
+decoy = false
+src = '''
+def parity_inversions(perm):
+    n = len(perm)
+    inversions = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            if perm[i] > perm[j]:
+                inversions += 1
+    return -1 if inversions % 2 else 1
+'''
+
+# n minus the number of cycles is the number of transpositions: O(n).
+# Exact int/bool items forming a permutation of 0..n-1, 12 or more, only;
+# anything else takes the inversion scan (faster below 12: measured).
+[[impl]]
+name = "parity_cycles"
+spec = "permutation_parity"
+decoy = false
+src = '''
+def parity_cycles(perm):
+    n = len(perm)
+    valid = n >= 12 and all(v.__class__ in (int, bool) for v in perm)
+    if valid:
+        seen = [False] * n
+        for v in perm:
+            # out of range or repeated: not a permutation
+            if not 0 <= v < n or seen[v]:
+                valid = False
+                break
+            seen[v] = True
+    if not valid:
+        inversions = 0
+        for i in range(n):
+            for j in range(i + 1, n):
+                if perm[i] > perm[j]:
+                    inversions += 1
+        return -1 if inversions % 2 else 1
+    seen = [False] * n
+    cycles = 0
+    for i in range(n):
+        if seen[i]:
+            continue
+        cycles += 1
+        j = i
+        while not seen[j]:
+            seen[j] = True
+            j = perm[j]
+    return -1 if (n - cycles) % 2 else 1
+'''
+
+# The cycle count's parity, n ignored: a fixed point is one odd cycle
+# ([0] gives -1, not 1).
+[[impl]]
+name = "parity_cyclecount_decoy"
+spec = "permutation_parity"
+decoy = true
+src = '''
+def parity_cyclecount_decoy(perm):
+    n = len(perm)
+    seen = [False] * n
+    cycles = 0
+    for i in range(n):
+        if seen[i]:
+            continue
+        cycles += 1
+        j = i
+        while not seen[j]:
+            seen[j] = True
+            j = perm[j]
+    return -1 if cycles % 2 else 1
+'''
+
+# Adjacent descents only: one pass of comparisons, not every pair
+# ([1, 2, 0] gives -1, not 1: one descent, two inversions).
+[[impl]]
+name = "parity_descents_decoy"
+spec = "permutation_parity"
+decoy = true
+src = '''
+def parity_descents_decoy(perm):
+    descents = sum(1 for i in range(len(perm) - 1) if perm[i] > perm[i + 1])
+    return -1 if descents % 2 else 1
+'''
+
 # ---- sort by key ----
 # Bubble sort on row[k]: `>` swaps only strictly larger keys, so ties keep
 # their order (stable). O(n^2) comparisons.

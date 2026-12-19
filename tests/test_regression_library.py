@@ -491,6 +491,15 @@ HAND = [
     ("linear_solve", ([[2, 1], [1, 3]], [3, 5]), [Fraction(4, 5), Fraction(7, 5)]),
     ("linear_solve", ([[1, 2], [2, 4]], [1, 2]), None),  # singular
     ("tridiagonal_solve", ([0, 1], [2, 2], [1, 0], [3, 3]), [1.0, 1.0]),
+    ("nth_permutation", ([0, 1, 2], 3), (1, 2, 0)),  # 012 021 102 120
+    ("count_larger_perms", (2021,), 4),  # 2102 2120 2201 2210
+    ("restricted_strings_count", (4,), 43),  # Euler 191's example
+    ("subset_sum_counts", ([1, 2, 3],), [1, 1, 1, 2, 1, 1, 1]),  # 3 = {3} = {1, 2}
+    ("prime_partition_count", (10,), 5),  # Euler 77
+    ("permutation_rank", ([1, 2, 0],), 3),  # 012 021 102 120
+    ("inverse_permutation", ([1, 2, 0],), [2, 0, 1]),
+    ("is_permutation", ([0, 0, 1], [0, 1, 1]), False),  # same items, other counts
+    ("permutation_parity", ([1, 2, 0],), 1),  # 3-cycle: two inversions
 ]
 
 
