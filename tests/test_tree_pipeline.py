@@ -345,3 +345,55 @@ def test_spectral_transposed_empty_depth_level_is_not_nan(out, tmp_path):
         "last_mode_cosine"
     ]
     assert cos[-1] == [0.0] * len(cos)  # precondition: nothing reaches the last level
+
+
+# -- rref stage: exact Gaussian elimination on the impl cube --------------------
+def _rref(features, out):
+    r = run("rref.py", "--features", str(features), "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    return _strict_json(out / "rref.json")
+
+
+def test_rref_reports_every_encoding(out, tmp_path):
+    rr = _rref(out / "features.json", tmp_path)
+    assert set(rr["encodings"]) == {"transition", "depth"}
+    for name, enc in rr["encodings"].items():
+        for mode in enc["modes"]:
+            assert 1 <= mode["energy_rank"] <= mode["exact_rank"] <= min(mode["shape"]), name
+        assert enc["features"]["unverified"] == 0, name
+        assert enc["duplicates"] == rr["n_impls"] - enc["distinct"], name
+        assert enc["features"]["laws"] + enc["features"]["coincidences"] == len(
+            enc["features"]["relations"]
+        )
+    # falsification: one parameters node per function_definition, by the grammar,
+    # so elimination must find the pair as an exact relation
+    laws = {r["lhs"]: r["rhs"] for r in rr["encodings"]["depth"]["type_totals"]["relations"]}
+    assert laws["parameters"] == {"function_definition": "1"}
+    assert laws["string_end"] == {"string": "1"}
+    assert 0.0 <= rr["encodings"]["depth"]["layer_rank"]["acc"]["3"] <= 1.0
+
+
+def test_rref_duplicated_impls_keep_the_rank(out, tmp_path):
+    # adversarial: every impl twice adds no direction; each copy is a duplicate
+    # (every 8th impl: two runs fit the per-test timeout)
+    rows = [r for r in json.loads((out / "features.json").read_text())["rows"] if "cls" in r][::8]
+    once, twice = tmp_path / "once", tmp_path / "twice"
+    for d, rs in ((once, rows), (twice, rows + rows)):
+        d.mkdir()
+        (d / "features.json").write_text(json.dumps({"rows": rs}))
+    a, b = _rref(once / "features.json", once), _rref(twice / "features.json", twice)
+    for name in a["encodings"]:
+        ra = [m["exact_rank"] for m in a["encodings"][name]["modes"]]
+        assert [m["exact_rank"] for m in b["encodings"][name]["modes"]] == ra
+        assert b["encodings"][name]["distinct"] == a["encodings"][name]["distinct"]
+        assert b["encodings"][name]["duplicates"] == b["n_impls"] - a["encodings"][name]["distinct"]
+
+
+def test_rref_single_impl_is_finite(out, tmp_path):
+    # adversarial: one impl: rank <= 1, constant loop_nest must not give a NaN correlation
+    rows = [r for r in json.loads((out / "features.json").read_text())["rows"] if "cls" in r]
+    sub = tmp_path / "features.json"
+    sub.write_text(json.dumps({"rows": rows[:1]}))
+    rr = _rref(sub, tmp_path)
+    assert rr["n_impls"] == 1
+    assert all(m["exact_rank"] <= 1 for e in rr["encodings"].values() for m in e["modes"][:1])

@@ -32,7 +32,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = Path(tempfile.gettempdir()) / "quadfix-tree-pipeline"
-MAX_DEPTH = 4
 TOP_PCS = 10  # components the classifier sees
 ENERGY = 0.9  # HOSVD / PCA rank threshold
 TOP_TYPES = 6  # types listed at each end of a type PC
@@ -40,16 +39,6 @@ SIMILAR_PAIRS = 8  # most similar type pairs reported
 TYPE_COMPONENTS = (2, 5, 10, 20)  # type-axis reductions tried
 SMALL_MODE = 8  # last modes up to this size get their full cosine matrix
 MIN_USE = 0.01  # share of nodes a type needs to enter the pairs: rare types match by chance
-SLOW = {"quadratic", "cubic+"}
-FAST = {"linear", "constant"}
-LOOP_TYPES = {
-    "for_statement",
-    "while_statement",
-    "list_comprehension",
-    "set_comprehension",
-    "dictionary_comprehension",
-    "generator_expression",
-}
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 ap.add_argument("--features", default=str(DEFAULT_OUT / "features.json"))
@@ -60,49 +49,22 @@ A = ap.parse_args()
 REPO = Path(A.repo).resolve()
 OUT = Path(A.out)
 sys.path.insert(0, str(REPO / "src"))
-import tomllib  # noqa: E402
-
 import numpy as np  # noqa: E402
+from cube import Cube  # noqa: E402
 
-from quadfix.air import ts_function, ts_parse, ts_walk  # noqa: E402
-
-with open(REPO / "src" / "quadfix" / "library.toml", "rb") as fh:
-    SRC = {e["name"]: e["src"] for e in tomllib.load(fh)["impl"]}
-ROWS = [r for r in json.loads(Path(A.features).read_text())["rows"] if "cls" in r]
-NAMES = [r["name"] for r in ROWS if r["name"] in SRC]
-BY_NAME = {r["name"]: r for r in ROWS}
-# quadfix false positive: reports O(n^2) for the nested comprehensions, but TYPES walks each
-# impl's tree once: one pass over all nodes.
-FNS = {n: ts_function(ts_parse(SRC[n])) for n in NAMES}
-TYPES = sorted({x.type for f in FNS.values() for x in ts_walk(f) if x.is_named})
-TYPE_INDEX = {t: i for i, t in enumerate(TYPES)}
+CUBE = Cube(A.features, REPO)
+NAMES, TYPES = CUBE.names, CUBE.types
 
 
-# --- encodings: one matrix per impl -------------------------------------------
+# --- encodings: one matrix per impl (cube.py) ---------------------------------
 def transition(fn):
     """e.g. `for_statement -> block` adds 1 at [for_statement, block]."""
-    m = np.zeros((len(TYPES), len(TYPES)))
-    for x in ts_walk(fn):
-        if not x.is_named:
-            continue
-        for c in x.named_children:
-            m[TYPE_INDEX[x.type], TYPE_INDEX[c.type]] += 1
-    return m
+    return CUBE.transition(fn)
 
 
 def depth(fn):
     """e.g. a `subscript` inside two loops adds 1 at [subscript, 2]."""
-    # quadfix false positive: reports O(n^2) for the child extend inside the stack loop, but each
-    # node is pushed once: one pass over the tree.
-    m = np.zeros((len(TYPES), MAX_DEPTH + 1))
-    stack = [(fn, 0)]
-    while stack:
-        x, d = stack.pop()
-        if x.is_named:
-            m[TYPE_INDEX[x.type], min(d, MAX_DEPTH)] += 1
-        inner = d + (x.type in LOOP_TYPES)
-        stack.extend((c, inner) for c in x.children)
-    return m
+    return CUBE.depth(fn)
 
 
 def unit_log(cube):
@@ -223,12 +185,9 @@ def transposed(cube, labelled, slow):
 
 def main():
     # quadfix false positive: reports O(n^2), but the encoding loop runs over 2 encodings.
-    size = np.array([BY_NAME[n]["n_nodes"] for n in NAMES], float)
-    cls = [BY_NAME[n]["cls"] for n in NAMES]
-    decoy = np.array([BY_NAME[n]["decoy"] for n in NAMES])
-    labelled = np.isin(cls, list(SLOW | FAST)) & ~decoy
-    slow = np.isin(cls, list(SLOW))[labelled]
-    nest = np.array([BY_NAME[n]["loop_nest"] >= 2 for n in NAMES])[labelled]
+    size = CUBE.column("n_nodes").astype(float)
+    labelled, slow = CUBE.labels()
+    nest = (CUBE.column("loop_nest") >= 2)[labelled]
 
     result = {
         "n_impls": len(NAMES),
@@ -239,7 +198,7 @@ def main():
         "encodings": {},
     }
     for name, encode in (("transition", transition), ("depth", depth)):
-        cube = np.stack([encode(FNS[n]) for n in NAMES])
+        cube = CUBE.stack(encode)
         for variant, c in (("raw", cube), ("unit", unit_log(cube))):
             r = report(c, size, labelled, slow)
             r["transposed"] = transposed(c, labelled, slow)
