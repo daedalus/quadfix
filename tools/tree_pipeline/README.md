@@ -15,14 +15,20 @@ tools/tree_pipeline/run.sh [OUT_DIR]   # default: $TMPDIR/quadfix-tree-pipeline
 | extract | `extract_features.py` | `features.json`: per-impl tree features, AIR bound + tags, tree hashes, repo HEAD |
 | analyze | `analyze.py` | `analysis.json`: census, strata, playbook, near-miss, clones, mechanisms, LOO-CV experiments |
 | fingerprint | `fingerprint.py` | `fingerprints.json`: node type × loop-depth fingerprints, near-duplicate pairs and clusters, masked-token check; `--coverage` runs CEGIS on clustered specs (sketch gaps) |
-| spectral | `spectral.py` | `spectral.json`: PCA/HOSVD of the per-impl matrix cube (type→type and type × loop depth), slow-vs-fast accuracy vs `loop_nest >= 2`; needs numpy (`test` extra) |
-| report | `report.py` | `report.md`, rendered from the JSONs only |
-| check | `selfcheck.py` | exit code: outputs exist, strata partition the specs, census sums match |
+| spectral | `spectral.py` | `spectral.json`: PCA/HOSVD of the per-impl matrix cube (type→type and type × loop depth), slow-vs-fast accuracy vs `loop_nest >= 2`, transposed (types as samples: type PCs, similar type pairs, depth-level cosine, type-axis reduction); needs numpy (`test` extra) |
+| rref | `rref.py` | `rref.json`: exact Gaussian elimination on the same cube (`cube.py`): exact vs 90%-energy rank per unfolding, identical-matrix impls, exact feature relations (laws vs coincidences), per-impl rank, grammar laws every impl must satisfy; needs numpy |
+| report | `report.py` | `report.md`, rendered from the JSONs only; §10 lists the grammar laws from `rref.json` |
+| check | `selfcheck.py` | exit code: outputs exist, strata partition the specs, census sums match, grammar laws hold (`rref.json`, when present) |
 
 Each script takes `--repo` (default: this checkout) and `--out`. Output stays
 outside the repo (AGENTS.md rule 6). `report.md` flags a dirty working tree.
-Labels are static estimates; see §10 of the report for caveats.
+Labels are static estimates; see §11 of the report for caveats.
 `fingerprint.py --coverage` is the one stage that executes code: CEGIS runs
 oracles and sketch candidates, never the impls. Spectral result: the cube
 recovers one bit (anything nested two loops deep) and no more than
-`loop_nest >= 2`; use fingerprints for clustering, not complexity.
+`loop_nest >= 2`; use fingerprints for clustering, not complexity. Transposed,
+similar types are grammar couplings (`function_definition`/`parameters`), and
+two type components classify as well as all of them. RREF result: the null space is
+grammar laws (`parameters = function_definition`, one owner per `block` per
+loop depth); per-impl rank of the depth matrix is the number of loop depths
+used, so `rank >= 3` is `loop_nest >= 2` again.
