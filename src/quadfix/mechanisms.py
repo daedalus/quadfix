@@ -234,6 +234,7 @@ SPEC_MECHANISM = {
     "count_larger_perms": ALGEBRAIC_IDENTITY,
     "restricted_strings_count": RUNNING_STATE,
     "subset_sum_counts": INDEXED_STATE,
+    "prime_partition_count": INDEXED_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

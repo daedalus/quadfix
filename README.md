@@ -640,6 +640,7 @@ report gives the largest length that was fully proved.
 | `count_larger_perms` | how many distinct integers from rearranging the digits of `n >= 0` exceed `n` (Euler 862) | multiset ranking: each larger available digit at a position leaves `rest! / prod(count!)` larger arrangements, exact int (library); O(k · 10²) instead of O(k!) |
 | `restricted_strings_count` | attendance strings of length `days` over O, A, L with at most one L and no AAA (Euler 191) | six states (lates used, trailing absences), one step a day (library); O(days) instead of O(3^days) |
 | `subset_sum_counts` | for each `s` in `0..sum(items)`, how many subsets of `items` (ints `>= 0`) sum to `s` (Euler 249's table) | count DP over the sums, descending so each item is used once, exact int/bool (library); O(n · total) instead of O(2^n · n) |
+| `prime_partition_count` | how many multisets of primes sum to `n` (1 for `n == 0`, 0 for `n < 0`; Euler 77) | a sieve, then the coin-change DP with the primes as coins, exact int/bool (library); O(n · π(n)) instead of the exponential recursion |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -870,6 +871,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `count_larger_perms`: `>=` counts `n` itself (0 gives 1, not 0); no dedupe, positions instead of integers (101 gives 2, not 1: 110 counted twice).
 - `restricted_strings_count`: the absence run off by one, AAA allowed (3 gives 20, not 19); two lates allowed (2 gives 9, not 8).
 - `subset_sum_counts`: reachability instead of counts (`[0]` gives `[1]`, not `[2]`); the inner loop ascending reuses an item (`[1, 1]` gives `[1, 2, 3]`, not `[1, 2, 1]`).
+- `prime_partition_count`: 1 counted as a prime (1 gives 1, not 0); amount outer, primes inner counts orderings (5 gives 3, not 2).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

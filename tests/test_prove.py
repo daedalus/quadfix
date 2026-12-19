@@ -1465,3 +1465,11 @@ def test_subset_sum_counts_proof_reports_unsupported_not_vacuous():
     assert domain.nonneg
     p = acl.prove_equivalent(lib("ssc_subsets"), lib("ssc_dp"), domain, 4)
     assert p.status == "unsupported"
+
+
+def test_prime_partition_count_proof_reports_unsupported_not_vacuous():
+    # range(2, n + 1) on a symbolic n: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["prime_partition_count"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("pp_recursive"), lib("pp_coin_dp"), domain, 4)
+    assert p.status == "unsupported"

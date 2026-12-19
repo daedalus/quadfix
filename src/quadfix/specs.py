@@ -5171,6 +5171,23 @@ def oracle_subset_sum_counts(items):
     return out
 
 
+def oracle_prime_partition_count(n):
+    # how many multisets of primes sum to n (0 for n < 0, 1 for n == 0):
+    # choose the largest part p, then partition the rest into primes <= p;
+    # (10,) gives 5 (Euler 77)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    primes = [p for p in range(2, n + 1) if all(p % d for d in range(2, math.isqrt(p) + 1))]
+
+    @functools.cache
+    def parts(rest, largest):
+        if rest == 0:
+            return 1
+        return sum(parts(rest - p, p) for p in primes if p <= min(rest, largest))
+
+    return parts(n, n) if n >= 0 else 0
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8975,5 +8992,18 @@ SPECS: dict[str, Spec] = {
         # capped inside the line budget
         lambda n, rng: [([rng.randint(1, 3) for _ in range(min(14, 2 + n // 60))],)],
         ProofDomain(nonneg=True),
+    ),
+    "prime_partition_count": Spec(
+        "prime_partition_count",
+        1,
+        "how many multisets of primes sum to n (1 for n == 0, 0 for n < 0)",
+        oracle_prime_partition_count,
+        # n <= 45: the recursion's partitions stay inside identify's line budget
+        lambda: ((n,) for n in range(-3, 46)),
+        lambda rng: [(rng.randint(0, 45),) for _ in range(30)],
+        # n = min(60, 10 + n // 20): the recursion visits every partition,
+        # capped inside the line budget
+        lambda n, rng: [(min(60, 10 + n // 20),)],
+        ProofDomain(with_int=True),
     ),
 }

@@ -19481,3 +19481,117 @@ def ssc_forward_decoy(items):
             ways[s] += ways[s - x]
     return ways
 '''
+
+# ---- prime partitions --------------------------------------------------
+# The include/skip recursion over the primes <= n, unmemoised: one call per
+# partial partition, exponential in sqrt(n).
+[[impl]]
+name = "pp_recursive"
+spec = "prime_partition_count"
+decoy = false
+src = '''
+def pp_recursive(n):
+    if n < 0:
+        return 0
+    primes = []
+    for p in range(2, n + 1):
+        d = 2
+        while d * d <= p and p % d:
+            d += 1
+        if d * d > p:
+            primes.append(p)
+
+    def count(rest, i):
+        if rest == 0:
+            return 1
+        if rest < 0 or i == len(primes):
+            return 0
+        return count(rest - primes[i], i) + count(rest, i + 1)
+
+    return count(n, 0)
+'''
+
+# A sieve, then the coin-change DP with the primes as coins: O(n * pi(n)).
+# Exact int/bool only; anything else takes the recursion.
+[[impl]]
+name = "pp_coin_dp"
+spec = "prime_partition_count"
+decoy = false
+src = '''
+def pp_coin_dp(n):
+    # a float or subclass n: range() decides, as in the recursion
+    if n.__class__ not in (int, bool):
+        if n < 0:
+            return 0
+        primes = []
+        for p in range(2, n + 1):
+            d = 2
+            while d * d <= p and p % d:
+                d += 1
+            if d * d > p:
+                primes.append(p)
+
+        def count(rest, i):
+            if rest == 0:
+                return 1
+            if rest < 0 or i == len(primes):
+                return 0
+            return count(rest - primes[i], i) + count(rest, i + 1)
+
+        return count(n, 0)
+    if n < 0:
+        return 0
+    composite = [False] * (n + 1)
+    ways = [0] * (n + 1)
+    ways[0] = 1  # the empty sum
+    for p in range(2, n + 1):
+        if composite[p]:
+            continue
+        for m in range(p * p, n + 1, p):
+            composite[m] = True
+        for a in range(p, n + 1):
+            ways[a] += ways[a - p]
+    return ways[n]
+'''
+
+# 1 counted as a prime (1 gives 1, not 0).
+[[impl]]
+name = "pp_one_decoy"
+spec = "prime_partition_count"
+decoy = true
+src = '''
+def pp_one_decoy(n):
+    if n < 0:
+        return 0
+    composite = [False] * (n + 1)
+    ways = [0] * (n + 1)
+    ways[0] = 1
+    for p in range(1, n + 1):
+        if composite[p]:
+            continue
+        if p > 1:
+            for m in range(p * p, n + 1, p):
+                composite[m] = True
+        for a in range(p, n + 1):
+            ways[a] += ways[a - p]
+    return ways[n]
+'''
+
+# Amount outer, primes inner: counts orderings (5 gives 3, not 2: 2+3, 3+2).
+[[impl]]
+name = "pp_ordered_decoy"
+spec = "prime_partition_count"
+decoy = true
+src = '''
+def pp_ordered_decoy(n):
+    if n < 0:
+        return 0
+    primes = [p for p in range(2, n + 1) if all(p % d for d in range(2, p))]
+    ways = [0] * (n + 1)
+    ways[0] = 1
+    for a in range(1, n + 1):
+        for p in primes:
+            if p <= a:
+                ways[a] += ways[a - p]
+    return ways[n]
+'''
