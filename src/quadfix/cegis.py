@@ -240,6 +240,28 @@ def hoist_template(h: dict) -> str:
     )
 
 
+def best_minmax_template(h: dict) -> str:
+    """Two-accumulator best sketch: carry the largest and the smallest value of
+    runs ending here, keep the best seen. A negative factor swaps the extremes,
+    which one accumulator (best) cannot express. Covers max_product, which
+    today only exists as fixed library code."""
+    return (
+        "\n".join(
+            [
+                "def synth(a):",
+                f"    hi = lo = {h['init']}",
+                f"    best = {h['start']}",
+                "    for x in a:",
+                f"        ends = ({h['ends']})",
+                "        hi, lo = max(ends), min(ends)",
+                f"        best = {h['keep']}",
+                "    return best",
+            ]
+        )
+        + "\n"
+    )
+
+
 # set_filter hole -> the kept-item condition against the set; none tests only `xs`
 SET_TESTS = {"none": [], "in": ["x in _members"], "not in": ["x not in _members"]}
 
@@ -397,6 +419,21 @@ SKETCHES = [
         "set_filter",
         {"test": ["none", "in", "not in"], "dedup": [False, True]},
         set_filter_template,
+    ),
+    Sketch(
+        "best_minmax",
+        {
+            "init": ["1", "0"],
+            "start": ["float('-inf')", "0"],
+            "ends": [
+                "hi * x, lo * x, 1 * x",
+                "hi * x, lo * x",
+                "hi * x, 1 * x",
+                "hi + x, lo + x, x",
+            ],
+            "keep": ["max(best, hi)", "min(best, lo)"],
+        },
+        best_minmax_template,
     ),
 ]
 

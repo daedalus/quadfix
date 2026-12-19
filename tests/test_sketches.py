@@ -285,3 +285,53 @@ def test_set_filter_does_not_solve_other_membership_specs():
     for spec in ("two_sum", "duplicate", "count_each", "subset_check"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "set_filter" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- the best_minmax family (running max and min, best seen) ------------------
+MAXPROD_HOLES = dict(
+    init="1", start="float('-inf')", ends="hi * x, lo * x, 1 * x", keep="max(best, hi)"
+)
+
+
+def test_best_minmax_sketch_solves_max_product():
+    # a negative factor swaps the extremes: one accumulator (best) cannot express it
+    result = cegis(acl.SPECS["max_product"], SKETCHES)
+    found = [s.holes for s in result.solutions if s.sketch == "best_minmax"]
+    assert found and found[0] == MAXPROD_HOLES
+    assert "best" not in {s.sketch for s in result.solutions}
+
+
+def test_best_minmax_keeps_the_guarded_library_replacement():
+    # max_product is guarded: the int-guarded library form keeps its quadratic
+    # fallback for other types, so the synthesized form must not take over
+    _src, origin = acl.replacement_for("max_product")
+    assert origin == "library maxprod_extremes"
+
+
+def test_best_minmax_correct_filling_passes_and_decoy_shapes_fail():
+    # falsification (Rule 23) with the control first (Rule 19); the wrong holes
+    # are the library decoys' shapes
+    spec = acl.SPECS["max_product"]
+    assert spec.verify(_filled("best_minmax", **MAXPROD_HOLES))[0] is None
+    for ends in ("hi * x, lo * x", "hi * x, 1 * x"):  # no restart / max only
+        bad = _filled("best_minmax", **dict(MAXPROD_HOLES, ends=ends))
+        assert spec.verify(bad)[0] is not None, ends
+
+
+def test_best_minmax_edge_cases():
+    fn = _filled("best_minmax", **MAXPROD_HOLES)
+    assert fn([]) == float("-inf")
+    assert fn([-3]) == -3  # length 1, negative
+    assert fn([-2, 1, -2]) == 4  # the minimum turns into the maximum
+    assert fn([0, 0, 0]) == 0  # all equal
+    assert fn([True, True]) == 1
+
+
+# adversarial: other one-argument folds stay with their own sketches
+def test_best_minmax_does_not_solve_other_folds():
+    for spec in ("max_profit", "prefix_max", "suffix_max", "min_shifted"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "best_minmax" not in {s.sketch for s in result.solutions}, spec
+    # max_subarray_ninf: best still solves it first, provenance unchanged
+    first = cegis(acl.SPECS["max_subarray_ninf"], SKETCHES).solutions[0].sketch
+    assert first == "best"

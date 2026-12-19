@@ -192,7 +192,7 @@ two ways:
 | `Mtf` | `mtf_index` / `mtf_after_decoy` (`Mtf_decoy.cfg`) | alpha = a permutation of the alphabet at every step, out = the oracle ranks of the consumed prefix, one rank per byte, termination; alphabet `1..3`, every input of length `<= 4` |
 | `Unmtf` | `unmtf_pop` / `unmtf_keep_decoy` (`Unmtf_decoy.cfg`) | alpha = a permutation of the alphabet at every step, out = the oracle bytes of the consumed prefix, one byte per index, termination; alphabet `1..3`, every input of length `<= 4` |
 | `MaxSubarrayNinf` | `subninf_kadane` (int path) / `subninf_zero_decoy` (`MaxSubarrayNinf_decoy.cfg`) | `-inf` until an element is scanned, best = oracle on every prefix, run = best run ending at the last element, termination |
-| `MaxProduct` | `maxprod_extremes` (int path) / `maxprod_maxonly_decoy` | `hi` and `lo` = the extreme products of runs ending at the last element, best = oracle on every prefix, termination |
+| `MaxProduct` | `maxprod_extremes` (int path; also what the `best_minmax` sketch synthesizes) / `maxprod_maxonly_decoy` | `hi` and `lo` = the extreme products of runs ending at the last element, best = oracle on every prefix, termination |
 | `ClosestPair` | `closest_inf_sorted` (int path) / `closest_inf_order_decoy` | as `MinPairDiff`, with `inf` for fewer than two items decided before the loop |
 | `LongestPalindromeStr` | `palstr_manacher` / the last-widest tie rule (`LongestPalindromeStr_decoy.cfg`) | as `LongestPalindrome`, plus widest radius and its centre name the leftmost longest palindrome |
 | `PascalTable` | `pascal_rows` (the `n >= 256` path) / `pascal_ragged_decoy` | every stored row = the oracle's row, `cur` = the last row at full width, termination |
