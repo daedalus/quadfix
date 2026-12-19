@@ -21350,6 +21350,197 @@ def sbk_index_decoy(rows, k):
     return [by_key[v] for v in sorted(by_key)]
 '''
 
+# Euler 272's C(n) plus x = 1: cube every residue, O(n).
+[[impl]]
+name = "cru_scan"
+spec = "cube_roots_of_unity_count"
+decoy = false
+src = '''
+def cru_scan(n):
+    count = 0
+    for x in range(n):
+        if pow(x, 3, n) == 1 % n:
+            count += 1
+    return count
+'''
+
+# By CRT the count is a product over n's prime powers: 3 roots mod p^k for a
+# prime p == 1 (mod 3), 3 mod 3^k for k >= 2, 1 otherwise (2, primes == 2
+# (mod 3), 3 itself). Trial division to sqrt(n), O(sqrt n). Exact int n only,
+# anything else keeps the scan; n <= 2 answers at once (1 root for n = 1, 2).
+[[impl]]
+name = "cru_factor"
+spec = "cube_roots_of_unity_count"
+decoy = false
+src = '''
+def cru_factor(n):
+    if type(n) is not int:
+        count = 0
+        for x in range(n):
+            if pow(x, 3, n) == 1 % n:
+                count += 1
+        return count
+    if n <= 2:
+        return 1 if n > 0 else 0
+    count = 1
+    if n % 9 == 0:
+        count = 3
+    while n % 3 == 0:
+        n //= 3
+    while n % 2 == 0:
+        n //= 2
+    p = 5
+    while p * p <= n:
+        if n % p == 0:
+            if p % 3 == 1:
+                count *= 3
+            while n % p == 0:
+                n //= p
+        p += 2
+    if n > 1 and n % 3 == 1:
+        count *= 3
+    return count
+'''
+
+# The 9 case forgotten: 3^k adds nothing for every k (9 gives 1, not 3).
+[[impl]]
+name = "cru_nine_decoy"
+spec = "cube_roots_of_unity_count"
+decoy = true
+src = '''
+def cru_nine_decoy(n):
+    if n < 1:
+        return 0
+    count = 1
+    while n % 3 == 0:
+        n //= 3
+    p = 2
+    while p * p <= n:
+        if n % p == 0:
+            if p % 3 == 1:
+                count *= 3
+            while n % p == 0:
+                n //= p
+        p += 1
+    if n > 1 and n % 3 == 1:
+        count *= 3
+    return count
+'''
+
+# 3 counted like a prime == 1 (mod 3): 3 roots mod 3 itself (3 gives 3, not 1).
+[[impl]]
+name = "cru_three_decoy"
+spec = "cube_roots_of_unity_count"
+decoy = true
+src = '''
+def cru_three_decoy(n):
+    if n < 1:
+        return 0
+    count = 1
+    p = 2
+    while p * p <= n:
+        if n % p == 0:
+            if p % 3 != 2:
+                count *= 3
+            while n % p == 0:
+                n //= p
+        p += 1
+    if n > 1 and n % 3 != 2:
+        count *= 3
+    return count
+'''
+
+# Euler 73: every numerator of every denominator, a gcd each, O(limit^2).
+[[impl]]
+name = "farey_scan"
+spec = "farey_count_between"
+decoy = false
+src = '''
+def farey_scan(limit):
+    from math import gcd
+    count = 0
+    for d in range(1, limit + 1):
+        for n in range(d // 3 + 1, (d - 1) // 2 + 1):
+            if gcd(n, d) == 1:
+                count += 1
+    return count
+'''
+
+# The unreduced pairs a/b in (1/3, 1/2) with b <= m number C(m) =
+# sum of floor((b - 1) / 2) - floor(b / 3), a closed form; Moebius inversion
+# keeps the reduced ones: the answer is sum over d of mu(d) * C(limit // d).
+# A mu sieve, O(limit log log limit). Exact int limits of 40 or more (the scan's
+# C gcd is faster below): exact ints below 40 read the scan's answers from a
+# table (checked against the scan in tests); anything else keeps the scan.
+[[impl]]
+name = "farey_mobius"
+spec = "farey_count_between"
+decoy = false
+src = '''
+def farey_mobius(limit):
+    if limit < 40 and type(limit) is int:
+        if limit < 0:
+            return 0
+        return (
+            0, 0, 0, 0, 0, 1, 1, 2, 3, 4, 4, 6, 7, 9, 10, 11, 12, 15, 16, 19,
+            21, 23, 24, 28, 29, 32, 34, 37, 39, 44, 46, 51, 54, 57, 59, 63, 65, 71, 74, 78,
+        )[limit]
+    if limit < 40 or type(limit) is not int:
+        from math import gcd
+        count = 0
+        for d in range(1, limit + 1):
+            for n in range(d // 3 + 1, (d - 1) // 2 + 1):
+                if gcd(n, d) == 1:
+                    count += 1
+        return count
+    mu = [1] * (limit + 1)
+    composite = bytearray(limit + 1)
+    for p in range(2, limit + 1):
+        if composite[p]:
+            continue
+        for k in range(p, limit + 1, p):
+            composite[k] = 1
+            mu[k] = -mu[k]
+        for k in range(p * p, limit + 1, p * p):
+            mu[k] = 0
+    total = 0
+    for d in range(1, limit + 1):
+        if mu[d]:
+            m = limit // d
+            q = m // 3
+            total += mu[d] * ((m - 1) // 2 * (m // 2) - 3 * (q * (q - 1) // 2) - q * (m % 3 + 1))
+    return total
+'''
+
+# The endpoints counted: 1/3 and 1/2 themselves (2 gives 1, not 0).
+[[impl]]
+name = "farey_endpoints_decoy"
+spec = "farey_count_between"
+decoy = true
+src = '''
+def farey_endpoints_decoy(limit):
+    from math import gcd
+    count = 0
+    for d in range(1, limit + 1):
+        for n in range((d + 2) // 3, d // 2 + 1):
+            if gcd(n, d) == 1:
+                count += 1
+    return count
+'''
+
+# No reduction: 4/10 counted beside 2/5 (10 gives 5, not 4).
+[[impl]]
+name = "farey_unreduced_decoy"
+spec = "farey_count_between"
+decoy = true
+src = '''
+def farey_unreduced_decoy(limit):
+    count = 0
+    for d in range(1, limit + 1):
+        count += (d - 1) // 2 - d // 3
+    return count
+'''
+
 # ---- banded solve ------------------------------------------------------------
 # Dense Gaussian elimination without pivoting on the n x n matrix: O(n^3), on a
 # banded matrix mostly zeros eliminated by zeros.
