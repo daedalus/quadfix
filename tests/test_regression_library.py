@@ -494,6 +494,7 @@ HAND = [
     ("inverse_permutation", ([1, 2, 0],), [2, 0, 1]),
     ("is_permutation", ([0, 0, 1], [0, 1, 1]), False),  # same items, other counts
     ("permutation_parity", ([1, 2, 0],), 1),  # 3-cycle: two inversions
+    ("banded_solve", ([[2, 1], [1, 2]], [3, 3]), [1.0, 1.0]),
 ]
 
 
