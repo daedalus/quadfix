@@ -401,8 +401,8 @@ report gives the largest length that was fully proved.
 | `histogram` | largest rectangle under a histogram | stack, resolve on pop (CEGIS) |
 | `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set (library) |
 | `two_sum` | first pair `i < j` (by `i`, then `j`) with `a[i] + a[j] == t`, or `None` | last-index dict, ints only (library) |
-| `unique` | first occurrences in order, under list membership | guarded hash set (library) |
-| `filter_notin` | items of `a` absent from the list `b`, in order, under list membership | guarded hash set of `b` (library) |
+| `unique` | first occurrences in order, under list membership | guarded hash set (CEGIS; library `unique_guarded`) |
+| `filter_notin` | items of `a` absent from the list `b`, in order, under list membership | guarded hash set of `b` (CEGIS; library `filter_notin_guarded`) |
 | `concat_reversed` | chunks joined last to first (`x_n ++ ... ++ x_1`); the left-nested `acc = c + acc` copies the accumulator every step | `reversed` + `extend` into one list (library) |
 | `drain` | sum of a queue consumed front to back with `pop(0)` | one pass, then `clear()` (library) |
 | `window_sum` | `sum()` of every window of size `k` | running sum, ints only (library) |
@@ -430,7 +430,7 @@ report gives the largest length that was fully proved.
 | `paint_spans` | owner of each byte: first span `(off, size)` covering it, or −1 | next-free skip list, path-compressed (library) |
 | `overlap_count` | per window `(start, width)`, how many others it intersects | two sorted arrays and bisect, `O(n log n)` (library) |
 | `subtree_shapes` | per node, smallest node with the same labelled ordered subtree | bottom-up interning (library) |
-| `centered` | each element minus the mean of all | mean hoisted out of the loop (library) |
+| `centered` | each element minus the mean of all | mean hoisted out of the loop (CEGIS; library `center_hoisted`) |
 | `pareto_front` | indices of 2-D points no other point dominates | sort, then one scan, `O(n log n)` (library) |
 | `tri_pairs` | number of index pairs `0 <= k <= j < n` (the triangular number `n(n+1)/2`) | closed form, exact for every integer `n` (library) |
 | `tri_pairs_incl` | number of index pairs `0 <= k <= j <= n` (`(n+1)(n+2)/2`) | closed form, exact for every integer `n` (library) |
@@ -438,12 +438,12 @@ report gives the largest length that was fully proved.
 | `difference_array` | array after range increments `[l, r) += v` on a zero list of length `n` | difference array: one entry per range end, then one prefix pass, exact int/bool (library); O(n + updates) instead of O(updates · n) |
 | `suffix_max` | maximum of every suffix | right-to-left running maximum, then reverse (library) |
 | `prefix_min` | running minimum | running minimum (CEGIS; library `pmin_running`) |
-| `filter_in` | items of `a` present in the list `b`, in order, under list membership | guarded hash set of `b` (library) |
+| `filter_in` | items of `a` present in the list `b`, in order, under list membership | guarded hash set of `b` (CEGIS; library `filter_in_guarded`) |
 | `subset_check` | is every item of `a` in the list `b`? (list membership) | guarded hash set of `b` (library) |
 | `count_each` | for every item, how often it occurs (`list.count` semantics) | guarded dict of counts (library) |
-| `normalized` | each element divided by the sum of all | sum hoisted out of the loop (library) |
-| `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (library) |
-| `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (library) |
+| `normalized` | each element divided by the sum of all | sum hoisted out of the loop (CEGIS; library `norm_hoisted`) |
+| `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (CEGIS; library `minshift_hoisted`) |
+| `max_scaled` | each element divided by the maximum of all | maximum hoisted out of the loop (CEGIS; library `maxscale_hoisted`) |
 | `single_sum` | sum of `f(k, j)` over the pairs `0 <= k < n, k <= j < g(k)` | flat two-variable enumeration; the flattened single loop recomputing the prefix sums per index is quadratic, timed (library) |
 | `convolution` | sum of `f(n - m) * g(m)` over `-M <= m <= M`, 0 when `M < 0` | the definition; linear, no asymptotic gain (library) |
 | `convolution_delta` | `(f * g)(n + 1) - (f * g)(n)` over the same window | one fused sum of differences, about 1.3x two convolutions (library) |
@@ -468,7 +468,7 @@ report gives the largest length that was fully proved.
 | `expectiminimax` | value of a game tree with chance nodes under optimal play (root max, alternating levels, chance nodes take weighted averages) | star-minimax bound pruning (library); far fewer nodes than the full scan |
 | `minimax` | value of a game tree under optimal play (root max, alternating levels) | alpha-beta pruning (library); far fewer nodes than the full scan |
 | `alpha_beta` | alpha-beta return value within [alpha, beta] (game-tree value clamped to the window) | fail-hard alpha-beta with best-first child ordering and principal variation search (library); far fewer nodes on ordered trees |
-| `unique_intersection` | distinct items of `a` also in the list `b`, in order of first appearance in `a`, under list membership | guarded hash sets of `b` and of the output (library) |
+| `unique_intersection` | distinct items of `a` also in the list `b`, in order of first appearance in `a`, under list membership | guarded hash sets of `b` and of the output (CEGIS; library `unique_intersection_guarded`) |
 | `integer_period` | smallest period `p < n` of a sequence (`xs[j] == xs[j + p]` everywhere, a partial last cycle allowed), else `None` | KMP failure function, `n - fail[n - 1]`, for exact int/str items, timed (library); O(n) |
 | `euler_quadratic_primes` | `(k, a, b)` for `a, b` in `[-l, l)` with the longest run of primes `n^2 + a*n + b` for `n = 0..k-1` (first pair on ties) | only prime `b` can start a run (`n = 0` gives `b`), values tested against a sieve below `6 l^2 + 2 l + 2`, timed (library); exact int `l` only |
 | `ncr` | binomial coefficient `C(n, r)` for `0 <= r <= n` | `math.comb` on exact ints (library); constant factor over the factorial form, rewrite withheld when only that gain is measured |
@@ -888,7 +888,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan; 437 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter; 475 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the

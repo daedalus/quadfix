@@ -41,7 +41,7 @@ WIRING = {
     ),
     "filter_in": (
         "def keep_seen(items, seen):\n    return [x for x in items if x in seen]\n",
-        "library filter_in_guarded",
+        "synthesized by CEGIS",  # the set_filter sketch solves it
     ),
     "subset_check": (
         "def covered(items, pool):\n    return all(x in pool for x in items)\n",
@@ -53,15 +53,15 @@ WIRING = {
     ),
     "normalized": (
         "def shares(a):\n    return [x / sum(a) for x in a]\n",
-        "library norm_hoisted",
+        "synthesized by CEGIS",  # the hoist sketch solves it
     ),
     "min_shifted": (
         "def from_floor(a):\n    return [x - min(a) for x in a]\n",
-        "library minshift_hoisted",
+        "synthesized by CEGIS",  # the hoist sketch solves it
     ),
     "max_scaled": (
         "def to_peak(a):\n    return [x / max(a) for x in a]\n",
-        "library maxscale_hoisted",
+        "synthesized by CEGIS",  # the hoist sketch solves it
     ),
 }
 

@@ -220,6 +220,78 @@ def merge_scan_template(h: dict) -> str:
     )
 
 
+def hoist_template(h: dict) -> str:
+    """Hoist sketch: take a whole-list aggregate once, then map every element
+    against it. Covers the rescan family (`x - min(a)` per element) that today
+    only exists as fixed library code. The guard returns [] before the
+    aggregate where it raises on [] (min([]) does, sum([]) does not); unguarded
+    comes first, as the guard costs ~4% on one-element lists."""
+    guard = ["    if not a:", "        return []"] if h["guard"] else []
+    return (
+        "\n".join(
+            [
+                "def synth(a):",
+                *guard,
+                f"    agg = {h['aggregate']}",
+                f"    return [{h['combine']} for x in a]",
+            ]
+        )
+        + "\n"
+    )
+
+
+# set_filter hole -> the kept-item condition against the set; none tests only `xs`
+SET_TESTS = {"none": [], "in": ["x in _members"], "not in": ["x not in _members"]}
+
+
+def set_filter_template(h: dict) -> str:
+    """Set-then-filter sketch: build a set of `ys` once, keep the items of `xs`
+    that pass the membership test, optionally first occurrences only. Covers the
+    membership family (unique, filter_in) that today only exists as fixed
+    library code. Unhashable items raise TypeError: the fallback redoes the
+    pass with list membership, so one-shot iterators are listed first."""
+    two = h["test"] != "none"
+    cond = SET_TESTS[h["test"]]
+    slow_cond = [c.replace("_members", "ys") for c in cond]
+    lines = [
+        f"def synth({'xs, ys' if two else 'xs'}):",
+        "    if not isinstance(xs, (list, tuple)):",
+        "        xs = list(xs)  # one-shot iterators: the fallback rereads them",
+    ]
+    if two:
+        lines += ["    if not isinstance(ys, (list, tuple)):", "        ys = list(ys)"]
+    lines.append("    try:")
+    if two:
+        lines.append("        _members = set(ys)")
+    if not h["dedup"]:
+        lines += [
+            f"        return [x for x in xs if {cond[0]}]" if two else "        return list(xs)",
+            "    except TypeError:",
+            f"        return [x for x in xs if {slow_cond[0]}]"
+            if two
+            else "        return list(xs)",
+        ]
+        return "\n".join(lines) + "\n"
+
+    # dedup: seen-set fast path, `not in out` on the list fallback
+    lines += [
+        "        _seen = set()",
+        "        out = []",
+        "        for x in xs:",
+        f"            if {' and '.join([*cond, 'x not in _seen'])}:",
+        "                _seen.add(x)",
+        "                out.append(x)",
+        "        return out",
+        "    except TypeError:",
+        "        out = []",
+        "        for x in xs:",
+        f"            if {' and '.join([*slow_cond, 'x not in out'])}:",
+        "                out.append(x)",
+        "        return out",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 SKETCHES = [
     Sketch(
         "frontier",
@@ -311,6 +383,20 @@ SKETCHES = [
             "drain_b": ["b[j:]", "[]"],
         },
         merge_scan_template,
+    ),
+    Sketch(
+        "hoist",
+        {
+            "guard": [False, True],
+            "aggregate": ["sum(a)", "sum(a) / len(a)", "min(a)", "max(a)"],
+            "combine": ["x - agg", "x / agg", "agg - x", "x * agg"],
+        },
+        hoist_template,
+    ),
+    Sketch(
+        "set_filter",
+        {"test": ["none", "in", "not in"], "dedup": [False, True]},
+        set_filter_template,
     ),
 ]
 

@@ -154,3 +154,134 @@ def test_new_families_do_not_solve_other_specs_of_their_arity():
     ):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert family not in {s.sketch for s in result.solutions}, (spec, family)
+
+
+# -- the hoist family (aggregate once, then map) ------------------------------
+HOIST_SPECS = {
+    # spec: (guard, aggregate, combine) of its first correct filling, derived from the
+    # oracle; the guard only where the aggregate raises on [] (sum([]) is 0, min([]) raises)
+    "centered": (True, "sum(a) / len(a)", "x - agg"),
+    "normalized": (False, "sum(a)", "x / agg"),
+    "min_shifted": (True, "min(a)", "x - agg"),
+    "max_scaled": (True, "max(a)", "x / agg"),
+}
+HOIST_HOLES = ("guard", "aggregate", "combine")
+
+
+def test_hoist_sketch_solves_the_rescan_family():
+    # each spec rescans the whole list per element; the hoisted form is synthesized
+    for spec, holes in HOIST_SPECS.items():
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        hoisted = [s.holes for s in result.solutions if s.sketch == "hoist"]
+        assert hoisted[0] == dict(zip(HOIST_HOLES, holes, strict=True)), spec
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_hoist_unguarded_normalized_equals_the_library_form():
+    # never slower (Rule 33): the guard costs ~4% at n=1, so the unguarded form wins
+    src, _origin = acl.replacement_for("normalized")
+    assert "if not a" not in src
+
+
+def test_hoist_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23) with the control first (Rule 19)
+    wrong = {
+        "centered": dict(aggregate="sum(a)"),  # subtracts the total, not the mean
+        "normalized": dict(combine="agg - x"),
+        "min_shifted": dict(guard=False),  # min([]) raises where the oracle gives []
+        "max_scaled": dict(combine="x * agg"),
+    }
+    for spec, holes in HOIST_SPECS.items():
+        good = dict(zip(HOIST_HOLES, holes, strict=True))
+        assert acl.SPECS[spec].verify(_filled("hoist", **good))[0] is None, spec
+        bad = _filled("hoist", **dict(good, **wrong[spec]))
+        assert acl.SPECS[spec].verify(bad)[0] is not None, spec
+
+
+def test_hoist_empty_input_returns_empty_list():
+    # edge case: every first filling maps [] to [], guarded or not
+    for holes in HOIST_SPECS.values():
+        assert _filled("hoist", **dict(zip(HOIST_HOLES, holes, strict=True)))([]) == []
+
+
+# adversarial: running aggregates and look-alike shapes are not hoistable
+def test_hoist_does_not_solve_running_or_lookalike_specs():
+    for spec in ("prefix_sums", "prefix_max", "suffix_max", "concat_reversed", "unique"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "hoist" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- the set_filter family (build a set, then filter or dedup against it) -----
+SET_FILTER_SPECS = {
+    # spec: (test, dedup) of its correct filling, derived from the oracle
+    "unique": ("none", True),
+    "filter_in": ("in", False),
+    "filter_notin": ("not in", False),
+    "unique_intersection": ("in", True),
+}
+SET_FILTER_HOLES = ("test", "dedup")
+
+
+def _set_filter(spec):
+    return dict(zip(SET_FILTER_HOLES, SET_FILTER_SPECS[spec], strict=True))
+
+
+def test_set_filter_sketch_solves_the_membership_family():
+    for spec in SET_FILTER_SPECS:
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        found = [s.holes for s in result.solutions if s.sketch == "set_filter"]
+        assert found == [_set_filter(spec)], spec
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_set_filter_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23) with the control first (Rule 19)
+    wrong = {
+        "unique": dict(dedup=False),  # keeps repeats
+        "filter_in": dict(test="not in"),
+        "filter_notin": dict(dedup=True),  # drops repeats the oracle keeps
+        "unique_intersection": dict(dedup=False),  # keeps repeats of a
+    }
+    for spec in SET_FILTER_SPECS:
+        good = _set_filter(spec)
+        assert acl.SPECS[spec].verify(_filled("set_filter", **good))[0] is None, spec
+        bad = _filled("set_filter", **dict(good, **wrong[spec]))
+        assert acl.SPECS[spec].verify(bad)[0] is not None, spec
+
+
+def test_set_filter_wrong_arity_hole_is_pruned():
+    # unique_intersection with test="none" is a one-argument program: CEGIS prunes it
+    src = next(s for s in SKETCHES if s.name == "set_filter").template(
+        dict(_set_filter("unique_intersection"), test="none")
+    )
+    assert src.startswith("def synth(xs):")
+
+
+def test_set_filter_unhashable_and_iterator_inputs_take_the_fallback():
+    # edge cases: unhashable items fall back to list membership, one-shot
+    # iterators are listed first so the fallback can reread them
+    uniq = _filled("set_filter", **_set_filter("unique"))
+    assert uniq([[0], [0], 1, True]) == [[0], 1]  # 1 == True, list `in` semantics
+    assert uniq(iter([[1], [1]])) == [[1]]
+    keep = _filled("set_filter", **_set_filter("filter_in"))
+    assert keep(iter([[2], 3, 4]), iter([[2], 3])) == [[2], 3]
+    nan = float("nan")
+    assert _filled("set_filter", **_set_filter("unique_intersection"))([nan], [nan]) == [nan]
+    assert uniq([]) == [] and keep([], []) == []
+
+
+def test_set_filter_without_the_fallback_fails_its_spec():
+    # adversarial: the TypeError fallback is load-bearing, not decoration
+    src = next(s for s in SKETCHES if s.name == "set_filter").template(_set_filter("filter_in"))
+    lines = src.splitlines()
+    t, e = lines.index("    try:"), lines.index("    except TypeError:")
+    fast_only = "\n".join(lines[:t] + [line[4:] for line in lines[t + 1 : e]]) + "\n"
+    assert acl.SPECS["filter_in"].verify(acl.load(fast_only, "test:unguarded"))[0] is not None
+
+
+def test_set_filter_does_not_solve_other_membership_specs():
+    for spec in ("two_sum", "duplicate", "count_each", "subset_check"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "set_filter" not in {s.sketch for s in result.solutions}, spec
