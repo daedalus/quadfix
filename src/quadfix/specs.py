@@ -3166,7 +3166,8 @@ def comparison_sort_exhaustive() -> list[tuple]:
 
 def comparison_sort_cases(rng: random.Random) -> list[tuple]:
     # wide ints (no counting sort can index them), floats, strings, tuples,
-    # (int, str) tuples, frozensets that nest (a chain: `<` is total there)
+    # (int, str) tuples, frozensets that nest (a chain: `<` is total there),
+    # [int, str] lists
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
     families = (
@@ -3176,6 +3177,7 @@ def comparison_sort_cases(rng: random.Random) -> list[tuple]:
         lambda: tuple(rng.randint(0, 2) for _ in range(rng.randint(0, 2))),
         lambda: (rng.randint(0, 2), rng.choice("ab"))[: rng.randint(0, 2)],
         lambda: frozenset(range(rng.randint(0, 4))),
+        lambda: [rng.randint(0, 2), rng.choice("ab")][: rng.randint(0, 2)],
     )
     return [([item() for _ in range(rng.randint(0, 20))],) for item in families for _ in range(75)]
 

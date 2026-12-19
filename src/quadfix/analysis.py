@@ -1003,7 +1003,7 @@ SHAPE_GUARDS = {
     ArgShape.TUPLE_TREE: "{p}.__class__ is list and {tuple_tree}({p})",
 }
 # ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, str alone, flat
-# tuples of those (ordered_tuples_source) or frozensets of those that nest
+# tuples or lists of those (ordered_tuples_source) or frozensets of those that nest
 # (frozenset_chain_source), where `<` is a total order (a sort agrees with
 # sorted()); [1.0, nan] fails `_v == _v`.
 # Exact ints are tried first, so an int list costs what the plain FLAT guard does;
@@ -1017,7 +1017,11 @@ TOTAL_TUPLES_MIN = 16
 # 16), but a list it rejects late pays it on top of the original (1.47x at 16,
 # 1.32x at 24, 1.04x at 128): 24 bounds that cost
 TOTAL_CHAIN_MIN = 24
-TOTAL_ORDER_EVIDENCE = (Widening.STR, Widening.TUPLE)  # kinds the rewrite must agree on
+TOTAL_ORDER_EVIDENCE = (
+    Widening.STR,
+    Widening.TUPLE,
+    Widening.LIST,
+)  # kinds the rewrite must agree on
 TOTAL_ORDER_GUARD = (
     "{p}.__class__ is list and ("
     + INT_ITEMS.format("{p}")
@@ -1062,26 +1066,38 @@ def int_tree_source(name: str, nodes: Nodes = Nodes.LISTS) -> str:
 
 
 def ordered_tuples_source(name: str) -> str:
-    """A function `name(x)`: every item of x is an exact tuple of exact int/bool,
-    NaN-free float or str, with one kind (number or str) per position across
-    all tuples, so every comparison sorted() makes is defined and total:
-    [(1, "a"), (0,)] passes, [(1,), ("a",)] and [(nan,)] fail."""
+    """A function `name(x)`: every item of x is an exact tuple, or every item an
+    exact list (a list and a tuple do not compare), of exact int/bool, NaN-free
+    float or str, with one kind (number or str) per position across all items,
+    so every comparison sorted() makes is defined and total:
+    [(1, "a"), (0,)] and [[1, "a"], [0]] pass; [(1,), ("a",)], [(nan,)] and
+    [[1], (0,)] fail."""
+    # column by column in C (zip_longest, set(map(type, ...))); only float
+    # columns are scanned in Python (NaN). `gap` pads short rows: a bare
+    # object() item is one more `object` than there are gaps, counted in C once
+    # the other kinds are known builtins (their == cannot run user code)
     return f"""def {name}(x):
-    kinds = []
-    for t in x:
-        if t.__class__ is not tuple:
+    from itertools import zip_longest
+
+    if not x:
+        return True
+    row = x[0].__class__
+    if row is not tuple and row is not list:
+        return False
+    if not set(map(type, x)) <= {{row}}:
+        return False
+    gap = object()
+    for col in zip_longest(*x, fillvalue=gap):
+        types = list(map(type, col))
+        kinds = set(types)
+        kinds.discard(object)
+        if kinds <= {{int, bool, float}}:
+            if float in kinds and not all(v == v for v in col if type(v) is float):
+                return False
+        elif kinds != {{str}}:
             return False
-        for i, v in enumerate(t):
-            if v.__class__ is str:
-                k = str
-            elif v.__class__ in (int, bool, float) and v == v:
-                k = float
-            else:
-                return False
-            if i == len(kinds):
-                kinds.append(k)
-            elif kinds[i] is not k:
-                return False
+        if types.count(object) != col.count(gap):
+            return False
     return True
 """
 
@@ -1230,8 +1246,8 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
             (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
         )
         return
-    # a total-order spec admits floats, str and tuples too, unless str or tuple
-    # items show a difference
+    # a total-order spec admits floats, str, tuples and lists too, unless str,
+    # tuple or list items show a difference
     spec = SPECS[spec_name]
     items = spec.items
     if items is ItemOrder.TOTAL and not total_order_holds(fn, rep_fn, spec, opts.budget):
@@ -1241,9 +1257,10 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
 
 
 def total_order_holds(old_fn: Callable, new_fn: Callable, spec, budget: int) -> bool:
-    """old and new agree on every str- and tuple-widened case. With the spec's
-    own float, str and tuple cases, this is the evidence TOTAL_ORDER_GUARD needs
-    to admit str and tuples; one side over budget counts as a difference."""
+    """old and new agree on every str-, tuple- and list-widened case. With the
+    spec's own float, str, tuple and list cases, this is the evidence
+    TOTAL_ORDER_GUARD needs to admit str, tuples and lists; one side over budget
+    counts as a difference."""
     budget = min(budget, WIDEN_BUDGET)
     for kind, args in widened_cases(spec):
         if kind not in TOTAL_ORDER_EVIDENCE:

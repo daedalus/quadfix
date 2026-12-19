@@ -430,3 +430,67 @@ def test_control_chain_check_only_in_the_total_guard():
     total = _int_guard(flat, acl.ItemOrder.TOTAL, chain_check="sets")
     assert "sets(a)" in total
     assert "sets" not in _int_guard(flat, acl.ItemOrder.EXACT_INT, chain_check="sets")
+
+
+# -- lists of lists: compared item by item like tuples -------------------------
+@pytest.mark.parametrize(
+    "a",
+    [
+        [[1], [0], [2], []] * 4,
+        [[1, "b"], [0, "c"], [1, "a"], [0]] * 4,  # same kind per position
+        [[0.5, 2], [0.5], [-1, True], [1e9, 0]] * 4,
+    ],
+)
+def test_list_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble([list(r) for r in a]) == slow([list(r) for r in a])
+    assert len(calls) == 1
+
+
+class _Row(list):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return list.__gt__(self, other)
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [[1.0], [NAN], [0.0], [2.0]] * 4,  # NaN inside a list
+        [[1], ["a"], [0], ["b"]] * 4,  # number beside str at position 0
+        [[[1]], [[0]], [[2]], [[3]]] * 4,  # nested lists
+        [_Row([1]), _Row([0]), _Row([2]), _Row([3])] * 4,  # a list subclass
+        [[1], (0,), [2], [3]] * 4,  # a tuple beside lists: not comparable
+        [[1], [0], [2], []] * 3,  # below TOTAL_TUPLES_MIN
+    ],
+)
+def test_unordered_lists_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([[], [1, "a"], [0.5]], True),
+        ([[1], (0,)], False),  # one container kind for all items
+        ([(0,), [1]], False),
+        ([_Row([1])], False),
+        ([[NAN]], False),
+    ],
+)
+def test_ordered_rows_checker_lists(x, ok):
+    ns: dict = {}
+    exec(acl.ordered_tuples_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
+
+
+def test_falsification_list_difference_withdraws_the_total_guard():
+    slow = acl.load(BUBBLE, "test:bubble")
+
+    def odd_lists(a):
+        return sorted(a, reverse=bool(a) and a[0].__class__ is list)
+
+    assert not acl.total_order_holds(slow, odd_lists, acl.SPECS[SPEC], 100_000)
