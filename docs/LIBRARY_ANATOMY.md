@@ -11,7 +11,7 @@ wrong rewrites (decoys). Everything else derives from those two files:
 |---|---|---|
 | `SPECS` | `src/quadfix/specs.py` | the single source of truth. A `Spec(name, arity, description, oracle, exhaustive, random, worst, proof_domain, timed)`. |
 | `[[impl]]` entries | `src/quadfix/library.toml` | source strings: slow, fast and decoy implementations of a spec. |
-| `SKETCHES` | `src/quadfix/cegis.py` | program skeletons CEGIS fills; only for problems the grammar can express. |
+| `SKETCHES` | `src/quadfix/cegis.py` | program skeletons CEGIS fills; only for problems the grammar can express. `tools/sketcher.py IMPL` drafts one from an impl. |
 | `PROBES` | `src/quadfix/signatures.py` | behavioural signatures, one probe set per arity. |
 | `ProofDomain` | `src/quadfix/specs.py` | the input space `--prove` ranges over (wired in `proof.py`). |
 | TLA+ models | `formal/tla/<Problem>.tla` | the replacement as a state machine, plus a `<Problem>_decoy.cfg`. |

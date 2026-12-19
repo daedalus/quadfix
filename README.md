@@ -1043,6 +1043,7 @@ src/quadfix/        the tool, split by concern
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
+tools/sketcher.py  draft a Sketch from a library impl: operators and small literals become holes; reports the specs it solves (`--emit` prints the template)
 tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
 tools/fuzz.py, tools/fuzzkit/  robustness fuzzer: `python tools/fuzz.py [analyze paths mutate] [--seed N] [--replay FILE]`
 tools/lint_ratchet.sh  mypy/lizard against .github/*-baseline.txt (CI, pre-commit)
