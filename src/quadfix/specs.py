@@ -3164,13 +3164,14 @@ def comparison_sort_exhaustive() -> list[tuple]:
 
 def comparison_sort_cases(rng: random.Random) -> list[tuple]:
     # wide ints (no counting sort can index them), floats, strings, tuples,
-    # (int, str) tuples
+    # (int, str) tuples, frozensets that nest (a chain: `<` is total there)
     families = (
         lambda: rng.randint(-SORT_WIDE, SORT_WIDE),
         lambda: rng.uniform(-10, 10),
         lambda: "".join(rng.choice("ab") for _ in range(rng.randint(0, 3))),
         lambda: tuple(rng.randint(0, 2) for _ in range(rng.randint(0, 2))),
         lambda: (rng.randint(0, 2), rng.choice("ab"))[: rng.randint(0, 2)],
+        lambda: frozenset(range(rng.randint(0, 4))),
     )
     return [([item() for _ in range(rng.randint(0, 20))],) for item in families for _ in range(75)]
 

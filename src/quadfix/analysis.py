@@ -1002,9 +1002,10 @@ SHAPE_GUARDS = {
     ArgShape.TREE: "{p}.__class__ is list and {tree}({p})",
     ArgShape.TUPLE_TREE: "{p}.__class__ is list and {tuple_tree}({p})",
 }
-# ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, str alone, or flat
-# tuples of those (ordered_tuples_source), where `<` is a total order (a sort
-# agrees with sorted()); [1.0, nan] fails `_v == _v`.
+# ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, str alone, flat
+# tuples of those (ordered_tuples_source) or frozensets of those that nest
+# (frozenset_chain_source), where `<` is a total order (a sort agrees with
+# sorted()); [1.0, nan] fails `_v == _v`.
 # Exact ints are tried first, so an int list costs what the plain FLAT guard does;
 # floats and str below TOTAL_ORDER_MIN items keep the original (the extra scans
 # cost more than a bubble sort of 3: measured 1.2-3.7x at n <= 3, 0.5x at n = 8).
@@ -1012,17 +1013,23 @@ TOTAL_ORDER_MIN = 4
 # the tuple checker is a Python loop: below 16 tuples it costs more than a bubble
 # sort saves (measured 1.1-1.5x at n = 4..10, 1.06x on sorted input at 12, 0.7x at 16)
 TOTAL_TUPLES_MIN = 16
+# the chain checker breaks even near 12 sets (sorted chain: 1.38x at 8, 0.71x at
+# 16), but a list it rejects late pays it on top of the original (1.47x at 16,
+# 1.32x at 24, 1.04x at 128): 24 bounds that cost
+TOTAL_CHAIN_MIN = 24
 TOTAL_ORDER_EVIDENCE = (Widening.STR, Widening.TUPLE)  # kinds the rewrite must agree on
 TOTAL_ORDER_GUARD = (
     "{p}.__class__ is list and ("
     + INT_ITEMS.format("{p}")
     + f" or len({{p}}) >= {TOTAL_ORDER_MIN} and (all({GUARD_ITEM}.__class__ in (int, bool, float) and {GUARD_ITEM} == {GUARD_ITEM} "
     f"for {GUARD_ITEM} in {{p}}) or all({GUARD_ITEM}.__class__ is str for {GUARD_ITEM} in {{p}})"
-    f" or len({{p}}) >= {TOTAL_TUPLES_MIN} and {{ordered}}({{p}})))"
+    f" or len({{p}}) >= {TOTAL_TUPLES_MIN} and {{ordered}}({{p}})"
+    f" or len({{p}}) >= {TOTAL_CHAIN_MIN} and {{chain}}({{p}})))"
 )
 INT_TREE_SUFFIX = "_int_tree"  # checker name: the helper's name plus this
 INT_TUPLE_TREE_SUFFIX = "_int_tuple_tree"  # same, for lists of tuples
 ORDERED_TUPLES_SUFFIX = "_ordered_tuples"  # TOTAL_ORDER_GUARD's tuple checker
+FROZENSET_CHAIN_SUFFIX = "_frozenset_chain"  # and its frozenset checker
 
 
 def int_tree_source(name: str, nodes: Nodes = Nodes.LISTS) -> str:
@@ -1079,18 +1086,45 @@ def ordered_tuples_source(name: str) -> str:
 """
 
 
+def frozenset_chain_source(name: str) -> str:
+    """A function `name(x)`: every item of x is an exact frozenset of exact
+    int/bool, NaN-free float or str, and the sets nest (each, by size, a subset
+    of the next). `<` on frozensets is only a partial order; on a chain it is
+    total, so every correct sort agrees with sorted():
+    [{1, 2}, {}, {1}] passes, [{1}, {2}] (incomparable) fails."""
+    # every step runs in C (map, union, sorted): a rejected list costs the
+    # original little; only float items are scanned in Python (NaN)
+    return f"""def {name}(x):
+    if not set(map(type, x)) <= {{frozenset}}:
+        return False
+    # O(1) early out: two incomparable sets (an antichain such as [{1}, {2}])
+    if len(x) > 1 and not (x[0] <= x[1] or x[1] <= x[0]):
+        return False
+    items = frozenset().union(*x)
+    kinds = set(map(type, items))
+    if not kinds <= {{int, bool, float, str}}:
+        return False
+    if float in kinds and not all(v == v for v in items if type(v) is float):
+        return False
+    by_size = sorted(x, key=len)
+    return all(map(frozenset.issubset, by_size, by_size[1:]))
+"""
+
+
 def _int_guard(
     params: list[tuple[str, set]],
     items: ItemOrder = ItemOrder.EXACT_INT,
     tree_check: str | None = None,
     tuple_tree_check: str | None = None,
     ordered_check: str | None = None,
+    chain_check: str | None = None,
 ) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
     shape calls `tree_check`, a TUPLE_TREE one `tuple_tree_check`: both
     int_tree_source functions. ItemOrder.TOTAL turns FLAT into TOTAL_ORDER_GUARD,
-    which calls `ordered_check` (an ordered_tuples_source function)."""
+    which calls `ordered_check` (an ordered_tuples_source function) and
+    `chain_check` (a frozenset_chain_source function)."""
     # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
     # subset of the fixed ArgShape enum: linear in the parameters.
     templates = dict(SHAPE_GUARDS)
@@ -1102,7 +1136,11 @@ def _int_guard(
         ordered = sorted(shapes_, key=lambda s: s.value)
         alts = [
             templates[shape].format(
-                p=p, tree=tree_check, tuple_tree=tuple_tree_check, ordered=ordered_check
+                p=p,
+                tree=tree_check,
+                tuple_tree=tuple_tree_check,
+                ordered=ordered_check,
+                chain=chain_check,
             )
             for shape in ordered
         ]
@@ -1153,8 +1191,14 @@ def guarded_edits(
     pad = " " * first.start_point[1]
     tuple_check = name + INT_TUPLE_TREE_SUFFIX
     ordered = name + ORDERED_TUPLES_SUFFIX
+    chain = name + FROZENSET_CHAIN_SUFFIX
     cond = _int_guard(
-        guarded, items, tree_check=check, tuple_tree_check=tuple_check, ordered_check=ordered
+        guarded,
+        items,
+        tree_check=check,
+        tuple_tree_check=tuple_check,
+        ordered_check=ordered,
+        chain_check=chain,
     )
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
@@ -1169,6 +1213,7 @@ def guarded_edits(
         helpers += int_tree_source(tuple_check, Nodes.LISTS_AND_TUPLES) + "\n\n"
     if items is ItemOrder.TOTAL and ArgShape.FLAT in used:
         helpers += ordered_tuples_source(ordered) + "\n\n"
+        helpers += frozenset_chain_source(chain) + "\n\n"
     return [
         (pos, pos, helpers, t.qualname, spec_name, origin, rep_src),
         (first.start_byte, first.start_byte, guard, t.qualname, spec_name, origin, ""),

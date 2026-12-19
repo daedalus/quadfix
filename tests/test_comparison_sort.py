@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import random
 
 import pytest
 
@@ -355,3 +356,77 @@ def test_falsification_str_difference_withdraws_the_total_guard():
     assert acl.total_order_holds(slow, lib("cmpsort_builtin"), spec, 100_000)
     assert not acl.total_order_holds(slow, odd, spec, 100_000)
     assert not acl.total_order_holds(slow, odd_tuples, spec, 100_000)
+
+
+# -- frozensets: only a chain under inclusion is totally ordered ---------------
+class _Bag(frozenset):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return frozenset.__gt__(self, other)
+
+
+def chain(n):
+    """n nested prefixes of range(5), shuffled by a seeded RNG: a chain."""
+    rng = random.Random(n)
+    out = [frozenset(range(rng.randint(0, 5))) for _ in range(n)]
+    rng.shuffle(out)
+    return out
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        chain(24),
+        chain(40),
+        [frozenset("abc"[:k]) for k in (3, 0, 2, 1)] * 6,  # str items
+        [frozenset([0.5, 2][:k]) for k in (2, 0, 1)] * 8,  # floats beside ints
+    ],
+)
+def test_frozenset_chain_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [frozenset({k % 4}) for k in range(24)],  # an antichain: order depends on the sort
+        chain(23) + [frozenset({9})],  # one set off the chain
+        chain(23) + [_Bag()],  # a frozenset subclass
+        [set(s) for s in chain(24)],  # mutable sets
+        chain(23) + [frozenset({NAN})],  # NaN inside a set
+        chain(23) + [frozenset({(0,)})],  # a tuple inside a set
+        chain(23),  # below TOTAL_CHAIN_MIN
+    ],
+)
+def test_frozenset_non_chains_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([], True),
+        ([frozenset({1, 2}), frozenset(), frozenset({1})], True),
+        ([frozenset({1}), frozenset({2})], False),
+        ([frozenset({1}), frozenset({1})], True),  # equal sets: still a chain
+        ([frozenset({NAN})], False),
+        ([_Bag()], False),
+        ([frozenset(), set()], False),
+    ],
+)
+def test_frozenset_chain_checker(x, ok):
+    ns: dict = {}
+    exec(acl.frozenset_chain_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
+
+
+def test_control_chain_check_only_in_the_total_guard():
+    flat = [("a", {acl.ArgShape.FLAT})]
+    total = _int_guard(flat, acl.ItemOrder.TOTAL, chain_check="sets")
+    assert "sets(a)" in total
+    assert "sets" not in _int_guard(flat, acl.ItemOrder.EXACT_INT, chain_check="sets")
