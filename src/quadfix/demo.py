@@ -277,6 +277,9 @@ def run_demo(argv: list[str]) -> int:
         "unique_intersection",
         # the best_minmax family (guarded: the library form stays the replacement)
         "max_product",
+        # the prefix_dict family (guarded: the library forms stay the replacements)
+        "subarray_sum_k",
+        "subarray_xor_k",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:

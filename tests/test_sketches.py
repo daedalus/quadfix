@@ -335,3 +335,50 @@ def test_best_minmax_does_not_solve_other_folds():
     # max_subarray_ninf: best still solves it first, provenance unchanged
     first = cegis(acl.SPECS["max_subarray_ninf"], SKETCHES).solutions[0].sketch
     assert first == "best"
+
+
+# -- the prefix_dict family (count earlier prefixes that complete a run) ------
+PREFIX_DICT_SPECS = {
+    # spec: holes of its correct filling, derived from the oracle (run = prefix_j op prefix_i)
+    "subarray_sum_k": dict(seed="{0: 1}", step="total + x", probe="total - k"),
+    "subarray_xor_k": dict(seed="{0: 1}", step="total ^ x", probe="total ^ k"),
+}
+
+
+def test_prefix_dict_sketch_solves_the_subarray_count_family():
+    for spec, holes in PREFIX_DICT_SPECS.items():
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        found = [s.holes for s in result.solutions if s.sketch == "prefix_dict"]
+        assert found == [holes], spec
+
+
+def test_prefix_dict_keeps_the_guarded_library_replacements():
+    # guarded: the int-guarded library forms keep the pair scan for floats and subclasses
+    for spec, fast in (("subarray_sum_k", "subk_prefix"), ("subarray_xor_k", "sxk_prefix")):
+        assert acl.replacement_for(spec)[1] == f"library {fast}", spec
+
+
+def test_prefix_dict_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23) with the control first (Rule 19); the empty seed is
+    # the library decoys' shape (misses runs that start at index 0)
+    for spec, holes in PREFIX_DICT_SPECS.items():
+        assert acl.SPECS[spec].verify(_filled("prefix_dict", **holes))[0] is None, spec
+        for wrong in (dict(seed="{}"), dict(probe="k - total")):
+            bad = _filled("prefix_dict", **dict(holes, **wrong))
+            assert acl.SPECS[spec].verify(bad)[0] is not None, (spec, wrong)
+
+
+def test_prefix_dict_edge_cases():
+    count = _filled("prefix_dict", **PREFIX_DICT_SPECS["subarray_sum_k"])
+    assert count([], 0) == 0  # no non-empty run
+    assert count([0], 0) == 1  # length 1
+    assert count([0, 0, 0], 0) == 6  # all equal: every run
+    assert count([-1, 1, -1], 0) == 2  # negative values
+    assert count([True, True], 2) == 1  # 1 == True
+
+
+# adversarial: other two-argument counts stay with their own sketches
+def test_prefix_dict_does_not_solve_other_pair_counts():
+    for spec in ("pair_count_diff", "two_sum", "filter_in"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "prefix_dict" not in {s.sketch for s in result.solutions}, spec

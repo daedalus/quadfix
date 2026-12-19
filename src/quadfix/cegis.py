@@ -262,6 +262,30 @@ def best_minmax_template(h: dict) -> str:
     )
 
 
+def prefix_dict_template(h: dict) -> str:
+    """Prefix-dict sketch: fold a running total, count the earlier prefixes
+    that complete a run to the target (prefix_j - prefix_i == k), then record
+    this prefix. The {0: 1} seed is the empty prefix: runs starting at index 0.
+    Covers the subarray-count family (subarray_sum_k) that today only exists as
+    fixed library code."""
+    return (
+        "\n".join(
+            [
+                "def synth(a, k):",
+                f"    seen = {h['seed']}",
+                "    total = 0",
+                "    count = 0",
+                "    for x in a:",
+                f"        total = {h['step']}",
+                f"        count += seen.get({h['probe']}, 0)",
+                "        seen[total] = seen.get(total, 0) + 1",
+                "    return count",
+            ]
+        )
+        + "\n"
+    )
+
+
 # set_filter hole -> the kept-item condition against the set; none tests only `xs`
 SET_TESTS = {"none": [], "in": ["x in _members"], "not in": ["x not in _members"]}
 
@@ -434,6 +458,15 @@ SKETCHES = [
             "keep": ["max(best, hi)", "min(best, lo)"],
         },
         best_minmax_template,
+    ),
+    Sketch(
+        "prefix_dict",
+        {
+            "seed": ["{0: 1}", "{}"],
+            "step": ["total + x", "total ^ x"],
+            "probe": ["total - k", "total ^ k", "k - total", "total + k"],
+        },
+        prefix_dict_template,
     ),
 ]
 
