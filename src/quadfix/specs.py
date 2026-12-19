@@ -82,8 +82,8 @@ class Spec:
         # work hides in C builtins on a container the static pass cannot type (a
         # parameter): always time the worst case, not only when the bound exceeds it
         self.timed = timed
-        # the linear mechanisms for this problem assume exact int/bool
-        # arithmetic: an int subclass may redefine + or -, so the linear form
+        # the linear mechanisms for this problem assume exact types (int/bool
+        # arithmetic, str): a subclass may redefine + or -, so the linear form
         # is only valid behind the exact-type guard (with the naive scan as
         # fallback) that every guarded library impl carries. Synthesized
         # (unguarded) replacements must not take over: replacement_for keeps
@@ -5552,6 +5552,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(s, -1) for s in shapes(n, rng)],  # values >= 0: no pair
         ProofDomain(with_target=True),
+        guarded=True,
     ),
     "unique": Spec(
         "unique",
@@ -6382,6 +6383,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "count_inversions": Spec(
         "count_inversions",
@@ -6394,6 +6396,7 @@ SPECS: dict[str, Spec] = {
             for _ in range(300)
         ],
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,
     ),
     "min_pair_diff": Spec(
         "min_pair_diff",
@@ -6435,6 +6438,7 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "longest_palindrome": Spec(
         "longest_palindrome",
@@ -6602,6 +6606,7 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "pascal_table": Spec(
         "pascal_table",
@@ -6613,6 +6618,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "coprime_pairs": Spec(
         "coprime_pairs",
@@ -6623,6 +6629,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 60),) for _ in range(60)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "congruent_pairs": Spec(
         "congruent_pairs",
@@ -6643,6 +6650,7 @@ SPECS: dict[str, Spec] = {
         # distinct residues: no output, so only the pair scan itself is measured
         lambda n, rng: [(list(range(n)), n * n + 1)],
         ProofDomain(with_target=True),
+        guarded=True,
     ),
     "goldbach_pairs": Spec(
         "goldbach_pairs",
@@ -6654,6 +6662,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "convex_hull": Spec(
         "convex_hull",
@@ -6665,6 +6674,7 @@ SPECS: dict[str, Spec] = {
         # every point is a vertex: a wrap walks all of them, n scans each
         lambda n, rng: [([(i, i * i) for i in range(n)],)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "distance_matrix": Spec(
         "distance_matrix",
@@ -6687,6 +6697,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [([(i, 2 * i) for i in range(n)],)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "knapsack": Spec(
         "knapsack",
@@ -6704,6 +6715,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([1 + i % 7 for i in range(n)], [1 + i % 11 for i in range(n)], n)],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "binom_sum_incl": Spec(
         "binom_sum_incl",
@@ -6902,6 +6914,7 @@ SPECS: dict[str, Spec] = {
         # the answer is the whole text: every window of every width is checked
         lambda n, rng: [("ab" * (n // 2), "ab" * (n // 4) + "c"), ("a" * n, "a" * n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "product_except_self": Spec(
         "product_except_self",
@@ -7015,6 +7028,7 @@ SPECS: dict[str, Spec] = {
         # all characters distinct: no start ever stops early
         lambda n, rng: [("".join(chr(0x100 + i) for i in range(n)),), ("ab" * (n // 2),)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "container_water": Spec(
         "container_water",
@@ -7039,6 +7053,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "power_swap_ordered": Spec(
         "power_swap_ordered",
@@ -7050,6 +7065,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "falling_path_sum": Spec(
         "falling_path_sum",
@@ -7796,6 +7812,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)), n // 2), ([0, 1] * (n // 2), n // 2)],
         ProofDomain(with_k=True),
         timed=True,
+        guarded=True,
     ),
     "anagram_starts": Spec(
         "anagram_starts",
@@ -9355,6 +9372,7 @@ SPECS: dict[str, Spec] = {
         # capped inside the line budget
         lambda n, rng: [(min(60, 10 + n // 20),)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "permutation_rank": Spec(
         "permutation_rank",
@@ -9398,6 +9416,7 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(with_list=True),
         timed=True,  # count() is one line, its O(n) scan is inside list.count
+        guarded=True,
     ),
     "permutation_parity": Spec(
         "permutation_parity",
