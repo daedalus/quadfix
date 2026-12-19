@@ -234,6 +234,10 @@ inclusion (`_quadfix_<name>_frozenset_chain`: `<` is a subset test, total only
 on a chain), unless the rewrite differs on `str`, tuple or list items. Shorter lists
 keep your body, where the extra scans cost more than they save. Frozensets that
 do not nest keep your body too: their order depends on the algorithm.
+For `sort_by_key(rows, k)` the guard checks only the key column: 11 or more
+plain dicts that all hold a `str` key `k`, its values NaN-free numbers or all
+`str` (`_quadfix_<name>_keyed_column`); other fields may hold anything. A dict
+subclass, a row without `k`, a non-`str` key or fewer rows keep your body.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over
 (`while a != b` never ends on NaN) shows no difference; it is not counted, and
@@ -651,6 +655,7 @@ report gives the largest length that was fully proved.
 | `set_matrix_zeroes` | a copy with every row and column that holds a 0 set to 0 | zero rows and columns marked in one pass, the copy built in a second (library); O(rows · cols) instead of a row and column clear per zero |
 | `submatrix_sum_k` | number of non-empty rectangles whose cells sum to `k` | per pair of the shorter side, prefix-sum counts along the longer; ints only (library); O(short² · long) instead of O(rows² · cols²) |
 | `matrix_power` | `A^k` of a square integer matrix, `k >= 0` (`A^0` is the identity) | repeated squaring; ints only (library); O(log k) multiplications instead of k |
+| `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -881,6 +886,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `set_matrix_zeroes`: zeros written into the matrix being scanned cascade (`[[0, 1], [1, 1]]` gives all zeros, not `[[0, 0], [0, 1]]`).
 - `submatrix_sum_k`: the empty prefix never seeded, so a run from the first column is missed (`[[1]]`, `1` gives 0, not 1).
 - `matrix_power`: starts from `A`, not the identity (`[[2]]`, `0` gives `[[2]]`, not `[[1]]`).
+- `sort_by_key`: a merge that takes the right row on a tie (`<=`) is unstable; indexing rows by key keeps one row per key (both: two rows with key 0 come out as the second first, or alone).
 - `comparison_sort`: `sorted(set(a))` drops repeats (`[0, 0]` gives `[0]`); a merge sort that never copies the right run's tail (`[0, 1]` gives `[0]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice

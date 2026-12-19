@@ -474,6 +474,12 @@ HAND = [
     ("max_bipartite_matching", ([[0], [0]],), 1),  # both only reach right 0
     ("comparison_sort", (["b", "", "a"],), ["", "a", "b"]),  # str order, not ints
     ("comparison_sort", ([10**12, 0, 0.5],), [0, 0.5, 10**12]),  # wide range, floats
+    # ties keep their order: the second row with a = 0 stays after the first
+    (
+        "sort_by_key",
+        ([{"a": 1, "b": 0}, {"a": 0, "b": 1}, {"a": 0, "b": 2}], "a"),
+        [{"a": 0, "b": 1}, {"a": 0, "b": 2}, {"a": 1, "b": 0}],
+    ),
     ("matrix_trace", ([[1, 2], [3, 4]],), 5),
     ("matrix_trace", ([[1], [2]],), 1),  # tall: one diagonal cell
     ("set_matrix_zeroes", ([[0, 1], [1, 1]],), [[0, 0], [0, 1]]),

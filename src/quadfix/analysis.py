@@ -967,6 +967,11 @@ INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original 
 GUARD_ITEM = "_v"  # loop name inside the generated guard
 GUARD_ROW = "_r"  # row name inside a nested-list guard
 INT_ITEMS = f"all({GUARD_ITEM}.__class__ in (int, bool) for {GUARD_ITEM} in {{}})"
+# keyed rows below this many keep the original: the column check and sorted()
+# cost what a bubble sort of a few rows does (measured 1.0-1.1x at n = 10,
+# 0.46-0.76x at 11); a column rejected at its last row costs 1.45x at 11..16,
+# 1.03x at 64
+KEYED_ROWS_MIN = 11
 SHAPE_GUARDS = {
     # a -> "a.__class__ is list and all(_v.__class__ in (int, bool) for _v in a)"
     ArgShape.FLAT: "{p}.__class__ is list and " + INT_ITEMS.format("{p}"),
@@ -1001,6 +1006,12 @@ SHAPE_GUARDS = {
     # any depth: a module-level checker (int_tree_source) walks it
     ArgShape.TREE: "{p}.__class__ is list and {tree}({p})",
     ArgShape.TUPLE_TREE: "{p}.__class__ is list and {tuple_tree}({p})",
+    # dict rows keyed by a str argument, an exact int under that key in every row
+    ArgShape.KEYED_ROWS: (
+        f"{{p}}.__class__ is list and {{key}}.__class__ is str and len({{p}}) >= {KEYED_ROWS_MIN} "
+        f"and all({GUARD_ROW}.__class__ is dict and {{key}} in {GUARD_ROW} "
+        f"and {GUARD_ROW}[{{key}}].__class__ in (int, bool) for {GUARD_ROW} in {{p}})"
+    ),
 }
 # ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, str alone, flat
 # tuples or lists of those (ordered_tuples_source) or frozensets of those that nest
@@ -1034,6 +1045,12 @@ INT_TREE_SUFFIX = "_int_tree"  # checker name: the helper's name plus this
 INT_TUPLE_TREE_SUFFIX = "_int_tuple_tree"  # same, for lists of tuples
 ORDERED_TUPLES_SUFFIX = "_ordered_tuples"  # TOTAL_ORDER_GUARD's tuple checker
 FROZENSET_CHAIN_SUFFIX = "_frozenset_chain"  # and its frozenset checker
+KEYED_COLUMN_SUFFIX = "_keyed_column"  # KEYED_ROWS_TOTAL_GUARD's checker
+# ItemOrder.TOTAL widens KEYED_ROWS: the key column may also hold NaN-free floats
+# beside ints, or str alone (keyed_column_source)
+KEYED_ROWS_TOTAL_GUARD = (
+    f"{{p}}.__class__ is list and len({{p}}) >= {KEYED_ROWS_MIN} and {{keyed}}({{p}}, {{key}})"
+)
 
 
 def int_tree_source(name: str, nodes: Nodes = Nodes.LISTS) -> str:
@@ -1127,6 +1144,34 @@ def frozenset_chain_source(name: str) -> str:
 """
 
 
+def keyed_column_source(name: str) -> str:
+    """A function `name(x, k)`: k is an exact str, every item of x an exact dict
+    holding k, and the values under k are exact int/bool and NaN-free float, or
+    str alone, so `<` on them is total and sorted() agrees with any stable sort:
+    ([{"a": 1, "b": None}, {"a": 0.5}], "a") passes; a NaN, a str beside a
+    number, a dict subclass or a row without k fails. Other fields are never
+    compared, so they are not checked."""
+    # all in C (map over unbound dict methods, ne(v, v) is True for NaN only,
+    # without the identity shortcut `in` takes). An unhashable k fails the
+    # str test before any lookup
+    return f"""def {name}(x, k):
+    if k.__class__ is not str or not set(map(type, x)) <= {{dict}}:
+        return False
+    keys = [k] * len(x)
+    if not all(map(dict.__contains__, x, keys)):
+        return False
+    col = list(map(dict.__getitem__, x, keys))
+    kinds = set(map(type, col))
+    if not kinds <= {{int, bool, float}}:
+        return kinds == {{str}}
+    if float not in kinds:
+        return True
+    from operator import ne
+
+    return not any(map(ne, col, col))
+"""
+
+
 def _int_guard(
     params: list[tuple[str, set]],
     items: ItemOrder = ItemOrder.EXACT_INT,
@@ -1134,21 +1179,29 @@ def _int_guard(
     tuple_tree_check: str | None = None,
     ordered_check: str | None = None,
     chain_check: str | None = None,
+    key_of: dict[str, str] | None = None,
+    keyed_check: str | None = None,
 ) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
     shape calls `tree_check`, a TUPLE_TREE one `tuple_tree_check`: both
     int_tree_source functions. ItemOrder.TOTAL turns FLAT into TOTAL_ORDER_GUARD,
     which calls `ordered_check` (an ordered_tuples_source function) and
-    `chain_check` (a frozenset_chain_source function)."""
+    `chain_check` (a frozenset_chain_source function). A KEYED_ROWS parameter
+    names its key argument in `key_of`; ItemOrder.TOTAL checks its key column
+    with `keyed_check` (a keyed_column_source function)."""
     # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
     # subset of the fixed ArgShape enum: linear in the parameters.
     templates = dict(SHAPE_GUARDS)
     if items is ItemOrder.TOTAL:
         templates[ArgShape.FLAT] = TOTAL_ORDER_GUARD
+        templates[ArgShape.KEYED_ROWS] = KEYED_ROWS_TOTAL_GUARD
+    key_of = key_of or {}
 
     parts = []
     for p, shapes_ in params:
+        if ArgShape.KEYED_ROWS in shapes_ and p not in key_of:
+            raise ValueError(f"keyed rows {p} need a key argument after them")
         ordered = sorted(shapes_, key=lambda s: s.value)
         alts = [
             templates[shape].format(
@@ -1157,6 +1210,8 @@ def _int_guard(
                 tuple_tree=tuple_tree_check,
                 ordered=ordered_check,
                 chain=chain_check,
+                key=key_of.get(p),
+                keyed=keyed_check,
             )
             for shape in ordered
         ]
@@ -1208,6 +1263,9 @@ def guarded_edits(
     tuple_check = name + INT_TUPLE_TREE_SUFFIX
     ordered = name + ORDERED_TUPLES_SUFFIX
     chain = name + FROZENSET_CHAIN_SUFFIX
+    keyed = name + KEYED_COLUMN_SUFFIX
+    # a keyed row list is indexed by the argument after it: sort_by_key(rows, k)
+    key_of = {args[i]: args[i + 1] for i in positions if i + 1 < len(args)}
     cond = _int_guard(
         guarded,
         items,
@@ -1215,6 +1273,8 @@ def guarded_edits(
         tuple_tree_check=tuple_check,
         ordered_check=ordered,
         chain_check=chain,
+        key_of=key_of,
+        keyed_check=keyed,
     )
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
@@ -1230,6 +1290,8 @@ def guarded_edits(
     if items is ItemOrder.TOTAL and ArgShape.FLAT in used:
         helpers += ordered_tuples_source(ordered) + "\n\n"
         helpers += frozenset_chain_source(chain) + "\n\n"
+    if items is ItemOrder.TOTAL and ArgShape.KEYED_ROWS in used:
+        helpers += keyed_column_source(keyed) + "\n\n"
     return [
         (pos, pos, helpers, t.qualname, spec_name, origin, rep_src),
         (first.start_byte, first.start_byte, guard, t.qualname, spec_name, origin, ""),

@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 243 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 244 model cfgs (from 2
 > distinct states in the smallest to 796k in the largest, temporal properties
-> included), and reports a violation for each of the 262 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 263 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) has not been through `lake build` yet: its three
@@ -75,6 +75,7 @@ two ways:
 | `Cycle` | `cycle_visited`, `cycle_floyd` (`Cycle_floyd.cfg`) / `cycle_meeting_decoy` | output = oracle (first repeated node of the walk, values in −1..n), seen = walk prefix, Floyd: slow = node t and fast = node 2t, ≤ 3n steps, termination |
 | `CountingSort` | `csort_counting` / `csort_nooffset_decoy` | output sorted with the input's counts, counts = prefix counts, emitted = sorted values below `lo + c`, O(n + range), counters ≤ 2n + 1 (wide ranges take `sorted`), termination |
 | `ComparisonSort` | `cmpsort_merge` / `cmpsort_merge_tail_decoy` | output sorted with the input's counts, runs of `width` sorted between passes, merged prefix sorted and ≤ the items left, termination |
+| `SortByKey` | `sbk_merge` / `sbk_merge_tie_decoy` | rows `<<key, tag>>`: output a permutation sorted by key with tags increasing on ties (stable), runs of `width` stably sorted between passes, merged prefix stably sorted and ≤ the keys left, termination |
 | `Myers` | `lev_myers_bitparallel`, `sim_myers_normalised` / `lev_myers_wrong_sign_decoy` (`Myers_decoy.cfg`), the divide-by-shorter bug of `sim_leftright_swap_decoy` (`Myers_sim_decoy.cfg`) | distance = DP, similarity = 1 − DP / max length (as fractions), Myers' invariant (score = last DP row, `pv`/`mv` bits = vertical deltas), one step per symbol, termination; bit operations on unbounded naturals as in Python |
 | `Coarse` | `lev_coarse_blockdiff` / `lev_coarse_nooffset_decoy` | output = differing blocks, counted position by position, one step per block, termination; block size 2 instead of 64 |
 | `PaintSpans` | `paint_skiplist` / `paint_firstbyte_decoy` | output = oracle after every span, pointers only move right and skip claimed bytes only (so a find never passes a free byte), path compression rewrites the chain as in the Python, termination |
@@ -325,6 +326,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config Cycle.cfg Cycle.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cycle_floyd.cfg Cycle.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config CountingSort.cfg CountingSort.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config ComparisonSort.cfg ComparisonSort.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config SortByKey.cfg SortByKey.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config MatrixTrace.cfg MatrixTrace.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config SetMatrixZeroes.cfg SetMatrixZeroes.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config SubmatrixSumK.cfg SubmatrixSumK.tla
@@ -441,6 +443,7 @@ java -cp tla2tools.jar tlc2.TLC -config Majority_decoy.cfg Majority.tla        #
 java -cp tla2tools.jar tlc2.TLC -config Cycle_decoy.cfg Cycle.tla              # e.g. a = <<1>> (IndexError)
 java -cp tla2tools.jar tlc2.TLC -config CountingSort_decoy.cfg CountingSort.tla # e.g. a = <<-1>> (IndexError)
 java -cp tla2tools.jar tlc2.TLC -config ComparisonSort_decoy.cfg ComparisonSort.tla # e.g. a = <<0, 1>>
+java -cp tla2tools.jar tlc2.TLC -config SortByKey_decoy.cfg SortByKey.tla      # e.g. keys <<-2, -2>> swap their tags
 java -cp tla2tools.jar tlc2.TLC -config MatrixTrace_decoy.cfg MatrixTrace.tla  # e.g. m = <<<< >>>> (IndexError)
 java -cp tla2tools.jar tlc2.TLC -config SetMatrixZeroes_decoy.cfg SetMatrixZeroes.tla # e.g. m = <<<<0, 1>>, <<1, 1>>>>
 java -cp tla2tools.jar tlc2.TLC -config SubmatrixSumK_decoy.cfg SubmatrixSumK.tla # e.g. m = <<<<1>>>>, k = 1
@@ -634,7 +637,7 @@ java -cp tla2tools.jar tlc2.TLC -config WeightedSums_decoy.cfg WeightedSums.tla 
 `TwoSum` uses values {0..3}, targets {0..6} and length ≤ 5: the Python domain
 shifted by one, because TLC configs take no negative numbers. `Merge` takes
 sorted inputs only; `Cycle` uses values −1..MaxLen and length ≤ 5;
-`CountingSort` values −3..3 and length ≤ 5; `ComparisonSort` values −2..2 and length ≤ 5; `Myers` alphabet {0, 1, 2} and
+`CountingSort` values −3..3 and length ≤ 5; `ComparisonSort` and `SortByKey` values (keys) −2..2 and length ≤ 5; `Myers` alphabet {0, 1, 2} and
 length ≤ 4; `Coarse` alphabet {0, 1}, length ≤ 5 and blocks of 2;
 `PaintSpans` ≤ 3 spans with offsets 0..2 and sizes 0..3; `OverlapCount` ≤ 4
 windows with starts 0..3 and widths 1..2; `Centered` values {0..3}, length ≤ 6;

@@ -19587,3 +19587,129 @@ def matpow_k0_decoy(A, k):
         R = C
     return R
 '''
+
+# ---- sort by key ----
+# Bubble sort on row[k]: `>` swaps only strictly larger keys, so ties keep
+# their order (stable). O(n^2) comparisons.
+[[impl]]
+name = "sbk_bubble"
+spec = "sort_by_key"
+decoy = false
+src = '''
+def sbk_bubble(rows, k):
+    a = list(rows)
+    n = len(a)
+    for i in range(n):
+        for j in range(n - 1 - i):
+            if a[j][k] > a[j + 1][k]:
+                a[j], a[j + 1] = a[j + 1], a[j]
+    return a
+'''
+
+# Insertion sort on row[k]: shifts rows with strictly larger keys right. O(n^2).
+[[impl]]
+name = "sbk_insertion"
+spec = "sort_by_key"
+decoy = false
+src = '''
+def sbk_insertion(rows, k):
+    a = list(rows)
+    for i in range(1, len(a)):
+        r = a[i]
+        j = i
+        while j > 0 and a[j - 1][k] > r[k]:
+            a[j] = a[j - 1]
+            j -= 1
+        a[j] = r
+    return a
+'''
+
+# Bottom-up merge sort on row[k]; on a tie the left run goes first (stable).
+# O(n log n).
+[[impl]]
+name = "sbk_merge"
+spec = "sort_by_key"
+decoy = false
+src = '''
+def sbk_merge(rows, k):
+    src = list(rows)
+    n = len(src)
+    width = 1
+    while width < n:
+        dst = []
+        for lo in range(0, n, 2 * width):
+            mid = min(lo + width, n)
+            hi = min(lo + 2 * width, n)
+            i = lo
+            j = mid
+            while i < mid and j < hi:
+                if src[j][k] < src[i][k]:
+                    dst.append(src[j])
+                    j += 1
+                else:
+                    dst.append(src[i])
+                    i += 1
+            dst.extend(src[i:mid])
+            dst.extend(src[j:hi])
+        src = dst
+        width *= 2
+    return src
+'''
+
+# Timsort in C with a key: stable, O(n log n). Preferred: its cost hides in C,
+# so line counts cannot rank it against merge sort.
+[[impl]]
+name = "sbk_builtin"
+spec = "sort_by_key"
+decoy = false
+prefer = true
+src = '''
+def sbk_builtin(rows, k):
+    from operator import itemgetter
+
+    return sorted(rows, key=itemgetter(k))
+'''
+
+# Merge on `<=` takes the right row on a tie: unstable,
+# ([{"a": 0, "b": 0}, {"a": 0, "b": 1}], "a") swaps the two rows.
+[[impl]]
+name = "sbk_merge_tie_decoy"
+spec = "sort_by_key"
+decoy = true
+src = '''
+def sbk_merge_tie_decoy(rows, k):
+    src = list(rows)
+    n = len(src)
+    width = 1
+    while width < n:
+        dst = []
+        for lo in range(0, n, 2 * width):
+            mid = min(lo + width, n)
+            hi = min(lo + 2 * width, n)
+            i = lo
+            j = mid
+            while i < mid and j < hi:
+                if src[j][k] <= src[i][k]:
+                    dst.append(src[j])
+                    j += 1
+                else:
+                    dst.append(src[i])
+                    i += 1
+            dst.extend(src[i:mid])
+            dst.extend(src[j:hi])
+        src = dst
+        width *= 2
+    return src
+'''
+
+# Indexes rows by key, so a later row replaces an earlier one with the same key:
+# ([{"a": 0, "b": 0}, {"a": 0, "b": 1}], "a") gives only the second row.
+[[impl]]
+name = "sbk_index_decoy"
+spec = "sort_by_key"
+decoy = true
+src = '''
+def sbk_index_decoy(rows, k):
+    by_key = {r[k]: r for r in rows}
+    return [by_key[v] for v in sorted(by_key)]
+'''
