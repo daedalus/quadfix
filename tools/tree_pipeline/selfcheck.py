@@ -138,10 +138,33 @@ check(f"{C['n_specs']} problem specs" in R, "report.md: spec count missing from 
 check(f"{C['n_decoys']} decoys" in R, "report.md: decoy count missing from corpus line")
 check(not re.search(r"\| (nan|NaN|-?inf) \|", R), "report.md: NaN or inf in a table")
 
+# ---- rref.json: grammar laws (rref stage; optional) --------------------------------
+# A law broken by any impl, or one that checked nothing, means a broken extractor
+laws_line = None
+rrpath = OUT / "rref.json"
+if rrpath.exists():
+    RR = json.loads(rrpath.read_text())
+    laws = RR.get("laws", {})
+    check(laws, "rref.json: no grammar laws checked")
+    for name, law in laws.items():
+        check(
+            law["checked"] == RR["n_impls"] > 0,
+            f"rref.json: law '{name}' checked {law['checked']} of {RR['n_impls']} impls",
+        )
+        check(law["support"] > 0, f"rref.json: law '{name}' counts nothing in any impl")
+        check(not law["violations"], f"rref.json: law '{name}' broken by {law['violations'][:5]}")
+    for enc, e in RR["encodings"].items():
+        check(e["features"]["unverified"] == 0, f"rref.json: {enc} has unverified relations")
+    laws_line = f"grammar laws: {len(laws)} hold on {RR['n_impls']} impls"
+else:
+    warn(False, "rref.json missing: grammar laws not checked")
+
 # ---- verdict -----------------------------------------------------------------------
 print(f"features: {C['n_impls']} impls, {C['n_specs']} specs, {C['n_decoys']} decoys")
 print("strata: " + ", ".join(f"{k}={len(v)}" for k, v in AN["strata"].items()))
 print(f"report.md: {len(R)} bytes")
+if laws_line and not fails:
+    print(laws_line)
 if warns:
     print("WARNINGS:")
     for m in warns:

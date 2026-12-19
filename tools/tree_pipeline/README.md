@@ -16,9 +16,9 @@ tools/tree_pipeline/run.sh [OUT_DIR]   # default: $TMPDIR/quadfix-tree-pipeline
 | analyze | `analyze.py` | `analysis.json`: census, strata, playbook, near-miss, clones, mechanisms, LOO-CV experiments |
 | fingerprint | `fingerprint.py` | `fingerprints.json`: node type × loop-depth fingerprints, near-duplicate pairs and clusters, masked-token check; `--coverage` runs CEGIS on clustered specs (sketch gaps) |
 | spectral | `spectral.py` | `spectral.json`: PCA/HOSVD of the per-impl matrix cube (type→type and type × loop depth), slow-vs-fast accuracy vs `loop_nest >= 2`, transposed (types as samples: type PCs, similar type pairs, depth-level cosine, type-axis reduction); needs numpy (`test` extra) |
-| rref | `rref.py` | `rref.json`: exact Gaussian elimination on the same cube (`cube.py`): exact vs 90%-energy rank per unfolding, identical-matrix impls, exact feature relations (laws vs coincidences), per-impl rank; needs numpy |
+| rref | `rref.py` | `rref.json`: exact Gaussian elimination on the same cube (`cube.py`): exact vs 90%-energy rank per unfolding, identical-matrix impls, exact feature relations (laws vs coincidences), per-impl rank, grammar laws every impl must satisfy; needs numpy |
 | report | `report.py` | `report.md`, rendered from the JSONs only |
-| check | `selfcheck.py` | exit code: outputs exist, strata partition the specs, census sums match |
+| check | `selfcheck.py` | exit code: outputs exist, strata partition the specs, census sums match, grammar laws hold (`rref.json`, when present) |
 
 Each script takes `--repo` (default: this checkout) and `--out`. Output stays
 outside the repo (AGENTS.md rule 6). `report.md` flags a dirty working tree.

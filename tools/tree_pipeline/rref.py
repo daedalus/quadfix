@@ -15,6 +15,11 @@ rationals) on the impl cube (cube.py), per encoding:
                loop-depth levels used, scored as `rank >= t` -> slow against
                the base rate and `loop_nest >= 2`
 
+and the grammar laws (`laws`): identities the Python grammar and the encoders
+force on every impl, e.g. one `parameters` per `function_definition`, one named
+parent per node but the root. selfcheck.py fails on any violation; a broken law
+means a broken extractor, not an unusual impl.
+
 Reads <out>/features.json (extract_features.py); writes <out>/rref.json.
 numpy comes with the `test` extra.
 
@@ -37,6 +42,7 @@ ENERGY = 0.9  # PCA rank threshold, as in spectral.py
 RARE = 3  # a relation seen in at most this many impls may hold by chance
 RANK_THRESHOLDS = (2, 3, 4)  # `layer rank >= t` -> slow
 SHOW = 5  # relations printed per encoding
+ROOT = "function_definition"  # each impl's tree root: the one named node without a parent
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 ap.add_argument("--features", default=str(DEFAULT_OUT / "features.json"))
@@ -197,8 +203,77 @@ def encoding(cube, columns, labelled, slow):
     }
 
 
+# --- grammar laws: exact identities every impl must satisfy -------------------
+def law_table(t, d):
+    """Law name -> (holds per impl, what it counts per impl) on the transition and depth cubes."""
+    idx = CUBE.type_index
+    total = d.sum(2)
+    zero = np.zeros(len(d), dtype=np.int64)
+
+    def n(x):
+        return total[:, idx[x]] if x in idx else zero
+
+    def edge(p, c):
+        return t[:, idx[p], idx[c]] if p in idx and c in idx else zero
+
+    root = np.zeros(len(TYPES), dtype=np.int64)
+    root[idx[ROOT]] = 1
+    used = d.sum(1) > 0
+    levels = used.sum(1)
+    return {
+        "one parameters per function_definition": (n("parameters") == n(ROOT), n(ROOT)),
+        "one name per function_definition": (edge(ROOT, "identifier") == n(ROOT), n(ROOT)),
+        "one body per function_definition": (edge(ROOT, "block") == n(ROOT), n(ROOT)),
+        "one string_start per string": (n("string_start") == n("string"), n("string")),
+        "one string_end per string": (n("string_end") == n("string"), n("string")),
+        "one argument list per call": (
+            edge("call", "argument_list") + edge("call", "generator_expression") == n("call"),
+            n("call"),
+        ),
+        # transition counts each node under its parent, depth counts each node once
+        "one named parent per node but the root": ((t.sum(1) == total - root).all(1), total.sum(1)),
+        "root at loop depth 0": (d[:, idx[ROOT], 0] >= 1, n(ROOT)),
+        # a loop at depth k nests its body at k + 1: no depth level is skipped
+        "loop depths used are 0..k": (
+            (used == (np.arange(used.shape[1]) < levels[:, None])).all(1),
+            levels - 1,
+        ),
+    }
+
+
+def grammar_laws(t, d):
+    """Per law: impls checked, impls where it counts something, and the violators."""
+    # quadfix false positive: reports O(n^2), but the loop runs over the fixed law table.
+    out = {}
+    for name, (holds_, counted) in law_table(t, d).items():
+        out[name] = {
+            "checked": len(holds_),
+            "support": int((counted > 0).sum()),
+            "violations": [CUBE.names[i] for i in np.flatnonzero(~holds_)],
+        }
+    return out
+
+
+def print_summary(result):
+    # quadfix false positive: reports O(n^2), but it prints SHOW relations per encoding.
+    print(f"base rate {result['base_rate']}, loop_nest>=2 {result['loop_nest_acc']}")
+    for name, r in result["encodings"].items():
+        f = r["features"]
+        print(
+            f"{name:11} ranks {[m['exact_rank'] for m in r['modes']]}"
+            f" (90% energy {[m['energy_rank'] for m in r['modes']]})  distinct {r['distinct']}"
+            f"  relations {f['laws']} laws + {f['coincidences']} coincidences"
+            f"  layer rank acc {r['layer_rank']['acc']}"
+        )
+        for rel in f["relations"][:SHOW]:
+            rhs = " + ".join(f"{v}*{k}" for k, v in rel["rhs"].items()) or "0"
+            print(f"    [{rel['support']}] {rel['lhs']} = {rhs}")
+    broken = [name for name, law in result["laws"].items() if law["violations"]]
+    print(f"grammar laws: {len(result['laws'])} checked, broken: {broken or 'none'}")
+
+
 def main():
-    # quadfix false positive: reports O(n^2), but the print loop shows SHOW relations per encoding.
+    # quadfix false positive: reports O(n^2), but columns holds one name per transition cell.
     labelled, slow = CUBE.labels()
     nest = (CUBE.column("loop_nest") >= 2)[labelled]
     columns = {
@@ -213,23 +288,16 @@ def main():
         "loop_nest_acc": accuracy(nest, slow),
         "encodings": {},
     }
-    for name, encode in (("transition", CUBE.transition), ("depth", CUBE.depth)):
-        cube = CUBE.stack(encode).astype(np.int64)
+    cubes = {
+        name: CUBE.stack(encode).astype(np.int64)
+        for name, encode in (("transition", CUBE.transition), ("depth", CUBE.depth))
+    }
+    for name, cube in cubes.items():
         result["encodings"][name] = encoding(cube, columns[name], labelled, slow)
+    result["laws"] = grammar_laws(cubes["transition"], cubes["depth"])
     (OUT / "rref.json").write_text(json.dumps(result, indent=1))
 
-    print(f"base rate {result['base_rate']}, loop_nest>=2 {result['loop_nest_acc']}")
-    for name, r in result["encodings"].items():
-        f = r["features"]
-        print(
-            f"{name:11} ranks {[m['exact_rank'] for m in r['modes']]}"
-            f" (90% energy {[m['energy_rank'] for m in r['modes']]})  distinct {r['distinct']}"
-            f"  relations {f['laws']} laws + {f['coincidences']} coincidences"
-            f"  layer rank acc {r['layer_rank']['acc']}"
-        )
-        for rel in f["relations"][:SHOW]:
-            rhs = " + ".join(f"{v}*{k}" for k, v in rel["rhs"].items()) or "0"
-            print(f"    [{rel['support']}] {rel['lhs']} = {rhs}")
+    print_summary(result)
     print(f"wrote {OUT / 'rref.json'}")
 
 

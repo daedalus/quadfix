@@ -397,3 +397,63 @@ def test_rref_single_impl_is_finite(out, tmp_path):
     rr = _rref(sub, tmp_path)
     assert rr["n_impls"] == 1
     assert all(m["exact_rank"] <= 1 for e in rr["encodings"].values() for m in e["modes"][:1])
+
+
+@pytest.fixture(scope="module")
+def laws_out(out, tmp_path_factory):
+    """The stage outputs plus rref.json, for the grammar-law gate."""
+    d = tmp_path_factory.mktemp("laws")
+    for name in ("features.json", "analysis.json", "report.md"):
+        (d / name).write_text((out / name).read_text())
+    _rref(d / "features.json", d)
+    return d
+
+
+def _laws_gate(d, edit):
+    # selfcheck on a copy of d whose rref.json went through edit(rref)
+    rr = json.loads((d / "rref.json").read_text())
+    edit(rr)
+    (d / "rref.json").write_text(json.dumps(rr))
+    return run("selfcheck.py", "--out", str(d))
+
+
+def test_rref_grammar_laws_hold(laws_out):
+    rr = _strict_json(laws_out / "rref.json")
+    assert len(rr["laws"]) >= 1
+    for name, law in rr["laws"].items():
+        assert law["violations"] == [], name
+        assert law["checked"] == rr["n_impls"], name
+        assert law["support"] >= 1, name  # the law counts something: it can fail
+
+
+def test_selfcheck_passes_with_grammar_laws(laws_out):
+    """Control: the gate accepts the untouched laws and says it checked them."""
+    r = run("selfcheck.py", "--out", str(laws_out))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "grammar laws" in r.stdout
+
+
+def test_selfcheck_fails_on_broken_grammar_law(laws_out, tmp_path):
+    """Falsification: one impl violating one law trips the gate."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    law = next(iter(json.loads((laws_out / "rref.json").read_text())["laws"]))
+    r = _laws_gate(tmp_path, lambda rr: rr["laws"][law]["violations"].append("some_impl"))
+    assert r.returncode != 0
+    assert law in r.stdout
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda rr: rr.update(laws={}),
+        lambda rr: [law.update(support=0) for law in rr["laws"].values()],
+        lambda rr: [law.update(checked=0) for law in rr["laws"].values()],
+    ],
+    ids=["no-laws", "zero-support", "nothing-checked"],
+)
+def test_selfcheck_fails_on_vacuous_laws(laws_out, tmp_path, edit):
+    """Adversarial: laws that checked nothing do not pass the gate."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    assert _laws_gate(tmp_path, edit).returncode != 0
