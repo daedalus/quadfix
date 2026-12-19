@@ -291,6 +291,11 @@ def run_demo(argv: list[str]) -> int:
         "distinct_in_windows",
         # the set_all family
         "subset_check",
+        # the elimination family (guarded: the library forms stay the replacements)
+        "determinant",
+        "linear_solve",
+        "tridiagonal_solve",
+        "banded_solve",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:
