@@ -5637,6 +5637,49 @@ def oracle_permutation_parity(perm):
     return -1 if negative % 2 else 1
 
 
+def oracle_triangle_max_path(rows):
+    # the largest top-to-bottom path sum of a triangle (row i has i + 1 entries),
+    # each step to column j or j + 1 of the next row; 0 when empty. Right fold, so
+    # floats keep the recursive form's rounding: ([[1], [2, 3]],) gives 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if not rows:
+        return 0
+    best = None
+    for steps in itertools.product((0, 1), repeat=len(rows) - 1):
+        cols = list(itertools.accumulate(steps, initial=0))
+        total = 0
+        for i in range(len(rows) - 1, -1, -1):
+            total = rows[i][cols[i]] + total
+        if best is None or total > best:
+            best = total
+    return best
+
+
+TRIANGLE_MAX_ROWS = 14  # worst-model cap: the recursion pays 2^rows calls
+
+
+def triangle_cases():
+    # every triangle up to 3 rows over three values, and 4 rows over two
+    for n_rows, alphabet in (
+        (0, (0,)),
+        (1, (-1, 0, 2)),
+        (2, (-1, 0, 2)),
+        (3, (-1, 0, 2)),
+        (4, (-1, 1)),
+    ):
+        cells = n_rows * (n_rows + 1) // 2
+        for flat in itertools.product(alphabet, repeat=cells):
+            yield ([list(flat[i * (i + 1) // 2 : (i + 1) * (i + 2) // 2]) for i in range(n_rows)],)
+
+
+def triangle_worst(n, rng):
+    # rows grow slowly with n (6 at n = 50, 12 at 200): the recursion doubles
+    # per row, the fold reads each of the rows * (rows + 1) / 2 cells once
+    n_rows = min(TRIANGLE_MAX_ROWS, 4 + n // 25)
+    return [([[rng.randint(-9, 9) for _ in range(i + 1)] for i in range(n_rows)],)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9679,5 +9722,19 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
         guarded=True,
+    ),
+    "triangle_max_path": Spec(
+        "triangle_max_path",
+        1,
+        "the largest top-to-bottom path sum of a triangle, each step to column j or j + 1 (0 when empty)",
+        oracle_triangle_max_path,
+        triangle_cases,
+        lambda rng: [
+            ([[rng.randint(-9, 9) for _ in range(i + 1)] for i in range(rng.randint(1, 7))],)
+            for _ in range(300)
+        ],
+        triangle_worst,
+        # a triangle is a list of lists: no integer domain reaches it
+        ProofDomain(nested=True),
     ),
 }

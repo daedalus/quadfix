@@ -244,6 +244,7 @@ SPEC_MECHANISM = {
     "inverse_permutation": INDEXED_STATE,
     "is_permutation": INDEXED_STATE,
     "permutation_parity": INDEXED_STATE,
+    "triangle_max_path": INDEXED_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

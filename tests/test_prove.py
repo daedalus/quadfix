@@ -1589,3 +1589,12 @@ def test_permutation_parity_proof_is_not_vacuous():
         ).status
         != "proved"
     )
+
+
+def test_triangle_max_path_proof_reports_unsupported_not_vacuous():
+    # a triangle is a list of lists: integer lists cannot reach it, so both sides would raise
+    # the same TypeError, a vacuous equivalence that hides the decoy
+    domain = acl.SPECS["triangle_max_path"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("tri_recursive"), lib("tri_greedy_decoy"), domain, 3)
+    assert p.status == "unsupported"

@@ -20776,3 +20776,68 @@ def parity_descents_decoy(perm):
     descents = sum(1 for i in range(len(perm) - 1) if perm[i] > perm[i + 1])
     return -1 if descents % 2 else 1
 '''
+
+# ---- triangle max path ---------------------------------------------------
+# The recursion from the top, no memo: each cell is re-solved once per path
+# reaching it, 2^(rows - 1) leaves (Euler 18 as written).
+[[impl]]
+name = "tri_recursive"
+spec = "triangle_max_path"
+decoy = false
+src = '''
+def tri_recursive(rows):
+    if not rows:
+        return 0
+    last = len(rows) - 1
+
+    def best(i, j):
+        if i == last:
+            return rows[i][j]
+        return rows[i][j] + max(best(i + 1, j), best(i + 1, j + 1))
+
+    return best(0, 0)
+'''
+
+# Bottom-up: fold each row into the best sums of the row below it, one pass over
+# the cells. Same additions in the same order as the recursion.
+[[impl]]
+name = "tri_rows"
+spec = "triangle_max_path"
+decoy = false
+src = '''
+def tri_rows(rows):
+    if not rows:
+        return 0
+    best = rows[-1]  # read only: each step builds a new list
+    for i in range(len(rows) - 2, -1, -1):
+        row = rows[i]
+        best = [row[j] + (best[j] if best[j] >= best[j + 1] else best[j + 1]) for j in range(i + 1)]
+    return best[0]
+'''
+
+# Greedy: the larger child each step ([[0], [0, 1], [5, 0, 0]] gives 1, not 5).
+[[impl]]
+name = "tri_greedy_decoy"
+spec = "triangle_max_path"
+decoy = true
+src = '''
+def tri_greedy_decoy(rows):
+    if not rows:
+        return 0
+    j, total = 0, rows[0][0]
+    for row in rows[1:]:
+        if row[j + 1] > row[j]:
+            j += 1
+        total += row[j]
+    return total
+'''
+
+# Each row's maximum, adjacency ignored ([[0], [0, 1], [5, 0, 0]] gives 6, not 5).
+[[impl]]
+name = "tri_rowmax_decoy"
+spec = "triangle_max_path"
+decoy = true
+src = '''
+def tri_rowmax_decoy(rows):
+    return sum(max(row) for row in rows)
+'''
