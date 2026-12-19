@@ -52,6 +52,7 @@ class ProofDomain:
 class ItemOrder(Enum):
     EXACT_INT = "exact int"  # the guard admits exact int/bool items only
     TOTAL = "total order"  # also NaN-free floats beside ints, or str alone: `<` is total
+    ANY = "any"  # every item: the rewrite agreed on widened items; only scalar floors are guarded
 
 
 class Spec:
@@ -348,6 +349,26 @@ def widened_shapes(spec) -> dict[int, set[ArgShape]]:
             if shape is not None:
                 out.setdefault(i, set()).add(shape)
     return out
+
+
+def scalar_floors(spec) -> dict[int, int]:
+    """Argument position -> the smallest value the spec's cases verify there, for
+    SCALAR arguments never verified below zero (sizes, counts): window verifies
+    k >= 1 only, so {1: 1}. Below the floor a user's original may do anything
+    (max() of an empty slice raises, a negative slice sums), so the guard runs
+    the original body there. Scalars verified below zero get no floor."""
+    # quadfix false positive: reports O(n*spec), but the outer loop is over the
+    # spec's argument positions (a few): one pass over the cases per scalar.
+    ex, rd = spec.cases()
+    every = [args for args, _ in ex] + [args for args, _ in rd]
+    floors = {}
+    for i, shapes_ in widened_shapes(spec).items():
+        if ArgShape.SCALAR not in shapes_:
+            continue
+        low = min(args[i] for args in every if i < len(args) and type(args[i]) is int)
+        if low >= 0:
+            floors[i] = low
+    return floors
 
 
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
@@ -5824,6 +5845,27 @@ def next_poly_cases():
     yield from (([0, 2**53 + 1],), ([2**60, -(2**60), 3],), ([10**18] * 5,))
 
 
+def oracle_cube_roots_of_unity_count(n):
+    # how many residues x mod n have x^3 == 1 (mod n); 0 for n < 1. (91,) gives
+    # 9: Euler 272's C(91) = 8 counts 1 < x < 91, x = 1 is the ninth
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum((x**3 - 1) % n == 0 for x in range(n))
+
+
+def oracle_farey_count_between(limit):
+    # Euler 73: how many reduced fractions a/b lie strictly between 1/3 and 1/2
+    # with b <= limit; (8,) gives 3: 3/8, 2/5, 3/7
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(
+        math.gcd(a, b) == 1
+        for b in range(1, limit + 1)
+        for a in range(1, b)
+        if b < 3 * a and 2 * a < b
+    )
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10020,6 +10062,29 @@ SPECS: dict[str, Spec] = {
         # a list of dicts: integer lists cannot reach it, --prove reports unsupported
         ProofDomain(nested=True),
         items=ItemOrder.TOTAL,
+    ),
+    "cube_roots_of_unity_count": Spec(
+        "cube_roots_of_unity_count",
+        1,
+        "how many residues x mod n have x^3 == 1 (mod n); 0 for n < 1",
+        oracle_cube_roots_of_unity_count,
+        lambda: ((n,) for n in range(-3, 400)),
+        lambda rng: [(rng.randint(0, 5000),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the factorization assumes an exact int n
+    ),
+    "farey_count_between": Spec(
+        "farey_count_between",
+        1,
+        "Euler 73: how many reduced fractions lie strictly between 1/3 and 1/2 with "
+        "denominator <= limit",
+        oracle_farey_count_between,
+        lambda: ((n,) for n in range(-2, 120)),
+        lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the sieve assumes an exact int limit
     ),
     "banded_solve": Spec(
         "banded_solve",

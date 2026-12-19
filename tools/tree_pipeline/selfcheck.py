@@ -130,6 +130,7 @@ for sec in [
     "## 9.",
     "## 10.",
     "## 11.",
+    "## 12.",
 ]:
     if sec.replace("## 5.", "## 5.") == "## 5." and not AN["family"]["n_specs"]:
         continue  # family section is conditional
@@ -160,6 +161,24 @@ if rrpath.exists():
     laws_line = f"grammar laws: {len(laws)} hold on {RR['n_impls']} impls"
 else:
     warn(False, "rref.json missing: grammar laws not checked")
+
+# ---- tensor.json: CP / Tucker summary (tensor stage; optional) ---------------------
+tnpath = OUT / "tensor.json"
+if tnpath.exists():
+    TN = json.loads(tnpath.read_text())
+    for enc, e in TN["encodings"].items():
+        for rank, s in e["ranks"].items():
+            check(
+                0 <= s["fit"] <= 1, f"tensor.json: {enc} rank {rank} fit {s['fit']} outside [0, 1]"
+            )
+            check(
+                0 <= s["acc"] <= 1,
+                f"tensor.json: {enc} rank {rank} accuracy {s['acc']} outside [0, 1]",
+            )
+        check(str(e["chosen_rank"]) in e["ranks"], f"tensor.json: {enc} chosen rank not swept")
+        check(f"| {enc} | {e['chosen_rank']} |" in R, f"report.md: {enc} missing from §11")
+else:
+    warn(False, "tensor.json missing: tensor decomposition not checked")
 
 # ---- verdict -----------------------------------------------------------------------
 print(f"features: {C['n_impls']} impls, {C['n_specs']} specs, {C['n_decoys']} decoys")

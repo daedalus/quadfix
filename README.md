@@ -241,6 +241,12 @@ For `sort_by_key(rows, k)` the guard checks only the key column: 11 or more
 plain dicts that all hold a `str` key `k`, its values NaN-free numbers or all
 `str` (`_quadfix_<name>_keyed_column`); other fields may hold anything. A dict
 subclass, a row without `k`, a non-`str` key or fewer rows keep your body.
+A scalar the specification never checks below some value of 0 or more (`window`'s
+k >= 1, a count's n >= 0) is also guarded by that value: `width.__class__ in
+(int, bool) and width >= 1`. Below it your body runs, since what it does there
+(raise on `max([])`, sum negative slices) was never compared; a rewrite that
+otherwise replaces the whole body goes in behind this guard alone
+(`floor-guarded`). Scalars checked at negative values (a search target) get no floor.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over
 (`while a != b` never ends on NaN) shows no difference; it is not counted, and
@@ -675,6 +681,8 @@ report gives the largest length that was fully proved.
 | `square_digit_chain_count` | how many starts below `limit` reach 89 by repeatedly summing the squares of their digits (Euler 92) | digit DP: count the numbers below `limit` per digit-square sum (at most 81 per digit), then run each sum's chain once; exact ints, 40 or more (library); O(digits² · 810) instead of O(limit) chains |
 | `digit_count_upto` | how often digit `d` is written in 1..`n` (leading zeros not written) | per position p = 10^k: `high * p` from full cycles (zero drops its first), plus `p` or `low + 1` from the current digit; exact ints, `d` in 0..9 (library); O(log n) instead of O(n log n) |
 | `next_poly_terms` | for each prefix of `ys` (the values at x = 1..k), the value at k + 1 of the lowest-degree polynomial through it (Euler 101's OP(k, k + 1)) | one difference table along `ys`: a new value shifts down its diagonal in O(k), the next term is the diagonal's sum; exact ints (library); O(n²) instead of a Lagrange fit per prefix, O(n³) |
+| `cube_roots_of_unity_count` | how many residues x mod n have x³ ≡ 1 (mod n) (Euler 272's C(n), plus x = 1) | by CRT a product over n's prime powers: 3 per prime ≡ 1 (mod 3), 3 for 9 ∣ n, else 1; trial division, exact ints (library); O(√n) instead of O(n) |
+| `farey_count_between` | how many reduced fractions lie strictly between 1/3 and 1/2 with denominator ≤ `limit` (Euler 73) | Möbius inversion of a closed-form count of the unreduced pairs: Σ μ(d)·C(limit // d), a μ sieve; exact ints of 40 or more, a table below (library); O(limit log log limit) instead of O(limit²) gcds |
 | `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 | `banded_solve` | `x` of `A x = d` as dense float Gaussian elimination without pivoting computes it | elimination inside the band (`p` bands below, `q` above the diagonal: no pivoting keeps the fill inside them) in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); from 16 rows, plain int/float cells within ±2^53, while the band work stays under a ninth of the dense; a wide band, a zero pivot or a non-finite step keeps the dense form (library); O(d·p·q) after an O(d²) scan instead of O(d³) |
 
@@ -927,6 +935,8 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `square_digit_chain_count`: stops at the first repeated value and tests it, as Euler 74's loop does (3 gives 0, not 1: 2's chain repeats at 4); counts `limit` itself (3 gives 2).
 - `digit_count_upto`: counts zero like any digit, leading zeros included ((1, 0) gives 1, not 0); counts 1..n − 1 ((1, 1) gives 0, not 1).
 - `next_poly_terms`: Lagrange with float division (`[0, 2^53 + 1]` gives 2^54, not 2^54 + 2); drops the top difference (`[0, 1]` gives `[0, 1]`, not `[0, 2]`).
+- `cube_roots_of_unity_count`: forgets the 9 case (9 gives 1, not 3); counts 3 like a prime ≡ 1 (mod 3) (3 gives 3, not 1).
+- `farey_count_between`: counts the endpoints 1/3 and 1/2 (2 gives 1, not 0); counts unreduced pairs (10 gives 5: 4/10 beside 2/5).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
@@ -987,7 +997,8 @@ Established for each accepted replacement:
   cases (flat int lists, lists of int rows, deeper int list trees, lists of ints
   and strings and/or floats, lists of int tuples, int tuple trees, `bytes`, scalar ints) mapped to
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
-  sends every other item to your original body.
+  sends every other item to your original body; a scalar below its smallest
+  checked value (when that is 0 or more) always runs your original body.
 
 With `--prove`, additionally:
 

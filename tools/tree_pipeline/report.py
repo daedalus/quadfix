@@ -2,7 +2,7 @@
 """Stage 4 of the quadfix tree-analysis pipeline.
 
 Render <out>/report.md from features.json + analysis.json (+ rref.json for the
-grammar laws, when the rref stage ran). Every table and
+grammar laws and tensor.json for the CP/Tucker summary, when those stages ran). Every table and
 every number is computed by the pipeline stages; nothing is hardcoded, so the
 report always matches the corpus it was generated from.
 
@@ -27,6 +27,8 @@ FEAT = json.loads((OUT / "features.json").read_text())
 AN = json.loads((OUT / "analysis.json").read_text())
 RRPATH = OUT / "rref.json"
 RR = json.loads(RRPATH.read_text()) if RRPATH.exists() else None
+TNPATH = OUT / "tensor.json"
+TN = json.loads(TNPATH.read_text()) if TNPATH.exists() else None
 SHOW_VIOLATORS = 5  # violating impls named per broken law
 
 meta = FEAT["meta"]
@@ -436,8 +438,40 @@ else:
         )
     w("")
 
+# ---- tensor decomposition (tensor.json) -----------------------------------------------
+w("## 11. Tensor decomposition")
+w("")
+if TN is None:
+    w("`tensor.json` missing: tensor decomposition not run (run `tensor.py` before `report.py`).")
+    w("")
+else:
+    w(
+        "Nonnegative CP of the log1p, unit-norm transition and depth cubes (`tensor.py`). "
+        "Chosen rank: the largest with core consistency >= 50. Accuracy: slow vs fast, LOO "
+        f"nearest centroid on the impl loadings; base rate {f3(TN['base_rate'])}, "
+        f"`loop_nest >= 2` {f3(TN['loop_nest_acc'])}."
+    )
+    w("")
+    w("| encoding | rank | CP fit | Tucker fit | core consistency | stability | accuracy |")
+    w("|---|---:|---:|---:|---:|---:|---:|")
+    for name, e in TN["encodings"].items():
+        s = e["ranks"][str(e["chosen_rank"])]
+        w(
+            f"| {name} | {e['chosen_rank']} | {f3(e['chosen_fit'])} | {f3(e['tucker_fit'])} "
+            f"| {f1(s['corcondia'])} | {f3(e['stability'])} | {f3(s['acc'])} |"
+        )
+    w("")
+    w("| encoding | component | top types | top second axis | corr slow | corr size |")
+    w("|---|---:|---|---|---:|---:|")
+    for name, e in TN["encodings"].items():
+        for i, c in enumerate(e["components"]):
+            types = ", ".join(f"`{t}`" for t, _ in c["types"][:3])
+            axis2 = ", ".join(f"`{t}`" for t, _ in c["axis2"][:3])
+            w(f"| {name} | {i} | {types} | {axis2} | {f3(c['corr_slow'])} | {f3(c['corr_size'])} |")
+    w("")
+
 # ---- method/limits --------------------------------------------------------------------
-w("## 11. Scope and limitations")
+w("## 12. Scope and limitations")
 w("")
 w(
     "Ground-truth labels come from quadfix's *static* AIR bound and the library's own decoy "
