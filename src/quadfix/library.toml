@@ -20212,3 +20212,55 @@ src = '''
 def invperm_copy_decoy(perm):
     return list(perm)
 '''
+
+# ---- is a rearrangement --------------------------------------------------
+# A count() on each side per item of a: O(n^2), the scans inside list.count.
+[[impl]]
+name = "isperm_count"
+spec = "is_permutation"
+decoy = false
+src = '''
+def isperm_count(a, b):
+    return len(a) == len(b) and all(a.count(x) == b.count(x) for x in a)
+'''
+
+# One Counter per side: O(n) expected. Exact int/bool/str items (a hash
+# consistent with ==, no NaN), 32 or more, only; anything else takes the
+# count() scan (faster below 32: measured crossover).
+[[impl]]
+name = "isperm_counter"
+spec = "is_permutation"
+decoy = false
+src = '''
+def isperm_counter(a, b):
+    if len(a) != len(b):
+        return False
+    if len(a) < 32:
+        return all(a.count(x) == b.count(x) for x in a)
+    kinds = (int, bool, str)
+    if not (all(x.__class__ in kinds for x in a) and all(x.__class__ in kinds for x in b)):
+        return all(a.count(x) == b.count(x) for x in a)
+    from collections import Counter
+
+    return Counter(a) == Counter(b)
+'''
+
+# Sets: multiplicities and lengths dropped ([0, 0], [0] gives True).
+[[impl]]
+name = "isperm_set_decoy"
+spec = "is_permutation"
+decoy = true
+src = '''
+def isperm_set_decoy(a, b):
+    return set(a) == set(b)
+'''
+
+# Membership, not counts ([0, 0], [0, 1] gives True).
+[[impl]]
+name = "isperm_member_decoy"
+spec = "is_permutation"
+decoy = true
+src = '''
+def isperm_member_decoy(a, b):
+    return len(a) == len(b) and all(x in b for x in a)
+'''

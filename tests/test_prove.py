@@ -1537,3 +1537,16 @@ def test_inverse_permutation_proof_is_not_vacuous():
         acl.prove_equivalent(lib("invperm_index"), lib("invperm_square_decoy"), domain, 4).status
         != "proved"
     )
+
+
+def test_is_permutation_proof_is_not_vacuous():
+    # below 32 items the replacement runs count(): proved for short lists;
+    # the membership decoy gets a counterexample
+    domain = acl.SPECS["is_permutation"].proof_domain
+    assert domain.with_list
+    assert (
+        acl.prove_equivalent(lib("isperm_count"), lib("isperm_counter"), domain, 3).status
+        == "proved"
+    )
+    p = acl.prove_equivalent(lib("isperm_count"), lib("isperm_member_decoy"), domain, 3)
+    assert p.status == "counterexample"

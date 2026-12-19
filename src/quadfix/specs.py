@@ -5429,6 +5429,39 @@ def oracle_inverse_permutation(perm):
     return [next(i for i in range(n) if perm[i] == v) for v in range(n)]
 
 
+def oracle_is_permutation(a, b):
+    # is b a rearrangement of a: every item of a matched to its own item of
+    # b (container equality: `is` or ==), nothing of b left over;
+    # ([0, 0], [0, 1]) gives False
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    used = [False] * len(b)
+    for x in a:
+        j = next((j for j, y in enumerate(b) if not used[j] and (y is x or y == x)), None)
+        if j is None:
+            return False
+        used[j] = True
+    return all(used)
+
+
+def is_permutation_cases(rng: random.Random) -> list[tuple]:
+    # half shuffles (True), half near misses: one item changed or dropped
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (0, 1, 2, True, "a", -1)
+    cases = []
+    for t in range(200):
+        a = [rng.choice(pool) for _ in range(rng.randint(0, 8))]
+        b = list(a)
+        rng.shuffle(b)
+        if t % 4 == 1 and b:
+            b[rng.randrange(len(b))] = rng.choice(pool)  # one item changed
+        elif t % 4 == 3 and b:
+            b.pop()  # one item dropped
+        cases.append((a, b))
+    return cases
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9332,5 +9365,22 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
         timed=True,  # index() is one line, its O(n) scan is inside list.index
+    ),
+    "is_permutation": Spec(
+        "is_permutation",
+        2,
+        "is b a rearrangement of a (the same items with the same multiplicities, by ==)?",
+        oracle_is_permutation,
+        lambda: (
+            (list(a), list(b)) for a in lists((0, 1, "a"), 0, 3) for b in lists((0, 1, "a"), 0, 3)
+        ),
+        is_permutation_cases,
+        # a rearrangement (every count() runs to the end) of distinct items
+        lambda n, rng: [
+            (list(range(n)), list(range(n - 1, -1, -1))),
+            (shuffled(n, rng), list(range(n))),
+        ],
+        ProofDomain(with_list=True),
+        timed=True,  # count() is one line, its O(n) scan is inside list.count
     ),
 }

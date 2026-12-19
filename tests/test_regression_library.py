@@ -487,6 +487,7 @@ HAND = [
     ("prime_partition_count", (10,), 5),  # Euler 77
     ("permutation_rank", ([1, 2, 0],), 3),  # 012 021 102 120
     ("inverse_permutation", ([1, 2, 0],), [2, 0, 1]),
+    ("is_permutation", ([0, 0, 1], [0, 1, 1]), False),  # same items, other counts
 ]
 
 

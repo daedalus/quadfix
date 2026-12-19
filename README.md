@@ -658,6 +658,7 @@ report gives the largest length that was fully proved.
 | `prime_partition_count` | how many multisets of primes sum to `n` (1 for `n == 0`, 0 for `n < 0`; Euler 77) | a sieve, then the coin-change DP with the primes as coins, exact int/bool (library); O(n · π(n)) instead of the exponential recursion |
 | `permutation_rank` | the 0-based lexicographic rank of `perm` among the orderings of its distinct items (Euler 24 backwards) | Lehmer digits from the right with a Fenwick tree, Horner fold, exact int/bool, 40 or more items (library); O(n log n) instead of O(n²) |
 | `inverse_permutation` | `q` with `q[perm[i]] == i`, for `perm` a permutation of `0..n-1` | one write per position, exact int/bool, 32 or more items; a non-permutation takes the `index()` scan, which raises as the original does (library, timed); O(n) instead of O(n²) |
+| `is_permutation` | is `b` a rearrangement of `a` (the same items with the same multiplicities, by `==`)? | one `Counter` per side, exact int/bool/str items, 32 or more (library, timed); O(n) expected instead of O(n²) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -896,6 +897,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `prime_partition_count`: 1 counted as a prime (1 gives 1, not 0); amount outer, primes inner counts orderings (5 gives 3, not 2).
 - `permutation_rank`: the query after the insert counts the item itself (`[0]` gives 1, not 0); smaller items anywhere, the value's rank (`[0, 1]` gives 1, not 0).
 - `inverse_permutation`: the permutation applied twice, right only for orders up to 3 (`[1, 2, 3, 0]` gives `[2, 3, 0, 1]`, not `[3, 0, 1, 2]`); `perm` returned as it is, right only for involutions (`[1, 2, 0]` gives `[1, 2, 0]`).
+- `is_permutation`: sets drop multiplicities and lengths (`[0, 0], [0]` gives True); membership instead of counts (`[0, 0], [0, 1]` gives True).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
