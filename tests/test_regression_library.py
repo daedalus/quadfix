@@ -478,6 +478,7 @@ HAND = [
     ("subset_sum_counts", ([1, 2, 3],), [1, 1, 1, 2, 1, 1, 1]),  # 3 = {3} = {1, 2}
     ("prime_partition_count", (10,), 5),  # Euler 77
     ("permutation_rank", ([1, 2, 0],), 3),  # 012 021 102 120
+    ("inverse_permutation", ([1, 2, 0],), [2, 0, 1]),
 ]
 
 

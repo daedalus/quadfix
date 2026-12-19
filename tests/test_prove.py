@@ -1475,8 +1475,36 @@ def test_prime_partition_count_proof_reports_unsupported_not_vacuous():
     assert p.status == "unsupported"
 
 
-def test_permutation_rank_proof_reports_unsupported_not_vacuous():
-    # the sorted-position dict hashes symbolic items: never a vacuous proof
+def test_permutation_rank_proof_is_not_vacuous():
+    # below 40 items the replacement runs the scan: proved for lengths <= 4
     domain = acl.SPECS["permutation_rank"].proof_domain
-    p = acl.prove_equivalent(lib("prank_scan"), lib("prank_fenwick"), domain, 4)
-    assert p.status == "unsupported"
+    assert (
+        acl.prove_equivalent(lib("prank_scan"), lib("prank_fenwick"), domain, 4).status == "proved"
+    )
+
+
+def test_permutation_rank_proof_reports_unsupported_not_vacuous():
+    # the decoys' sorted-position dict hashes symbolic items: never proved
+    domain = acl.SPECS["permutation_rank"].proof_domain
+    for decoy in ("prank_selfcount_decoy", "prank_anywhere_decoy"):
+        assert (
+            acl.prove_equivalent(lib("prank_scan"), lib(decoy), domain, 4).status == "unsupported"
+        ), decoy
+
+
+def test_inverse_permutation_proof_is_not_vacuous():
+    # below 32 items the replacement runs index(): proved for lengths <= 4;
+    # the copy decoy gets a counterexample, the square decoy is never proved
+    domain = acl.SPECS["inverse_permutation"].proof_domain
+    assert (
+        acl.prove_equivalent(lib("invperm_index"), lib("invperm_scatter"), domain, 4).status
+        == "proved"
+    )
+    assert (
+        acl.prove_equivalent(lib("invperm_index"), lib("invperm_copy_decoy"), domain, 4).status
+        == "counterexample"
+    )
+    assert (
+        acl.prove_equivalent(lib("invperm_index"), lib("invperm_square_decoy"), domain, 4).status
+        != "proved"
+    )

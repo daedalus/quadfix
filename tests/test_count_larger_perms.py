@@ -45,8 +45,8 @@ def opts(**kw):
         run=True,
         rewrite=None,
         input_gen=None,
-        sizes=[200, 400, 800],
-        time_sizes=[200, 400, 800],
+        sizes=[50, 100, 200],
+        time_sizes=[50, 100, 200],
         budget=3_000_000,
     )
     base.update(kw)
@@ -130,8 +130,8 @@ def test_adversarial_long_number_is_not_enumerated():
 # -- growth: the scan enumerates k! permutations, the ranking does not ------
 def test_growth_slow_costs_more_and_grows_faster():
     spec = acl.SPECS[SPEC]
-    slow = acl.measure_growth(lib("clp_scan"), spec, [200, 400, 800])
-    fast = acl.measure_growth(lib("clp_multiset_rank"), spec, [200, 400, 800])
+    slow = acl.measure_growth(lib("clp_scan"), spec, [50, 100, 200])
+    fast = acl.measure_growth(lib("clp_multiset_rank"), spec, [50, 100, 200])
     assert slow.costs[-1] > fast.costs[-1]
     assert slow.slope > fast.slope
 

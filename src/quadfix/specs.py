@@ -5133,11 +5133,12 @@ def oracle_count_larger_perms(n):
 
 
 def count_larger_perms_worst(n: int, rng: random.Random) -> list[tuple]:
-    # k = min(8, 2 + n // 100) digits ascending, so every arrangement but n is
-    # larger; repeated digits too. The cap keeps k! inside the line budget
+    # k = min(8, 4 + n // 50) digits ascending, so every arrangement but n is
+    # larger; repeated digits too. 4 digits at least: the replacement's
+    # cutoff; the cap keeps k! inside the line budget
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
-    k = min(8, 2 + n // 100)
+    k = min(8, 4 + n // 50)
     return [(int("12345678"[:k]),), (int("11223344"[:k]),)]
 
 
@@ -5213,6 +5214,15 @@ def shuffled(n: int, rng: random.Random) -> list[int]:
     perm = list(range(n))
     rng.shuffle(perm)
     return perm
+
+
+def oracle_inverse_permutation(perm):
+    # q with q[perm[i]] == i, for perm a permutation of 0..n-1: q[v] is the
+    # position holding v; ([1, 2, 0],) gives [2, 0, 1]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(perm)
+    return [next(i for i in range(n) if perm[i] == v) for v in range(n)]
 
 
 SPECS: dict[str, Spec] = {
@@ -9044,5 +9054,17 @@ SPECS: dict[str, Spec] = {
         # each suffix
         lambda n, rng: [(list(range(n, 0, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
+    ),
+    "inverse_permutation": Spec(
+        "inverse_permutation",
+        1,
+        "q with q[perm[i]] == i, for perm a permutation of 0..n-1",
+        oracle_inverse_permutation,
+        lambda: ((list(p),) for k in range(6) for p in itertools.permutations(range(k))),
+        lambda rng: [(shuffled(rng.randint(0, 30), rng),) for _ in range(100)],
+        # descending and shuffled: each index() walks half the list on average
+        lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
+        ProofDomain(),
+        timed=True,  # index() is one line, its O(n) scan is inside list.index
     ),
 }

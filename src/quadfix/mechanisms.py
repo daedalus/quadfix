@@ -236,6 +236,7 @@ SPEC_MECHANISM = {
     "subset_sum_counts": INDEXED_STATE,
     "prime_partition_count": INDEXED_STATE,
     "permutation_rank": INDEXED_STATE,
+    "inverse_permutation": INDEXED_STATE,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

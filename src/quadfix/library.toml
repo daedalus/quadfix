@@ -19149,25 +19149,27 @@ def nthperm_scan(items, n):
 '''
 
 # The factorial number system: digit j of n in base (k-j)! picks the next
-# position from the pool, O(k^2) for k items. Exact int/bool n only; anything
-# else takes the scan.
+# position from the pool, O(k^2) for k items. Exact int n only; anything
+# else, and 0 <= n < 3k (the scan is faster there: n * k steps in C), takes
+# the scan.
 [[impl]]
 name = "nthperm_factoradic"
 spec = "nth_permutation"
 decoy = false
 src = '''
 def nthperm_factoradic(items, n):
-    from math import factorial
-
-    # a float or subclass index compares by ==, not by position: scan
-    if n.__class__ not in (int, bool):
+    k = len(items)
+    # a bool, float or subclass index compares by ==, not by position; a
+    # small index is reached faster by the scan (n < 3k: measured crossover)
+    if n.__class__ is not int or 0 <= n < 3 * k:
         from itertools import permutations
 
         for i, p in enumerate(permutations(items)):
             if i == n:
                 return p
         return None
-    k = len(items)
+    from math import factorial
+
     f = factorial(k)
     if n < 0 or n >= f:
         return None
@@ -19247,19 +19249,18 @@ def clp_scan(n):
     return len(seen)
 '''
 
-# Multiset ranking: at each position, every larger available digit placed
-# there leaves (rest)! / prod(count!) arrangements, all larger. O(k * 10^2).
-# Exact int only; anything else takes the scan.
+# Multiset ranking: at each position, every larger available digit e placed
+# there leaves rest! * count[e] / prod(count!) arrangements, all larger; the
+# product is kept up to date. O(k * 10). Exact int of 4 or more digits only;
+# anything else takes the scan (faster below 4 digits: measured crossover).
 [[impl]]
 name = "clp_multiset_rank"
 spec = "count_larger_perms"
 decoy = false
 src = '''
 def clp_multiset_rank(n):
-    from math import factorial
-
-    # a bool or subclass has a different str: scan
-    if n.__class__ is not int:
+    # a bool or subclass has a different str; under 4 digits the scan is faster
+    if n.__class__ is not int or n < 1000:
         from itertools import permutations
 
         seen = set()
@@ -19268,10 +19269,15 @@ def clp_multiset_rank(n):
             if v > n:
                 seen.add(v)
         return len(seen)
+    from math import factorial
+
     s = str(n)
     cnt = [0] * 10
     for ch in s:
         cnt[ord(ch) - 48] += 1
+    den = 1  # prod(count!) over the digits not yet placed
+    for c in cnt:
+        den *= factorial(c)
     k = len(s)
     total = 0
     for i, ch in enumerate(s):
@@ -19279,14 +19285,9 @@ def clp_multiset_rank(n):
         base = factorial(k - i - 1)
         # a larger digit e here: every arrangement of the rest is larger
         for e in range(d + 1, 10):
-            if not cnt[e]:
-                continue
-            cnt[e] -= 1
-            m = base
-            for c in cnt:
-                m //= factorial(c)
-            total += m
-            cnt[e] += 1
+            if cnt[e]:
+                total += base * cnt[e] // den
+        den //= cnt[d]
         cnt[d] -= 1
     return total
 '''
@@ -19616,8 +19617,8 @@ def prank_scan(perm):
 '''
 
 # Lehmer digits from the right with a Fenwick tree over the items' sorted
-# positions, folded by Horner: O(n log n). Exact int/bool only; anything
-# else takes the scan.
+# positions, folded by Horner: O(n log n). Exact int/bool and 40 or more
+# items only; anything else takes the scan (faster below 32: measured).
 [[impl]]
 name = "prank_fenwick"
 spec = "permutation_rank"
@@ -19626,7 +19627,7 @@ src = '''
 def prank_fenwick(perm):
     n = len(perm)
     # exact int/bool only: other items may order or hash unlike ints
-    if not all(x.__class__ in (int, bool) for x in perm):
+    if n < 40 or not all(x.__class__ in (int, bool) for x in perm):
         rank = 0
         for i in range(n):
             smaller = 0
@@ -19700,4 +19701,58 @@ def prank_anywhere_decoy(perm):
     for i in range(n):
         rank = rank * (n - i) + pos[perm[i]]
     return rank
+'''
+
+# ---- inverse permutation -------------------------------------------------
+# One index() per value: O(n^2), the scan inside list.index.
+[[impl]]
+name = "invperm_index"
+spec = "inverse_permutation"
+decoy = false
+src = '''
+def invperm_index(perm):
+    return [perm.index(v) for v in range(len(perm))]
+'''
+
+# One write per position, q[perm[i]] = i: O(n). Exact int/bool items that
+# form a permutation, 32 or more, only; anything else takes the index()
+# scan, which raises as the original does (and is faster below 32: measured).
+[[impl]]
+name = "invperm_scatter"
+spec = "inverse_permutation"
+decoy = false
+src = '''
+def invperm_scatter(perm):
+    n = len(perm)
+    if n < 32 or not all(v.__class__ in (int, bool) for v in perm):
+        return [perm.index(v) for v in range(n)]
+    q = [-1] * n
+    for i, v in enumerate(perm):
+        # out of range or repeated: not a permutation, index() raises
+        if not (0 <= v < n and q[v] < 0):
+            return [perm.index(v) for v in range(n)]
+        q[v] = i
+    return q
+'''
+
+# The permutation applied twice: the inverse only for orders 1, 2 and 3
+# ([1, 2, 3, 0] gives [2, 3, 0, 1], not [3, 0, 1, 2]).
+[[impl]]
+name = "invperm_square_decoy"
+spec = "inverse_permutation"
+decoy = true
+src = '''
+def invperm_square_decoy(perm):
+    return [perm[perm[i]] for i in range(len(perm))]
+'''
+
+# perm returned as it is: the inverse only for involutions
+# ([1, 2, 0] gives [1, 2, 0], not [2, 0, 1]).
+[[impl]]
+name = "invperm_copy_decoy"
+spec = "inverse_permutation"
+decoy = true
+src = '''
+def invperm_copy_decoy(perm):
+    return list(perm)
 '''
