@@ -232,10 +232,10 @@ A problem defined by `<` alone (`comparison_sort`) also admits a list of 4 or
 more NaN-free floats (ints allowed beside them) or plain `str` items
 (`_v == _v` keeps NaN out), a list of 16 or more plain tuples, or of plain
 lists (never both: a list and a tuple do not compare), of those, one kind
-(number or `str`) per position (`_quadfix_<name>_ordered_tuples` checks it), and a list of 24 or more plain frozensets of those that nest by
+(number or `str`) per position (`_quadfix_<name>_ordered_tuples` checks it), and a list of 24 or more plain frozensets, or plain sets (never both), of those that nest by
 inclusion (`_quadfix_<name>_frozenset_chain`: `<` is a subset test, total only
 on a chain), unless the rewrite differs on `str`, tuple or list items. Shorter lists
-keep your body, where the extra scans cost more than they save. Frozensets that
+keep your body, where the extra scans cost more than they save. Sets that
 do not nest keep your body too: their order depends on the algorithm.
 For `sort_by_key(rows, k)` the guard checks only the key column: 11 or more
 plain dicts that all hold a `str` key `k`, its values NaN-free numbers or all
@@ -430,7 +430,7 @@ report gives the largest length that was fully proved.
 | `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
 | `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
-| `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, flat tuples or lists of those and frozenset chains: NaN and incomparable sets have no total order |
+| `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, flat tuples or lists of those and set or frozenset chains: NaN and incomparable sets have no total order |
 | `counting_sort` | sorted copy of a list of ints | counting sort (library), `sorted` once the range exceeds 2n; bubble, selection (XOR swap) and insertion sorts are the slow references |
 | `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (CEGIS; library `nge_stack`) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |

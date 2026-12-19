@@ -1120,15 +1120,18 @@ def ordered_tuples_source(name: str) -> str:
 
 
 def frozenset_chain_source(name: str) -> str:
-    """A function `name(x)`: every item of x is an exact frozenset of exact
-    int/bool, NaN-free float or str, and the sets nest (each, by size, a subset
-    of the next). `<` on frozensets is only a partial order; on a chain it is
-    total, so every correct sort agrees with sorted():
+    """A function `name(x)`: every item of x is an exact frozenset, or every
+    item an exact set, of exact int/bool, NaN-free float or str, and the sets
+    nest (each, by size, a subset of the next). `<` on sets is only a partial
+    order; on a chain it is total, so every correct sort agrees with sorted():
     [{1, 2}, {}, {1}] passes, [{1}, {2}] (incomparable) fails."""
     # every step runs in C (map, union, sorted): a rejected list costs the
     # original little; only float items are scanned in Python (NaN)
     return f"""def {name}(x):
-    if not set(map(type, x)) <= {{frozenset}}:
+    row = x[0].__class__ if x else frozenset
+    if row is not frozenset and row is not set:
+        return False
+    if not set(map(type, x)) <= {{row}}:
         return False
     # O(1) early out: two incomparable sets (an antichain such as [{1}, {2}])
     if len(x) > 1 and not (x[0] <= x[1] or x[1] <= x[0]):
@@ -1140,7 +1143,7 @@ def frozenset_chain_source(name: str) -> str:
     if float in kinds and not all(v == v for v in items if type(v) is float):
         return False
     by_size = sorted(x, key=len)
-    return all(map(frozenset.issubset, by_size, by_size[1:]))
+    return all(map(row.issubset, by_size, by_size[1:]))
 """
 
 

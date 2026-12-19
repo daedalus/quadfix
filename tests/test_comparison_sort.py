@@ -394,7 +394,6 @@ def test_frozenset_chain_sorts_take_the_fast_path(tmp_path, a):
         [frozenset({k % 4}) for k in range(24)],  # an antichain: order depends on the sort
         chain(23) + [frozenset({9})],  # one set off the chain
         chain(23) + [_Bag()],  # a frozenset subclass
-        [set(s) for s in chain(24)],  # mutable sets
         chain(23) + [frozenset({NAN})],  # NaN inside a set
         chain(23) + [frozenset({(0,)})],  # a tuple inside a set
         chain(23),  # below TOTAL_CHAIN_MIN
@@ -423,6 +422,81 @@ def test_frozenset_chain_checker(x, ok):
     ns: dict = {}
     exec(acl.frozenset_chain_source("chk"), ns)  # noqa: S102
     assert ns["chk"](x) is ok
+
+
+# -- mutable sets: the same inclusion order as frozensets ----------------------
+class _Box(set):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return set.__gt__(self, other)
+
+
+def set_chain(n):
+    return [set(s) for s in chain(n)]
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        set_chain(24),
+        set_chain(40),
+        [set("abc"[:k]) for k in (3, 0, 2, 1)] * 6,  # str items
+        [set([0.5, 2][:k]) for k in (2, 0, 1)] * 8,  # floats beside ints
+    ],
+)
+def test_set_chain_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [{k % 4} for k in range(24)],  # an antichain: order depends on the sort
+        set_chain(23) + [{9}],  # one set off the chain
+        set_chain(23) + [_Box()],  # a set subclass
+        set_chain(23) + [frozenset()],  # a frozenset beside sets
+        set_chain(23) + [{NAN}],  # NaN inside a set
+        set_chain(23),  # below TOTAL_CHAIN_MIN
+    ],
+)
+def test_set_non_chains_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([{1, 2}, set(), {1}], True),
+        ([{1}, {2}], False),
+        ([{1}, {1}], True),  # equal sets: still a chain
+        ([{NAN}], False),
+        ([_Box()], False),
+        ([set(), frozenset()], False),  # one kind per list
+    ],
+)
+def test_set_chain_checker(x, ok):
+    ns: dict = {}
+    exec(acl.frozenset_chain_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
+
+
+def test_set_sort_leaves_the_input_sets_unchanged(tmp_path):
+    # the fast path reorders the list, never mutates a set in it
+    bubble, _calls = counted(tmp_path)
+    a = set_chain(24)
+    before = [set(s) for s in a]
+    bubble(a)
+    assert a == before
+
+
+def test_spec_verifies_mutable_set_chains():
+    _ex, rd = acl.SPECS[SPEC].cases()
+    assert any(args[0] and all(type(v) is set for v in args[0]) for args, _out in rd)
 
 
 def test_control_chain_check_only_in_the_total_guard():
