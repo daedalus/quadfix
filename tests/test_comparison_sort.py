@@ -7,6 +7,7 @@ import argparse
 import pytest
 
 import quadfix.acl as acl
+from quadfix.analysis import _int_guard
 
 SPEC = "comparison_sort"
 WIDE = 10**15  # counting sort would allocate a list this long
@@ -204,3 +205,81 @@ def test_counting_sort_oracle_rejects_non_ints():
     # the split that keeps the two specs distinct for identify()
     assert acl.run_safe(acl.SPECS["counting_sort"].oracle, (["a"],)) == ("raise", "TypeError")
     assert acl.SPECS["counting_sort"].oracle([True, -1]) == [-1, True]
+
+
+# -- fast path for floats and str: a total order, so sorted() agrees ----------
+class _Text(str):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return str.__gt__(self, other)
+
+
+def counted(tmp_path):
+    """The rewritten bubble sort, with its fast helper wrapped in a call counter."""
+    _report, bubble = rewrite(tmp_path, BUBBLE, "bubble")
+    ns = bubble.__globals__
+    helper = ns["_quadfix_bubble"]
+    calls = []
+
+    def spy(a):
+        calls.append(a)
+        return helper(a)
+
+    ns["_quadfix_bubble"] = spy
+    return bubble, calls
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [2.5, -1.0, 0.0, 7.0],
+        [1, 0.5, True, -0.0],  # ints beside floats: exact comparisons
+        [float("inf"), -float("inf"), 1e300, 0.0],
+        ["b", "", "a", "ab"],
+        [3, 1, 2],
+    ],
+)
+def test_float_and_str_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [1.0, NAN, 0.0, 2.0],  # no total order
+        [1, "a", 0, "b"],  # raises in the original
+        [_Text("a"), _Text("b"), _Text("c"), _Text("")],  # a str subclass may reorder
+        [(1,), (0,), (2,), ()],  # tuples are verified, not admitted
+        [frozenset({1}), frozenset(), frozenset({0}), frozenset({2})],  # a partial order
+        [2.5, -1.0, 0.0],  # below TOTAL_ORDER_MIN: the guard costs more than it saves
+        ["b", "a"],
+    ],
+)
+def test_unordered_items_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(acl.run_safe(bubble, (list(a),))) == repr(acl.run_safe(slow, (list(a),)))
+    assert calls == []
+
+
+def test_control_int_only_spec_keeps_the_int_guard():
+    # counting_sort declares no total order: its guard admits ints only
+    assert acl.SPECS["counting_sort"].items is acl.ItemOrder.EXACT_INT
+    cond = _int_guard([("a", {acl.ArgShape.FLAT})], acl.ItemOrder.EXACT_INT)
+    assert "float" not in cond and "str" not in cond
+    total = _int_guard([("a", {acl.ArgShape.FLAT})], acl.ItemOrder.TOTAL)
+    assert "_v == _v" in total and "str" in total
+
+
+def test_falsification_str_difference_withdraws_the_total_guard():
+    # a rewrite that differs on str items gets the int-only guard back
+    slow = acl.load(BUBBLE, "test:bubble")
+
+    def odd(a):
+        return sorted(a, reverse=bool(a) and a[0].__class__ is str)
+
+    spec = acl.SPECS[SPEC]
+    assert acl.total_order_holds(slow, lib("cmpsort_builtin"), spec, 100_000)
+    assert not acl.total_order_holds(slow, odd, spec, 100_000)

@@ -53,7 +53,9 @@ from .specs import (
     SPECS,
     ArgShape,
     Counterexample,
+    ItemOrder,
     Nodes,
+    Widening,
     shapes,
     widened_cases,
     widened_shapes,
@@ -1000,6 +1002,18 @@ SHAPE_GUARDS = {
     ArgShape.TREE: "{p}.__class__ is list and {tree}({p})",
     ArgShape.TUPLE_TREE: "{p}.__class__ is list and {tuple_tree}({p})",
 }
+# ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, or str alone, where
+# `<` is a total order (a sort agrees with sorted()); [1.0, nan] fails `_v == _v`.
+# Exact ints are tried first, so an int list costs what the plain FLAT guard does;
+# floats and str below TOTAL_ORDER_MIN items keep the original (the extra scans
+# cost more than a bubble sort of 3: measured 1.2-3.7x at n <= 3, 0.5x at n = 8).
+TOTAL_ORDER_MIN = 4
+TOTAL_ORDER_GUARD = (
+    "{p}.__class__ is list and ("
+    + INT_ITEMS.format("{p}")
+    + f" or len({{p}}) >= {TOTAL_ORDER_MIN} and (all({GUARD_ITEM}.__class__ in (int, bool, float) and {GUARD_ITEM} == {GUARD_ITEM} "
+    f"for {GUARD_ITEM} in {{p}}) or all({GUARD_ITEM}.__class__ is str for {GUARD_ITEM} in {{p}})))"
+)
 INT_TREE_SUFFIX = "_int_tree"  # checker name: the helper's name plus this
 INT_TUPLE_TREE_SUFFIX = "_int_tuple_tree"  # same, for lists of tuples
 
@@ -1035,20 +1049,25 @@ def int_tree_source(name: str, nodes: Nodes = Nodes.LISTS) -> str:
 
 def _int_guard(
     params: list[tuple[str, set]],
+    items: ItemOrder = ItemOrder.EXACT_INT,
     tree_check: str | None = None,
     tuple_tree_check: str | None = None,
 ) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
     shape calls `tree_check`, a TUPLE_TREE one `tuple_tree_check`: both
-    int_tree_source functions."""
+    int_tree_source functions. ItemOrder.TOTAL turns FLAT into TOTAL_ORDER_GUARD."""
     # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
     # subset of the fixed ArgShape enum: linear in the parameters.
+    templates = dict(SHAPE_GUARDS)
+    if items is ItemOrder.TOTAL:
+        templates[ArgShape.FLAT] = TOTAL_ORDER_GUARD
+
     parts = []
     for p, shapes_ in params:
         ordered = sorted(shapes_, key=lambda s: s.value)
         alts = [
-            SHAPE_GUARDS[shape].format(p=p, tree=tree_check, tuple_tree=tuple_tree_check)
+            templates[shape].format(p=p, tree=tree_check, tuple_tree=tuple_tree_check)
             for shape in ordered
         ]
         parts.append(alts[0] if len(alts) == 1 else "(" + " or ".join(alts) + ")")
@@ -1072,11 +1091,19 @@ def _first_statement(fn_node):
     return stmts[int(doc)]
 
 
-def guarded_edits(src: str, t, spec_name: str, rep_src: str, origin: str) -> list[tuple]:
+def guarded_edits(
+    src: str,
+    t,
+    spec_name: str,
+    rep_src: str,
+    origin: str,
+    items: ItemOrder = ItemOrder.EXACT_INT,
+) -> list[tuple]:
     """The replacement as a module-level helper, plus above the original body
     `if <every list, row list, tree, bytes or scalar argument holds exact ints>:
     return helper(...)`.
-    Spec cases are ints: other items (NaN, sets, str) run the original, unchanged."""
+    Spec cases are ints: other items (NaN, sets, str) run the original, unchanged;
+    ItemOrder.TOTAL also admits NaN-free floats and str (TOTAL_ORDER_GUARD)."""
     first = _first_statement(t.node)
     params = param_names(t.node)
     args = params[: len(param_names(ts_function(ts_parse(rep_src))))]
@@ -1089,7 +1116,7 @@ def guarded_edits(src: str, t, spec_name: str, rep_src: str, origin: str) -> lis
     check = name + INT_TREE_SUFFIX
     pad = " " * first.start_point[1]
     tuple_check = name + INT_TUPLE_TREE_SUFFIX
-    cond = _int_guard(guarded, tree_check=check, tuple_tree_check=tuple_check)
+    cond = _int_guard(guarded, items, tree_check=check, tuple_tree_check=tuple_check)
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
     origin = f"{origin}, {INT_GUARD_NOTE}"
@@ -1117,8 +1144,28 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
             (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
         )
         return
-    edits.extend(guarded_edits(src, t, spec_name, rep_src, origin))
+    # a total-order spec admits floats and str too, unless str items show a difference
+    spec = SPECS[spec_name]
+    items = spec.items
+    if items is ItemOrder.TOTAL and not total_order_holds(fn, rep_fn, spec, opts.budget):
+        items = ItemOrder.EXACT_INT
+    edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, items))
     dyn["int_guard"] = f"replacement differs on {kind.value} items: {cex}; those keep the original"
+
+
+def total_order_holds(old_fn: Callable, new_fn: Callable, spec, budget: int) -> bool:
+    """old and new agree on every str-widened case. With the spec's own float
+    and str cases, this is the evidence TOTAL_ORDER_GUARD needs to admit str;
+    one side over budget counts as a difference."""
+    budget = min(budget, WIDEN_BUDGET)
+    for kind, args in widened_cases(spec):
+        if kind is not Widening.STR:
+            continue
+        old, _ = trace_run(old_fn, args, budget)
+        new, _ = trace_run(new_fn, args, budget)
+        if not same_behaviour(new, old):
+            return False
+    return True
 
 
 def replay_stored(fn: Callable, spec_name: str) -> Counterexample | None:

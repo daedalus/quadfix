@@ -225,6 +225,10 @@ tuples item by item (`[((0,), (0,))]` fails it), a deeper tree by a
 `_quadfix_<name>_int_tree` checker added next to the helper, a tuple tree by
 `_quadfix_<name>_int_tuple_tree`. The checkers walk the tree without recursion
 and fail on a node that contains itself, so such input goes to your original.
+A problem defined by `<` alone (`comparison_sort`) also admits a list of 4 or
+more NaN-free floats (ints allowed beside them) or plain `str` items
+(`_v == _v` keeps NaN out), unless the rewrite differs on `str` items; shorter
+lists keep your body, where the extra scans cost more than they save.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over
 (`while a != b` never ends on NaN) shows no difference; it is not counted, and
@@ -414,7 +418,7 @@ report gives the largest length that was fully proved.
 | `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
 | `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
-| `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are int-guarded: NaN has no total order |
+| `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats and `str`: NaN has no total order |
 | `counting_sort` | sorted copy of a list of ints | counting sort (library), `sorted` once the range exceeds 2n; bubble, selection (XOR swap) and insertion sorts are the slow references |
 | `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (library) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |

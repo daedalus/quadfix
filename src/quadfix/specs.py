@@ -49,6 +49,11 @@ class ProofDomain:
     nested: bool = False  # argument is a list of lists or strings: integer lists cannot reach it
 
 
+class ItemOrder(Enum):
+    EXACT_INT = "exact int"  # the guard admits exact int/bool items only
+    TOTAL = "total order"  # also NaN-free floats beside ints, or str alone: `<` is total
+
+
 class Spec:
     """A problem defined by an oracle plus the input sets used to check it."""
 
@@ -64,6 +69,7 @@ class Spec:
         proof_domain=ProofDomain(),
         timed=False,
         guarded=False,
+        items=ItemOrder.EXACT_INT,
     ):
         self.name = name
         self.arity = arity_
@@ -83,6 +89,9 @@ class Spec:
         # (unguarded) replacements must not take over: replacement_for keeps
         # the library form for these specs.
         self.guarded = guarded
+        # which items an int guard may also admit (ItemOrder.TOTAL: NaN-free
+        # floats and str, for problems defined by `<` alone, such as sorting)
+        self.items = items
         self._cases = None
 
     def cases(self):
@@ -5405,6 +5414,7 @@ SPECS: dict[str, Spec] = {
         comparison_sort_exhaustive,
         comparison_sort_cases,
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        items=ItemOrder.TOTAL,
     ),
     "counting_sort": Spec(
         "counting_sort",
