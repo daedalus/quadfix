@@ -220,6 +220,37 @@ def merge_scan_template(h: dict) -> str:
     )
 
 
+def row_pairs_template(h: dict) -> str:
+    """Row-pair sketch: every band of rows squeezed to column sums, then a
+    prefix-count table over them. Covers the 2-D run-count family
+    (submatrix_sum_k) that today only exists as fixed library code."""
+    probe = f"count += {h['probe']}"
+    record = "seen[p] = seen.get(p, 0) + 1"
+    steps = [probe, record] if h["order"] == "probe" else [record, probe]
+    return (
+        "\n".join(
+            [
+                "def synth(m, k):",
+                "    rows = len(m)",
+                "    cols = len(m[0]) if rows else 0",
+                "    count = 0",
+                "    for top in range(rows):",
+                "        sums = [0] * cols",
+                f"        for bottom in range({h['band']}, rows):",
+                "            for j in range(cols):",
+                "                sums[j] += m[bottom][j]",
+                f"            seen = {h['seed']}",
+                "            p = 0",
+                "            for s in sums:",
+                "                p += s",
+                *(f"                {step}" for step in steps),
+                "    return count",
+            ]
+        )
+        + "\n"
+    )
+
+
 SKETCHES = [
     Sketch(
         "frontier",
@@ -311,6 +342,16 @@ SKETCHES = [
             "drain_b": ["b[j:]", "[]"],
         },
         merge_scan_template,
+    ),
+    Sketch(
+        "row_pairs",
+        {
+            "band": ["top", "top + 1"],
+            "seed": ["{0: 1}", "{}"],
+            "probe": ["seen.get(p - k, 0)", "seen.get(k - p, 0)", "seen.get(p + k, 0)"],
+            "order": ["probe", "record"],
+        },
+        row_pairs_template,
     ),
 ]
 

@@ -640,7 +640,7 @@ report gives the largest length that was fully proved.
 | `max_bipartite_matching` | largest number of left nodes matched to distinct right neighbours | Kuhn's augmenting paths (library); polynomial instead of the exhaustive search |
 | `matrix_trace` | sum of the main diagonal `m[i][i]` (rows too short to reach it add nothing) | one diagonal cell per row (library); O(n) instead of O(n^2) cells |
 | `set_matrix_zeroes` | a copy with every row and column that holds a 0 set to 0 | zero rows and columns marked in one pass, the copy built in a second (library); O(rows · cols) instead of a row and column clear per zero |
-| `submatrix_sum_k` | number of non-empty rectangles whose cells sum to `k` | per pair of the shorter side, prefix-sum counts along the longer; ints only (library); O(short² · long) instead of O(rows² · cols²) |
+| `submatrix_sum_k` | number of non-empty rectangles whose cells sum to `k` | per pair of the shorter side, prefix-sum counts along the longer; ints only (library; CEGIS also synthesizes the unguarded form with the `row_pairs` sketch); O(short² · long) instead of O(rows² · cols²) |
 | `matrix_power` | `A^k` of a square integer matrix, `k >= 0` (`A^0` is the identity) | repeated squaring; ints only (library); O(log k) multiplications instead of k |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
@@ -896,7 +896,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan; 437 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, row_pairs; 461 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the

@@ -154,3 +154,38 @@ def test_new_families_do_not_solve_other_specs_of_their_arity():
     ):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert family not in {s.sketch for s in result.solutions}, (spec, family)
+
+
+# -- the row-pair family (submatrix_sum_k) -----------------------------------
+ROW_PAIRS_GOOD = dict(band="top", seed="{0: 1}", probe="seen.get(p - k, 0)", order="probe")
+
+
+def test_row_pairs_sketch_solves_submatrix_sum_k():
+    result = cegis(acl.SPECS["submatrix_sum_k"], SKETCHES)
+    found = [s for s in result.solutions if s.sketch == "row_pairs"]
+    assert found
+    assert all(s.holes == ROW_PAIRS_GOOD for s in found)  # one correct filling
+    # submatrix_sum_k is guarded: the unguarded synthesized form must not take over
+    _src, origin = acl.replacement_for("submatrix_sum_k")
+    assert origin == "library submat_prefix_counts"
+
+
+def test_row_pairs_filling_passes_and_each_wrong_hole_fails():
+    spec = acl.SPECS["submatrix_sum_k"]
+    # control first (Rule 19): the correct filling passes
+    assert spec.verify(_filled("row_pairs", **ROW_PAIRS_GOOD))[0] is None
+    for wrong in (
+        dict(band="top + 1"),  # one-row bands never counted
+        dict(seed="{}"),  # runs from the first column missed: ([[1]], 1) gives 0
+        dict(probe="seen.get(k - p, 0)"),  # the complement sign flipped
+        dict(order="record"),  # the run ending here counted as empty: k = 0 overcounts
+    ):
+        bad = _filled("row_pairs", **dict(ROW_PAIRS_GOOD, **wrong))
+        assert spec.verify(bad)[0] is not None, wrong
+
+
+def test_row_pairs_does_not_solve_other_specs_of_its_arity():
+    # adversarial: a list-of-rows shape over 1-D arity-2 specs
+    for spec in ("subarray_sum_k", "two_sum", "matrix_power"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "row_pairs" not in {s.sketch for s in result.solutions}, spec
