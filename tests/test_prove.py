@@ -1658,6 +1658,16 @@ def test_cube_roots_of_unity_count_proof_reports_unsupported_not_vacuous():
         assert p.status == "unsupported", other
 
 
+def test_farey_count_between_proof_reports_unsupported_not_vacuous():
+    # the scan's range(limit) needs a concrete limit: the replacement and the
+    # decoys report unsupported, never proved
+    domain = acl.SPECS["farey_count_between"].proof_domain
+    assert domain.with_int
+    for other in ("farey_mobius", "farey_endpoints_decoy", "farey_unreduced_decoy"):
+        p = acl.prove_equivalent(lib("farey_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
 @pytest.mark.parametrize(
     "domain",
     [acl.ProofDomain(with_int=True), acl.ProofDomain(), acl.ProofDomain(with_k=True)],

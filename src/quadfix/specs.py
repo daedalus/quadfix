@@ -5832,6 +5832,19 @@ def oracle_cube_roots_of_unity_count(n):
     return sum((x**3 - 1) % n == 0 for x in range(n))
 
 
+def oracle_farey_count_between(limit):
+    # Euler 73: how many reduced fractions a/b lie strictly between 1/3 and 1/2
+    # with b <= limit; (8,) gives 3: 3/8, 2/5, 3/7
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(
+        math.gcd(a, b) == 1
+        for b in range(1, limit + 1)
+        for a in range(1, b)
+        if b < 3 * a and 2 * a < b
+    )
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9957,5 +9970,17 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         guarded=True,  # the factorization assumes an exact int n
+    ),
+    "farey_count_between": Spec(
+        "farey_count_between",
+        1,
+        "Euler 73: how many reduced fractions lie strictly between 1/3 and 1/2 with "
+        "denominator <= limit",
+        oracle_farey_count_between,
+        lambda: ((n,) for n in range(-2, 120)),
+        lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the sieve assumes an exact int limit
     ),
 }
