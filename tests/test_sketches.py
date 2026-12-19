@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import re
 
 import quadfix.acl as acl
@@ -402,3 +403,79 @@ def test_prefix_dict_does_not_solve_other_pair_counts():
     for spec in ("pair_count_diff", "two_sum", "filter_in"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "prefix_dict" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- the frontier_rtl family (monotone stack scanned right to left) -----------
+FRONTIER_RTL_SPECS = {
+    # spec: holes of its correct filling, derived from the oracle (the smallest
+    # j > i with a[j] > a[i]: pop what is not greater, emit its value or distance)
+    "next_greater_element": dict(pop="<=", emit="a[stack[-1]]", default="-1"),
+    "daily_temperatures": dict(pop="<=", emit="stack[-1] - i", default="0"),
+}
+
+
+def test_frontier_rtl_sketch_solves_the_next_greater_family():
+    for spec, holes in FRONTIER_RTL_SPECS.items():
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        found = [s.holes for s in result.solutions if s.sketch == "frontier_rtl"]
+        assert found == [holes], spec
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_frontier_rtl_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23) with the control first (Rule 19); "<" keeps equal
+    # values on the stack, the library decoys' shape (daily_equal_decoy)
+    for spec, holes in FRONTIER_RTL_SPECS.items():
+        assert acl.SPECS[spec].verify(_filled("frontier_rtl", **holes))[0] is None, spec
+        for wrong in (dict(pop="<"), dict(default="None")):
+            bad = _filled("frontier_rtl", **dict(holes, **wrong))
+            assert acl.SPECS[spec].verify(bad)[0] is not None, (spec, wrong)
+
+
+def test_frontier_rtl_edge_cases():
+    nge = _filled("frontier_rtl", **FRONTIER_RTL_SPECS["next_greater_element"])
+    days = _filled("frontier_rtl", **FRONTIER_RTL_SPECS["daily_temperatures"])
+    assert nge([]) == [] and days([]) == []
+    assert nge([5]) == [-1] and days([5]) == [0]  # length 1
+    assert nge([2, 2, 2]) == [-1, -1, -1]  # all equal: strictly greater only
+    assert days([-3, -1, -2, 0]) == [1, 2, 1, 0]  # negative values
+
+
+def _rewrite_opts(out):
+    # --run --rewrite options, as the per-problem tests build them
+    return argparse.Namespace(
+        function=None,
+        run=True,
+        rewrite=str(out),
+        input_gen=None,
+        sizes=[50, 100, 200],
+        time_sizes=[500, 1000, 2000, 4000],
+        budget=3_000_000,
+    )
+
+
+def test_frontier_rtl_rewrite_keeps_the_nan_fallback(tmp_path):
+    # adversarial: a monotone stack is wrong on NaN (no total order); the rewrite
+    # must guard the synthesized form and keep the original for NaN items
+    nan = float("nan")
+    source = (
+        "def next_bigger(a):\n"
+        "    n = len(a)\n"
+        "    return [next((a[j] for j in range(i + 1, n) if a[j] > a[i]), -1) for i in range(n)]\n"
+    )
+    out = tmp_path / "fast.py"
+    report = acl.analyze_program("t.py", source, _rewrite_opts(out))
+    dyn = report["functions"][0]["dynamic"]
+    assert dyn["replacement"]["origin"] == "synthesized by CEGIS"
+    assert "int_guard" in dyn
+    ns: dict = {}
+    exec(compile(out.read_text(), "fast", "exec"), ns)  # noqa: S102 - generated here
+    assert ns["next_bigger"]([1, nan, 2]) == [2, -1, -1]
+    assert ns["next_bigger"]([3, 1, 2]) == [-1, 2, -1]
+
+
+def test_frontier_rtl_does_not_solve_left_to_right_specs():
+    for spec in ("nearest", "prefix_max", "window", "suffix_max"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "frontier_rtl" not in {s.sketch for s in result.solutions}, spec

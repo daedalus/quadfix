@@ -351,6 +351,45 @@ def glob_symlink(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── file names that are not Python (tests/test_globs.py non_python_file_*) ──
+
+PYTHON_EXTS = ("", "py", "pyw", "pyi")  # written out here, not imported: the oracle's own list
+FOREIGN_EXTS = ("java", "js", "rs", "c", "php", "ts", "go", "txt")
+PYTHON_NAME_SHARE = 0.3  # control cases: a Python name must still be analyzed
+UPPER_SHARE = 0.5  # letters upper-cased: `.JS` is as foreign as `.js`
+
+
+def _random_case(rng: random.Random, word: str) -> str:
+    return "".join(ch.upper() if rng.random() < UPPER_SHARE else ch for ch in word)
+
+
+def foreign_suffix(rng: random.Random) -> RegressionCheck:
+    """Oracle: a file whose extension is not Python exits 2 unanalyzed, whatever it holds."""
+    pool = PYTHON_EXTS if rng.random() < PYTHON_NAME_SHARE else FOREIGN_EXTS
+    ext = _random_case(rng, rng.choice(pool))
+    name = f"case.{ext}" if ext else "case"
+    foreign = ext.lower() not in PYTHON_EXTS
+
+    def check() -> str | None:
+        import contextlib
+        import io
+
+        from quadfix.analysis import run_analyze
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / name
+            path.write_text("x = 1\n", encoding="utf-8")  # valid Python: only the name decides
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                rc = run_analyze([str(path)])
+        refused = rc == 2 and "not a Python file" in out.getvalue()
+        if refused == foreign:
+            return None
+        return f"{name}: rc={rc}, expected {'refusal' if foreign else 'analysis'}"
+
+    return check
+
+
 # ── tools/scan_use_before_def.py (tests/test_scan_use_before_def.py) ────────
 
 REPO = Path(__file__).resolve().parents[2]
@@ -515,6 +554,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "scan_except_scope": scan_except_scope,
     "scan_head_shadow": scan_head_shadow,
     "ratchet_crash": ratchet_crash,
+    "foreign_suffix": foreign_suffix,
 }
 
 

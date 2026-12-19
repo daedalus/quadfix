@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 STDIN_ARG = "-"
 GLOB_CHARS = frozenset("*?[")
 PYTHON_SUFFIX = ".py"
+# names read as Python when given as a file; "" keeps extensionless shebang scripts
+PYTHON_SOURCE_SUFFIXES = frozenset({"", PYTHON_SUFFIX, ".pyw", ".pyi"})
 HIDDEN_PREFIX = "."
 SKIPPED_DIRS = frozenset({"__pycache__"})
 RECURSIVE = "**"
@@ -23,6 +25,11 @@ PATTERN_CACHE_SIZE = 64  # compiled `**` patterns kept
 class Expansion:
     paths: list[str] = field(default_factory=list)  # in argument order, duplicates dropped
     unmatched: list[str] = field(default_factory=list)  # globs and directories with no .py file
+
+
+def is_python_name(path: str) -> bool:
+    """Whether a file argument's name allows Python: `x.py`, `tool`; not `x.js`, `x.rs`."""
+    return os.path.splitext(path)[1].lower() in PYTHON_SOURCE_SUFFIXES
 
 
 def _in_skipped_dir(path: str) -> bool:
