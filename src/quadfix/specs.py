@@ -5824,6 +5824,14 @@ def next_poly_cases():
     yield from (([0, 2**53 + 1],), ([2**60, -(2**60), 3],), ([10**18] * 5,))
 
 
+def oracle_cube_roots_of_unity_count(n):
+    # how many residues x mod n have x^3 == 1 (mod n); 0 for n < 1. (91,) gives
+    # 9: Euler 272's C(91) = 8 counts 1 < x < 91, x = 1 is the ninth
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum((x**3 - 1) % n == 0 for x in range(n))
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9938,5 +9946,16 @@ SPECS: dict[str, Spec] = {
         # a list of dicts: integer lists cannot reach it, --prove reports unsupported
         ProofDomain(nested=True),
         items=ItemOrder.TOTAL,
+    ),
+    "cube_roots_of_unity_count": Spec(
+        "cube_roots_of_unity_count",
+        1,
+        "how many residues x mod n have x^3 == 1 (mod n); 0 for n < 1",
+        oracle_cube_roots_of_unity_count,
+        lambda: ((n,) for n in range(-3, 400)),
+        lambda rng: [(rng.randint(0, 5000),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the factorization assumes an exact int n
     ),
 }

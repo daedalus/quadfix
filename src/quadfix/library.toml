@@ -21349,3 +21349,103 @@ def sbk_index_decoy(rows, k):
     by_key = {r[k]: r for r in rows}
     return [by_key[v] for v in sorted(by_key)]
 '''
+
+# Euler 272's C(n) plus x = 1: cube every residue, O(n).
+[[impl]]
+name = "cru_scan"
+spec = "cube_roots_of_unity_count"
+decoy = false
+src = '''
+def cru_scan(n):
+    count = 0
+    for x in range(n):
+        if pow(x, 3, n) == 1 % n:
+            count += 1
+    return count
+'''
+
+# By CRT the count is a product over n's prime powers: 3 roots mod p^k for a
+# prime p == 1 (mod 3), 3 mod 3^k for k >= 2, 1 otherwise (2, primes == 2
+# (mod 3), 3 itself). Trial division to sqrt(n), O(sqrt n). Exact int n only,
+# anything else keeps the scan; n <= 2 answers at once (1 root for n = 1, 2).
+[[impl]]
+name = "cru_factor"
+spec = "cube_roots_of_unity_count"
+decoy = false
+src = '''
+def cru_factor(n):
+    if type(n) is not int:
+        count = 0
+        for x in range(n):
+            if pow(x, 3, n) == 1 % n:
+                count += 1
+        return count
+    if n <= 2:
+        return 1 if n > 0 else 0
+    count = 1
+    if n % 9 == 0:
+        count = 3
+    while n % 3 == 0:
+        n //= 3
+    while n % 2 == 0:
+        n //= 2
+    p = 5
+    while p * p <= n:
+        if n % p == 0:
+            if p % 3 == 1:
+                count *= 3
+            while n % p == 0:
+                n //= p
+        p += 2
+    if n > 1 and n % 3 == 1:
+        count *= 3
+    return count
+'''
+
+# The 9 case forgotten: 3^k adds nothing for every k (9 gives 1, not 3).
+[[impl]]
+name = "cru_nine_decoy"
+spec = "cube_roots_of_unity_count"
+decoy = true
+src = '''
+def cru_nine_decoy(n):
+    if n < 1:
+        return 0
+    count = 1
+    while n % 3 == 0:
+        n //= 3
+    p = 2
+    while p * p <= n:
+        if n % p == 0:
+            if p % 3 == 1:
+                count *= 3
+            while n % p == 0:
+                n //= p
+        p += 1
+    if n > 1 and n % 3 == 1:
+        count *= 3
+    return count
+'''
+
+# 3 counted like a prime == 1 (mod 3): 3 roots mod 3 itself (3 gives 3, not 1).
+[[impl]]
+name = "cru_three_decoy"
+spec = "cube_roots_of_unity_count"
+decoy = true
+src = '''
+def cru_three_decoy(n):
+    if n < 1:
+        return 0
+    count = 1
+    p = 2
+    while p * p <= n:
+        if n % p == 0:
+            if p % 3 != 2:
+                count *= 3
+            while n % p == 0:
+                n //= p
+        p += 1
+    if n > 1 and n % 3 != 2:
+        count *= 3
+    return count
+'''

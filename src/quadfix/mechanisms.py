@@ -249,6 +249,7 @@ SPEC_MECHANISM = {
     "square_digit_chain_count": INDEXED_STATE,
     "digit_count_upto": ALGEBRAIC_IDENTITY,
     "next_poly_terms": INDEXED_STATE,
+    "cube_roots_of_unity_count": ALGEBRAIC_IDENTITY,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,
