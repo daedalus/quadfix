@@ -8031,7 +8031,6 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)), n // 2), ([0, 1] * (n // 2), n // 2)],
         ProofDomain(with_k=True),
         timed=True,
-        guarded=True,
     ),
     "anagram_starts": Spec(
         "anagram_starts",
@@ -8266,7 +8265,6 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
-        guarded=True,
     ),
     "divisor_counts_upto": Spec(
         "divisor_counts_upto",
@@ -8277,7 +8275,6 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
-        guarded=True,
     ),
     "divisor_square_sums_upto": Spec(
         "divisor_square_sums_upto",
@@ -8288,7 +8285,6 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
-        guarded=True,
     ),
     "totients_upto": Spec(
         "totients_upto",
