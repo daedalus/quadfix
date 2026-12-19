@@ -5660,6 +5660,8 @@ TRIANGLE_MAX_ROWS = 14  # worst-model cap: the recursion pays 2^rows calls
 
 
 def triangle_cases():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     # every triangle up to 3 rows over three values, and 4 rows over two
     for n_rows, alphabet in (
         (0, (0,)),
@@ -5674,6 +5676,8 @@ def triangle_cases():
 
 
 def triangle_worst(n, rng):
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     # rows grow slowly with n (6 at n = 50, 12 at 200): the recursion doubles
     # per row, the fold reads each of the rows * (rows + 1) / 2 cells once
     n_rows = min(TRIANGLE_MAX_ROWS, 4 + n // 25)
