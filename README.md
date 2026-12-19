@@ -451,7 +451,7 @@ report gives the largest length that was fully proved.
 | `suffix_max` | maximum of every suffix | right-to-left running maximum, then reverse (library) |
 | `prefix_min` | running minimum | running minimum (CEGIS; library `pmin_running`) |
 | `filter_in` | items of `a` present in the list `b`, in order, under list membership | guarded hash set of `b` (CEGIS; library `filter_in_guarded`) |
-| `subset_check` | is every item of `a` in the list `b`? (list membership) | guarded hash set of `b` (library) |
+| `subset_check` | is every item of `a` in the list `b`? (list membership) | guarded hash set of `b` (CEGIS `set_all`; library `subset_guarded`) |
 | `count_each` | for every item, how often it occurs (`list.count` semantics) | guarded dict of counts (library) |
 | `normalized` | each element divided by the sum of all | sum hoisted out of the loop (CEGIS; library `norm_hoisted`) |
 | `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (CEGIS; library `minshift_hoisted`) |
@@ -908,7 +908,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve, count_map; 589 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve, count_map, set_all; 593 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the

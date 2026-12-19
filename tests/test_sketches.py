@@ -579,3 +579,62 @@ def test_count_map_does_not_solve_other_window_specs():
     for spec in ("window", "sliding_window_min", "max_window_product"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "count_map" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- set_all: build a set, then reduce membership with all() / any() ----------
+
+SET_ALL_HOLES = dict(test="in", reduce="all")
+
+
+def test_set_all_sketch_solves_subset_check():
+    result = cegis(acl.SPECS["subset_check"], SKETCHES)
+    found = [s.holes for s in result.solutions if s.sketch == "set_all"]
+    assert found == [SET_ALL_HOLES]
+    _src, origin = acl.replacement_for("subset_check")
+    assert origin == "synthesized by CEGIS"
+
+
+def test_set_all_correct_filling_passes_and_wrong_holes_fail():
+    # falsification (Rule 23), control first (Rule 19)
+    spec = acl.SPECS["subset_check"]
+    assert spec.verify(_filled("set_all", **SET_ALL_HOLES))[0] is None
+    for wrong in (dict(test="not in"), dict(reduce="any")):
+        bad = _filled("set_all", **dict(SET_ALL_HOLES, **wrong))
+        assert spec.verify(bad)[0] is not None, wrong
+
+
+def test_set_all_edge_cases():
+    # values by hand from list membership (`is` or ==)
+    fn = _filled("set_all", **SET_ALL_HOLES)
+    nan = float("nan")
+    assert fn([], []) is True  # empty: vacuously every item
+    assert fn([1], []) is False  # length 1, nothing to match
+    assert fn([2, 2, 2], [2]) is True  # all equal: repeats need one match
+    assert fn([True], [1]) is True  # 1 == True
+    assert fn([nan], [nan]) is True  # the same NaN object: `is`
+    assert fn([nan], [float("nan")]) is False  # another NaN object: neither
+    assert fn([-1, 0], [0, -1]) is True  # negative values
+
+
+def test_set_all_unhashable_and_iterator_inputs_take_the_fallback():
+    # adversarial: an unhashable item in either list raises TypeError in the set
+    # path; the fallback must reread one-shot iterators, so they are listed first
+    fn = _filled("set_all", **SET_ALL_HOLES)
+    assert fn([[0], 1], [1, [0]]) is True
+    assert fn(iter([[0], 2]), iter([[0], 1])) is False
+    assert fn(iter([1, [0]]), [[0], 1]) is True  # x unhashable mid-generator
+
+
+def test_set_all_without_the_fallback_fails_its_spec():
+    # the TypeError fallback is load-bearing, not decoration
+    src = next(s for s in SKETCHES if s.name == "set_all").template(SET_ALL_HOLES)
+    lines = src.splitlines()
+    t, e = lines.index("    try:"), lines.index("    except TypeError:")
+    fast_only = "\n".join(lines[:t] + [line[4:] for line in lines[t + 1 : e]]) + "\n"
+    assert acl.SPECS["subset_check"].verify(acl.load(fast_only, "test:unguarded"))[0] is not None
+
+
+def test_set_all_does_not_solve_list_membership_specs():
+    for spec in ("filter_in", "filter_notin", "unique_intersection", "duplicate"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "set_all" not in {s.sketch for s in result.solutions}, spec

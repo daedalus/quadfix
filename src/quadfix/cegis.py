@@ -429,6 +429,31 @@ def set_filter_template(h: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def set_all_template(h: dict) -> str:
+    """Set-then-reduce sketch, set_filter's sibling: build a set of `ys` once,
+    reduce the membership test over `xs` with all() or any() (subset_check).
+    A separate sketch, not a set_filter hole: dedup means nothing under a
+    reduction and would double the space with duplicate candidates. Unhashable
+    items raise TypeError: the fallback redoes it with list membership."""
+    return (
+        "\n".join(
+            [
+                "def synth(xs, ys):",
+                "    if not isinstance(xs, (list, tuple)):",
+                "        xs = list(xs)  # one-shot iterators: the fallback rereads them",
+                "    if not isinstance(ys, (list, tuple)):",
+                "        ys = list(ys)",
+                "    try:",
+                "        _members = set(ys)",
+                f"        return {h['reduce']}(x {h['test']} _members for x in xs)",
+                "    except TypeError:",
+                f"        return {h['reduce']}(x {h['test']} ys for x in xs)",
+            ]
+        )
+        + "\n"
+    )
+
+
 SKETCHES = [
     Sketch(
         "frontier",
@@ -588,6 +613,7 @@ SKETCHES = [
         },
         count_map_template,
     ),
+    Sketch("set_all", {"test": ["in", "not in"], "reduce": ["all", "any"]}, set_all_template),
 ]
 
 
