@@ -676,6 +676,7 @@ report gives the largest length that was fully proved.
 | `digit_count_upto` | how often digit `d` is written in 1..`n` (leading zeros not written) | per position p = 10^k: `high * p` from full cycles (zero drops its first), plus `p` or `low + 1` from the current digit; exact ints, `d` in 0..9 (library); O(log n) instead of O(n log n) |
 | `next_poly_terms` | for each prefix of `ys` (the values at x = 1..k), the value at k + 1 of the lowest-degree polynomial through it (Euler 101's OP(k, k + 1)) | one difference table along `ys`: a new value shifts down its diagonal in O(k), the next term is the diagonal's sum; exact ints (library); O(n²) instead of a Lagrange fit per prefix, O(n³) |
 | `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
+| `banded_solve` | `x` of `A x = d` as dense float Gaussian elimination without pivoting computes it | elimination inside the band (`p` bands below, `q` above the diagonal: no pivoting keeps the fill inside them) in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); from 16 rows, plain int/float cells within ±2^53, while the band work stays under a ninth of the dense; a wide band, a zero pivot or a non-finite step keeps the dense form (library); O(d·p·q) after an O(d²) scan instead of O(d³) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -910,6 +911,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `linear_solve`: a zero pivot read as singular, no swap tried (`[[0, 1], [1, 0]]`, `[1, 2]` gives `None`, not `[2, 1]`).
 - `tridiagonal_solve`: the textbook Thomas order `c'[i] = c[i] / den`, exact in reals, rounded differently (`[0, 0]`, `[3, 2]`, `[1, 0]`, `[2, -1]` gives `x[0] = 0.8333333333333333`, not `2.5 / 3 = 0.8333333333333334`).
 - `sort_by_key`: a merge that takes the right row on a tie (`<=`) is unstable; indexing rows by key keeps one row per key (both: two rows with key 0 come out as the second first, or alone).
+- `banded_solve`: the lower bandwidth `p` also bounds the columns (`[[1, 1], [0, 1]]`, `[0, 1]` gives `[0.0, 1.0]`, not `[-1.0, 1.0]`).
 - `comparison_sort`: `sorted(set(a))` drops repeats (`[0, 0]` gives `[0]`); a merge sort that never copies the right run's tail (`[0, 1]` gives `[0]`).
 - `nth_permutation`: a 1-based index (`[], 0` gives `None`, not `()`); the pool sorted by value first, as Euler 24 sorts its digits (`[1, 0], 0` gives `(0, 1)`, not `(1, 0)`).
 - `count_larger_perms`: `>=` counts `n` itself (0 gives 1, not 0); no dedupe, positions instead of integers (101 gives 2, not 1: 110 counted twice).
@@ -948,7 +950,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve, count_map, set_all; 593 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve, count_map, set_all, eliminate, thomas, band_sweep; 607 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
@@ -1030,6 +1032,10 @@ Not established:
   operation terms for n ≤ 4, assuming `x * 0 = 0`, `x - 0 = x` and `0 / p = 0`
   for finite values, and the tests compare bit for bit. A zero may come out
   `-0.0` where the dense form gives `0.0` (equal under `==`).
+- **Float equality of `banded_solve` past the model.** `band_elimination` performs
+  the dense form's float operations on the band in the same order: TLA+ checks
+  this on operation terms for n ≤ 4 and every zero pattern, under the same
+  assumptions, and the tests compare bit for bit from 16 rows.
 - **Growth in the matrix dimension.** The slow sides of `determinant` and
   `linear_solve` are factorial, so their worst-case input of size n has
   dimension about log2 n: the measured growth is in n, not in the dimension.

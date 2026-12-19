@@ -21349,3 +21349,176 @@ def sbk_index_decoy(rows, k):
     by_key = {r[k]: r for r in rows}
     return [by_key[v] for v in sorted(by_key)]
 '''
+
+# ---- banded solve ------------------------------------------------------------
+# Dense Gaussian elimination without pivoting on the n x n matrix: O(n^3), on a
+# banded matrix mostly zeros eliminated by zeros.
+[[impl]]
+name = "band_dense"
+spec = "banded_solve"
+decoy = false
+src = '''
+def band_dense(A, d):
+    n = len(A)
+    M = [list(row) for row in A]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, n):
+            f = M[k][i] / M[i][i]
+            for j in range(i, n):
+                M[k][j] -= f * M[i][j]
+            r[k] -= f * r[i]
+    x = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, n):
+            s -= M[i][j] * x[j]
+        x[i] = s / M[i][i]
+    return x
+'''
+
+# Band-limited elimination: with p bands below and q above the diagonal (no
+# pivoting keeps the fill inside them), row i only reaches rows k <= i + p and
+# columns j <= i + q: O(n p q) after an O(n^2) scan of the input, the dense float
+# operations in the same order, so every rounding matches; the skipped steps only
+# subtract +-0.0 (a zero may come out -0.0, == 0.0). Plain int/float cells within
+# +-2^53 (an int there is exact as a float, so int / int rounds as the dense
+# float / float) from 16 rows only, and only while every pivot is nonzero and every
+# step finite (0 * inf is NaN in the dense form), and while the band work stays
+# below a ninth of the dense: probes at n // 3 in row and column 0 send wide bands
+# to dense at once. Else the dense elimination.
+[[impl]]
+name = "band_elimination"
+spec = "banded_solve"
+decoy = false
+src = '''
+def band_elimination(A, d):
+    n = len(A)
+    t = n // 3
+
+    # from 16 rows (below, the scan costs what the band saves), on a square list
+    # of lists whose corners and n // 3 probes say the band may be narrow
+    if (
+        n >= 16
+        and len(d) == n
+        and set(map(type, A)) == {list}
+        and set(map(len, A)) == {n}
+        and {type(A[n - 1][0]), type(A[0][n - 1]), type(A[t][0]), type(A[0][t])} <= {int, float}
+        and not (A[n - 1][0] and A[0][n - 1])
+        and not (A[t][0] and A[0][t])
+    ):
+        # None on a non-plain cell, a wide band, a zero pivot or an overflow
+        def banded(A, d, n):
+            from math import isfinite
+
+            if not (
+                set(map(type, d)) <= {int, float}
+                and -9007199254740992 <= min(d)
+                and max(d) <= 9007199254740992
+            ):
+                return None
+
+            # bandwidths p (below) and q (above), row by row: give up once the band
+            # work n p (q + 1) passes a ninth of the dense n^3 / 3
+            budget = n * n // 9
+            p = q = 0
+            for i, row in enumerate(A):
+                if not (
+                    set(map(type, row)) <= {int, float}
+                    and -9007199254740992 <= min(row)
+                    and max(row) <= 9007199254740992
+                ):
+                    return None
+                nz = [j for j, v in enumerate(row) if v]
+                if not nz:
+                    continue
+                p = max(p, i - nz[0])
+                q = max(q, nz[-1] - i)
+                if p * (q + 1) > budget:
+                    return None
+
+            # forward elimination inside the band, as the dense k, j loops
+            M = [list(row) for row in A]
+            r = list(d)
+            for i in range(n):
+                Mi = M[i]
+                piv = Mi[i]
+                if not piv:
+                    return None
+                ri = r[i]
+                jend = min(i + q + 1, n)
+                for k in range(i + 1, min(i + p + 1, n)):
+                    Mk = M[k]
+                    f = Mk[i] / piv
+                    for j in range(i, jend):
+                        Mk[j] -= f * Mi[j]
+                    r[k] -= f * ri
+
+            # back substitution: q terms above the diagonal per row
+            x = [0] * n
+            for i in reversed(range(n)):
+                Mi = M[i]
+                s = r[i]
+                for j in range(i + 1, min(i + q + 1, n)):
+                    s -= Mi[j] * x[j]
+                x[i] = s / Mi[i]
+
+            # a non-finite step stays non-finite in its cell: check the band, r and x
+            finite = all(map(isfinite, r + x)) and all(
+                isfinite(v) for i, row in enumerate(M) for v in row[max(i - p, 0) : i + q + 1]
+            )
+            return x if finite else None
+
+        x = banded(A, d, n)
+        if x is not None:
+            return x
+
+    # otherwise the dense elimination
+    M = [list(row) for row in A]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, n):
+            f = M[k][i] / M[i][i]
+            for j in range(i, n):
+                M[k][j] -= f * M[i][j]
+            r[k] -= f * r[i]
+    x = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, n):
+            s -= M[i][j] * x[j]
+        x[i] = s / M[i][i]
+    return x
+'''
+
+# The lower bandwidth p bounds the columns too: right on symmetric bands, wrong
+# once q > p: ([[1, 1], [0, 1]], [0, 1]) has p = 0, so the back substitution
+# drops x[1] and gives [0.0, 1.0], not [-1.0, 1.0].
+[[impl]]
+name = "band_lower_width_decoy"
+spec = "banded_solve"
+decoy = true
+src = '''
+def band_lower_width_decoy(A, d):
+    n = len(A)
+    p = 0
+    for i, row in enumerate(A):
+        for j in range(i):
+            if row[j]:
+                p = max(p, i - j)
+    M = [list(row) for row in A]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, min(i + p + 1, n)):
+            f = M[k][i] / M[i][i]
+            for j in range(i, min(i + p + 1, n)):
+                M[k][j] -= f * M[i][j]
+            r[k] -= f * r[i]
+    x = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, min(i + p + 1, n)):
+            s -= M[i][j] * x[j]
+        x[i] = s / M[i][i]
+    return x
+'''
