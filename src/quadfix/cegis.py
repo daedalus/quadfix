@@ -56,6 +56,31 @@ def frontier_template(h: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def frontier_rtl_template(h: dict) -> str:
+    """Right-to-left frontier sketch: scan from the end, pop the stack entries
+    the current item dominates, answer from the top (its value or its distance),
+    push. Covers the next-greater family (daily temperatures) that frontier,
+    scanning left to right, cannot express. A stack needs a total order: the
+    rewrite's widened check guards it against NaN."""
+    return (
+        "\n".join(
+            [
+                "def synth(a):",
+                f"    out = [{h['default']}] * len(a)",
+                "    stack = []",
+                "    for i in range(len(a) - 1, -1, -1):",
+                f"        while stack and a[stack[-1]] {h['pop']} a[i]:",
+                "            stack.pop()",
+                "        if stack:",
+                f"            out[i] = {h['emit']}",
+                "        stack.append(i)",
+                "    return out",
+            ]
+        )
+        + "\n"
+    )
+
+
 def resolve_template(h: dict) -> str:
     """Resolve-on-pop sketch: when an element is popped, compute a value for the
     interval it dominated, then aggregate with max."""
@@ -467,6 +492,15 @@ SKETCHES = [
             "probe": ["total - k", "total ^ k", "k - total", "total + k"],
         },
         prefix_dict_template,
+    ),
+    Sketch(
+        "frontier_rtl",
+        {
+            "pop": ["<", "<=", ">", ">="],
+            "emit": ["a[stack[-1]]", "stack[-1] - i", "stack[-1]"],
+            "default": ["-1", "0", "None"],
+        },
+        frontier_rtl_template,
     ),
 ]
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import math
+import operator
 import re
 import tracemalloc
 
@@ -169,6 +171,29 @@ def test_replacement_is_faster_on_a_large_input():
     assert same(call(FAST, args), expected)
     _, _, t_slow, t_fast = race(lambda: call(SLOW, args), lambda: call(FAST, args))
     assert t_fast < t_slow
+
+
+def comb_table(n):
+    # independent of the code under test: math.comb(i, j) is 0 above the diagonal
+    return [[math.comb(i, j) for j in range(n + 1)] for i in range(n + 1)]
+
+
+def test_regression_rows_adds_only_the_triangle(monkeypatch):
+    # CI 3.11/3.12: pascal_rows lost to the cell loop at n = 600. It added across
+    # the zero padding (n adds a row, twice the cell loop's) and built 3 lists a row.
+    n = 300
+    assert same(comb_table(n), ORACLE(n))  # control: the independent side is right
+    calls = []
+    real = operator.add
+
+    def counting(a, b):
+        calls.append(None)
+        return real(a, b)
+
+    monkeypatch.setattr(operator, "add", counting)
+    assert same(call(FAST, (n,)), comb_table(n))
+    # one add per interior cell: row i has i - 1 of them
+    assert len(calls) == n * (n - 1) // 2
 
 
 def test_regression_timing_sizes_clear_the_rows_cutover():
