@@ -81,6 +81,72 @@ def frontier_rtl_template(h: dict) -> str:
     )
 
 
+def divisor_sieve_template(h: dict) -> str:
+    """Divisor sieve sketch: each d added to its multiples (from d, or from 2d
+    when k is not its own divisor), O(n log n) for the per-k divisor scans
+    (aliquot sums, divisor counts, square sums). CEGIS checks exact ints only,
+    so the template carries the library's exact-int guard with the scan as
+    fallback: an int subclass may redefine // and break the n // 2 bound.
+    A compound add (d * d) is hoisted out of the multiples loop, as the
+    library sieves do."""
+    scan_hi = "k + 1" if h["self"] == "d" else "k"
+    hoist = " " in h["add"]
+    return (
+        "\n".join(
+            [
+                "def synth(n):",
+                "    if type(n) is not int:",
+                "        out = []",
+                "        for k in range(n + 1):",
+                "            total = 0",
+                f"            for d in range(1, {scan_hi}):",
+                "                if k % d == 0:",
+                f"                    total += {h['add']}",
+                "            out.append(total)",
+                "        return out",
+                "    sums = [0] * (n + 1)",
+                f"    for d in range(1, {h['bound']}):",
+                *([f"        inc = {h['add']}"] if hoist else []),
+                f"        for m in range({h['self']}, n + 1, d):",
+                f"            sums[m] += {'inc' if hoist else h['add']}",
+                "    return sums",
+            ]
+        )
+        + "\n"
+    )
+
+
+def count_map_template(h: dict) -> str:
+    """Count-map sketch: counts of the window's items, one in and one out per
+    step, a key deleted when its count drops to `drop`, so the dict size is the
+    distinct count (distinct_in_windows). The cutover (k and window count from
+    16, sets below: they run in C) and the exact-int k guard are the library's,
+    fixed: CEGIS cannot time a candidate."""
+    return (
+        "\n".join(
+            [
+                "def synth(a, k):",
+                "    least = 16",
+                "    if k.__class__ is not int or k < least or len(a) - k + 1 < least:",
+                "        return [len(set(a[i : i + k])) for i in range(len(a) - k + 1)]",
+                "    counts = {}",
+                "    out = []",
+                "    for j, x in enumerate(a):",
+                "        counts[x] = counts.get(x, 0) + 1",
+                "        if j >= k:",
+                "            old = a[j - k]",
+                "            counts[old] -= 1",
+                f"            if counts[old] == {h['drop']}:",
+                "                del counts[old]",
+                f"        if j >= {h['lead']}:",
+                f"            out.append({h['emit']})",
+                "    return out",
+            ]
+        )
+        + "\n"
+    )
+
+
 def resolve_template(h: dict) -> str:
     """Resolve-on-pop sketch: when an element is popped, compute a value for the
     interval it dominated, then aggregate with max."""
@@ -363,6 +429,31 @@ def set_filter_template(h: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def set_all_template(h: dict) -> str:
+    """Set-then-reduce sketch, set_filter's sibling: build a set of `ys` once,
+    reduce the membership test over `xs` with all() or any() (subset_check).
+    A separate sketch, not a set_filter hole: dedup means nothing under a
+    reduction and would double the space with duplicate candidates. Unhashable
+    items raise TypeError: the fallback redoes it with list membership."""
+    return (
+        "\n".join(
+            [
+                "def synth(xs, ys):",
+                "    if not isinstance(xs, (list, tuple)):",
+                "        xs = list(xs)  # one-shot iterators: the fallback rereads them",
+                "    if not isinstance(ys, (list, tuple)):",
+                "        ys = list(ys)",
+                "    try:",
+                "        _members = set(ys)",
+                f"        return {h['reduce']}(x {h['test']} _members for x in xs)",
+                "    except TypeError:",
+                f"        return {h['reduce']}(x {h['test']} ys for x in xs)",
+            ]
+        )
+        + "\n"
+    )
+
+
 SKETCHES = [
     Sketch(
         "frontier",
@@ -502,6 +593,27 @@ SKETCHES = [
         },
         frontier_rtl_template,
     ),
+    Sketch(
+        "divisor_sieve",
+        {
+            "add": ["1", "d", "d * d"],
+            "self": ["d", "2 * d"],
+            # n // 2 first: where it is right (proper divisors) it skips the
+            # empty multiple ranges of every d > n / 2
+            "bound": ["n // 2 + 1", "n + 1"],
+        },
+        divisor_sieve_template,
+    ),
+    Sketch(
+        "count_map",
+        {
+            "drop": ["0", "1", "None"],
+            "lead": ["k - 1", "k"],
+            "emit": ["len(counts)", "k - len(counts)", "len(counts) == k"],
+        },
+        count_map_template,
+    ),
+    Sketch("set_all", {"test": ["in", "not in"], "reduce": ["all", "any"]}, set_all_template),
 ]
 
 

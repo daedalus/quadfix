@@ -45,7 +45,7 @@ WIRING = {
     ),
     "subset_check": (
         "def covered(items, pool):\n    return all(x in pool for x in items)\n",
-        "library subset_guarded",
+        "synthesized by CEGIS",  # the set_all sketch solves it
     ),
     "count_each": (
         "def tally(a):\n    return [a.count(x) for x in a]\n",

@@ -455,7 +455,7 @@ report gives the largest length that was fully proved.
 | `suffix_max` | maximum of every suffix | right-to-left running maximum, then reverse (library) |
 | `prefix_min` | running minimum | running minimum (CEGIS; library `pmin_running`) |
 | `filter_in` | items of `a` present in the list `b`, in order, under list membership | guarded hash set of `b` (CEGIS; library `filter_in_guarded`) |
-| `subset_check` | is every item of `a` in the list `b`? (list membership) | guarded hash set of `b` (library) |
+| `subset_check` | is every item of `a` in the list `b`? (list membership) | guarded hash set of `b` (CEGIS `set_all`; library `subset_guarded`) |
 | `count_each` | for every item, how often it occurs (`list.count` semantics) | guarded dict of counts (library) |
 | `normalized` | each element divided by the sum of all | sum hoisted out of the loop (CEGIS; library `norm_hoisted`) |
 | `min_shifted` | each element minus the minimum of all | minimum hoisted out of the loop (CEGIS; library `minshift_hoisted`) |
@@ -537,7 +537,7 @@ report gives the largest length that was fully proved.
 | `pivot_index` | smallest index whose left items sum to its right items; -1 if none | running left sum against `total - left - a[i]`; exact int/bool items (library); O(n) |
 | `subarray_min_sum` | sum of the minimum of every non-empty contiguous run | previous-smaller / next-smaller-or-equal by one monotonic stack, `a[i] · (i - left) · (right - i)`; exact int/bool items (library); O(n) |
 | `max_width_ramp` | largest `j - i` with `i <= j` and `a[i] <= a[j]`; 0 for the empty list | stack of strict prefix minima, popped by a right-to-left scan; exact int/bool items (library); O(n) |
-| `distinct_in_windows` | number of distinct items in each length-`k` window (`k >= 1`, hashable items) | sliding count dict, a key deleted at 0; from `k = 16` and 16 windows; same hashing as `set()` (library); O(n) |
+| `distinct_in_windows` | number of distinct items in each length-`k` window (`k >= 1`, hashable items) | sliding count dict, a key deleted at 0; from `k = 16` and 16 windows; same hashing as `set()` (CEGIS `count_map`; library `distinct_in_windows_counts`); O(n) |
 | `anagram_starts` | start indices of the windows of `s` that are anagrams of `p` | sliding count difference and the number of characters off; from a 16-character pattern and 32 windows, exact `str` (library); O(n) |
 | `group_anagrams` | words with the same letter counts grouped, groups by first appearance, words in order | dict keyed by the sorted word; from 16 words, exact `str` (library); O(n · w log w) |
 | `kth_largest` | the k-th largest item, duplicates counted (`1 <= k <= len(a)`) | `heapq.nlargest(k, a)[-1]`; from `k = 16`, exact int/bool/non-NaN float items (library); O(n log k) |
@@ -555,9 +555,9 @@ report gives the largest length that was fully proved.
 | `divisor_power_summatory` | `Σ_{i=1..n} σ_k(i) mod M`, `σ_k(i)` the sum of `d^k` over the divisors of `i` (`n >= 0`, `k >= 0`, `M >= 1`, Euler 401) | blocks of equal `n // j`, each `q · (S_k(hi) − S_k(lo − 1))` with Faulhaber power sums; exact ints with `k <= 3`, from `n = 48` (library); O(√n) |
 | `floor_div_sum` | the number of divisors of `1, 2, ..., n` summed, `Σ_{j=1..n} n // j` (OEIS A006218) | Dirichlet's hyperbola, `2 · Σ_{j <= √n} n // j − ⌊√n⌋²`, `D(0..4)` from a table; exact ints (library); O(√n) instead of O(n√n) |
 | `block_fill_count` | ways to fill a row of `n` cells with blocks at least 3 long, any two separated by an empty cell (`n >= 0`, Euler 114) | `f(i) = f(i-1) + 1 + Σ f(0..i-4)` with the prefix sum carried forward; exact ints, timed (library); O(n) additions instead of a slice sum per step |
-| `aliquot_sums_upto` | for `k = 0..n`, the sum of the divisors of `k` below `k` (0 for `k = 0`, Euler 21/23/95) | divisor sieve, each `d <= n/2` added to `2d, 3d, ...`; exact ints (library); O(n log n) instead of O(n²) |
-| `divisor_counts_upto` | for `k = 0..n`, the number of divisors of `k` (0 for `k = 0`, Euler 12/179, A000005) | divisor sieve, +1 on every multiple of every `d`; exact ints (library); O(n log n) instead of O(n²) |
-| `divisor_square_sums_upto` | for `k = 0..n`, the squares of the divisors of `k` summed (0 for `k = 0`, Euler 211, A001157) | divisor sieve, `d²` added to every multiple of every `d`; exact ints (library); O(n log n) instead of O(n²) |
+| `aliquot_sums_upto` | for `k = 0..n`, the sum of the divisors of `k` below `k` (0 for `k = 0`, Euler 21/23/95) | divisor sieve, each `d <= n/2` added to `2d, 3d, ...`; exact ints (CEGIS `divisor_sieve`; library `aliquot_sums_upto_sieve`); O(n log n) instead of O(n²) |
+| `divisor_counts_upto` | for `k = 0..n`, the number of divisors of `k` (0 for `k = 0`, Euler 12/179, A000005) | divisor sieve, +1 on every multiple of every `d`; exact ints (CEGIS `divisor_sieve`; library `divisor_counts_upto_sieve`); O(n log n) instead of O(n²) |
+| `divisor_square_sums_upto` | for `k = 0..n`, the squares of the divisors of `k` summed (0 for `k = 0`, Euler 211, A001157) | divisor sieve, `d²` added to every multiple of every `d`; exact ints (CEGIS `divisor_sieve`; library `divisor_square_sums_upto_sieve`); O(n log n) instead of O(n²) |
 | `totients_upto` | for `k = 0..n`, Euler's φ(k) (0 for `k = 0`, Euler 69/70/72, A000010) | totient sieve, `phi[m] -= phi[m] // p` on the multiples of each prime; exact ints (library); O(n log log n) instead of O(n² log n) |
 | `mobius_upto` | for `k = 0..n`, the Möbius function μ(k) (0 for `k = 0`, Euler 193/464, A008683) | linear sieve, every composite struck once by its smallest prime, `μ(i·p) = 0` if `p` divides `i` else `-μ(i)`; exact ints (library); O(n) instead of O(n²/log n) |
 | `smallest_factor_upto` | for `k = 0..n`, the smallest prime factor of `k` (`k` itself for `k < 2`, Euler 521, A020639) | smallest-prime-factor sieve, each prime `p <= √n` claims the unclaimed multiples from `p²`; exact ints (library); O(n log log n) instead of O(n²/log n) |
@@ -920,7 +920,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl; 559 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl, divisor_sieve, count_map, set_all; 593 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
