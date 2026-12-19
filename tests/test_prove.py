@@ -1473,3 +1473,10 @@ def test_prime_partition_count_proof_reports_unsupported_not_vacuous():
     assert domain.with_int
     p = acl.prove_equivalent(lib("pp_recursive"), lib("pp_coin_dp"), domain, 4)
     assert p.status == "unsupported"
+
+
+def test_permutation_rank_proof_reports_unsupported_not_vacuous():
+    # the sorted-position dict hashes symbolic items: never a vacuous proof
+    domain = acl.SPECS["permutation_rank"].proof_domain
+    p = acl.prove_equivalent(lib("prank_scan"), lib("prank_fenwick"), domain, 4)
+    assert p.status == "unsupported"

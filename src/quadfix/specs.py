@@ -5188,6 +5188,33 @@ def oracle_prime_partition_count(n):
     return parts(n, n) if n >= 0 else 0
 
 
+def oracle_permutation_rank(perm):
+    # the 0-based position of perm among every ordering of its (distinct)
+    # items in lexicographic order; ([1, 2, 0],) gives 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sorted(itertools.permutations(perm)).index(tuple(perm))
+
+
+def distinct_orderings(alphabet: tuple, hi: int):
+    # every ordering of every subset of up to hi distinct items of alphabet
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for k in range(hi + 1):
+        for combo in itertools.combinations(alphabet, k):
+            for perm in itertools.permutations(combo):
+                yield (list(perm),)
+
+
+def shuffled(n: int, rng: random.Random) -> list[int]:
+    # a seeded shuffle of 0..n-1
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    perm = list(range(n))
+    rng.shuffle(perm)
+    return perm
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9005,5 +9032,17 @@ SPECS: dict[str, Spec] = {
         # capped inside the line budget
         lambda n, rng: [(min(60, 10 + n // 20),)],
         ProofDomain(with_int=True),
+    ),
+    "permutation_rank": Spec(
+        "permutation_rank",
+        1,
+        "the 0-based lexicographic rank of perm among the orderings of its distinct items",
+        oracle_permutation_rank,
+        lambda: distinct_orderings((-1, 0, True, 2, 5), 5),
+        lambda rng: [(rng.sample(range(-20, 20), rng.randint(0, 7)),) for _ in range(200)],
+        # descending (every later item smaller) and shuffled: the scan rereads
+        # each suffix
+        lambda n, rng: [(list(range(n, 0, -1)),), (shuffled(n, rng),)],
+        ProofDomain(),
     ),
 }

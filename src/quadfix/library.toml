@@ -19595,3 +19595,109 @@ def pp_ordered_decoy(n):
                 ways[a] += ways[a - p]
     return ways[n]
 '''
+
+# ---- permutation rank ----------------------------------------------------
+# Lehmer digits by rescanning each suffix, folded by Horner: O(n^2).
+[[impl]]
+name = "prank_scan"
+spec = "permutation_rank"
+decoy = false
+src = '''
+def prank_scan(perm):
+    n = len(perm)
+    rank = 0
+    for i in range(n):
+        smaller = 0
+        for j in range(i + 1, n):
+            if perm[j] < perm[i]:
+                smaller += 1
+        rank = rank * (n - i) + smaller
+    return rank
+'''
+
+# Lehmer digits from the right with a Fenwick tree over the items' sorted
+# positions, folded by Horner: O(n log n). Exact int/bool only; anything
+# else takes the scan.
+[[impl]]
+name = "prank_fenwick"
+spec = "permutation_rank"
+decoy = false
+src = '''
+def prank_fenwick(perm):
+    n = len(perm)
+    # exact int/bool only: other items may order or hash unlike ints
+    if not all(x.__class__ in (int, bool) for x in perm):
+        rank = 0
+        for i in range(n):
+            smaller = 0
+            for j in range(i + 1, n):
+                if perm[j] < perm[i]:
+                    smaller += 1
+            rank = rank * (n - i) + smaller
+        return rank
+    pos = {v: k for k, v in enumerate(sorted(perm))}
+    tree = [0] * (n + 1)
+    digits = [0] * n
+    for i in range(n - 1, -1, -1):
+        k = pos[perm[i]]
+        # later items below perm[i]: prefix count of positions < k
+        c = 0
+        j = k
+        while j > 0:
+            c += tree[j]
+            j -= j & -j
+        digits[i] = c
+        j = k + 1
+        while j <= n:
+            tree[j] += 1
+            j += j & -j
+    rank = 0
+    for i in range(n):
+        rank = rank * (n - i) + digits[i]
+    return rank
+'''
+
+# The query after the insert: each item counts itself ([0] gives 1, not 0).
+[[impl]]
+name = "prank_selfcount_decoy"
+spec = "permutation_rank"
+decoy = true
+src = '''
+def prank_selfcount_decoy(perm):
+    n = len(perm)
+    pos = {v: k for k, v in enumerate(sorted(perm))}
+    tree = [0] * (n + 1)
+    digits = [0] * n
+    for i in range(n - 1, -1, -1):
+        k = pos[perm[i]]
+        j = k + 1
+        while j <= n:
+            tree[j] += 1
+            j += j & -j
+        c = 0
+        j = k + 1
+        while j > 0:
+            c += tree[j]
+            j -= j & -j
+        digits[i] = c
+    rank = 0
+    for i in range(n):
+        rank = rank * (n - i) + digits[i]
+    return rank
+'''
+
+# Smaller items anywhere, not only later: the value's rank as the digit
+# ([0, 1] gives 1, not 0).
+[[impl]]
+name = "prank_anywhere_decoy"
+spec = "permutation_rank"
+decoy = true
+src = '''
+def prank_anywhere_decoy(perm):
+    n = len(perm)
+    pos = {v: k for k, v in enumerate(sorted(perm))}
+    rank = 0
+    for i in range(n):
+        rank = rank * (n - i) + pos[perm[i]]
+    return rank
+'''
