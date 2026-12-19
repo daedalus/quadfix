@@ -275,6 +275,8 @@ def run_demo(argv: list[str]) -> int:
         "filter_in",
         "filter_notin",
         "unique_intersection",
+        # the best_minmax family (guarded: the library form stays the replacement)
+        "max_product",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:
