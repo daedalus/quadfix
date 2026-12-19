@@ -142,7 +142,8 @@ def test_run_identifies_and_rewrites(tmp_path):
     report = acl.analyze_program("t.py", SOURCE, opts(rewrite=str(out)))
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
-    assert dyn["replacement"]["origin"].startswith("library ")
+    # the frontier_rtl sketch synthesizes it
+    assert dyn["replacement"]["origin"] == "synthesized by CEGIS"
     assert out.exists()
     ns = {}
     exec(compile(out.read_text(), "fast.py", "exec"), ns)

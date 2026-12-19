@@ -55,13 +55,13 @@ import numpy as np  # noqa: E402
 
 from quadfix.air import ts_function, ts_parse, ts_walk  # noqa: E402
 
-# quadfix false positive: reports O(n^2) for the module, but the nested comprehensions walk each
-# impl's tree once: O(total nodes) over the fixed library corpus.
 with open(REPO / "src" / "quadfix" / "library.toml", "rb") as fh:
     SRC = {e["name"]: e["src"] for e in tomllib.load(fh)["impl"]}
 ROWS = [r for r in json.loads(Path(A.features).read_text())["rows"] if "cls" in r]
 NAMES = [r["name"] for r in ROWS if r["name"] in SRC]
 BY_NAME = {r["name"]: r for r in ROWS}
+# quadfix false positive: reports O(n^2) for the nested comprehensions, but TYPES walks each
+# impl's tree once: one pass over all nodes.
 FNS = {n: ts_function(ts_parse(SRC[n])) for n in NAMES}
 TYPES = sorted({x.type for f in FNS.values() for x in ts_walk(f) if x.is_named})
 TYPE_INDEX = {t: i for i, t in enumerate(TYPES)}
@@ -81,8 +81,8 @@ def transition(fn):
 
 def depth(fn):
     """e.g. a `subscript` inside two loops adds 1 at [subscript, 2]."""
-    # quadfix false positive: reports O(n^2) for the extend inside the while, but each node is
-    # pushed once and popped once: O(nodes) in all.
+    # quadfix false positive: reports O(n^2) for the child extend inside the stack loop, but each
+    # node is pushed once: one pass over the tree.
     m = np.zeros((len(TYPES), MAX_DEPTH + 1))
     stack = [(fn, 0)]
     while stack:
@@ -114,8 +114,7 @@ def rank_for(ratios):
 
 def hosvd_ranks(cube):
     """Per mode: components holding ENERGY of the unfolding's energy."""
-    # quadfix false positive: reports O(n^2) for the numpy calls inside the loop, but the loop
-    # runs over the cube's 3 modes: three eigendecompositions.
+    # quadfix false positive: reports O(n^2), but the loop runs over the cube's 3 modes.
     ranks = []
     for mode in range(3):
         mu = np.moveaxis(cube, mode, 0).reshape(cube.shape[mode], -1)
@@ -141,8 +140,7 @@ def loo_centroid(z, y):
 
 
 def report(cube, size, labelled, slow):
-    # quadfix false positive: reports O(n^2) for the comprehensions, but one runs once per layer
-    # (one SVD each) and the other over the first 3 components.
+    # quadfix false positive: reports O(n^2), but the size_corr loop runs over 3 components.
     z, ev = pca(cube.reshape(len(cube), -1))
     layer_rank = np.array([effective_rank(layer) for layer in cube])
     return {
@@ -157,8 +155,7 @@ def report(cube, size, labelled, slow):
 
 
 def main():
-    # quadfix false positive: reports O(n^2) for the encoding loop, but it runs over the 2
-    # encodings, each one pass over the impls.
+    # quadfix false positive: reports O(n^2), but the encoding loop runs over 2 encodings.
     size = np.array([BY_NAME[n]["n_nodes"] for n in NAMES], float)
     cls = [BY_NAME[n]["cls"] for n in NAMES]
     decoy = np.array([BY_NAME[n]["decoy"] for n in NAMES])

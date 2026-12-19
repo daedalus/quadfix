@@ -65,6 +65,9 @@ file, and the exit status is the worst of the files (`analyze`: 2 if a pattern
 matches nothing or a file cannot be read, else 1 if a rewrite fails; `prove`:
 2, then 1, then 3, then 0). Hidden directories and `__pycache__` are skipped,
 duplicates are dropped, and `-` (stdin) cannot be combined with other files.
+`analyze` reads only Python: a file named `x.java`, `x.js`, `x.rs`, `x.c`, `x.php`
+(any extension but `.py`, `.pyw`, `.pyi`, or none) is refused as `not a Python
+file` and counts as unreadable (exit 2). There is no translation from other languages.
 `demo` reads no files.
 
 ### Static analysis (default)
@@ -425,7 +428,7 @@ report gives the largest length that was fully proved.
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
 | `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, flat tuples of those and frozenset chains: NaN and incomparable sets have no total order |
 | `counting_sort` | sorted copy of a list of ints | counting sort (library), `sorted` once the range exceeds 2n; bubble, selection (XOR swap) and insertion sorts are the slow references |
-| `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (library) |
+| `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (CEGIS; library `nge_stack`) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |
 | `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |
 | `levenshtein_coarse` | number of differing 64-element blocks | slice compare per block (library); already linear |
@@ -583,7 +586,7 @@ report gives the largest length that was fully proved.
 | `max_product` | largest product of a non-empty contiguous run, `-inf` for `[]` | best and worst product ending at each element, exact ints (library); O(n) |
 | `closest_pair` | smallest `abs(a[i] - a[j])` over `i < j`, `inf` without a pair (`min_pair_diff` returns `None`) | sort and compare neighbours, exact ints (library); O(n log n) |
 | `longest_palindrome_str` | the longest palindromic substring itself, the leftmost on a tie (`longest_palindrome` returns the length) | Manacher, `str` only, timed (library); O(n) |
-| `pascal_table` | Pascal's triangle as an `(n + 1) x (n + 1)` table, zeros above the diagonal | a row is the previous row plus itself shifted, one `map(add, ...)` per row, `n >= 256` only, timed (library); the table has n^2 entries, so a constant factor and the rewrite is withheld |
+| `pascal_table` | Pascal's triangle as an `(n + 1) x (n + 1)` table, zeros above the diagonal | each row's interior is the previous row's adjacent sums, one `map(add, ...)` per row into the preallocated table, `n >= 256` only (0.56–0.78x), timed (library); the table has n^2 entries, so a constant factor and the rewrite is withheld |
 | `coprime_pairs` | every pair `1 <= i < j <= n` with no common divisor above 1, by `i` then `j` | cross out the multiples of the primes of `i` with slice assignments, `n >= 128` only (library); O(n^2) output, a constant factor, rewrite withheld |
 | `congruent_pairs` | every index pair `i < j` whose values differ by a multiple of a non-zero modulus | bucket indices by residue, pair within a bucket, exact ints (library); O(n + k) for k pairs |
 | `goldbach_pairs` | every `(p, q)` with `p <= q` prime and `p + q == n`, by `p` | one sieve and one pass over `p <= n / 2`, timed (library); O(n log log n). The function must define its own `is_prime` for `--run` to execute it |
@@ -604,7 +607,7 @@ report gives the largest length that was fully proved.
 | `clean_product_roots` | `prod(xs) mod P` for two value lists of equal length below `P − 1` and an odd prime `P`, recovered as minus the sum over the `P − 1` powers of a primitive root `ω` of `∏ᵢ(ωʲ·τᵢ + xᵢ)`, whatever the junk values `τᵢ` are (Lemma 7 of the Cook–Mertz algorithm: the clean AND) | one running product (library); `P − 1` products of `n` terms is `O(n²)` |
 | `three_sum` | every distinct value triple `x ≤ y ≤ z` from three distinct positions with `x + y + z == 0`, each once | sort the distinct values, walk a two-pointer pair per first element, O(n²) (library; Tier-3 precedent); the triple loop is O(n³) |
 | `rod_cutting` | best revenue of a rod of length `n` cut into pieces, piece `k` sold at `prices[k − 1]` (the empty rod sells for 0) | bottom-up DP over the total length, O(n²) (library); recomputing every prefix is O(n³), the naive recursion exponential |
-| `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (library); O(n) |
+| `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (CEGIS; library `daily_stack`); O(n) |
 | `valid_parentheses` | is a string over `()[]{}` properly nested | stack of openers (library); the repeated-`replace` form is O(n^2) |
 | `first_missing_positive` | smallest integer >= 1 not in the list | hash set on exact ints (library); the `while k in a` form is O(n^2) |
 | `move_zeroes` | non-zero items in order, then the zeros | write-pointer swap on exact ints (library); `pop(i)` per zero is O(n^2) |
@@ -911,7 +914,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict; 523 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl; 559 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
@@ -1057,6 +1060,7 @@ src/quadfix/        the tool, split by concern
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
+tools/sketcher.py  draft a Sketch from a library impl: operators and small literals become holes; reports the specs it solves (`--emit` prints the template)
 tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
 tools/fuzz.py, tools/fuzzkit/  robustness fuzzer: `python tools/fuzz.py [analyze paths mutate] [--seed N] [--replay FILE]`
 tools/lint_ratchet.sh  mypy/lizard against .github/*-baseline.txt (CI, pre-commit)
