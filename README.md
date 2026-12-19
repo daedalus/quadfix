@@ -666,6 +666,11 @@ report gives the largest length that was fully proved.
 | `inverse_permutation` | `q` with `q[perm[i]] == i`, for `perm` a permutation of `0..n-1` | one write per position, exact int/bool, 32 or more items; a non-permutation takes the `index()` scan, which raises as the original does (library, timed); O(n) instead of O(n²) |
 | `is_permutation` | is `b` a rearrangement of `a` (the same items with the same multiplicities, by `==`)? | one `Counter` per side, exact int/bool/str items, 32 or more (library, timed); O(n) expected instead of O(n²) |
 | `permutation_parity` | sign of a permutation of 0..n-1: +1 for an even number of inversions, −1 for odd | cycle walk, sign (−1)^(n − cycles), exact int/bool items forming a permutation, 12 or more (library); O(n) instead of O(n²) |
+| `triangle_max_path` | the largest top-to-bottom path sum of a triangle (row i has i + 1 entries), each step to column j or j + 1; 0 when empty (Euler 18) | bottom-up row fold, `best[j] = row[j] + max(best[j], best[j + 1])` (library); O(cells) instead of O(2^rows) |
+| `collatz_longest` | the start below `ub` with the longest Collatz chain, the smallest on a tie; 0 when `ub <= 1` (Euler 14) | a table of chain lengths: walk each start only until it drops below itself (library); O(ub) instead of O(ub log ub), a log factor, decisive at the ranking sizes |
+| `square_digit_chain_count` | how many starts below `limit` reach 89 by repeatedly summing the squares of their digits (Euler 92) | digit DP: count the numbers below `limit` per digit-square sum (at most 81 per digit), then run each sum's chain once; exact ints, 40 or more (library); O(digits² · 810) instead of O(limit) chains |
+| `digit_count_upto` | how often digit `d` is written in 1..`n` (leading zeros not written) | per position p = 10^k: `high * p` from full cycles (zero drops its first), plus `p` or `low + 1` from the current digit; exact ints, `d` in 0..9 (library); O(log n) instead of O(n log n) |
+| `next_poly_terms` | for each prefix of `ys` (the values at x = 1..k), the value at k + 1 of the lowest-degree polynomial through it (Euler 101's OP(k, k + 1)) | one difference table along `ys`: a new value shifts down its diagonal in O(k), the next term is the diagonal's sum; exact ints (library); O(n²) instead of a Lagrange fit per prefix, O(n³) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -909,6 +914,11 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `inverse_permutation`: the permutation applied twice, right only for orders up to 3 (`[1, 2, 3, 0]` gives `[2, 3, 0, 1]`, not `[3, 0, 1, 2]`); `perm` returned as it is, right only for involutions (`[1, 2, 0]` gives `[1, 2, 0]`).
 - `is_permutation`: sets drop multiplicities and lengths (`[0, 0], [0]` gives True); membership instead of counts (`[0, 0], [0, 1]` gives True).
 - `permutation_parity`: sign of the cycle count instead of n − cycles (`[0]` gives −1); adjacent descents only (`[1, 2, 0]` gives −1).
+- `triangle_max_path`: the larger child each step (`[[0], [0, 1], [5, 0, 0]]` gives 1, not 5); each row's maximum, adjacency ignored (the same triangle gives 6).
+- `collatz_longest`: a value at or above `ub` ends the walk (4 gives 2, not 3); ties keep the later start (20 gives 19, not 18).
+- `square_digit_chain_count`: stops at the first repeated value and tests it, as Euler 74's loop does (3 gives 0, not 1: 2's chain repeats at 4); counts `limit` itself (3 gives 2).
+- `digit_count_upto`: counts zero like any digit, leading zeros included ((1, 0) gives 1, not 0); counts 1..n − 1 ((1, 1) gives 0, not 1).
+- `next_poly_terms`: Lagrange with float division (`[0, 2^53 + 1]` gives 2^54, not 2^54 + 2); drops the top difference (`[0, 1]` gives `[0, 1]`, not `[0, 2]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
@@ -1033,6 +1043,9 @@ Not established:
   `**`, `&`, `|`, `^`, `~`, hashing into a set/dict, indexing with a value,
   `str()`, float arithmetic, `1 << n` with a symbolic `n`) stops the proof as
   `unsupported` instead of guessing.
+  A raise seen symbolically is re-run on a concrete input of its path: one
+  Python does not make there (`Fraction(x)`, `x.bit_length()`) is `unsupported`
+  too, never an equal behaviour; so is a difference absent on the concrete input.
 
 ## Formal models
 

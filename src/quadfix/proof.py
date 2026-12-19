@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .common import run_safe
+from .common import run_safe, same_behaviour
 from .paths import expand_paths
 from .specs import SPECS, ProofDomain
 from .targets import BudgetExceeded, load_target, required_arity
@@ -423,6 +423,30 @@ def _counterexample(model, xs: list, k) -> list:
     return [values] + ([k] if k is not None else [])
 
 
+def _concrete(v, model):
+    """v with every SymInt replaced by its value in model: [a0, 3] -> [5, 3]."""
+    if isinstance(v, SymInt):
+        return model.eval(v.e, model_completion=True).as_long()
+    if isinstance(v, (list, tuple)):
+        return type(v)(_concrete(x, model) for x in v)
+    return v
+
+
+def _check_raises(pairs, args, solver) -> None:
+    """A raise seen under symbolic execution must also happen concretely, on an
+    input that takes the same path: Fraction(SymInt) raises TypeError where
+    Fraction(0) does not, and two such raises would compare equal, vacuously."""
+    if all(r[0] != "raise" for _fn, r in pairs):
+        return
+    if solver.check() != z3.sat:
+        raise SymbolicUnsupported("a raising path could not be checked concretely")
+    concrete = _concrete(args(), solver.model())
+    for fn, r in pairs:
+        if r[0] == "raise" and not same_behaviour(run_safe(fn, concrete), r):
+            name = getattr(fn, "__name__", "function")
+            raise SymbolicUnsupported(f"{name} raises {r[1]} only under symbolic execution")
+
+
 def _explore(f, g, args, assumptions, deadline, proof):
     """Run f and g on args() under every decision path (the technique
     CrossHair uses); return the model of a behaviour that differs, or None
@@ -436,6 +460,7 @@ def _explore(f, g, args, assumptions, deadline, proof):
         r2 = _observe(g, args())
         todo.extend(_PATH.pending)
         proof.paths += 1
+        _check_raises(((f, r1), (g, r2)), args, _PATH.solver)
         _PATH.solver.add(_behaviours_differ(r1, r2))
         if _PATH.solver.check() == z3.sat:
             if _expired(deadline):
@@ -476,9 +501,35 @@ def proof_funcs(domain: ProofDomain) -> tuple:
 
 def _record_counterexample(proof: Proof, f: Callable, g: Callable, cex: list) -> None:
     """Mark the proof refuted by cex, with both sides' behaviour on it."""
+    outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
+    if same_behaviour(*outputs):
+        # the difference came from symbolic execution alone: no counterexample
+        raise SymbolicUnsupported("the symbolic difference does not show on the concrete input")
     proof.status = "counterexample"
     proof.counterexample = cex
-    proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
+    proof.outputs = outputs
+
+
+def supplied_arity(domain: ProofDomain) -> int:
+    """How many arguments the domain passes: the integer and its (g, f), or the
+    list and its window, target or second list."""
+    if domain.with_int:
+        return 1 + len(proof_funcs(domain))
+    return 1 + (domain.with_k or domain.with_target or domain.with_list)
+
+
+def _arity_mismatch(f: Callable, g: Callable, supplied: int) -> str | None:
+    """Why f or g cannot take `supplied` positional arguments, or None. A call that
+    cannot bind raises TypeError on both sides: equal, vacuously."""
+    for fn in (f, g):
+        try:
+            inspect.signature(fn).bind(*range(supplied))
+        except TypeError:
+            name = getattr(fn, "__name__", "function")
+            return f"{name} does not take the domain's {supplied} argument(s)"
+        except ValueError:
+            continue  # no signature (a builtin): let the call decide
+    return None
 
 
 def _prove_int(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
@@ -543,6 +594,11 @@ def prove_equivalent(
             "the input is a list of lists or strings; the prover only ranges over integer lists"
         )
         proof.proved_up_to = -1
+        return proof
+    mismatch = _arity_mismatch(f, g, supplied_arity(domain))
+    if mismatch:
+        # the domain fills too few or too many arguments: both sides raise TypeError
+        proof.status, proof.reason, proof.proved_up_to = "unsupported", mismatch, -1
         return proof
     try:
         with _Alarm(deadline):
