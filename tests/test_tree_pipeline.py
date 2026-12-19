@@ -406,6 +406,8 @@ def laws_out(out, tmp_path_factory):
     for name in ("features.json", "analysis.json", "report.md"):
         (d / name).write_text((out / name).read_text())
     _rref(d / "features.json", d)
+    r = run("report.py", "--out", str(d))
+    assert r.returncode == 0, r.stderr
     return d
 
 
@@ -457,3 +459,42 @@ def test_selfcheck_fails_on_vacuous_laws(laws_out, tmp_path, edit):
     for f in laws_out.iterdir():
         (tmp_path / f.name).write_text(f.read_text())
     assert _laws_gate(tmp_path, edit).returncode != 0
+
+
+def test_report_lists_every_grammar_law(laws_out):
+    rr = json.loads((laws_out / "rref.json").read_text())
+    report = (laws_out / "report.md").read_text()
+    assert "## 10. Grammar laws" in report
+    assert all(f"| {name} |" in report for name in rr["laws"])
+    assert f"All {len(rr['laws'])} laws hold on {rr['n_impls']} impls." in report
+
+
+def test_report_shows_a_broken_grammar_law(laws_out, tmp_path):
+    """Falsification: a violation in rref.json is named in the report."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    rr = json.loads((tmp_path / "rref.json").read_text())
+    law = next(iter(rr["laws"]))
+    rr["laws"][law]["violations"] = ["some_impl"]
+    (tmp_path / "rref.json").write_text(json.dumps(rr))
+    assert run("report.py", "--out", str(tmp_path)).returncode == 0
+    report = (tmp_path / "report.md").read_text()
+    assert "`some_impl`" in report
+    assert f"1 of {len(rr['laws'])} laws broken" in report
+
+
+def test_report_without_rref_says_laws_unchecked(out):
+    """Adversarial: no rref.json renders the section as unchecked, it does not crash."""
+    assert "grammar laws not checked" in (out / "report.md").read_text()
+
+
+def test_selfcheck_fails_on_law_missing_from_report(laws_out, tmp_path):
+    """Falsification: a law in rref.json but not in report.md trips the gate."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    law = next(iter(json.loads((laws_out / "rref.json").read_text())["laws"]))
+    report = (tmp_path / "report.md").read_text()
+    (tmp_path / "report.md").write_text(report.replace(f"| {law} |", "| dropped |"))
+    r = run("selfcheck.py", "--out", str(tmp_path))
+    assert r.returncode != 0
+    assert law in r.stdout

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Stage 4 of the quadfix tree-analysis pipeline.
 
-Render <out>/report.md from features.json + analysis.json. Every table and
+Render <out>/report.md from features.json + analysis.json (+ rref.json for the
+grammar laws, when the rref stage ran). Every table and
 every number is computed by the pipeline stages; nothing is hardcoded, so the
 report always matches the corpus it was generated from.
 
@@ -24,6 +25,9 @@ A = ap.parse_args()
 OUT = Path(A.out)
 FEAT = json.loads((OUT / "features.json").read_text())
 AN = json.loads((OUT / "analysis.json").read_text())
+RRPATH = OUT / "rref.json"
+RR = json.loads(RRPATH.read_text()) if RRPATH.exists() else None
+SHOW_VIOLATORS = 5  # violating impls named per broken law
 
 meta = FEAT["meta"]
 C = AN["corpus"]
@@ -402,8 +406,38 @@ if M["unmeasured_linear"]:
     )
     w("")
 
+# ---- grammar laws (rref.json) ---------------------------------------------------------
+w("## 10. Grammar laws (extractor self-check)")
+w("")
+if RR is None:
+    w("`rref.json` missing: grammar laws not checked (run `rref.py` before `report.py`).")
+    w("")
+else:
+    laws = RR["laws"]
+    broken = [name for name, law in laws.items() if law["violations"]]
+    w(
+        "Identities the Python grammar forces on every impl, checked exactly on the "
+        "transition and depth cubes (`rref.py`). A violation means a broken extractor, "
+        "not an unusual impl."
+    )
+    w("")
+    if broken:
+        w(f"**{len(broken)} of {len(laws)} laws broken.**")
+    else:
+        w(f"All {len(laws)} laws hold on {RR['n_impls']} impls.")
+    w("")
+    w("| law | impls checked | impls it applies to | violations |")
+    w("|---|---:|---:|---|")
+    for name, law in laws.items():
+        bad = law["violations"]
+        shown = ", ".join(f"`{v}`" for v in bad[:SHOW_VIOLATORS])
+        w(
+            f"| {name} | {law['checked']} | {law['support']} | {f'{len(bad)}: {shown}' if bad else 0} |"
+        )
+    w("")
+
 # ---- method/limits --------------------------------------------------------------------
-w("## 10. Scope and limitations")
+w("## 11. Scope and limitations")
 w("")
 w(
     "Ground-truth labels come from quadfix's *static* AIR bound and the library's own decoy "

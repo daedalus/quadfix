@@ -129,6 +129,7 @@ for sec in [
     "## 8.",
     "## 9.",
     "## 10.",
+    "## 11.",
 ]:
     if sec.replace("## 5.", "## 5.") == "## 5." and not AN["family"]["n_specs"]:
         continue  # family section is conditional
@@ -153,6 +154,7 @@ if rrpath.exists():
         )
         check(law["support"] > 0, f"rref.json: law '{name}' counts nothing in any impl")
         check(not law["violations"], f"rref.json: law '{name}' broken by {law['violations'][:5]}")
+        check(f"| {name} |" in R, f"report.md: law '{name}' missing from §10")
     for enc, e in RR["encodings"].items():
         check(e["features"]["unverified"] == 0, f"rref.json: {enc} has unverified relations")
     laws_line = f"grammar laws: {len(laws)} hold on {RR['n_impls']} impls"
