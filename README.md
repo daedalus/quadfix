@@ -241,6 +241,12 @@ For `sort_by_key(rows, k)` the guard checks only the key column: 11 or more
 plain dicts that all hold a `str` key `k`, its values NaN-free numbers or all
 `str` (`_quadfix_<name>_keyed_column`); other fields may hold anything. A dict
 subclass, a row without `k`, a non-`str` key or fewer rows keep your body.
+A scalar the specification never checks below some value of 0 or more (`window`'s
+k >= 1, a count's n >= 0) is also guarded by that value: `width.__class__ in
+(int, bool) and width >= 1`. Below it your body runs, since what it does there
+(raise on `max([])`, sum negative slices) was never compared; a rewrite that
+otherwise replaces the whole body goes in behind this guard alone
+(`floor-guarded`). Scalars checked at negative values (a search target) get no floor.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over
 (`while a != b` never ends on NaN) shows no difference; it is not counted, and
@@ -983,7 +989,8 @@ Established for each accepted replacement:
   cases (flat int lists, lists of int rows, deeper int list trees, lists of ints
   and strings and/or floats, lists of int tuples, int tuple trees, `bytes`, scalar ints) mapped to
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
-  sends every other item to your original body.
+  sends every other item to your original body; a scalar below its smallest
+  checked value (when that is 0 or more) always runs your original body.
 
 With `--prove`, additionally:
 

@@ -56,6 +56,7 @@ from .specs import (
     ItemOrder,
     Nodes,
     Widening,
+    scalar_floors,
     shapes,
     widened_cases,
     widened_shapes,
@@ -964,6 +965,9 @@ def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> 
 
 
 INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original body
+FLOOR_GUARD_NOTE = (
+    "floor-guarded"  # origin suffix: scalars below the verified floor run the original
+)
 GUARD_ITEM = "_v"  # loop name inside the generated guard
 GUARD_ROW = "_r"  # row name inside a nested-list guard
 INT_ITEMS = f"all({GUARD_ITEM}.__class__ in (int, bool) for {GUARD_ITEM} in {{}})"
@@ -1188,6 +1192,7 @@ def _int_guard(
     chain_check: str | None = None,
     key_of: dict[str, str] | None = None,
     keyed_check: str | None = None,
+    floors: dict[str, int] | None = None,
 ) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
@@ -1196,7 +1201,9 @@ def _int_guard(
     which calls `ordered_check` (an ordered_tuples_source function) and
     `chain_check` (a frozenset_chain_source function). A KEYED_ROWS parameter
     names its key argument in `key_of`; ItemOrder.TOTAL checks its key column
-    with `keyed_check` (a keyed_column_source function)."""
+    with `keyed_check` (a keyed_column_source function). A SCALAR parameter in
+    `floors` must also reach its floor, after the type check:
+    `k.__class__ in (int, bool) and k >= 1`."""
     # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
     # subset of the fixed ArgShape enum: linear in the parameters.
     templates = dict(SHAPE_GUARDS)
@@ -1204,6 +1211,7 @@ def _int_guard(
         templates[ArgShape.FLAT] = TOTAL_ORDER_GUARD
         templates[ArgShape.KEYED_ROWS] = KEYED_ROWS_TOTAL_GUARD
     key_of = key_of or {}
+    floors = floors or {}
 
     parts = []
     for p, shapes_ in params:
@@ -1222,6 +1230,11 @@ def _int_guard(
             )
             for shape in ordered
         ]
+        if p in floors:
+            alts = [
+                f"{alt} and {p} >= {floors[p]}" if shape is ArgShape.SCALAR else alt
+                for shape, alt in zip(ordered, alts, strict=True)
+            ]
         parts.append(alts[0] if len(alts) == 1 else "(" + " or ".join(alts) + ")")
     return " and ".join(parts)
 
@@ -1243,6 +1256,17 @@ def _first_statement(fn_node):
     return stmts[int(doc)]
 
 
+def _guarded_params(spec, args: list[str], positions: dict, items: ItemOrder):
+    """(parameter, shapes) pairs to guard and each floored scalar's floor, e.g.
+    ([("width", {SCALAR})], {"width": 1}) for window under ItemOrder.ANY: items
+    need no check there, only the floored scalars are guarded."""
+    floors = {args[i]: f for i, f in scalar_floors(spec).items() if i < len(args)}
+    guarded = [(args[i], positions[i]) for i in sorted(positions) if i < len(args)]
+    if items is ItemOrder.ANY:
+        guarded = [(p, {ArgShape.SCALAR}) for p, _shapes in guarded if p in floors]
+    return guarded, floors
+
+
 def guarded_edits(
     src: str,
     t,
@@ -1260,7 +1284,7 @@ def guarded_edits(
     params = param_names(t.node)
     args = params[: len(param_names(ts_function(ts_parse(rep_src))))]
     positions = widened_shapes(SPECS[spec_name])
-    guarded = [(args[i], positions[i]) for i in sorted(positions) if i < len(args)]
+    guarded, floors = _guarded_params(SPECS[spec_name], args, positions, items)
     if not guarded:
         raise ValueError("no list argument to guard")
 
@@ -1282,10 +1306,11 @@ def guarded_edits(
         chain_check=chain,
         key_of=key_of,
         keyed_check=keyed,
+        floors=floors,
     )
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
-    origin = f"{origin}, {INT_GUARD_NOTE}"
+    origin = f"{origin}, {FLOOR_GUARD_NOTE if items is ItemOrder.ANY else INT_GUARD_NOTE}"
 
     # the tree checker goes with the helper, only when a guard calls it
     helpers = helper_source(rep_src, name) + "\n\n"
@@ -1309,6 +1334,13 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     """Splice the replacement in; if it differs from the original on wider
     items, guard it to int items instead (the original body keeps the rest)."""
     cex, kind, _checked = widened_difference(fn, rep_fn, SPECS[spec_name], opts.budget)
+    # a scalar the spec never verified below its floor (window's k >= 1) keeps the
+    # original body there: the rewrite goes behind a floor-only guard
+    n_args = len(param_names(ts_function(ts_parse(rep_src))))
+    floored = any(i < n_args for i in scalar_floors(SPECS[spec_name]))
+    if cex is None and floored:
+        edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, ItemOrder.ANY))
+        return
     if cex is None:
         new_text = splice_function(src, t.node, rep_src)
         edits.append(
