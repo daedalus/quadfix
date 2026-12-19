@@ -45,8 +45,9 @@ def test_guarded_specs_keep_the_library_replacement():
 
 
 # an exact-type check in any spelling: `x.__class__ in (int, bool)`,
-# `n.__class__ is not int`, `s.__class__ is not str`, `m.__class__ not in ints`
-EXACT_TYPE_GUARD = re.compile(r"\.__class__\s+(?:is not|is|not in|in)\b")
+# `n.__class__ is not int`, `m.__class__ not in ints`, `type(n) is not int`,
+# `type(x) in (int, bool)`; not isinstance, which admits subclasses
+EXACT_TYPE_GUARD = re.compile(r"(?:\.__class__|\btype\([^()]*\))\s+(?:is not|is|not in|in)\b")
 
 
 def test_exact_type_guard_matches_every_spelling():
@@ -56,10 +57,13 @@ def test_exact_type_guard_matches_every_spelling():
         "n.__class__ is not int",
         "s.__class__ is str",
         "m.__class__ not in ints",
+        "type(n) is not int",
+        "type(x) in (int, bool)",
     ):
         assert EXACT_TYPE_GUARD.search(src), src
     assert not EXACT_TYPE_GUARD.search("isinstance(x, int)")
     assert not EXACT_TYPE_GUARD.search("x.__class__.__name__")
+    assert not EXACT_TYPE_GUARD.search("type(x)(0)")
 
 
 def test_guarded_flag_matches_the_guarded_library_impls():

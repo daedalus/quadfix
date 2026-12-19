@@ -6699,6 +6699,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(random_matrix(math.isqrt(n), rng), random_matrix(math.isqrt(n), rng))],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "max_subarray_ninf": Spec(
         "max_subarray_ninf",
@@ -6920,6 +6921,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 300), rng.randint(1, 300)) for _ in range(200)],
         lambda n, rng: [(n, 1), (n, n - 1)],  # subtraction takes n steps
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "mult": Spec(
         "mult",
@@ -6930,6 +6932,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-50, 50), rng.randint(0, 60)) for _ in range(200)],
         lambda n, rng: [(3, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "powmod": Spec(
         "powmod",
@@ -6942,6 +6945,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(3, n, 1000003)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "sub_mod": Spec(
         "sub_mod",
@@ -6952,6 +6956,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 40), rng.randint(0, 400)) for _ in range(200)],
         lambda n, rng: [(1, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "sub_divmod": Spec(
         "sub_divmod",
@@ -6962,6 +6967,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 40), rng.randint(0, 400)) for _ in range(200)],
         lambda n, rng: [(1, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "legendre": Spec(
         "legendre",
@@ -6972,6 +6978,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-500, 500), rng.randint(1, 400)) for _ in range(200)],
         lambda n, rng: [legendre_worst(n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "prime_factors": Spec(
         "prime_factors",
@@ -6982,6 +6989,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(2, 3000),) for _ in range(150)],
         lambda n, rng: [(max(n, 2),)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "pow10": Spec(
         "pow10",
@@ -6992,6 +7000,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 10**12), rng.randint(-2, 40)) for _ in range(200)],
         lambda n, rng: [(7, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "tchoukaillon": Spec(
         "tchoukaillon",
@@ -7042,6 +7051,7 @@ SPECS: dict[str, Spec] = {
             (a, b, base) for a in shapes(n, rng) for b in shapes(n, rng) for base in [10]
         ],
         ProofDomain(with_int=True, with_funcs=True),
+        guarded=True,
     ),
     "trapping_rain_water": Spec(
         "trapping_rain_water",
@@ -7444,6 +7454,7 @@ SPECS: dict[str, Spec] = {
         ],
         lambda n, rng: [(3, n, 1000003)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "daily_temperatures": Spec(
         "daily_temperatures",
@@ -7893,6 +7904,7 @@ SPECS: dict[str, Spec] = {
         discrete_log_cases,
         discrete_log_worst,
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "remove_all": Spec(
         "remove_all",
@@ -8057,6 +8069,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 3000),) for _ in range(200)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "figurate_intersection": Spec(
         "figurate_intersection",
@@ -8069,6 +8082,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n * FIGURATE_SCALE,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "streak_count": Spec(
         "streak_count",
@@ -8080,6 +8094,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 8), rng.randint(0, 3000)) for _ in range(100)],
         lambda n, rng: [(2, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "eulercoin_sum": Spec(
         "eulercoin_sum",
@@ -8097,6 +8112,7 @@ SPECS: dict[str, Spec] = {
         # inc = m - 1 makes every term a coin: m - 1, m - 2, ..., 1
         lambda n, rng: [(n - 1, n)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "prime_pair_connection": Spec(
         "prime_pair_connection",
@@ -8109,6 +8125,7 @@ SPECS: dict[str, Spec] = {
         # p2 = 10j + 9 and p1 = 1: x = p2 - j - 1, about 0.9 p2 steps
         lambda n, rng: [(1, 10 * (n // 10) + 9)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "totient": Spec(
         "totient",
@@ -8120,6 +8137,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "binom_prime_factor_sum": Spec(
         "binom_prime_factor_sum",
@@ -8133,6 +8151,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, n // 2)],
         ProofDomain(nested=True),
         timed=True,
+        guarded=True,
     ),
     "totient_chain_lengths": Spec(
         "totient_chain_lengths",
@@ -8144,6 +8163,7 @@ SPECS: dict[str, Spec] = {
         # the walk costs about L^2 / 2 gcd lines per call: a quarter of the size keeps it measurable
         lambda n, rng: [(n // 4,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "reciprocal_pair_count": Spec(
         "reciprocal_pair_count",
@@ -8155,6 +8175,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(1, 5000),) for _ in range(150)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "divisor_power_summatory": Spec(
         "divisor_power_summatory",
@@ -8166,6 +8187,7 @@ SPECS: dict[str, Spec] = {
         divisor_power_cases,
         lambda n, rng: [(n, 2, 10**9 + 7)],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "floor_div_sum": Spec(
         "floor_div_sum",
@@ -8176,6 +8198,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(60)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "block_fill_count": Spec(
         "block_fill_count",
@@ -8189,6 +8212,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
+        guarded=True,
     ),
     "aliquot_sums_upto": Spec(
         "aliquot_sums_upto",
@@ -8199,6 +8223,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "divisor_counts_upto": Spec(
         "divisor_counts_upto",
@@ -8209,6 +8234,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "divisor_square_sums_upto": Spec(
         "divisor_square_sums_upto",
@@ -8219,6 +8245,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "totients_upto": Spec(
         "totients_upto",
@@ -8229,6 +8256,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "mobius_upto": Spec(
         "mobius_upto",
@@ -8240,6 +8268,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "smallest_factor_upto": Spec(
         "smallest_factor_upto",
@@ -8250,6 +8279,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "radicals_upto": Spec(
         "radicals_upto",
@@ -8260,6 +8290,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 200),) for _ in range(30)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "first_n_primes": Spec(
         "first_n_primes",
@@ -8272,6 +8303,7 @@ SPECS: dict[str, Spec] = {
         # the trip count of `while len(primes) < n` depends on the primes found: symbolic
         # execution on an int n never bounds it, so --prove reports unsupported up front
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "smallest_prime_factor_sum": Spec(
         "smallest_prime_factor_sum",
@@ -8282,6 +8314,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 600),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "squarefree_count": Spec(
         "squarefree_count",
@@ -8293,6 +8326,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 1500),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "semiprime_count": Spec(
         "semiprime_count",
@@ -8304,6 +8338,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 800),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "smooth_count": Spec(
         "smooth_count",
@@ -8318,6 +8353,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(n, n // 4)],
         # two integer arguments: integer lists cannot reach them, --prove reports unsupported
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "cube_full_divisor_count": Spec(
         "cube_full_divisor_count",
@@ -8330,6 +8366,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 300),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "eight_divisor_count": Spec(
         "eight_divisor_count",
@@ -8341,6 +8378,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "gcd_pair_sum": Spec(
         "gcd_pair_sum",
@@ -8352,6 +8390,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "coprime_pair_count": Spec(
         "coprime_pair_count",
@@ -8363,6 +8402,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 350),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "range_lcm_sum": Spec(
         "range_lcm_sum",
@@ -8375,6 +8415,7 @@ SPECS: dict[str, Spec] = {
         # half-size N: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "sum_two_squares": Spec(
         "sum_two_squares",
@@ -8386,6 +8427,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 20000),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "right_triangle_count": Spec(
         "right_triangle_count",
@@ -8398,6 +8440,7 @@ SPECS: dict[str, Spec] = {
         # half-size p: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "max_window_product": Spec(
         "max_window_product",
@@ -8412,6 +8455,7 @@ SPECS: dict[str, Spec] = {
         # nonzero digits, half-length windows: the rescan multiplies n / 2 items per window
         lambda n, rng: [([rng.randint(1, 9) for _ in range(n)], max(1, n // 2))],
         ProofDomain(with_k=True),
+        guarded=True,
     ),
     "power_of_two_with_prefix": Spec(
         "power_of_two_with_prefix",
@@ -8432,6 +8476,7 @@ SPECS: dict[str, Spec] = {
         ProofDomain(nested=True),
         # str(2^j) costs O(j) inside a C builtin: the line count misses it
         timed=True,
+        guarded=True,
     ),
     "tree_eval": Spec(
         "tree_eval",
@@ -8545,6 +8590,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(3, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "triple_with_sum": Spec(
         "triple_with_sum",
@@ -8557,6 +8603,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-20, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "abundant_sum_free": Spec(
         "abundant_sum_free",
@@ -8569,6 +8616,7 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-10, 70),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "balanced_mobius_ranges": Spec(
         "balanced_mobius_ranges",
@@ -8582,6 +8630,7 @@ SPECS: dict[str, Spec] = {
         # half-size n: the cubic reference stays inside the line budget at the measured sizes
         lambda n, rng: [(n // 2,)],
         ProofDomain(with_int=True),
+        guarded=True,
     ),
     "longest_prime_run_sum": Spec(
         "longest_prime_run_sum",
@@ -8598,6 +8647,7 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([1] * n, n // 64)],
         ProofDomain(with_target=True),
         timed=True,
+        guarded=True,
     ),
     "mtf": Spec(
         "mtf",
