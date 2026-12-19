@@ -52,6 +52,7 @@ class ProofDomain:
 class ItemOrder(Enum):
     EXACT_INT = "exact int"  # the guard admits exact int/bool items only
     TOTAL = "total order"  # also NaN-free floats beside ints, or str alone: `<` is total
+    ANY = "any"  # every item: the rewrite agreed on widened items; only scalar floors are guarded
 
 
 class Spec:
@@ -348,6 +349,24 @@ def widened_shapes(spec) -> dict[int, set[ArgShape]]:
             if shape is not None:
                 out.setdefault(i, set()).add(shape)
     return out
+
+
+def scalar_floors(spec) -> dict[int, int]:
+    """Argument position -> the smallest value the spec's cases verify there, for
+    SCALAR arguments never verified below zero (sizes, counts): window verifies
+    k >= 1 only, so {1: 1}. Below the floor a user's original may do anything
+    (max() of an empty slice raises, a negative slice sums), so the guard runs
+    the original body there. Scalars verified below zero get no floor."""
+    ex, rd = spec.cases()
+    every = [args for args, _ in ex] + [args for args, _ in rd]
+    floors = {}
+    for i, shapes_ in widened_shapes(spec).items():
+        if ArgShape.SCALAR not in shapes_:
+            continue
+        low = min(args[i] for args in every if i < len(args) and type(args[i]) is int)
+        if low >= 0:
+            floors[i] = low
+    return floors
 
 
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
