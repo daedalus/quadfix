@@ -174,13 +174,17 @@ def test_replacement_is_faster_on_a_large_input():
 
 
 ROWS_MARGIN = 1.15  # the triangle-only rows measured 1.3-1.5x at n = 600; the padded form 1.0-1.2x
+# min of 3 (~12 ms each) failed on CI 3.11 at 1.08x and 0.88x; locally 0.62-0.65x on 3.11-3.13
+ROWS_REPEATS = 15
 
 
 def test_regression_rows_skip_the_zero_triangle():
     # CI 3.11/3.12/3.14 timed pascal_rows slower than the cell loop at n = 600:
     # it added across the zero padding, 0 + 0 over the zero triangle included
     args = (600,)
-    _, _, t_slow, t_fast = race(lambda: call(SLOW, args), lambda: call(FAST, args))
+    _, _, t_slow, t_fast = race(
+        lambda: call(SLOW, args), lambda: call(FAST, args), repeats=ROWS_REPEATS
+    )
     assert t_fast * ROWS_MARGIN < t_slow
 
 
