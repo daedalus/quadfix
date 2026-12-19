@@ -20933,3 +20933,116 @@ def collatz_lasttie_decoy(ub):
             best, best_terms = s, terms
     return best
 '''
+
+# ---- square digit chains ---------------------------------------------------
+# One chain per start (Euler 92 as written): O(limit) chains of a few steps.
+[[impl]]
+name = "sdc_scan"
+spec = "square_digit_chain_count"
+decoy = false
+src = '''
+def sdc_scan(limit):
+    count = 0
+    for n in range(1, limit):
+        x = n
+        while x != 1 and x != 89:
+            x = sum(int(c) ** 2 for c in str(x))
+        if x == 89:
+            count += 1
+    return count
+'''
+
+# Where n's chain ends depends only on its digit-square sum, at most 81 per
+# digit: a digit DP counts the numbers below limit per sum (tight prefix of
+# limit's digits, then free digits), and each sum's chain runs once.
+# O(digits^2 * 810) instead of O(limit) chains. Exact ints of 40 or more only:
+# the scan is faster below (measured), and anything else keeps it.
+[[impl]]
+name = "sdc_digit_dp"
+spec = "square_digit_chain_count"
+decoy = false
+src = '''
+def sdc_digit_dp(limit):
+    if type(limit) is not int or limit < 40:
+        count = 0
+        for n in range(1, limit):
+            x = n
+            while x != 1 and x != 89:
+                x = sum(int(c) ** 2 for c in str(x))
+            if x == 89:
+                count += 1
+        return count
+
+    # free[k][s]: how many strings of k digits have square sum s
+    digits = [int(c) for c in str(limit)]
+    width = len(digits)
+    free = [[1]]
+    for _ in range(width):
+        prev = free[-1]
+        cur = [0] * (len(prev) + 81)
+        for s, c in enumerate(prev):
+            if c:
+                for d in range(10):
+                    cur[s + d * d] += c
+        free.append(cur)
+
+    # numbers below limit: limit's first i digits, a smaller digit, then free digits
+    counts = [0] * (81 * width + 1)
+    prefix = 0
+    for i, top in enumerate(digits):
+        tail = free[width - i - 1]
+        for d in range(top):
+            base = prefix + d * d
+            for s, c in enumerate(tail):
+                if c:
+                    counts[base + s] += c
+        prefix += top * top
+
+    # n = 0 is the one number with sum 0; every other sum's chain runs once
+    total = 0
+    for s in range(1, len(counts)):
+        if counts[s]:
+            x = s
+            while x != 1 and x != 89:
+                x = sum(int(c) ** 2 for c in str(x))
+            if x == 89:
+                total += counts[s]
+    return total
+'''
+
+# Stops at the first repeated value and tests that one, as Euler 74's loop
+# does (3 gives 0, not 1: 2's chain repeats at 4, inside 89's cycle).
+[[impl]]
+name = "sdc_firstrepeat_decoy"
+spec = "square_digit_chain_count"
+decoy = true
+src = '''
+def sdc_firstrepeat_decoy(limit):
+    count = 0
+    for n in range(1, limit):
+        seen = set()
+        x = n
+        while x not in seen:
+            seen.add(x)
+            x = sum(int(c) ** 2 for c in str(x))
+        if x == 89:
+            count += 1
+    return count
+'''
+
+# Counts up to limit itself (3 gives 2, not 1: 3 reaches 89).
+[[impl]]
+name = "sdc_inclusive_decoy"
+spec = "square_digit_chain_count"
+decoy = true
+src = '''
+def sdc_inclusive_decoy(limit):
+    count = 0
+    for n in range(1, limit + 1):
+        x = n
+        while x != 1 and x != 89:
+            x = sum(int(c) ** 2 for c in str(x))
+        if x == 89:
+            count += 1
+    return count
+'''

@@ -5697,6 +5697,21 @@ def oracle_collatz_longest(ub):
     return best
 
 
+def oracle_square_digit_chain_count(limit):
+    # how many starts 1 <= n < limit reach 89 by repeatedly summing the squares
+    # of their digits (every chain ends at 1 or in 89's cycle); (10,) gives 7:
+    # all of 2..9 but 7, which reaches 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    count = 0
+    for n in range(1, limit):
+        x = n
+        while x not in (1, 89):
+            x = sum(int(c) ** 2 for c in str(x))
+        count += x == 89
+    return count
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9759,5 +9774,16 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(100)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "square_digit_chain_count": Spec(
+        "square_digit_chain_count",
+        1,
+        "how many starts below limit reach 89 by repeatedly summing the squares of their digits",
+        oracle_square_digit_chain_count,
+        lambda: ((limit,) for limit in range(-2, 200)),
+        lambda rng: [(rng.randint(0, 2000),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the DP reads str(limit)'s digits: exact ints only
     ),
 }

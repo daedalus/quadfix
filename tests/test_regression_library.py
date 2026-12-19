@@ -496,6 +496,7 @@ HAND = [
     ("permutation_parity", ([1, 2, 0],), 1),  # 3-cycle: two inversions
     ("triangle_max_path", ([[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]],), 23),  # Euler 18 example
     ("collatz_longest", (10,), 9),  # Euler 14 example: 20 terms
+    ("square_digit_chain_count", (10,), 7),  # 2..9 but 7
 ]
 
 

@@ -1608,3 +1608,13 @@ def test_collatz_longest_proof_reports_unsupported_not_vacuous():
     for other in ("collatz_table", "collatz_cap_decoy", "collatz_lasttie_decoy"):
         p = acl.prove_equivalent(lib("collatz_scan"), lib(other), domain, 4)
         assert p.status == "unsupported", other
+
+
+def test_square_digit_chain_count_proof_reports_unsupported_not_vacuous():
+    # each chain is an unbounded while loop over str(): the bounded prover cannot
+    # unroll it, so the replacement and the decoys report unsupported, never proved
+    domain = acl.SPECS["square_digit_chain_count"].proof_domain
+    assert domain.with_int
+    for other in ("sdc_digit_dp", "sdc_firstrepeat_decoy", "sdc_inclusive_decoy"):
+        p = acl.prove_equivalent(lib("sdc_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other

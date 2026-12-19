@@ -668,6 +668,7 @@ report gives the largest length that was fully proved.
 | `permutation_parity` | sign of a permutation of 0..n-1: +1 for an even number of inversions, −1 for odd | cycle walk, sign (−1)^(n − cycles), exact int/bool items forming a permutation, 12 or more (library); O(n) instead of O(n²) |
 | `triangle_max_path` | the largest top-to-bottom path sum of a triangle (row i has i + 1 entries), each step to column j or j + 1; 0 when empty (Euler 18) | bottom-up row fold, `best[j] = row[j] + max(best[j], best[j + 1])` (library); O(cells) instead of O(2^rows) |
 | `collatz_longest` | the start below `ub` with the longest Collatz chain, the smallest on a tie; 0 when `ub <= 1` (Euler 14) | a table of chain lengths: walk each start only until it drops below itself (library); O(ub) instead of O(ub log ub), a log factor, decisive at the ranking sizes |
+| `square_digit_chain_count` | how many starts below `limit` reach 89 by repeatedly summing the squares of their digits (Euler 92) | digit DP: count the numbers below `limit` per digit-square sum (at most 81 per digit), then run each sum's chain once; exact ints, 40 or more (library); O(digits² · 810) instead of O(limit) chains |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -913,6 +914,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `permutation_parity`: sign of the cycle count instead of n − cycles (`[0]` gives −1); adjacent descents only (`[1, 2, 0]` gives −1).
 - `triangle_max_path`: the larger child each step (`[[0], [0, 1], [5, 0, 0]]` gives 1, not 5); each row's maximum, adjacency ignored (the same triangle gives 6).
 - `collatz_longest`: a value at or above `ub` ends the walk (4 gives 2, not 3); ties keep the later start (20 gives 19, not 18).
+- `square_digit_chain_count`: stops at the first repeated value and tests it, as Euler 74's loop does (3 gives 0, not 1: 2's chain repeats at 4); counts `limit` itself (3 gives 2).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
