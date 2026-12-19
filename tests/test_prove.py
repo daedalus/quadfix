@@ -1589,3 +1589,13 @@ def test_permutation_parity_proof_is_not_vacuous():
         ).status
         != "proved"
     )
+
+
+def test_banded_proof_reports_unsupported_not_vacuous():
+    # a list of rows: integer lists cannot reach it, an honest unsupported
+    domain = acl.SPECS["banded_solve"].proof_domain
+    assert domain.nested
+    for other in ("band_elimination", "band_lower_width_decoy"):
+        assert (
+            acl.prove_equivalent(lib("band_dense"), lib(other), domain, 4).status == "unsupported"
+        )

@@ -5637,6 +5637,88 @@ def oracle_permutation_parity(perm):
     return -1 if negative % 2 else 1
 
 
+BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
+BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
+
+
+def oracle_banded_solve(a, d):
+    # x of A x = d as dense Gaussian elimination without pivoting computes it in
+    # floats: the float result depends on the operation order, so the order is
+    # part of the definition; a banded A leaves most steps eliminating zeros:
+    # ([[2, 1], [1, 2]], [3, 3]) gives [1.0, 1.0]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(a)
+    m = [list(row) for row in a]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, n):
+            f = m[k][i] / m[i][i]
+            for j in range(i, n):
+                m[k][j] -= f * m[i][j]
+            r[k] -= f * r[i]
+    x: list[float] = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, n):
+            s -= m[i][j] * x[j]
+        x[i] = s / m[i][i]
+    return x
+
+
+def band_matrix(n, lo, hi, side, diag, rng):
+    """An n x n matrix with lo bands below and hi above the diagonal."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    a = [[rng.choice(side) if -lo <= j - i <= hi else 0 for j in range(n)] for i in range(n)]
+    for i in range(n):
+        a[i][i] = rng.choice(diag)
+    return a
+
+
+def banded_solve_exhaustive():
+    # every system up to 2 x 2 the oracle solves (no zero pivot)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [([], [])]
+    cases += [([[a]], [b]) for a in (-1, 2, 3) for b in (-1, 0, 2)]
+    rhs = list(itertools.product((-1, 0, 2), repeat=2))
+    for a in square_matrices((-1, 0, 1, 2), 2):
+        if a[0][0] and a[1][1] - a[1][0] / a[0][0] * a[0][1]:
+            cases += [(a, list(b)) for b in rhs]
+    return cases
+
+
+def banded_solve_cases(rng: random.Random) -> list[tuple]:
+    # diagonally dominant float band systems (off-diagonal cells within 1, at most
+    # 6 a row, below |diagonal| >= 7) up to 6 x 6, and some from the band path's
+    # cutoff: values such as 0.1 are inexact in binary, so a reordered rewrite
+    # rounds differently
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    side = (-1, 0, 1, 0.1, 0.3, -0.7)
+    diag = (7, 8, 9.5, -7.3)
+    cases = []
+    for k in range(150):
+        n = rng.randint(*BAND_PATH_ROWS) if k % 5 == 0 else rng.randint(0, 6)
+        lo, hi = rng.randint(0, 3), rng.randint(0, 3)
+        a = band_matrix(n, lo, hi, side, diag, rng)
+        cases.append((a, [rng.choice((*side, 2.5, 1000)) for _ in range(n)]))
+    return cases
+
+
+def banded_solve_worst(n: int, rng: random.Random) -> list[tuple]:
+    # n cells of the dense matrix: dimension sqrt(n), a few bands, diagonally dominant
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    m = math.isqrt(n)
+    w = BAND_WORST_WIDTH
+    a = [[rng.uniform(-1, 1) if abs(j - i) <= w else 0 for j in range(m)] for i in range(m)]
+    for i in range(m):
+        a[i][i] = rng.uniform(2 * w + 1, 2 * w + 2)
+    return [(a, [rng.uniform(-1, 1) for _ in range(m)])]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9678,6 +9760,18 @@ SPECS: dict[str, Spec] = {
         # every pair is read by the inversion scan, whatever the order
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
+        guarded=True,
+    ),
+    "banded_solve": Spec(
+        "banded_solve",
+        2,
+        "x of A x = d as dense float Gaussian elimination without pivoting (A often banded)",
+        oracle_banded_solve,
+        banded_solve_exhaustive,
+        banded_solve_cases,
+        banded_solve_worst,
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
         guarded=True,
     ),
 }
