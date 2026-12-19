@@ -1654,3 +1654,36 @@ def test_regression_arity_mismatch_is_unsupported(domain):
         p = acl.prove_equivalent(f, g, domain, 3)
         assert p.status == "unsupported", (domain, f.__code__.co_argcount)
         assert "argument" in p.reason
+
+
+FRACTION_SUM = (
+    "def f(xs):\n    from fractions import Fraction\n    return [int(Fraction(x)) for x in xs]\n"
+)
+
+
+def test_regression_symbolic_only_raise_is_unsupported():
+    # Fraction(symbolic int) raised TypeError on both sides: equal, so a pair that
+    # differs on every list of length 2 was "EQUIVALENT"; concretely neither raises
+    f = acl.load(FRACTION_SUM, "a")
+    g = acl.load(FRACTION_SUM.replace("for x in xs]", "for x in xs] + [0] * (len(xs) == 2)"), "b")
+    assert f([0, 0]) != g([0, 0])  # control: they do differ
+    p = acl.prove_equivalent(f, g, acl.ProofDomain(), 3)
+    assert p.status == "unsupported", p.summary()
+    assert "symbolic" in p.reason
+
+
+def test_regression_counterexample_outputs_differ():
+    # one side raised only under symbolic execution: [0] was reported as a
+    # counterexample although both return [0] on it
+    f = acl.load(FRACTION_SUM, "a")
+    g = acl.load("def g(xs):\n    return list(xs)\n", "b")
+    p = acl.prove_equivalent(f, g, acl.ProofDomain(), 3)
+    assert p.status != "counterexample" or not acl.same_behaviour(*p.outputs), p.summary()
+    assert p.status != "proved"
+
+
+def test_real_raise_on_both_sides_still_proves():
+    # control: a raise that Python makes concretely (IndexError on []) stays behaviour
+    f = acl.load("def f(xs):\n    return xs[0]\n", "a")
+    g = acl.load("def g(xs):\n    return xs[:1][0]\n", "b")
+    assert acl.prove_equivalent(f, g, acl.ProofDomain(), 3).status == "proved"

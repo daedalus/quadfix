@@ -1041,6 +1041,9 @@ Not established:
   `**`, `&`, `|`, `^`, `~`, hashing into a set/dict, indexing with a value,
   `str()`, float arithmetic, `1 << n` with a symbolic `n`) stops the proof as
   `unsupported` instead of guessing.
+  A raise seen symbolically is re-run on a concrete input of its path: one
+  Python does not make there (`Fraction(x)`, `x.bit_length()`) is `unsupported`
+  too, never an equal behaviour; so is a difference absent on the concrete input.
 
 ## Formal models
 
