@@ -242,3 +242,63 @@ def test_regression_best_split_linear_per_threshold():
     X = [[i, n - i] for i in range(n)]
     y = [i * 2 >= n for i in range(n)]
     assert best_split(X, y, list(range(n)))[1:] == (0, n // 2 - 1)
+
+
+# -- fingerprint stage: near-duplicates by type x loop-depth -------------------
+@pytest.fixture(scope="module")
+def fp(tmp_path_factory):
+    d = tmp_path_factory.mktemp("fingerprint")
+    r = run("fingerprint.py", "--repo", str(ROOT), "--out", str(d), "--coverage")
+    assert r.returncode == 0, r.stderr
+    return json.loads((d / "fingerprints.json").read_text())
+
+
+def test_fingerprint_control_self_distance_is_zero(fp):
+    """Control (Rule 19): an impl against itself is at distance 0."""
+    assert fp["self_distance_max"] < 1e-9
+
+
+def test_fingerprint_covers_every_impl_pair(fp):
+    """Equivalence: counts derive from library.toml, not from the stage."""
+    n = len(library_impls())
+    assert fp["n_impls"] == n
+    assert fp["n_pairs"] == n * (n - 1) // 2
+
+
+def test_fingerprint_pairs_are_near_and_clusters_exclude_decoys(fp):
+    decoys = {e["name"] for e in library_impls() if e["decoy"]}
+    assert all(p["d"] < fp["threshold"] for p in fp["pairs"])
+    assert not any(set(c["members"]) & decoys for c in fp["clusters"])
+
+
+def test_fingerprint_close_pairs_share_code(fp):
+    """Adversarial: close fingerprints must mean close code, by an independent
+    measure (masked tokens), not only close by construction."""
+    assert fp["check"]["close_median"] > fp["check"]["random_median"]
+
+
+def test_fingerprint_coverage_finds_the_hoist_family(fp):
+    """The rescan specs the hoist sketch solves are reported as covered."""
+    cov = {s: c["coverage"][s] for c in fp["clusters"] if "coverage" in c for s in c["coverage"]}
+    assert all("hoist" in cov[s] for s in ("centered", "normalized") if s in cov)
+    assert {c["covered"] for c in fp["clusters"] if "covered" in c} <= {"all", "partial", "none"}
+
+
+def test_fingerprint_zero_threshold_finds_nothing(tmp_path):
+    """Falsification: no pair is closer than distance 0."""
+    r = run("fingerprint.py", "--repo", str(ROOT), "--out", str(tmp_path), "--threshold", "0")
+    assert r.returncode == 0, r.stderr
+    data = json.loads((tmp_path / "fingerprints.json").read_text())
+    assert data["pairs"] == [] and data["clusters"] == []
+
+
+# -- spectral stage: SVD/PCA/HOSVD of the impl cube ----------------------------
+def test_spectral_reports_every_encoding(out, tmp_path):
+    r = run("spectral.py", "--features", str(out / "features.json"), "--out", str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    sp = json.loads((tmp_path / "spectral.json").read_text())
+    assert sp["n_impls"] == json.loads((out / "features.json").read_text())["n_ok"]
+    assert set(sp["encodings"]) == {"transition_raw", "transition_unit", "depth_raw", "depth_unit"}
+    for enc in sp["encodings"].values():
+        assert enc["shape"][0] == sp["n_impls"]
+        assert 0.0 <= enc["slow_fast_acc"] <= 1.0

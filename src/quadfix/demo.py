@@ -265,6 +265,18 @@ def run_demo(argv: list[str]) -> int:
         "container_water",
         "subset_sum",
         "merge_two_sorted_lists",
+        # the hoist family
+        "centered",
+        "normalized",
+        "min_shifted",
+        "max_scaled",
+        # the set_filter family
+        "unique",
+        "filter_in",
+        "filter_notin",
+        "unique_intersection",
+        # the best_minmax family (guarded: the library form stays the replacement)
+        "max_product",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:
