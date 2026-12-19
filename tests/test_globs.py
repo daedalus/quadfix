@@ -222,6 +222,46 @@ def test_unreadable_file_does_not_stop_the_others(tree):
     assert "ACL analysis of" in out
 
 
+FOREIGN_SNIPPETS = {
+    "dedupe.java": "class D { static boolean has(int[] a) { return a.length > 0; } }\n",
+    "dedupe.js": "function has(a) { for (const x of a) {} return a.length > 0; }\n",
+    "dedupe.rs": "fn has(a: &[i32]) -> bool { for x in a {} !a.is_empty() }\n",
+    "dedupe.c": "int has(const int *a, int n) { return n > 0; }\n",
+    "dedupe.php": "<?php function has($a) { return count($a) > 0; }\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(FOREIGN_SNIPPETS))
+def test_regression_non_python_file_exits_2(tmp_path, name):
+    """A Java/JS/Rust/C/PHP file parsed as Python reported nothing (or a bogus
+    loop) and exited 0."""
+    src = tmp_path / name
+    src.write_text(FOREIGN_SNIPPETS[name])
+    rc, out = _run(acl.run_analyze, [str(src)])
+    assert rc == 2
+    assert "not a Python file" in out
+    assert "ACL analysis of" not in out
+
+
+def test_non_python_file_does_not_stop_the_others(tree, tmp_path):
+    foreign = tmp_path / "x.js"
+    foreign.write_text(FOREIGN_SNIPPETS["dedupe.js"])
+    rc, out = _run(acl.run_analyze, [str(foreign), str(tree / "a.py")])
+    assert rc == 2
+    assert "not a Python file" in out
+    assert "ACL analysis of" in out
+
+
+@pytest.mark.parametrize("name", ["tool", "a.py", "a.pyw", "a.pyi"])
+def test_python_names_still_analyze(tmp_path, name):
+    """Control: .py, .pyw, .pyi and extensionless (shebang) scripts are read."""
+    src = tmp_path / name
+    src.write_text(QUADRATIC)
+    rc, out = _run(acl.run_analyze, [str(src)])
+    assert rc == 0, out
+    assert "not a Python file" not in out
+
+
 def test_stdin_cannot_be_combined_with_files(tree):
     rc, out = _run(acl.run_analyze, ["-", str(tree / "a.py")])
     assert rc == 2

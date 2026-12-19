@@ -280,6 +280,9 @@ def run_demo(argv: list[str]) -> int:
         # the prefix_dict family (guarded: the library forms stay the replacements)
         "subarray_sum_k",
         "subarray_xor_k",
+        # the frontier_rtl family
+        "next_greater_element",
+        "daily_temperatures",
     }
     # sum() is a plain running total before 3.12, so the running sketch is exact
     if sys.version_info < COMPENSATED_SUM_SINCE:

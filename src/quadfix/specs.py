@@ -5364,6 +5364,170 @@ def matrix_power_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+DET_DIM_SHIFT = 4  # determinant worst model: dimension n.bit_length() - 4 (n = 400 gives 5)
+
+
+def oracle_determinant(a):
+    # det A from the Leibniz formula: the sum over every permutation p of
+    # sign(p) * a[0][p[0]] * ... * a[n-1][p[n-1]], the sign from the inversion
+    # count; the empty matrix gives 1 (the empty product):
+    # [[1, 2], [3, 4]] gives 1*4 - 2*3 = -2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(a)
+    total = 0
+    for p in itertools.permutations(range(n)):
+        inversions = sum(p[i] > p[j] for i in range(n) for j in range(i + 1, n))
+        term = -1 if inversions % 2 else 1
+        for i in range(n):
+            term *= a[i][p[i]]
+        total += term
+    return total
+
+
+def determinant_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    mats = [[], *square_matrices((-2, -1, 0, 1, 2), 1), *square_matrices((-1, 0, 1, 2), 2)]
+    return ((a,) for a in mats + square_matrices((0, 1), 3))
+
+
+def determinant_cases(rng: random.Random) -> list[tuple]:
+    # square int matrices up to 5 x 5, zero-heavy (pivots to search), a few bools
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-3, -2, -1, 0, 0, 0, 1, 2, 3, True, False)
+    cases = []
+    for _ in range(150):
+        n = rng.randint(0, 5)
+        cases.append(([[rng.choice(pool) for _ in range(n)] for _ in range(n)],))
+    return cases
+
+
+def determinant_worst(n: int, rng: random.Random) -> list[tuple]:
+    # the Leibniz sum has d! terms: the dimension grows with log n to stay runnable
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [(random_matrix(max(n.bit_length() - DET_DIM_SHIFT, 1), rng),)]
+
+
+LSOLVE_DIM_SHIFT = 5  # linear_solve worst model: d + 1 Leibniz sums, one dimension less
+
+
+def oracle_linear_solve(a, b):
+    # x of A x = b by Cramer's rule: x_i = det(A_i) / det(A), A_i being A with
+    # column i replaced by b; None when det(A) = 0 (no unique solution):
+    # ([[2, 1], [1, 3]], [3, 5]) gives [4/5, 7/5]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    d = oracle_determinant(a)
+    if d == 0:
+        return None
+    return [
+        Fraction(oracle_determinant([r[:i] + [b[k]] + r[i + 1 :] for k, r in enumerate(a)]), d)
+        for i in range(len(a))
+    ]
+
+
+def linear_solve_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [([], [])]
+    cases += [(a, list(b)) for a in square_matrices((-1, 0, 2), 1) for b in ((-1,), (0,), (3,))]
+    rhs = list(itertools.product((-1, 0, 2), repeat=2))
+    cases += [(a, list(b)) for a in square_matrices((-1, 0, 1, 2), 2) for b in rhs]
+    return cases
+
+
+def linear_solve_cases(rng: random.Random) -> list[tuple]:
+    # square int systems up to 4 x 4, zero-heavy (pivots to search, singular ones), a few bools
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-3, -2, -1, 0, 0, 0, 1, 2, 3, True, False)
+    cases = []
+    for _ in range(150):
+        n = rng.randint(0, 4)
+        a = [[rng.choice(pool) for _ in range(n)] for _ in range(n)]
+        cases.append((a, [rng.choice(pool) for _ in range(n)]))
+    return cases
+
+
+def linear_solve_worst(n: int, rng: random.Random) -> list[tuple]:
+    # Cramer's rule takes d + 1 Leibniz sums of d! terms: the dimension grows with log n
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    d = max(n.bit_length() - LSOLVE_DIM_SHIFT, 1)
+    return [(random_matrix(d, rng), [rng.randint(-9, 9) for _ in range(d)])]
+
+
+def oracle_tridiagonal_solve(a, b, c, d):
+    # x of the tridiagonal system (row i: a[i] x[i-1] + b[i] x[i] + c[i] x[i+1] = d[i];
+    # a[0] and c[-1] unused) as dense Gaussian elimination without pivoting
+    # computes it in floats: the float result depends on the operation order,
+    # so the order is part of the definition:
+    # ([0, 1], [2, 2], [1, 0], [3, 3]) gives [1.0, 1.0]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(d)
+    m: list[list[float]] = [[0] * n for _ in range(n)]
+    for i in range(n):
+        m[i][i] = b[i]
+        if i > 0:
+            m[i][i - 1] = a[i]
+        if i < n - 1:
+            m[i][i + 1] = c[i]
+    r = list(d)
+    for i in range(n):
+        for k in range(i + 1, n):
+            f = m[k][i] / m[i][i]
+            for j in range(i, n):
+                m[k][j] -= f * m[i][j]
+            r[k] -= f * r[i]
+    x: list[float] = [0] * n
+    for i in reversed(range(n)):
+        s = r[i]
+        for j in range(i + 1, n):
+            s -= m[i][j] * x[j]
+        x[i] = s / m[i][i]
+    return x
+
+
+def tridiagonal_solve_exhaustive():
+    # diagonally dominant systems up to 2 x 2: no zero pivot, the oracle never raises
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [([], [], [], [])]
+    cases += [([0], [b], [0], [d]) for b in (2, 3, -3) for d in (-1, 0, 1, 2)]
+    for a1, c0 in itertools.product((-1, 0, 1), repeat=2):
+        for b, d in itertools.product(itertools.product((2, 3), repeat=2), repeat=2):
+            cases.append(([0, a1], list(b), [c0, 0], list(d)))
+    return cases
+
+
+def tridiagonal_solve_cases(rng: random.Random) -> list[tuple]:
+    # diagonally dominant float systems up to 6 x 6 (|a| + |c| <= 2 < |b|): values
+    # such as 0.1 are inexact in binary, so a reordered rewrite rounds differently
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    side = (-1, 0, 1, 0.1, 0.3, -0.7)
+    cases = []
+    for _ in range(150):
+        n = rng.randint(0, 6)
+        a, c = ([rng.choice(side) for _ in range(n)] for _ in range(2))
+        b = [rng.choice((3, 4, 5.5, -3.3)) for _ in range(n)]
+        cases.append((a, b, c, [rng.choice((*side, 2.5, 1000)) for _ in range(n)]))
+    return cases
+
+
+def tridiagonal_solve_worst(n: int, rng: random.Random) -> list[tuple]:
+    # n cells of the dense matrix: bands of length sqrt(n), diagonally dominant
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    m = math.isqrt(n)
+    a, c, d = ([rng.uniform(-1, 1) for _ in range(m)] for _ in range(3))
+    return [(a, [rng.uniform(3, 4) for _ in range(m)], c, d)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -9178,6 +9342,42 @@ SPECS: dict[str, Spec] = {
         # the Fibonacci matrix to the n: n multiplications against log n squarings
         lambda n, rng: [([[1, 1], [1, 0]], n)],
         # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        guarded=True,
+    ),
+    "determinant": Spec(
+        "determinant",
+        1,
+        "det A of a square integer matrix (the empty matrix gives 1)",
+        oracle_determinant,
+        determinant_exhaustive,
+        determinant_cases,
+        determinant_worst,
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        guarded=True,
+    ),
+    "linear_solve": Spec(
+        "linear_solve",
+        2,
+        "x of A x = b as exact Fractions for a square integer A; None when det A = 0",
+        oracle_linear_solve,
+        linear_solve_exhaustive,
+        linear_solve_cases,
+        linear_solve_worst,
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        guarded=True,
+    ),
+    "tridiagonal_solve": Spec(
+        "tridiagonal_solve",
+        4,
+        "x of a tridiagonal system (bands a, b, c, right side d) as dense float Gaussian elimination",
+        oracle_tridiagonal_solve,
+        tridiagonal_solve_exhaustive,
+        tridiagonal_solve_cases,
+        tridiagonal_solve_worst,
+        # four lists of floats: no domain fills the arity, --prove reports unsupported
         ProofDomain(nested=True),
         guarded=True,
     ),

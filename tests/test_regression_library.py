@@ -486,6 +486,11 @@ HAND = [
     ("submatrix_sum_k", ([[1, -1], [-1, 1]], 0), 5),  # two rows, two columns, the whole
     ("matrix_power", ([[1, 1], [1, 0]], 5), [[8, 5], [5, 3]]),
     ("matrix_power", ([[2]], 0), [[1]]),  # A^0 is the identity
+    ("determinant", ([[1, 2], [3, 4]],), -2),
+    ("determinant", ([],), 1),  # the empty product
+    ("linear_solve", ([[2, 1], [1, 3]], [3, 5]), [Fraction(4, 5), Fraction(7, 5)]),
+    ("linear_solve", ([[1, 2], [2, 4]], [1, 2]), None),  # singular
+    ("tridiagonal_solve", ([0, 1], [2, 2], [1, 0], [3, 3]), [1.0, 1.0]),
 ]
 
 

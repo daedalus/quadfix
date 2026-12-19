@@ -28,6 +28,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "scan_except_scope",
     "scan_head_shadow",
     "ratchet_crash",
+    "foreign_suffix",
 )
 FALSIFY_SEEDS = range(6)
 LINK_DEPTH = 3
@@ -76,6 +77,26 @@ def test_falsification_counting_while_off_by_one(fuzzkit, monkeypatch):
 
     _rewrite_text(monkeypatch, "range(", "range(1 + ")
     assert run_regression("counting_while", 0).startswith("counting_while rewrite changed")
+
+
+def test_falsification_foreign_suffix_analyzed(fuzzkit, monkeypatch):
+    # The bug test_regression_non_python_file_exits_2 fixed, inverted: case.Go is read.
+    from fuzzkit.regress import run_regression
+
+    import quadfix.analysis as analysis
+
+    monkeypatch.setattr(analysis, "is_python_name", lambda path: True)
+    assert run_regression("foreign_suffix", 0) == "case.Go: rc=0, expected refusal"
+
+
+def test_falsification_python_name_refused(fuzzkit, monkeypatch):
+    # Over-correction: an extensionless script refused.
+    from fuzzkit.regress import run_regression
+
+    import quadfix.analysis as analysis
+
+    monkeypatch.setattr(analysis, "is_python_name", lambda path: False)
+    assert run_regression("foreign_suffix", 1) == "case: rc=2, expected analysis"
 
 
 def test_falsification_queue_back_pop(fuzzkit, monkeypatch):

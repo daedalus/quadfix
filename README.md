@@ -65,6 +65,9 @@ file, and the exit status is the worst of the files (`analyze`: 2 if a pattern
 matches nothing or a file cannot be read, else 1 if a rewrite fails; `prove`:
 2, then 1, then 3, then 0). Hidden directories and `__pycache__` are skipped,
 duplicates are dropped, and `-` (stdin) cannot be combined with other files.
+`analyze` reads only Python: a file named `x.java`, `x.js`, `x.rs`, `x.c`, `x.php`
+(any extension but `.py`, `.pyw`, `.pyi`, or none) is refused as `not a Python
+file` and counts as unreadable (exit 2). There is no translation from other languages.
 `demo` reads no files.
 
 ### Static analysis (default)
@@ -429,7 +432,7 @@ report gives the largest length that was fully proved.
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
 | `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, flat tuples or lists of those and frozenset chains: NaN and incomparable sets have no total order |
 | `counting_sort` | sorted copy of a list of ints | counting sort (library), `sorted` once the range exceeds 2n; bubble, selection (XOR swap) and insertion sorts are the slow references |
-| `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (library) |
+| `next_greater_element` | for each `i`, the first larger value to the right, or −1 | monotonic stack (CEGIS; library `nge_stack`) |
 | `levenshtein` | edit distance (insert, delete, substitute) | Myers bit-parallel (library) |
 | `levenshtein_similarity` | `1 − distance / max length` | Myers bit-parallel (library) |
 | `levenshtein_coarse` | number of differing 64-element blocks | slice compare per block (library); already linear |
@@ -587,7 +590,7 @@ report gives the largest length that was fully proved.
 | `max_product` | largest product of a non-empty contiguous run, `-inf` for `[]` | best and worst product ending at each element, exact ints (library); O(n) |
 | `closest_pair` | smallest `abs(a[i] - a[j])` over `i < j`, `inf` without a pair (`min_pair_diff` returns `None`) | sort and compare neighbours, exact ints (library); O(n log n) |
 | `longest_palindrome_str` | the longest palindromic substring itself, the leftmost on a tie (`longest_palindrome` returns the length) | Manacher, `str` only, timed (library); O(n) |
-| `pascal_table` | Pascal's triangle as an `(n + 1) x (n + 1)` table, zeros above the diagonal | a row is the previous row plus itself shifted, one `map(add, ...)` per row, `n >= 256` only, timed (library); the table has n^2 entries, so a constant factor and the rewrite is withheld |
+| `pascal_table` | Pascal's triangle as an `(n + 1) x (n + 1)` table, zeros above the diagonal | each row's interior is the previous row's adjacent sums, one `map(add, ...)` per row into the preallocated table, `n >= 256` only (0.56–0.78x), timed (library); the table has n^2 entries, so a constant factor and the rewrite is withheld |
 | `coprime_pairs` | every pair `1 <= i < j <= n` with no common divisor above 1, by `i` then `j` | cross out the multiples of the primes of `i` with slice assignments, `n >= 128` only (library); O(n^2) output, a constant factor, rewrite withheld |
 | `congruent_pairs` | every index pair `i < j` whose values differ by a multiple of a non-zero modulus | bucket indices by residue, pair within a bucket, exact ints (library); O(n + k) for k pairs |
 | `goldbach_pairs` | every `(p, q)` with `p <= q` prime and `p + q == n`, by `p` | one sieve and one pass over `p <= n / 2`, timed (library); O(n log log n). The function must define its own `is_prime` for `--run` to execute it |
@@ -608,7 +611,7 @@ report gives the largest length that was fully proved.
 | `clean_product_roots` | `prod(xs) mod P` for two value lists of equal length below `P − 1` and an odd prime `P`, recovered as minus the sum over the `P − 1` powers of a primitive root `ω` of `∏ᵢ(ωʲ·τᵢ + xᵢ)`, whatever the junk values `τᵢ` are (Lemma 7 of the Cook–Mertz algorithm: the clean AND) | one running product (library); `P − 1` products of `n` terms is `O(n²)` |
 | `three_sum` | every distinct value triple `x ≤ y ≤ z` from three distinct positions with `x + y + z == 0`, each once | sort the distinct values, walk a two-pointer pair per first element, O(n²) (library; Tier-3 precedent); the triple loop is O(n³) |
 | `rod_cutting` | best revenue of a rod of length `n` cut into pieces, piece `k` sold at `prices[k − 1]` (the empty rod sells for 0) | bottom-up DP over the total length, O(n²) (library); recomputing every prefix is O(n³), the naive recursion exponential |
-| `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (library); O(n) |
+| `daily_temperatures` | steps to the next strictly greater value (0 if none) | monotonic stack, backward pass (CEGIS; library `daily_stack`); O(n) |
 | `valid_parentheses` | is a string over `()[]{}` properly nested | stack of openers (library); the repeated-`replace` form is O(n^2) |
 | `first_missing_positive` | smallest integer >= 1 not in the list | hash set on exact ints (library); the `while k in a` form is O(n^2) |
 | `move_zeroes` | non-zero items in order, then the zeros | write-pointer swap on exact ints (library); `pop(i)` per zero is O(n^2) |
@@ -655,6 +658,9 @@ report gives the largest length that was fully proved.
 | `set_matrix_zeroes` | a copy with every row and column that holds a 0 set to 0 | zero rows and columns marked in one pass, the copy built in a second (library); O(rows · cols) instead of a row and column clear per zero |
 | `submatrix_sum_k` | number of non-empty rectangles whose cells sum to `k` | per pair of the shorter side, prefix-sum counts along the longer; ints only (library); O(short² · long) instead of O(rows² · cols²) |
 | `matrix_power` | `A^k` of a square integer matrix, `k >= 0` (`A^0` is the identity) | repeated squaring; ints only (library); O(log k) multiplications instead of k |
+| `determinant` | `det A` of a square integer matrix (the empty matrix gives 1) | fraction-free Gaussian elimination (Bareiss), exact; ints only, below 3 x 3 the sum unrolled (library); O(d³) instead of the O(d · d!) Leibniz sum |
+| `linear_solve` | `x` of `A x = b` as exact `Fraction`s for a square integer `A`, `None` when `det A = 0` | fraction-free Gauss-Jordan elimination, one `Fraction` per unknown; ints only, below 2 x 2 Cramer's rule unrolled (library); O(d³) instead of Cramer's rule, d + 1 Leibniz sums |
+| `tridiagonal_solve` | `x` of a tridiagonal system (bands `a`, `b`, `c`, right side `d`) as dense float Gaussian elimination without pivoting computes it | the Thomas algorithm in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); finite int/float bands from 5 rows only, a zero pivot or a non-finite step keeps the dense form (library); O(d) instead of O(d³) |
 | `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
@@ -886,6 +892,9 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `set_matrix_zeroes`: zeros written into the matrix being scanned cascade (`[[0, 1], [1, 1]]` gives all zeros, not `[[0, 0], [0, 1]]`).
 - `submatrix_sum_k`: the empty prefix never seeded, so a run from the first column is missed (`[[1]]`, `1` gives 0, not 1).
 - `matrix_power`: starts from `A`, not the identity (`[[2]]`, `0` gives `[[2]]`, not `[[1]]`).
+- `determinant`: a row swap without the sign flip (`[[0, 1], [1, 0]]` gives 1, not -1).
+- `linear_solve`: a zero pivot read as singular, no swap tried (`[[0, 1], [1, 0]]`, `[1, 2]` gives `None`, not `[2, 1]`).
+- `tridiagonal_solve`: the textbook Thomas order `c'[i] = c[i] / den`, exact in reals, rounded differently (`[0, 0]`, `[3, 2]`, `[1, 0]`, `[2, -1]` gives `x[0] = 0.8333333333333333`, not `2.5 / 3 = 0.8333333333333334`).
 - `sort_by_key`: a merge that takes the right row on a tie (`<=`) is unstable; indexing rows by key keeps one row per key (both: two rows with key 0 come out as the second first, or alone).
 - `comparison_sort`: `sorted(set(a))` drops repeats (`[0, 0]` gives `[0]`); a merge sort that never copies the right run's tail (`[0, 1]` gives `[0]`).
 
@@ -911,7 +920,7 @@ results:
    is `O(n*k)`.
 1. **Cost growth**: executed-line slopes (≈1.98 for quadratic, ≈1.00 for linear).
 1. **CEGIS**: program sketches with holes (frontier, resolve, running, best,
-   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict; 523 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
+   index, two_pointer, bitset, merge_scan, hoist, set_filter, best_minmax, prefix_dict, frontier_rtl; 559 candidates per spec). Each counterexample is kept, and later candidates are tested against them before
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
@@ -988,6 +997,14 @@ Not established:
   dict where the original builds sets). They assume hash agrees with `==`, `==` is
   reflexive for non-NaN values, transitive (an equivalence relation: `interleave`
   groups labels by it) and free of side effects.
+- **Float equality of `tridiagonal_solve` past the model.** `tri_thomas` performs
+  the dense form's float operations in the same order: TLA+ checks this on
+  operation terms for n ≤ 4, assuming `x * 0 = 0`, `x - 0 = x` and `0 / p = 0`
+  for finite values, and the tests compare bit for bit. A zero may come out
+  `-0.0` where the dense form gives `0.0` (equal under `==`).
+- **Growth in the matrix dimension.** The slow sides of `determinant` and
+  `linear_solve` are factorial, so their worst-case input of size n has
+  dimension about log2 n: the measured growth is in n, not in the dimension.
 - **Fragment equivalence.** A fragment matches a specification on the test set;
   the enclosing function is compared with its rewrite only on the input model.
   Output variables are found by name, so aliasing (`b = a; b.append(x)`) and
@@ -1049,6 +1066,7 @@ src/quadfix/        the tool, split by concern
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
+tools/sketcher.py  draft a Sketch from a library impl: operators and small literals become holes; reports the specs it solves (`--emit` prints the template)
 tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
 tools/fuzz.py, tools/fuzzkit/  robustness fuzzer: `python tools/fuzz.py [analyze paths mutate] [--seed N] [--replay FILE]`
 tools/lint_ratchet.sh  mypy/lizard against .github/*-baseline.txt (CI, pre-commit)

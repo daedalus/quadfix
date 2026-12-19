@@ -46,7 +46,7 @@ from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
 from .mechanical import mechanical_edits
 from .mechanisms import affinity
-from .paths import STDIN_ARG, expand_paths
+from .paths import STDIN_ARG, expand_paths, is_python_name
 from .proof import prove_equivalent, require_z3
 from .sarif import QUADRATIC_DEGREE, RULE_HIDDEN, RULE_QUADRATIC, to_sarif_many
 from .specs import (
@@ -1549,6 +1549,9 @@ def _input_error(paths: list[str], rewrite: str | None) -> str | None:
 def _read_source(path: str) -> tuple[str, str] | None:
     if path == STDIN_ARG:
         return "<stdin>", sys.stdin.read()
+    if not is_python_name(path):  # Java, JS, Rust... parse as junk Python: refuse, exit 2
+        print(f"acl: not a Python file: {path}", file=sys.stderr)
+        return None
     try:
         with open(path, encoding="utf-8") as fh:
             return path, fh.read()

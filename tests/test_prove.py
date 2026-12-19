@@ -1465,3 +1465,19 @@ def test_matrix_proofs_report_unsupported_not_vacuous(spec, slow, fast, decoy):
     assert domain.nested
     assert acl.prove_equivalent(lib(slow), lib(fast), domain, 4).status == "unsupported"
     assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, fast, decoy",
+    [
+        ("determinant", "det_leibniz", "det_bareiss", "det_noswap_sign_decoy"),
+        ("linear_solve", "solve_cramer", "solve_gauss_jordan", "solve_zero_pivot_decoy"),
+        ("tridiagonal_solve", "tri_dense", "tri_thomas", "tri_textbook_decoy"),
+    ],
+)
+def test_elimination_proofs_report_unsupported_not_vacuous(spec, slow, fast, decoy):
+    # rows or four float bands: integer lists cannot reach them, an honest unsupported
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(fast), domain, 4).status == "unsupported"
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
