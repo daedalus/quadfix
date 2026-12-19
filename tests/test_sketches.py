@@ -460,3 +460,181 @@ def test_frontier_rtl_does_not_solve_left_to_right_specs():
     for spec in ("nearest", "prefix_max", "window", "suffix_max"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert "frontier_rtl" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- divisor_sieve: each d added to its multiples, O(n log n) -----------------
+
+DIVISOR_SIEVE_SPECS = {
+    # spec: holes of its correct filling, derived from the definitions: proper
+    # divisors (k excluded, so d <= n / 2 suffices), divisor counts, squares
+    "aliquot_sums_upto": dict(add="d", self="2 * d", bound="n // 2 + 1"),
+    "divisor_counts_upto": dict(add="1", self="d", bound="n + 1"),
+    "divisor_square_sums_upto": dict(add="d * d", self="d", bound="n + 1"),
+}
+
+
+def test_divisor_sieve_sketch_solves_the_divisor_family():
+    for spec, holes in DIVISOR_SIEVE_SPECS.items():
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        found = [s.holes for s in result.solutions if s.sketch == "divisor_sieve"]
+        assert found[0] == holes, spec  # first: the n // 2 bound wins where it is right
+        _src, origin = acl.replacement_for(spec)
+        assert origin == "synthesized by CEGIS", spec
+
+
+def test_divisor_sieve_correct_fillings_pass_and_wrong_holes_fail():
+    # falsification (Rule 23), control first (Rule 19): each wrong hole is a
+    # library decoy's shape (self_decoy, half_decoy, skip_self_decoy)
+    wrong = {
+        "aliquot_sums_upto": dict(self="d"),
+        "divisor_counts_upto": dict(bound="n // 2 + 1"),
+        "divisor_square_sums_upto": dict(self="2 * d"),
+    }
+    for spec, holes in DIVISOR_SIEVE_SPECS.items():
+        assert acl.SPECS[spec].verify(_filled("divisor_sieve", **holes))[0] is None, spec
+        bad = _filled("divisor_sieve", **dict(holes, **wrong[spec]))
+        assert acl.SPECS[spec].verify(bad)[0] is not None, spec
+
+
+def test_divisor_sieve_edge_cases():
+    # expected values by hand from the definitions (k = 0 sums nothing)
+    s = _filled("divisor_sieve", **DIVISOR_SIEVE_SPECS["aliquot_sums_upto"])
+    c = _filled("divisor_sieve", **DIVISOR_SIEVE_SPECS["divisor_counts_upto"])
+    q = _filled("divisor_sieve", **DIVISOR_SIEVE_SPECS["divisor_square_sums_upto"])
+    assert s(-1) == c(-1) == q(-1) == []  # negative: empty table
+    assert s(0) == c(0) == q(0) == [0]
+    assert (s(1), c(1), q(1)) == ([0, 0], [0, 1], [0, 1])  # length 2: 1 divides itself
+    assert s(6) == [0, 0, 1, 1, 3, 1, 6]  # 6 = 1 + 2 + 3, perfect
+    assert c(6) == [0, 1, 2, 2, 3, 2, 4]
+    assert q(6) == [0, 1, 5, 10, 21, 26, 50]
+
+
+class _HalvingInt(int):
+    # an int subclass whose // lies: the sieve's n // 2 bound would stop early
+    def __floordiv__(self, other):
+        return 0
+
+
+def test_divisor_sieve_keeps_the_scan_for_non_exact_ints():
+    # adversarial: CEGIS checks exact ints only, so the guard and scan fallback
+    # must come from the template; True and an int subclass take the scan
+    for spec, holes in DIVISOR_SIEVE_SPECS.items():
+        fn = _filled("divisor_sieve", **holes)
+        oracle = getattr(acl, f"oracle_{spec}")
+        assert fn(_HalvingInt(6)) == oracle(6), spec
+        assert fn(True) == oracle(1), spec
+
+
+def test_divisor_sieve_does_not_solve_other_divisor_specs():
+    for spec in ("totients_upto", "proper_divisors", "divisor_power_summatory"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "divisor_sieve" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- count_map: sliding window counts, one item in and one out ----------------
+
+COUNT_MAP_HOLES = dict(drop="0", lead="k - 1", emit="len(counts)")
+
+
+def test_count_map_sketch_solves_distinct_in_windows():
+    result = cegis(acl.SPECS["distinct_in_windows"], SKETCHES)
+    found = [s.holes for s in result.solutions if s.sketch == "count_map"]
+    assert found == [COUNT_MAP_HOLES]
+    _src, origin = acl.replacement_for("distinct_in_windows")
+    assert origin == "synthesized by CEGIS"
+
+
+def test_count_map_correct_filling_passes_and_wrong_holes_fail():
+    # falsification (Rule 23), control first (Rule 19); drop=None never deletes
+    # a zero count, the library decoy's shape (distinct_in_windows_stale_decoy)
+    spec = acl.SPECS["distinct_in_windows"]
+    assert spec.verify(_filled("count_map", **COUNT_MAP_HOLES))[0] is None
+    for wrong in (dict(drop="None"), dict(lead="k"), dict(emit="k - len(counts)")):
+        bad = _filled("count_map", **dict(COUNT_MAP_HOLES, **wrong))
+        assert spec.verify(bad)[0] is not None, wrong
+
+
+def test_count_map_edge_cases():
+    # small inputs take the set path: values by hand from the definition
+    fn = _filled("count_map", **COUNT_MAP_HOLES)
+    assert fn([], 1) == []  # empty
+    assert fn([7], 1) == [1]  # length 1
+    assert fn([3, 3, 3], 2) == [1, 1]  # all equal
+    assert fn([1, True, 2], 2) == [1, 2]  # 1 == True hashes as one key
+    assert fn([-1, -2], 3) == []  # k past the end: no window
+
+
+def test_count_map_sliding_path_matches_the_oracle():
+    # adversarial: past the 16 / 16 cutover the dict path runs; NaN objects,
+    # 1 == True and a key that leaves and comes back, against the list-equality oracle
+    nan = float("nan")
+    a = [nan, 1, True, float("nan"), 0, 0] * 8 + list(range(20))
+    fn = _filled("count_map", **COUNT_MAP_HOLES)
+    for k in (16, 17, 30):
+        assert len(a) - k + 1 >= 16
+        assert fn(a, k) == acl.oracle_distinct_in_windows(a, k), k
+
+
+def test_count_map_does_not_solve_other_window_specs():
+    for spec in ("window", "sliding_window_min", "max_window_product"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "count_map" not in {s.sketch for s in result.solutions}, spec
+
+
+# -- set_all: build a set, then reduce membership with all() / any() ----------
+
+SET_ALL_HOLES = dict(test="in", reduce="all")
+
+
+def test_set_all_sketch_solves_subset_check():
+    result = cegis(acl.SPECS["subset_check"], SKETCHES)
+    found = [s.holes for s in result.solutions if s.sketch == "set_all"]
+    assert found == [SET_ALL_HOLES]
+    _src, origin = acl.replacement_for("subset_check")
+    assert origin == "synthesized by CEGIS"
+
+
+def test_set_all_correct_filling_passes_and_wrong_holes_fail():
+    # falsification (Rule 23), control first (Rule 19)
+    spec = acl.SPECS["subset_check"]
+    assert spec.verify(_filled("set_all", **SET_ALL_HOLES))[0] is None
+    for wrong in (dict(test="not in"), dict(reduce="any")):
+        bad = _filled("set_all", **dict(SET_ALL_HOLES, **wrong))
+        assert spec.verify(bad)[0] is not None, wrong
+
+
+def test_set_all_edge_cases():
+    # values by hand from list membership (`is` or ==)
+    fn = _filled("set_all", **SET_ALL_HOLES)
+    nan = float("nan")
+    assert fn([], []) is True  # empty: vacuously every item
+    assert fn([1], []) is False  # length 1, nothing to match
+    assert fn([2, 2, 2], [2]) is True  # all equal: repeats need one match
+    assert fn([True], [1]) is True  # 1 == True
+    assert fn([nan], [nan]) is True  # the same NaN object: `is`
+    assert fn([nan], [float("nan")]) is False  # another NaN object: neither
+    assert fn([-1, 0], [0, -1]) is True  # negative values
+
+
+def test_set_all_unhashable_and_iterator_inputs_take_the_fallback():
+    # adversarial: an unhashable item in either list raises TypeError in the set
+    # path; the fallback must reread one-shot iterators, so they are listed first
+    fn = _filled("set_all", **SET_ALL_HOLES)
+    assert fn([[0], 1], [1, [0]]) is True
+    assert fn(iter([[0], 2]), iter([[0], 1])) is False
+    assert fn(iter([1, [0]]), [[0], 1]) is True  # x unhashable mid-generator
+
+
+def test_set_all_without_the_fallback_fails_its_spec():
+    # the TypeError fallback is load-bearing, not decoration
+    src = next(s for s in SKETCHES if s.name == "set_all").template(SET_ALL_HOLES)
+    lines = src.splitlines()
+    t, e = lines.index("    try:"), lines.index("    except TypeError:")
+    fast_only = "\n".join(lines[:t] + [line[4:] for line in lines[t + 1 : e]]) + "\n"
+    assert acl.SPECS["subset_check"].verify(acl.load(fast_only, "test:unguarded"))[0] is not None
+
+
+def test_set_all_does_not_solve_list_membership_specs():
+    for spec in ("filter_in", "filter_notin", "unique_intersection", "duplicate"):
+        result = cegis(acl.SPECS[spec], SKETCHES)
+        assert "set_all" not in {s.sketch for s in result.solutions}, spec
