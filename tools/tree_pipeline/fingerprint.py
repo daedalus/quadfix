@@ -74,6 +74,8 @@ with open(REPO / "src" / "quadfix" / "library.toml", "rb") as fh:
 # --- fingerprint: {(type, depth): log1p(count)}, unit norm --------------------
 def fingerprint(src: str) -> dict:
     """e.g. a `subscript` inside two loops counts at ("subscript", 2)."""
+    # quadfix false positive: reports O(n^2) for the extend inside the while, but each node is
+    # pushed once and popped once: O(nodes) in all.
     counts = Counter()
     stack = [(ts_function(ts_parse(src)), 0)]
     while stack:
@@ -151,6 +153,8 @@ def clusters(rows: list, pairs: list) -> list:
 
 # --- coverage: which sketches solve each clustered spec -----------------------
 def coverage(specs: list) -> dict:
+    # quadfix false positive: reports O(n^2) for cegis inside the spec loop, but each call
+    # searches the fixed sketch set against one spec's fixed cases, not a list of the input.
     from quadfix.cegis import SKETCHES, cegis
     from quadfix.specs import SPECS
 
@@ -170,6 +174,8 @@ def coverage_tag(cluster: dict, solved: dict) -> str:
 
 def near_pairs(rows: list) -> tuple[list, int]:
     """Every pair once; keep only the near ones (memory stays O(near pairs))."""
+    # quadfix false positive: reports O(n^2), and it is all pairs by definition: the output is
+    # every pair under the threshold and the pair count, over the fixed library corpus.
     near, n_pairs = [], 0
     for i, x in enumerate(rows):
         for y in rows[i + 1 :]:

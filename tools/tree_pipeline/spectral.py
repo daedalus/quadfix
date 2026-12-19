@@ -55,6 +55,8 @@ import numpy as np  # noqa: E402
 
 from quadfix.air import ts_function, ts_parse, ts_walk  # noqa: E402
 
+# quadfix false positive: reports O(n^2) for the module, but the nested comprehensions walk each
+# impl's tree once: O(total nodes) over the fixed library corpus.
 with open(REPO / "src" / "quadfix" / "library.toml", "rb") as fh:
     SRC = {e["name"]: e["src"] for e in tomllib.load(fh)["impl"]}
 ROWS = [r for r in json.loads(Path(A.features).read_text())["rows"] if "cls" in r]
@@ -79,6 +81,8 @@ def transition(fn):
 
 def depth(fn):
     """e.g. a `subscript` inside two loops adds 1 at [subscript, 2]."""
+    # quadfix false positive: reports O(n^2) for the extend inside the while, but each node is
+    # pushed once and popped once: O(nodes) in all.
     m = np.zeros((len(TYPES), MAX_DEPTH + 1))
     stack = [(fn, 0)]
     while stack:
@@ -110,6 +114,8 @@ def rank_for(ratios):
 
 def hosvd_ranks(cube):
     """Per mode: components holding ENERGY of the unfolding's energy."""
+    # quadfix false positive: reports O(n^2) for the numpy calls inside the loop, but the loop
+    # runs over the cube's 3 modes: three eigendecompositions.
     ranks = []
     for mode in range(3):
         mu = np.moveaxis(cube, mode, 0).reshape(cube.shape[mode], -1)
@@ -135,6 +141,8 @@ def loo_centroid(z, y):
 
 
 def report(cube, size, labelled, slow):
+    # quadfix false positive: reports O(n^2) for the comprehensions, but one runs once per layer
+    # (one SVD each) and the other over the first 3 components.
     z, ev = pca(cube.reshape(len(cube), -1))
     layer_rank = np.array([effective_rank(layer) for layer in cube])
     return {
@@ -149,6 +157,8 @@ def report(cube, size, labelled, slow):
 
 
 def main():
+    # quadfix false positive: reports O(n^2) for the encoding loop, but it runs over the 2
+    # encodings, each one pass over the impls.
     size = np.array([BY_NAME[n]["n_nodes"] for n in NAMES], float)
     cls = [BY_NAME[n]["cls"] for n in NAMES]
     decoy = np.array([BY_NAME[n]["decoy"] for n in NAMES])
