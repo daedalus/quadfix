@@ -19226,3 +19226,101 @@ def nthperm_sorted_decoy(items, n):
         out.append(pool.pop(idx))
     return tuple(out)
 '''
+
+# ---- digit permutations larger than n --------------------------------
+# Every arrangement of the digits, deduplicated by a set: O(k!) for k digits.
+[[impl]]
+name = "clp_scan"
+spec = "count_larger_perms"
+decoy = false
+src = '''
+def clp_scan(n):
+    from itertools import permutations
+
+    # a Python loop, not set(permutations(...)): one C call the line budget
+    # cannot stop on a long digit string
+    seen = set()
+    for p in permutations(str(n)):
+        v = int("".join(p))
+        if v > n:
+            seen.add(v)
+    return len(seen)
+'''
+
+# Multiset ranking: at each position, every larger available digit placed
+# there leaves (rest)! / prod(count!) arrangements, all larger. O(k * 10^2).
+# Exact int only; anything else takes the scan.
+[[impl]]
+name = "clp_multiset_rank"
+spec = "count_larger_perms"
+decoy = false
+src = '''
+def clp_multiset_rank(n):
+    from math import factorial
+
+    # a bool or subclass has a different str: scan
+    if n.__class__ is not int:
+        from itertools import permutations
+
+        seen = set()
+        for p in permutations(str(n)):
+            v = int("".join(p))
+            if v > n:
+                seen.add(v)
+        return len(seen)
+    s = str(n)
+    cnt = [0] * 10
+    for ch in s:
+        cnt[ord(ch) - 48] += 1
+    k = len(s)
+    total = 0
+    for i, ch in enumerate(s):
+        d = ord(ch) - 48
+        base = factorial(k - i - 1)
+        # a larger digit e here: every arrangement of the rest is larger
+        for e in range(d + 1, 10):
+            if not cnt[e]:
+                continue
+            cnt[e] -= 1
+            m = base
+            for c in cnt:
+                m //= factorial(c)
+            total += m
+            cnt[e] += 1
+        cnt[d] -= 1
+    return total
+'''
+
+# >= instead of >: n itself counts (0 gives 1, not 0).
+[[impl]]
+name = "clp_equal_decoy"
+spec = "count_larger_perms"
+decoy = true
+src = '''
+def clp_equal_decoy(n):
+    from itertools import permutations
+
+    seen = set()
+    for p in permutations(str(n)):
+        v = int("".join(p))
+        if v >= n:
+            seen.add(v)
+    return len(seen)
+'''
+
+# No dedupe: every arrangement of positions counts, repeated digits give
+# the same integer twice (101 gives 2, not 1: 110 counted twice).
+[[impl]]
+name = "clp_positional_decoy"
+spec = "count_larger_perms"
+decoy = true
+src = '''
+def clp_positional_decoy(n):
+    from itertools import permutations
+
+    count = 0
+    for p in permutations(str(n)):
+        if int("".join(p)) > n:
+            count += 1
+    return count
+'''

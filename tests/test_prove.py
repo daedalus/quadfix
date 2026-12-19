@@ -1441,3 +1441,11 @@ def test_nth_permutation_proof_is_not_vacuous():
     for decoy in ("nthperm_onebased_decoy", "nthperm_sorted_decoy"):
         p = acl.prove_equivalent(lib("nthperm_scan"), lib(decoy), domain, 4)
         assert p.status == "counterexample", decoy
+
+
+def test_count_larger_perms_proof_reports_unsupported_not_vacuous():
+    # str() of a symbolic int: an honest unsupported, never a vacuous proof
+    domain = acl.SPECS["count_larger_perms"].proof_domain
+    assert domain.with_int
+    p = acl.prove_equivalent(lib("clp_scan"), lib("clp_multiset_rank"), domain, 4)
+    assert p.status == "unsupported"

@@ -473,6 +473,7 @@ HAND = [
     ("max_bipartite_matching", ([[0, 1], [0]],), 2),  # left 0 must reroute to 1
     ("max_bipartite_matching", ([[0], [0]],), 1),  # both only reach right 0
     ("nth_permutation", ([0, 1, 2], 3), (1, 2, 0)),  # 012 021 102 120
+    ("count_larger_perms", (2021,), 4),  # 2102 2120 2201 2210
 ]
 
 

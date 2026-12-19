@@ -637,6 +637,7 @@ report gives the largest length that was fully proved.
 | `benjamini_hochberg` | Benjamini-Hochberg q-values: each p scaled by `m / rank`, monotone from the top, capped at 1 | sorted once, one backward pass carrying the minimum (library); O(m log m) instead of O(m²) |
 | `max_bipartite_matching` | largest number of left nodes matched to distinct right neighbours | Kuhn's augmenting paths (library); polynomial instead of the exhaustive search |
 | `nth_permutation` | the `n`-th (0-based) permutation of `items` in `itertools.permutations` order (by position), `None` outside `[0, k!)` (Euler 24) | the factorial number system: each digit of `n` picks the next position from the pool, exact int `n` (library); O(k²) instead of walking `n` permutations |
+| `count_larger_perms` | how many distinct integers from rearranging the digits of `n >= 0` exceed `n` (Euler 862) | multiset ranking: each larger available digit at a position leaves `rest! / prod(count!)` larger arrangements, exact int (library); O(k · 10²) instead of O(k!) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -864,6 +865,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `benjamini_hochberg`: the minimum not carried down, so q is not monotone (`[0.02, 0.03]` gives `[0.04, 0.03]`, not `[0.03, 0.03]`); monotone in input order instead of p order (`[0.5, 0.01]` gives `[0.01, 0.01]`, not `[0.5, 0.02]`).
 - `max_bipartite_matching`: greedy first free neighbour, no rerouting (`[[0, 1], [0]]` gives 1, not 2); every left node with a neighbour counted, collisions ignored (`[[0], [0]]` gives 2, not 1).
 - `nth_permutation`: a 1-based index (`[], 0` gives `None`, not `()`); the pool sorted by value first, as Euler 24 sorts its digits (`[1, 0], 0` gives `(0, 1)`, not `(1, 0)`).
+- `count_larger_perms`: `>=` counts `n` itself (0 gives 1, not 0); no dedupe, positions instead of integers (101 gives 2, not 1: 110 counted twice).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

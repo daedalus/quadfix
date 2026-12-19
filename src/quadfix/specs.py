@@ -5124,6 +5124,23 @@ def nth_permutation_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(list(range(k)), n), ([rng.randint(0, 3) for _ in range(k)], n)]
 
 
+def oracle_count_larger_perms(n):
+    # how many distinct integers, rearranging the digits of n >= 0, exceed n;
+    # (112,) gives 2 (121, 211)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return len({v for v in (int("".join(p)) for p in itertools.permutations(str(n))) if v > n})
+
+
+def count_larger_perms_worst(n: int, rng: random.Random) -> list[tuple]:
+    # k = min(8, 2 + n // 100) digits ascending, so every arrangement but n is
+    # larger; repeated digits too. The cap keeps k! inside the line budget
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    k = min(8, 2 + n // 100)
+    return [(int("12345678"[:k]),), (int("11223344"[:k]),)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8892,5 +8909,15 @@ SPECS: dict[str, Spec] = {
         nth_permutation_cases,
         nth_permutation_worst,
         ProofDomain(with_k=True),
+    ),
+    "count_larger_perms": Spec(
+        "count_larger_perms",
+        1,
+        "how many distinct integers from rearranging the digits of n >= 0 exceed n",
+        oracle_count_larger_perms,
+        lambda: ((n,) for n in range(0, 2200)),
+        lambda rng: [(rng.randint(0, 10 ** rng.randint(1, 6)),) for _ in range(200)],
+        count_larger_perms_worst,
+        ProofDomain(with_int=True),
     ),
 }

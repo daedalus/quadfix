@@ -231,6 +231,7 @@ SPEC_MECHANISM = {
     "median_two_sorted": RUNNING_STATE,
     "dijkstra": REORDER,
     "nth_permutation": ALGEBRAIC_IDENTITY,
+    "count_larger_perms": ALGEBRAIC_IDENTITY,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,
