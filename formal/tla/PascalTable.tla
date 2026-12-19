@@ -3,17 +3,18 @@
 (* pascal_rows from library.toml (the n >= 256 path) as a state machine,   *)
 (* checked against the `pascal_table` specification for every n <= MaxN.   *)
 (*                                                                         *)
-(*   row = [1] + [0] * n; rows = [row]                                     *)
-(*   for _ in range(n):                                                    *)
-(*       row = [*map(add, [0, *row[:n]], row)]; rows.append(row)           *)
+(*   row = [1]; rows = [[1] + [0] * n]                                     *)
+(*   for i in range(1, n + 1):                                             *)
+(*       row = [1, *map(add, row, row[1:]), 1]                             *)
+(*       rows.append(row + [0] * (n - i))                                  *)
 (*   return rows                                                           *)
 (*                                                                         *)
 (* The cutoff below 256 keeps the cell loop and is a speed rule, not a     *)
 (* behaviour: it is not modelled.                                          *)
 (*                                                                         *)
 (* Pad = TRUE is pascal_rows. Pad = FALSE is pascal_ragged_decoy: each     *)
-(* stored row stops at the diagonal (PascalTable_decoy.cfg). The one-row-  *)
-(* short decoy has no model loop; it is checked in Python.                 *)
+(* stored row stops at the diagonal, unpadded (PascalTable_decoy.cfg).     *)
+(* The one-row-short decoy has no model loop; it is checked in Python.    *)
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
@@ -33,16 +34,18 @@ vars == <<n, cur, rows>>
 
 Init ==
     /\ n \in 0..MaxN
-    /\ cur = [j \in 1..(n + 1) |-> IF j = 1 THEN 1 ELSE 0]
-    /\ rows = << cur >>
+    /\ cur = << 1 >>
+    /\ rows = << [j \in 1..(n + 1) |-> IF j = 1 THEN 1 ELSE 0] >>
 
-\* row' = row + row shifted right by one, kept at n + 1 entries
+Zeros(k) == [j \in 1..k |-> 0]
+
+\* row' = [1] + sums of adjacent entries + [1], up to the diagonal; stored padded
+\* with zeros to n + 1 entries
 Step ==
     /\ Len(rows) <= n
-    /\ LET shifted == [j \in 1..(n + 1) |-> IF j = 1 THEN 0 ELSE cur[j - 1]]
-           new == [j \in 1..(n + 1) |-> cur[j] + shifted[j]]
+    /\ LET new == << 1 >> \o [j \in 1..(Len(cur) - 1) |-> cur[j] + cur[j + 1]] \o << 1 >>
        IN /\ cur' = new
-          /\ rows' = Append(rows, IF Pad THEN new ELSE SubSeq(new, 1, Len(rows) + 1))
+          /\ rows' = Append(rows, IF Pad THEN new \o Zeros(n - Len(new) + 1) ELSE new)
     /\ UNCHANGED n
 
 Done == Len(rows) > n /\ UNCHANGED vars
@@ -58,8 +61,8 @@ TypeOK ==
 \* every stored row is the oracle's row, entry for entry
 RowsAreOracle == \A k \in 1..Len(rows) : rows[k] = OracleRow(k - 1, n)
 
-\* cur is the last stored row at full width
-CurIsLast == cur = OracleRow(Len(rows) - 1, n)
+\* cur is the last stored row up to the diagonal
+CurIsLast == cur = SubSeq(OracleRow(Len(rows) - 1, n), 1, Len(rows))
 
 FinalCorrect == Len(rows) > n => rows = [k \in 1..(n + 1) |-> OracleRow(k - 1, n)]
 

@@ -60,6 +60,8 @@ with open(REPO / "src" / "quadfix" / "library.toml", "rb") as fh:
 ROWS = [r for r in json.loads(Path(A.features).read_text())["rows"] if "cls" in r]
 NAMES = [r["name"] for r in ROWS if r["name"] in SRC]
 BY_NAME = {r["name"]: r for r in ROWS}
+# quadfix false positive: reports O(n^2) for the nested comprehension, but each function
+# walks only its own nodes: linear in the total tree size.
 FNS = {n: ts_function(ts_parse(SRC[n])) for n in NAMES}
 TYPES = sorted({x.type for f in FNS.values() for x in ts_walk(f) if x.is_named})
 TYPE_INDEX = {t: i for i, t in enumerate(TYPES)}
@@ -79,6 +81,8 @@ def transition(fn):
 
 def depth(fn):
     """e.g. a `subscript` inside two loops adds 1 at [subscript, 2]."""
+    # quadfix false positive: reports O(n^2) for the extend in the loop, but the stack
+    # pushes each node once: linear in the tree.
     m = np.zeros((len(TYPES), MAX_DEPTH + 1))
     stack = [(fn, 0)]
     while stack:
@@ -110,6 +114,8 @@ def rank_for(ratios):
 
 def hosvd_ranks(cube):
     """Per mode: components holding ENERGY of the unfolding's energy."""
+    # quadfix false positive: reports O(n^2), but the loop runs 3 times (one per mode); the
+    # Gram matrix is numpy's work.
     ranks = []
     for mode in range(3):
         mu = np.moveaxis(cube, mode, 0).reshape(cube.shape[mode], -1)
@@ -135,6 +141,8 @@ def loo_centroid(z, y):
 
 
 def report(cube, size, labelled, slow):
+    # quadfix false positive: reports O(n^2), but each layer's SVD reads only that layer, and
+    # the comprehensions run 3 or 5 times.
     z, ev = pca(cube.reshape(len(cube), -1))
     layer_rank = np.array([effective_rank(layer) for layer in cube])
     return {
@@ -149,6 +157,8 @@ def report(cube, size, labelled, slow):
 
 
 def main():
+    # quadfix false positive: reports O(n^2), but the loop runs once per encoding (2), each
+    # encoding one pass over the impls.
     size = np.array([BY_NAME[n]["n_nodes"] for n in NAMES], float)
     cls = [BY_NAME[n]["cls"] for n in NAMES]
     decoy = np.array([BY_NAME[n]["decoy"] for n in NAMES])

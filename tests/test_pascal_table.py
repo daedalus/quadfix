@@ -171,6 +171,17 @@ def test_replacement_is_faster_on_a_large_input():
     assert t_fast < t_slow
 
 
+ROWS_MARGIN = 1.3  # the diagonal-stopping rows measured 1.5-1.7x; the full-width form 1.0-1.2x
+
+
+def test_regression_rows_skip_the_zero_triangle():
+    # CI 3.11/3.12/3.14 timed pascal_rows slower than the cell loop at n = 600:
+    # it added the whole row each step, 0 + 0 over the zero triangle included
+    args = (600,)
+    _, _, t_slow, t_fast = race(lambda: call(SLOW, args), lambda: call(FAST, args))
+    assert t_fast * ROWS_MARGIN < t_slow
+
+
 def test_regression_timing_sizes_clear_the_rows_cutover():
     # 3.12 CI rewrote pascal: sizes 250..1000 straddled pascal_rows' n < 256
     # switch, and its constant-factor gain read as a 0.3 lower slope.

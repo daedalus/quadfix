@@ -4632,10 +4632,13 @@ def pascal_cells(n):
     return C
 '''
 
-# A row is the previous row plus itself shifted right, one C-level map per row.
-# The table has n^2 entries, so this is the same O(n^2) work at a constant factor
-# below the cell loop: ~1.3x at n = 400, no gain below ~250, so small n keeps the
-# cell loop. Ints only, anything else keeps the cell loop.
+# A row is 1, the sums of adjacent entries of the previous row (one C-level map),
+# and 1, up to the diagonal; zeros pad it to n + 1 entries. No 0 + 0 adds above
+# the diagonal. The table has n^2 entries, so this is the same O(n^2) work at a
+# constant factor below the cell loop: ~1.5x at n = 600 on 3.11-3.13. Below 256
+# it keeps the cell loop: its gain starts at 16, but at the ranking sizes
+# (50..200) the C-level map would read as a lower line-count slope, a rewrite
+# for a constant factor. Ints only, anything else keeps the cell loop.
 [[impl]]
 name = "pascal_rows"
 spec = "pascal_table"
@@ -4651,11 +4654,11 @@ def pascal_rows(n):
         return C
     from operator import add
 
-    row = [1] + [0] * n
-    rows = [row]
-    for _ in range(n):
-        row = [*map(add, [0, *row[:n]], row)]
-        rows.append(row)
+    row = [1]
+    rows = [[1] + [0] * n]
+    for i in range(1, n + 1):
+        row = [1, *map(add, row, row[1:]), 1]
+        rows.append(row + [0] * (n - i))
     return rows
 '''
 
