@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import random
 
 import pytest
 
 import quadfix.acl as acl
+from quadfix.analysis import _int_guard
 
 SPEC = "comparison_sort"
 WIDE = 10**15  # counting sort would allocate a list this long
@@ -204,3 +206,227 @@ def test_counting_sort_oracle_rejects_non_ints():
     # the split that keeps the two specs distinct for identify()
     assert acl.run_safe(acl.SPECS["counting_sort"].oracle, (["a"],)) == ("raise", "TypeError")
     assert acl.SPECS["counting_sort"].oracle([True, -1]) == [-1, True]
+
+
+# -- fast path for floats and str: a total order, so sorted() agrees ----------
+class _Pair(tuple):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return tuple.__gt__(self, other)
+
+
+class _Text(str):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return str.__gt__(self, other)
+
+
+def outcome(fn, a):
+    """fn's result or exception name on a copy of a; run_safe's copy_args would
+    turn a tuple subclass into a plain tuple."""
+    try:
+        return ("ok", fn(list(a)))
+    except TypeError as e:
+        return ("raise", type(e).__name__)
+
+
+def counted(tmp_path):
+    """The rewritten bubble sort, with its fast helper wrapped in a call counter."""
+    _report, bubble = rewrite(tmp_path, BUBBLE, "bubble")
+    ns = bubble.__globals__
+    helper = ns["_quadfix_bubble"]
+    calls = []
+
+    def spy(a):
+        calls.append(a)
+        return helper(a)
+
+    ns["_quadfix_bubble"] = spy
+    return bubble, calls
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [2.5, -1.0, 0.0, 7.0],
+        [1, 0.5, True, -0.0],  # ints beside floats: exact comparisons
+        [float("inf"), -float("inf"), 1e300, 0.0],
+        ["b", "", "a", "ab"],
+        [3, 1, 2],
+    ],
+)
+def test_float_and_str_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [1.0, NAN, 0.0, 2.0],  # no total order
+        [1, "a", 0, "b"],  # raises in the original
+        [_Text("a"), _Text("b"), _Text("c"), _Text("")],  # a str subclass may reorder
+        [(1,), (0,), (2,), ()],  # below TOTAL_TUPLES_MIN
+        [frozenset({1}), frozenset(), frozenset({0}), frozenset({2})],  # a partial order
+        [2.5, -1.0, 0.0],  # below TOTAL_ORDER_MIN: the guard costs more than it saves
+        ["b", "a"],
+    ],
+)
+def test_unordered_items_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [(1,), (0,), (2,), ()] * 4,
+        [(1, "b"), (0, "c"), (1, "a"), (0,)] * 4,  # same kind per position
+        [(0.5, 2), (0.5,), (-1, True), (1e9, 0)] * 4,
+    ],
+)
+def test_tuple_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [(1.0,), (NAN,), (0.0,), (2.0,)] * 4,  # NaN inside a tuple
+        [(1,), ("a",), (0,), ("b",)] * 4,  # number beside str at position 0
+        [((1,),), ((0,),), ((2,),), ((3,),)] * 4,  # nested tuples
+        [(1, [0]), (0, [1]), (2, [2]), (3, [3])] * 4,  # a list inside
+        [_Pair((1,)), _Pair((0,)), _Pair((2,)), _Pair((3,))] * 4,  # a tuple subclass
+        [(1,), [0], (2,), (3,)] * 4,  # a list beside tuples
+        [(1,), (0,), (2,), ()] * 3,  # below TOTAL_TUPLES_MIN
+    ],
+)
+def test_unordered_tuples_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+def test_control_int_only_spec_keeps_the_int_guard():
+    # counting_sort declares no total order: its guard admits ints only
+    assert acl.SPECS["counting_sort"].items is acl.ItemOrder.EXACT_INT
+    cond = _int_guard([("a", {acl.ArgShape.FLAT})], acl.ItemOrder.EXACT_INT)
+    assert "float" not in cond and "str" not in cond
+    total = _int_guard([("a", {acl.ArgShape.FLAT})], acl.ItemOrder.TOTAL)
+    assert "_v == _v" in total and "str" in total
+    tuples = _int_guard([("a", {acl.ArgShape.FLAT})], acl.ItemOrder.TOTAL, ordered_check="chk")
+    assert "chk(a)" in tuples and "chk" not in total
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([], True),
+        ([(), (1, "a"), (0.5,)], True),
+        ([(1,), ("a",)], False),
+        ([(NAN,)], False),
+        ([((1,),)], False),
+        ([_Pair((1,))], False),
+        ([(1,), 1], False),
+    ],
+)
+def test_ordered_tuples_checker(x, ok):
+    ns: dict = {}
+    exec(acl.ordered_tuples_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
+
+
+def test_falsification_str_difference_withdraws_the_total_guard():
+    # a rewrite that differs on str items gets the int-only guard back
+    slow = acl.load(BUBBLE, "test:bubble")
+
+    def odd(a):
+        return sorted(a, reverse=bool(a) and a[0].__class__ is str)
+
+    def odd_tuples(a):
+        return sorted(a, reverse=bool(a) and a[0].__class__ is tuple)
+
+    spec = acl.SPECS[SPEC]
+    assert acl.total_order_holds(slow, lib("cmpsort_builtin"), spec, 100_000)
+    assert not acl.total_order_holds(slow, odd, spec, 100_000)
+    assert not acl.total_order_holds(slow, odd_tuples, spec, 100_000)
+
+
+# -- frozensets: only a chain under inclusion is totally ordered ---------------
+class _Bag(frozenset):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return frozenset.__gt__(self, other)
+
+
+def chain(n):
+    """n nested prefixes of range(5), shuffled by a seeded RNG: a chain."""
+    rng = random.Random(n)
+    out = [frozenset(range(rng.randint(0, 5))) for _ in range(n)]
+    rng.shuffle(out)
+    return out
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        chain(24),
+        chain(40),
+        [frozenset("abc"[:k]) for k in (3, 0, 2, 1)] * 6,  # str items
+        [frozenset([0.5, 2][:k]) for k in (2, 0, 1)] * 8,  # floats beside ints
+    ],
+)
+def test_frozenset_chain_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [frozenset({k % 4}) for k in range(24)],  # an antichain: order depends on the sort
+        chain(23) + [frozenset({9})],  # one set off the chain
+        chain(23) + [_Bag()],  # a frozenset subclass
+        [set(s) for s in chain(24)],  # mutable sets
+        chain(23) + [frozenset({NAN})],  # NaN inside a set
+        chain(23) + [frozenset({(0,)})],  # a tuple inside a set
+        chain(23),  # below TOTAL_CHAIN_MIN
+    ],
+)
+def test_frozenset_non_chains_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([], True),
+        ([frozenset({1, 2}), frozenset(), frozenset({1})], True),
+        ([frozenset({1}), frozenset({2})], False),
+        ([frozenset({1}), frozenset({1})], True),  # equal sets: still a chain
+        ([frozenset({NAN})], False),
+        ([_Bag()], False),
+        ([frozenset(), set()], False),
+    ],
+)
+def test_frozenset_chain_checker(x, ok):
+    ns: dict = {}
+    exec(acl.frozenset_chain_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
+
+
+def test_control_chain_check_only_in_the_total_guard():
+    flat = [("a", {acl.ArgShape.FLAT})]
+    total = _int_guard(flat, acl.ItemOrder.TOTAL, chain_check="sets")
+    assert "sets(a)" in total
+    assert "sets" not in _int_guard(flat, acl.ItemOrder.EXACT_INT, chain_check="sets")

@@ -49,6 +49,11 @@ class ProofDomain:
     nested: bool = False  # argument is a list of lists or strings: integer lists cannot reach it
 
 
+class ItemOrder(Enum):
+    EXACT_INT = "exact int"  # the guard admits exact int/bool items only
+    TOTAL = "total order"  # also NaN-free floats beside ints, or str alone: `<` is total
+
+
 class Spec:
     """A problem defined by an oracle plus the input sets used to check it."""
 
@@ -64,6 +69,7 @@ class Spec:
         proof_domain=ProofDomain(),
         timed=False,
         guarded=False,
+        items=ItemOrder.EXACT_INT,
     ):
         self.name = name
         self.arity = arity_
@@ -83,6 +89,9 @@ class Spec:
         # (unguarded) replacements must not take over: replacement_for keeps
         # the library form for these specs.
         self.guarded = guarded
+        # which items an int guard may also admit (ItemOrder.TOTAL: NaN-free
+        # floats and str, for problems defined by `<` alone, such as sorting)
+        self.items = items
         self._cases = None
 
     def cases(self):
@@ -3156,7 +3165,8 @@ def comparison_sort_exhaustive() -> list[tuple]:
 
 
 def comparison_sort_cases(rng: random.Random) -> list[tuple]:
-    # wide ints (no counting sort can index them), floats, strings, tuples
+    # wide ints (no counting sort can index them), floats, strings, tuples,
+    # (int, str) tuples, frozensets that nest (a chain: `<` is total there)
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
     families = (
@@ -3164,6 +3174,8 @@ def comparison_sort_cases(rng: random.Random) -> list[tuple]:
         lambda: rng.uniform(-10, 10),
         lambda: "".join(rng.choice("ab") for _ in range(rng.randint(0, 3))),
         lambda: tuple(rng.randint(0, 2) for _ in range(rng.randint(0, 2))),
+        lambda: (rng.randint(0, 2), rng.choice("ab"))[: rng.randint(0, 2)],
+        lambda: frozenset(range(rng.randint(0, 4))),
     )
     return [([item() for _ in range(rng.randint(0, 20))],) for item in families for _ in range(75)]
 
@@ -5564,6 +5576,7 @@ SPECS: dict[str, Spec] = {
         comparison_sort_exhaustive,
         comparison_sort_cases,
         lambda n, rng: [(s,) for s in shapes(n, rng)],
+        items=ItemOrder.TOTAL,
     ),
     "counting_sort": Spec(
         "counting_sort",
