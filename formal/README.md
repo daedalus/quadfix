@@ -60,7 +60,7 @@ two ways:
 | `RunningMedian` | `median_heaps` (heaps as bags) / the upper middle item on even prefixes (`RunningMedian_decoy.cfg`) | the halves split the prefix, lower below upper, sizes balanced, output = oracle (doubled medians), termination; length <= 5 over 0..3 |
 | `RangeSumQueries` | `rsq_prefix` (table branch) / raw bounds into the table (`RangeSumQueries_decoy.cfg`) | every table entry is its prefix sum, answers so far = oracle under slice rules, termination; length <= 3, <= 2 queries, bounds -4..4 |
 | `MaximalRectangle` | `rect_histogram` / no height reset on a zero (`MaximalRectangle_decoy.cfg`) | heights = runs of ones, stack monotone, best never above the oracle and exact after each row, termination; every 3 x 3 grid |
-| `SubarrayXorK` | `sxk_prefix` / no `{0: 1}` seed (`SubarrayXorK_decoy.cfg`) | the dict counts every prefix XOR, the count is the runs so far, output = oracle, termination; length <= 4 over 0..3 |
+| `SubarrayXorK` | `sxk_prefix` (also what the `prefix_dict` sketch synthesizes) / no `{0: 1}` seed (`SubarrayXorK_decoy.cfg`) | the dict counts every prefix XOR, the count is the runs so far, output = oracle, termination; length <= 4 over 0..3 |
 | `LongestValidParentheses` | `lvp_stack` / other characters skipped instead of rebasing (`LongestValidParentheses_decoy.cfg`) | unmatched opens above the base with balanced gaps, best = the oracle of the prefix, termination; length <= 7 over `(`, `)`, `x` |
 | `Celebrity` | `celeb_eliminate` / the survivor unverified (`Celebrity_decoy.cfg`) | nobody eliminated can be the celebrity, output = oracle, termination; every matrix up to 4 x 4 |
 | `FourSumCount` | `foursum_pairs` / a set of pair sums (`FourSumCount_decoy.cfg`) | the table counts the visited pairs per sum, the count is the zero quadruples visited, output = oracle, termination; four lists of length <= 2 over -1..1 |
@@ -101,7 +101,7 @@ two ways:
 | `SingleSum` | `single_sum_scan` / `single_sum_strict_decoy` | total = oracle, total = sum over the pairs visited so far, one pair per step so trips ≤ \|Pairs\|, termination; every n ≤ MaxN, every g in [0..MaxN−1 → 0..MaxG] and every f over the staircase pairs |
 | `MaxProfit` | `profit_running` (int path) / `profit_nofloor_decoy` | best = oracle on every prefix, low = minimum of the prefix, termination |
 | `MaxSubarray` | `subarray_kadane` (int path) / `subarray_empty_decoy` | best = oracle on every prefix, run = best run ending at the last element, termination |
-| `SubarraySumK` | `subk_prefix` (int path) / `subk_noseed_decoy` | count = oracle on every prefix, seen = prefix-sum counts, termination; every k in −2..3 |
+| `SubarraySumK` | `subk_prefix` (int path; also what the `prefix_dict` sketch synthesizes) / `subk_noseed_decoy` | count = oracle on every prefix, seen = prefix-sum counts, termination; every k in −2..3 |
 | `PairCountDiff` | `pairdiff_counter` (int path) / `pairdiff_self_decoy` | count = oracle on every prefix, seen = counts of scanned items, termination; every k in −2..2 |
 | `LongestConsecutive` | `consec_set` (int path) / `consec_dupcount_decoy` | best = longest run among the starts taken, in every order a set may iterate, visits ≤ \|set\|, output = oracle, termination |
 | `PrependBuild` | `prepend_append_reverse` / `prepend_forward_decoy` | parts = scanned pieces in order, result = last piece first, termination; pieces are strings of ≤ 2 characters |
