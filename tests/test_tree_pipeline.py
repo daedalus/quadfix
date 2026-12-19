@@ -302,3 +302,46 @@ def test_spectral_reports_every_encoding(out, tmp_path):
     for enc in sp["encodings"].values():
         assert enc["shape"][0] == sp["n_impls"]
         assert 0.0 <= enc["slow_fast_acc"] <= 1.0
+
+
+def _strict_json(path):
+    # NaN or Infinity in the output is a bug: json would write invalid JSON
+    def refuse(token):
+        raise ValueError(f"non-finite value {token} in {path.name}")
+
+    return json.loads(path.read_text(), parse_constant=refuse)
+
+
+def test_spectral_transposed_types_as_samples(out, tmp_path):
+    r = run("spectral.py", "--features", str(out / "features.json"), "--out", str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    sp = _strict_json(tmp_path / "spectral.json")
+    for name, enc in sp["encodings"].items():
+        t = enc["transposed"]
+        assert 1 <= t["types_pcs_for_90"] <= sp["n_types"], name
+        assert sum(t["types_explained"]) <= 1.0 + 1e-9, name
+        assert len(t["type_pc1"]["high"]) >= 1 and len(t["type_pc1"]["low"]) >= 1, name
+        assert all(0.0 <= a <= 1.0 for a in t["type_reduced_acc"].values()), name
+    # falsification: every impl has one function_definition holding one parameters
+    # node, at depth 0, so with types as samples their depth profiles are identical
+    pairs = sp["encodings"]["depth_raw"]["transposed"]["similar_types"]
+    assert [1.0, "function_definition", "parameters"] in pairs
+    # the depth levels as samples: a symmetric cosine matrix, each level like itself
+    cos = sp["encodings"]["depth_raw"]["transposed"]["last_mode_cosine"]
+    assert all(cos[i][i] == 1.0 for i in range(len(cos)))
+    assert all(cos[i][j] == cos[j][i] for i in range(len(cos)) for j in range(len(cos)))
+
+
+def test_spectral_transposed_empty_depth_level_is_not_nan(out, tmp_path):
+    # adversarial: impls nested at most one loop deep leave the deepest depth
+    # level empty; its cosine row must be 0, not NaN (invalid JSON)
+    rows = json.loads((out / "features.json").read_text())["rows"]
+    shallow = [r for r in rows if "cls" in r and r["loop_nest"] <= 1]
+    sub = tmp_path / "features.json"
+    sub.write_text(json.dumps({"rows": shallow}))
+    r = run("spectral.py", "--features", str(sub), "--out", str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    cos = _strict_json(tmp_path / "spectral.json")["encodings"]["depth_raw"]["transposed"][
+        "last_mode_cosine"
+    ]
+    assert cos[-1] == [0.0] * len(cos)  # precondition: nothing reaches the last level
