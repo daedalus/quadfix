@@ -208,9 +208,23 @@ def test_counting_sort_oracle_rejects_non_ints():
 
 
 # -- fast path for floats and str: a total order, so sorted() agrees ----------
+class _Pair(tuple):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return tuple.__gt__(self, other)
+
+
 class _Text(str):
     def __lt__(self, other):  # a reversed order: must keep the original
         return str.__gt__(self, other)
+
+
+def outcome(fn, a):
+    """fn's result or exception name on a copy of a; run_safe's copy_args would
+    turn a tuple subclass into a plain tuple."""
+    try:
+        return ("ok", fn(list(a)))
+    except TypeError as e:
+        return ("raise", type(e).__name__)
 
 
 def counted(tmp_path):
@@ -251,7 +265,7 @@ def test_float_and_str_sorts_take_the_fast_path(tmp_path, a):
         [1.0, NAN, 0.0, 2.0],  # no total order
         [1, "a", 0, "b"],  # raises in the original
         [_Text("a"), _Text("b"), _Text("c"), _Text("")],  # a str subclass may reorder
-        [(1,), (0,), (2,), ()],  # tuples are verified, not admitted
+        [(1,), (0,), (2,), ()],  # below TOTAL_TUPLES_MIN
         [frozenset({1}), frozenset(), frozenset({0}), frozenset({2})],  # a partial order
         [2.5, -1.0, 0.0],  # below TOTAL_ORDER_MIN: the guard costs more than it saves
         ["b", "a"],
@@ -260,7 +274,41 @@ def test_float_and_str_sorts_take_the_fast_path(tmp_path, a):
 def test_unordered_items_keep_the_original(tmp_path, a):
     bubble, calls = counted(tmp_path)
     slow = acl.load(BUBBLE, "test:bubble")
-    assert repr(acl.run_safe(bubble, (list(a),))) == repr(acl.run_safe(slow, (list(a),)))
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [(1,), (0,), (2,), ()] * 4,
+        [(1, "b"), (0, "c"), (1, "a"), (0,)] * 4,  # same kind per position
+        [(0.5, 2), (0.5,), (-1, True), (1e9, 0)] * 4,
+    ],
+)
+def test_tuple_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [(1.0,), (NAN,), (0.0,), (2.0,)] * 4,  # NaN inside a tuple
+        [(1,), ("a",), (0,), ("b",)] * 4,  # number beside str at position 0
+        [((1,),), ((0,),), ((2,),), ((3,),)] * 4,  # nested tuples
+        [(1, [0]), (0, [1]), (2, [2]), (3, [3])] * 4,  # a list inside
+        [_Pair((1,)), _Pair((0,)), _Pair((2,)), _Pair((3,))] * 4,  # a tuple subclass
+        [(1,), [0], (2,), (3,)] * 4,  # a list beside tuples
+        [(1,), (0,), (2,), ()] * 3,  # below TOTAL_TUPLES_MIN
+    ],
+)
+def test_unordered_tuples_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
     assert calls == []
 
 
@@ -271,6 +319,26 @@ def test_control_int_only_spec_keeps_the_int_guard():
     assert "float" not in cond and "str" not in cond
     total = _int_guard([("a", {acl.ArgShape.FLAT})], acl.ItemOrder.TOTAL)
     assert "_v == _v" in total and "str" in total
+    tuples = _int_guard([("a", {acl.ArgShape.FLAT})], acl.ItemOrder.TOTAL, ordered_check="chk")
+    assert "chk(a)" in tuples and "chk" not in total
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([], True),
+        ([(), (1, "a"), (0.5,)], True),
+        ([(1,), ("a",)], False),
+        ([(NAN,)], False),
+        ([((1,),)], False),
+        ([_Pair((1,))], False),
+        ([(1,), 1], False),
+    ],
+)
+def test_ordered_tuples_checker(x, ok):
+    ns: dict = {}
+    exec(acl.ordered_tuples_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
 
 
 def test_falsification_str_difference_withdraws_the_total_guard():
@@ -280,6 +348,10 @@ def test_falsification_str_difference_withdraws_the_total_guard():
     def odd(a):
         return sorted(a, reverse=bool(a) and a[0].__class__ is str)
 
+    def odd_tuples(a):
+        return sorted(a, reverse=bool(a) and a[0].__class__ is tuple)
+
     spec = acl.SPECS[SPEC]
     assert acl.total_order_holds(slow, lib("cmpsort_builtin"), spec, 100_000)
     assert not acl.total_order_holds(slow, odd, spec, 100_000)
+    assert not acl.total_order_holds(slow, odd_tuples, spec, 100_000)

@@ -1002,20 +1002,27 @@ SHAPE_GUARDS = {
     ArgShape.TREE: "{p}.__class__ is list and {tree}({p})",
     ArgShape.TUPLE_TREE: "{p}.__class__ is list and {tuple_tree}({p})",
 }
-# ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, or str alone, where
-# `<` is a total order (a sort agrees with sorted()); [1.0, nan] fails `_v == _v`.
+# ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, str alone, or flat
+# tuples of those (ordered_tuples_source), where `<` is a total order (a sort
+# agrees with sorted()); [1.0, nan] fails `_v == _v`.
 # Exact ints are tried first, so an int list costs what the plain FLAT guard does;
 # floats and str below TOTAL_ORDER_MIN items keep the original (the extra scans
 # cost more than a bubble sort of 3: measured 1.2-3.7x at n <= 3, 0.5x at n = 8).
 TOTAL_ORDER_MIN = 4
+# the tuple checker is a Python loop: below 16 tuples it costs more than a bubble
+# sort saves (measured 1.1-1.5x at n = 4..10, 1.06x on sorted input at 12, 0.7x at 16)
+TOTAL_TUPLES_MIN = 16
+TOTAL_ORDER_EVIDENCE = (Widening.STR, Widening.TUPLE)  # kinds the rewrite must agree on
 TOTAL_ORDER_GUARD = (
     "{p}.__class__ is list and ("
     + INT_ITEMS.format("{p}")
     + f" or len({{p}}) >= {TOTAL_ORDER_MIN} and (all({GUARD_ITEM}.__class__ in (int, bool, float) and {GUARD_ITEM} == {GUARD_ITEM} "
-    f"for {GUARD_ITEM} in {{p}}) or all({GUARD_ITEM}.__class__ is str for {GUARD_ITEM} in {{p}})))"
+    f"for {GUARD_ITEM} in {{p}}) or all({GUARD_ITEM}.__class__ is str for {GUARD_ITEM} in {{p}})"
+    f" or len({{p}}) >= {TOTAL_TUPLES_MIN} and {{ordered}}({{p}})))"
 )
 INT_TREE_SUFFIX = "_int_tree"  # checker name: the helper's name plus this
 INT_TUPLE_TREE_SUFFIX = "_int_tuple_tree"  # same, for lists of tuples
+ORDERED_TUPLES_SUFFIX = "_ordered_tuples"  # TOTAL_ORDER_GUARD's tuple checker
 
 
 def int_tree_source(name: str, nodes: Nodes = Nodes.LISTS) -> str:
@@ -1047,16 +1054,43 @@ def int_tree_source(name: str, nodes: Nodes = Nodes.LISTS) -> str:
 """
 
 
+def ordered_tuples_source(name: str) -> str:
+    """A function `name(x)`: every item of x is an exact tuple of exact int/bool,
+    NaN-free float or str, with one kind (number or str) per position across
+    all tuples, so every comparison sorted() makes is defined and total:
+    [(1, "a"), (0,)] passes, [(1,), ("a",)] and [(nan,)] fail."""
+    return f"""def {name}(x):
+    kinds = []
+    for t in x:
+        if t.__class__ is not tuple:
+            return False
+        for i, v in enumerate(t):
+            if v.__class__ is str:
+                k = str
+            elif v.__class__ in (int, bool, float) and v == v:
+                k = float
+            else:
+                return False
+            if i == len(kinds):
+                kinds.append(k)
+            elif kinds[i] is not k:
+                return False
+    return True
+"""
+
+
 def _int_guard(
     params: list[tuple[str, set]],
     items: ItemOrder = ItemOrder.EXACT_INT,
     tree_check: str | None = None,
     tuple_tree_check: str | None = None,
+    ordered_check: str | None = None,
 ) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
     shape calls `tree_check`, a TUPLE_TREE one `tuple_tree_check`: both
-    int_tree_source functions. ItemOrder.TOTAL turns FLAT into TOTAL_ORDER_GUARD."""
+    int_tree_source functions. ItemOrder.TOTAL turns FLAT into TOTAL_ORDER_GUARD,
+    which calls `ordered_check` (an ordered_tuples_source function)."""
     # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
     # subset of the fixed ArgShape enum: linear in the parameters.
     templates = dict(SHAPE_GUARDS)
@@ -1067,7 +1101,9 @@ def _int_guard(
     for p, shapes_ in params:
         ordered = sorted(shapes_, key=lambda s: s.value)
         alts = [
-            templates[shape].format(p=p, tree=tree_check, tuple_tree=tuple_tree_check)
+            templates[shape].format(
+                p=p, tree=tree_check, tuple_tree=tuple_tree_check, ordered=ordered_check
+            )
             for shape in ordered
         ]
         parts.append(alts[0] if len(alts) == 1 else "(" + " or ".join(alts) + ")")
@@ -1116,7 +1152,10 @@ def guarded_edits(
     check = name + INT_TREE_SUFFIX
     pad = " " * first.start_point[1]
     tuple_check = name + INT_TUPLE_TREE_SUFFIX
-    cond = _int_guard(guarded, items, tree_check=check, tuple_tree_check=tuple_check)
+    ordered = name + ORDERED_TUPLES_SUFFIX
+    cond = _int_guard(
+        guarded, items, tree_check=check, tuple_tree_check=tuple_check, ordered_check=ordered
+    )
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
     origin = f"{origin}, {INT_GUARD_NOTE}"
@@ -1128,6 +1167,8 @@ def guarded_edits(
         helpers += int_tree_source(check) + "\n\n"
     if ArgShape.TUPLE_TREE in used:
         helpers += int_tree_source(tuple_check, Nodes.LISTS_AND_TUPLES) + "\n\n"
+    if items is ItemOrder.TOTAL and ArgShape.FLAT in used:
+        helpers += ordered_tuples_source(ordered) + "\n\n"
     return [
         (pos, pos, helpers, t.qualname, spec_name, origin, rep_src),
         (first.start_byte, first.start_byte, guard, t.qualname, spec_name, origin, ""),
@@ -1144,7 +1185,8 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
             (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
         )
         return
-    # a total-order spec admits floats and str too, unless str items show a difference
+    # a total-order spec admits floats, str and tuples too, unless str or tuple
+    # items show a difference
     spec = SPECS[spec_name]
     items = spec.items
     if items is ItemOrder.TOTAL and not total_order_holds(fn, rep_fn, spec, opts.budget):
@@ -1154,12 +1196,12 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
 
 
 def total_order_holds(old_fn: Callable, new_fn: Callable, spec, budget: int) -> bool:
-    """old and new agree on every str-widened case. With the spec's own float
-    and str cases, this is the evidence TOTAL_ORDER_GUARD needs to admit str;
-    one side over budget counts as a difference."""
+    """old and new agree on every str- and tuple-widened case. With the spec's
+    own float, str and tuple cases, this is the evidence TOTAL_ORDER_GUARD needs
+    to admit str and tuples; one side over budget counts as a difference."""
     budget = min(budget, WIDEN_BUDGET)
     for kind, args in widened_cases(spec):
-        if kind is not Widening.STR:
+        if kind not in TOTAL_ORDER_EVIDENCE:
             continue
         old, _ = trace_run(old_fn, args, budget)
         new, _ = trace_run(new_fn, args, budget)
