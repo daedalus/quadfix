@@ -1013,7 +1013,7 @@ SHAPE_GUARDS = {
         f"and {GUARD_ROW}[{{key}}].__class__ in (int, bool) for {GUARD_ROW} in {{p}})"
     ),
 }
-# ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, str alone, flat
+# ItemOrder.TOTAL widens FLAT: NaN-free floats beside ints, str or bytes alone, flat
 # tuples or lists of those (ordered_tuples_source) or frozensets of those that nest
 # (frozenset_chain_source), where `<` is a total order (a sort agrees with
 # sorted()); [1.0, nan] fails `_v == _v`.
@@ -1021,6 +1021,9 @@ SHAPE_GUARDS = {
 # floats and str below TOTAL_ORDER_MIN items keep the original (the extra scans
 # cost more than a bubble sort of 3: measured 1.2-3.7x at n <= 3, 0.5x at n = 8).
 TOTAL_ORDER_MIN = 4
+# bytes come after three failed scans: below 8 the guard costs more than a
+# bubble sort saves (measured 1.5-1.8x at n = 4, 1.04-1.13x at 6, 0.70x at 8)
+TOTAL_BYTES_MIN = 8
 # the tuple checker is a Python loop: below 16 tuples it costs more than a bubble
 # sort saves (measured 1.1-1.5x at n = 4..10, 1.06x on sorted input at 12, 0.7x at 16)
 TOTAL_TUPLES_MIN = 16
@@ -1039,7 +1042,8 @@ TOTAL_ORDER_GUARD = (
     + f" or len({{p}}) >= {TOTAL_ORDER_MIN} and (all({GUARD_ITEM}.__class__ in (int, bool, float) and {GUARD_ITEM} == {GUARD_ITEM} "
     f"for {GUARD_ITEM} in {{p}}) or all({GUARD_ITEM}.__class__ is str for {GUARD_ITEM} in {{p}})"
     f" or len({{p}}) >= {TOTAL_TUPLES_MIN} and {{ordered}}({{p}})"
-    f" or len({{p}}) >= {TOTAL_CHAIN_MIN} and {{chain}}({{p}})))"
+    f" or len({{p}}) >= {TOTAL_CHAIN_MIN} and {{chain}}({{p}})"
+    f" or len({{p}}) >= {TOTAL_BYTES_MIN} and all({GUARD_ITEM}.__class__ is bytes for {GUARD_ITEM} in {{p}})))"
 )
 INT_TREE_SUFFIX = "_int_tree"  # checker name: the helper's name plus this
 INT_TUPLE_TREE_SUFFIX = "_int_tuple_tree"  # same, for lists of tuples

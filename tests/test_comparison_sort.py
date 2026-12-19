@@ -568,3 +568,50 @@ def test_falsification_list_difference_withdraws_the_total_guard():
         return sorted(a, reverse=bool(a) and a[0].__class__ is list)
 
     assert not acl.total_order_holds(slow, odd_lists, acl.SPECS[SPEC], 100_000)
+
+
+# -- bytes: lexicographic, a total order like str -----------------------------
+class _Blob(bytes):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return bytes.__gt__(self, other)
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [b"b", b"", b"a", b"ab"] * 2,
+        [b"\xff", b"\x00", b"\x7f\x00", b"\x7f"] * 4,
+    ],
+)
+def test_bytes_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [b"b", "a", b"c", b""],  # bytes beside str: raises in the original
+        [b"b", bytearray(b"a"), b"c", b""],  # a bytearray is mutable: not admitted
+        [_Blob(b"a"), _Blob(b"b"), _Blob(b"c"), _Blob(b"")],  # a bytes subclass may reorder
+        [b"b", b"a", b"", b"c"],  # below TOTAL_BYTES_MIN: the guard costs more
+    ],
+)
+def test_unordered_bytes_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+def test_spec_verifies_bytes_items():
+    _ex, rd = acl.SPECS[SPEC].cases()
+    assert any(args[0] and all(type(v) is bytes for v in args[0]) for args, _out in rd)
+
+
+def test_control_bytes_only_in_the_total_guard():
+    flat = [("a", {acl.ArgShape.FLAT})]
+    assert "bytes" in _int_guard(flat, acl.ItemOrder.TOTAL)
+    assert "bytes" not in _int_guard(flat, acl.ItemOrder.EXACT_INT)
