@@ -302,3 +302,199 @@ def test_spectral_reports_every_encoding(out, tmp_path):
     for enc in sp["encodings"].values():
         assert enc["shape"][0] == sp["n_impls"]
         assert 0.0 <= enc["slow_fast_acc"] <= 1.0
+
+
+def _strict_json(path):
+    # NaN or Infinity in the output is a bug: json would write invalid JSON
+    def refuse(token):
+        raise ValueError(f"non-finite value {token} in {path.name}")
+
+    return json.loads(path.read_text(), parse_constant=refuse)
+
+
+def test_spectral_transposed_types_as_samples(out, tmp_path):
+    r = run("spectral.py", "--features", str(out / "features.json"), "--out", str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    sp = _strict_json(tmp_path / "spectral.json")
+    for name, enc in sp["encodings"].items():
+        t = enc["transposed"]
+        assert 1 <= t["types_pcs_for_90"] <= sp["n_types"], name
+        assert sum(t["types_explained"]) <= 1.0 + 1e-9, name
+        assert len(t["type_pc1"]["high"]) >= 1 and len(t["type_pc1"]["low"]) >= 1, name
+        assert all(0.0 <= a <= 1.0 for a in t["type_reduced_acc"].values()), name
+    # falsification: every impl has one function_definition holding one parameters
+    # node, at depth 0, so with types as samples their depth profiles are identical
+    pairs = sp["encodings"]["depth_raw"]["transposed"]["similar_types"]
+    assert [1.0, "function_definition", "parameters"] in pairs
+    # the depth levels as samples: a symmetric cosine matrix, each level like itself
+    cos = sp["encodings"]["depth_raw"]["transposed"]["last_mode_cosine"]
+    assert all(cos[i][i] == 1.0 for i in range(len(cos)))
+    assert all(cos[i][j] == cos[j][i] for i in range(len(cos)) for j in range(len(cos)))
+
+
+def test_spectral_transposed_empty_depth_level_is_not_nan(out, tmp_path):
+    # adversarial: impls nested at most one loop deep leave the deepest depth
+    # level empty; its cosine row must be 0, not NaN (invalid JSON)
+    rows = json.loads((out / "features.json").read_text())["rows"]
+    shallow = [r for r in rows if "cls" in r and r["loop_nest"] <= 1]
+    sub = tmp_path / "features.json"
+    sub.write_text(json.dumps({"rows": shallow}))
+    r = run("spectral.py", "--features", str(sub), "--out", str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    cos = _strict_json(tmp_path / "spectral.json")["encodings"]["depth_raw"]["transposed"][
+        "last_mode_cosine"
+    ]
+    assert cos[-1] == [0.0] * len(cos)  # precondition: nothing reaches the last level
+
+
+# -- rref stage: exact Gaussian elimination on the impl cube --------------------
+def _rref(features, out):
+    r = run("rref.py", "--features", str(features), "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    return _strict_json(out / "rref.json")
+
+
+def test_rref_reports_every_encoding(out, tmp_path):
+    rr = _rref(out / "features.json", tmp_path)
+    assert set(rr["encodings"]) == {"transition", "depth"}
+    for name, enc in rr["encodings"].items():
+        for mode in enc["modes"]:
+            assert 1 <= mode["energy_rank"] <= mode["exact_rank"] <= min(mode["shape"]), name
+        assert enc["features"]["unverified"] == 0, name
+        assert enc["duplicates"] == rr["n_impls"] - enc["distinct"], name
+        assert enc["features"]["laws"] + enc["features"]["coincidences"] == len(
+            enc["features"]["relations"]
+        )
+    # falsification: one parameters node per function_definition, by the grammar,
+    # so elimination must find the pair as an exact relation
+    laws = {r["lhs"]: r["rhs"] for r in rr["encodings"]["depth"]["type_totals"]["relations"]}
+    assert laws["parameters"] == {"function_definition": "1"}
+    assert laws["string_end"] == {"string": "1"}
+    assert 0.0 <= rr["encodings"]["depth"]["layer_rank"]["acc"]["3"] <= 1.0
+
+
+def test_rref_duplicated_impls_keep_the_rank(out, tmp_path):
+    # adversarial: every impl twice adds no direction; each copy is a duplicate
+    # (every 8th impl: two runs fit the per-test timeout)
+    rows = [r for r in json.loads((out / "features.json").read_text())["rows"] if "cls" in r][::8]
+    once, twice = tmp_path / "once", tmp_path / "twice"
+    for d, rs in ((once, rows), (twice, rows + rows)):
+        d.mkdir()
+        (d / "features.json").write_text(json.dumps({"rows": rs}))
+    a, b = _rref(once / "features.json", once), _rref(twice / "features.json", twice)
+    for name in a["encodings"]:
+        ra = [m["exact_rank"] for m in a["encodings"][name]["modes"]]
+        assert [m["exact_rank"] for m in b["encodings"][name]["modes"]] == ra
+        assert b["encodings"][name]["distinct"] == a["encodings"][name]["distinct"]
+        assert b["encodings"][name]["duplicates"] == b["n_impls"] - a["encodings"][name]["distinct"]
+
+
+def test_rref_single_impl_is_finite(out, tmp_path):
+    # adversarial: one impl: rank <= 1, constant loop_nest must not give a NaN correlation
+    rows = [r for r in json.loads((out / "features.json").read_text())["rows"] if "cls" in r]
+    sub = tmp_path / "features.json"
+    sub.write_text(json.dumps({"rows": rows[:1]}))
+    rr = _rref(sub, tmp_path)
+    assert rr["n_impls"] == 1
+    assert all(m["exact_rank"] <= 1 for e in rr["encodings"].values() for m in e["modes"][:1])
+
+
+@pytest.fixture(scope="module")
+def laws_out(out, tmp_path_factory):
+    """The stage outputs plus rref.json, for the grammar-law gate."""
+    d = tmp_path_factory.mktemp("laws")
+    for name in ("features.json", "analysis.json", "report.md"):
+        (d / name).write_text((out / name).read_text())
+    _rref(d / "features.json", d)
+    r = run("report.py", "--out", str(d))
+    assert r.returncode == 0, r.stderr
+    return d
+
+
+def _laws_gate(d, edit):
+    # selfcheck on a copy of d whose rref.json went through edit(rref)
+    rr = json.loads((d / "rref.json").read_text())
+    edit(rr)
+    (d / "rref.json").write_text(json.dumps(rr))
+    return run("selfcheck.py", "--out", str(d))
+
+
+def test_rref_grammar_laws_hold(laws_out):
+    rr = _strict_json(laws_out / "rref.json")
+    assert len(rr["laws"]) >= 1
+    for name, law in rr["laws"].items():
+        assert law["violations"] == [], name
+        assert law["checked"] == rr["n_impls"], name
+        assert law["support"] >= 1, name  # the law counts something: it can fail
+
+
+def test_selfcheck_passes_with_grammar_laws(laws_out):
+    """Control: the gate accepts the untouched laws and says it checked them."""
+    r = run("selfcheck.py", "--out", str(laws_out))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "grammar laws" in r.stdout
+
+
+def test_selfcheck_fails_on_broken_grammar_law(laws_out, tmp_path):
+    """Falsification: one impl violating one law trips the gate."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    law = next(iter(json.loads((laws_out / "rref.json").read_text())["laws"]))
+    r = _laws_gate(tmp_path, lambda rr: rr["laws"][law]["violations"].append("some_impl"))
+    assert r.returncode != 0
+    assert law in r.stdout
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda rr: rr.update(laws={}),
+        lambda rr: [law.update(support=0) for law in rr["laws"].values()],
+        lambda rr: [law.update(checked=0) for law in rr["laws"].values()],
+    ],
+    ids=["no-laws", "zero-support", "nothing-checked"],
+)
+def test_selfcheck_fails_on_vacuous_laws(laws_out, tmp_path, edit):
+    """Adversarial: laws that checked nothing do not pass the gate."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    assert _laws_gate(tmp_path, edit).returncode != 0
+
+
+def test_report_lists_every_grammar_law(laws_out):
+    rr = json.loads((laws_out / "rref.json").read_text())
+    report = (laws_out / "report.md").read_text()
+    assert "## 10. Grammar laws" in report
+    assert all(f"| {name} |" in report for name in rr["laws"])
+    assert f"All {len(rr['laws'])} laws hold on {rr['n_impls']} impls." in report
+
+
+def test_report_shows_a_broken_grammar_law(laws_out, tmp_path):
+    """Falsification: a violation in rref.json is named in the report."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    rr = json.loads((tmp_path / "rref.json").read_text())
+    law = next(iter(rr["laws"]))
+    rr["laws"][law]["violations"] = ["some_impl"]
+    (tmp_path / "rref.json").write_text(json.dumps(rr))
+    assert run("report.py", "--out", str(tmp_path)).returncode == 0
+    report = (tmp_path / "report.md").read_text()
+    assert "`some_impl`" in report
+    assert f"1 of {len(rr['laws'])} laws broken" in report
+
+
+def test_report_without_rref_says_laws_unchecked(out):
+    """Adversarial: no rref.json renders the section as unchecked, it does not crash."""
+    assert "grammar laws not checked" in (out / "report.md").read_text()
+
+
+def test_selfcheck_fails_on_law_missing_from_report(laws_out, tmp_path):
+    """Falsification: a law in rref.json but not in report.md trips the gate."""
+    for f in laws_out.iterdir():
+        (tmp_path / f.name).write_text(f.read_text())
+    law = next(iter(json.loads((laws_out / "rref.json").read_text())["laws"]))
+    report = (tmp_path / "report.md").read_text()
+    (tmp_path / "report.md").write_text(report.replace(f"| {law} |", "| dropped |"))
+    r = run("selfcheck.py", "--out", str(tmp_path))
+    assert r.returncode != 0
+    assert law in r.stdout

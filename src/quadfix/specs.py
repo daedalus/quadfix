@@ -5708,6 +5708,122 @@ def oracle_permutation_parity(perm):
     return -1 if negative % 2 else 1
 
 
+def oracle_triangle_max_path(rows):
+    # the largest top-to-bottom path sum of a triangle (row i has i + 1 entries),
+    # each step to column j or j + 1 of the next row; 0 when empty. Right fold, so
+    # floats keep the recursive form's rounding: ([[1], [2, 3]],) gives 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if not rows:
+        return 0
+    best = None
+    for steps in itertools.product((0, 1), repeat=len(rows) - 1):
+        cols = list(itertools.accumulate(steps, initial=0))
+        total = 0
+        for i in range(len(rows) - 1, -1, -1):
+            total = rows[i][cols[i]] + total
+        if best is None or total > best:
+            best = total
+    return best
+
+
+TRIANGLE_MAX_ROWS = 14  # worst-model cap: the recursion pays 2^rows calls
+
+
+def triangle_cases():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    # every triangle up to 3 rows over three values, and 4 rows over two
+    for n_rows, alphabet in (
+        (0, (0,)),
+        (1, (-1, 0, 2)),
+        (2, (-1, 0, 2)),
+        (3, (-1, 0, 2)),
+        (4, (-1, 1)),
+    ):
+        cells = n_rows * (n_rows + 1) // 2
+        for flat in itertools.product(alphabet, repeat=cells):
+            yield ([list(flat[i * (i + 1) // 2 : (i + 1) * (i + 2) // 2]) for i in range(n_rows)],)
+
+
+def triangle_worst(n, rng):
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    # rows grow slowly with n (6 at n = 50, 12 at 200): the recursion doubles
+    # per row, the fold reads each of the rows * (rows + 1) / 2 cells once
+    n_rows = min(TRIANGLE_MAX_ROWS, 4 + n // 25)
+    return [([[rng.randint(-9, 9) for _ in range(i + 1)] for i in range(n_rows)],)]
+
+
+def oracle_collatz_longest(ub):
+    # the start 1 <= s < ub whose Collatz chain (s down to 1, both counted) has
+    # the most terms, the smallest such s on a tie; 0 when ub <= 1. (10,) gives
+    # 9: 20 terms; (20,) gives 18, tied with 19 at 21 terms
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    best, best_terms = 0, 0
+    for s in range(1, ub):
+        x, terms = s, 1
+        while x != 1:
+            x = x // 2 if x % 2 == 0 else 3 * x + 1
+            terms += 1
+        if terms > best_terms:
+            best, best_terms = s, terms
+    return best
+
+
+def oracle_square_digit_chain_count(limit):
+    # how many starts 1 <= n < limit reach 89 by repeatedly summing the squares
+    # of their digits (every chain ends at 1 or in 89's cycle); (10,) gives 7:
+    # all of 2..9 but 7, which reaches 1
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    count = 0
+    for n in range(1, limit):
+        x = n
+        while x not in (1, 89):
+            x = sum(int(c) ** 2 for c in str(x))
+        count += x == 89
+    return count
+
+
+def oracle_digit_count_upto(n, d):
+    # how many times the digit d (0..9) is written in 1, 2, ..., n, no leading
+    # zeros; 0 when n < 1. Euler 156's f(n, d): (13, 1) gives 6 (1, 10, 11
+    # twice, 12, 13)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(str(k).count(str(d)) for k in range(1, n + 1))
+
+
+def oracle_next_poly_terms(ys):
+    # out[k - 1] = P_k(k + 1), P_k the polynomial of degree < k through
+    # (1, ys[0]), ..., (k, ys[k - 1]), each fitted by Lagrange in exact
+    # Fractions: Euler 101's OP(k, k + 1); ([1, 8, 27, 64],) gives [1, 15, 58, 125]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = []
+    for k in range(1, len(ys) + 1):
+        v = Fraction(0)
+        for i in range(1, k + 1):
+            term = Fraction(ys[i - 1])
+            for j in range(1, k + 1):
+                if j != i:
+                    term *= Fraction(k + 1 - j, i - j)
+            v += term
+        out.append(int(v))
+    return out
+
+
+NEXT_POLY_MAX_LEN = 60  # worst-model cap: the fits cost k^2 per prefix, n^3 / 3 lines
+
+
+def next_poly_cases():
+    # every list up to length 4 over four values, then values past a float's 53 bits
+    yield from ((ys,) for ys in lists((-2, 0, 1, 5), 0, 4))
+    yield from (([0, 2**53 + 1],), ([2**60, -(2**60), 3],), ([10**18] * 5,))
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -8059,7 +8175,6 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)), n // 2), ([0, 1] * (n // 2), n // 2)],
         ProofDomain(with_k=True),
         timed=True,
-        guarded=True,
     ),
     "anagram_starts": Spec(
         "anagram_starts",
@@ -8294,7 +8409,6 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
-        guarded=True,
     ),
     "divisor_counts_upto": Spec(
         "divisor_counts_upto",
@@ -8305,7 +8419,6 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
-        guarded=True,
     ),
     "divisor_square_sums_upto": Spec(
         "divisor_square_sums_upto",
@@ -8316,7 +8429,6 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(0, 400),) for _ in range(40)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
-        guarded=True,
     ),
     "totients_upto": Spec(
         "totients_upto",
@@ -9750,6 +9862,70 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
         guarded=True,
+    ),
+    "triangle_max_path": Spec(
+        "triangle_max_path",
+        1,
+        "the largest top-to-bottom path sum of a triangle, each step to column j or j + 1 (0 when empty)",
+        oracle_triangle_max_path,
+        triangle_cases,
+        lambda rng: [
+            ([[rng.randint(-9, 9) for _ in range(i + 1)] for i in range(rng.randint(1, 7))],)
+            for _ in range(300)
+        ],
+        triangle_worst,
+        # a triangle is a list of lists: no integer domain reaches it
+        ProofDomain(nested=True),
+    ),
+    "collatz_longest": Spec(
+        "collatz_longest",
+        1,
+        "the start below ub with the longest Collatz chain, the smallest on a tie (0 when ub <= 1)",
+        oracle_collatz_longest,
+        lambda: ((ub,) for ub in range(-2, 130)),
+        lambda rng: [(rng.randint(0, 400),) for _ in range(100)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+    ),
+    "square_digit_chain_count": Spec(
+        "square_digit_chain_count",
+        1,
+        "how many starts below limit reach 89 by repeatedly summing the squares of their digits",
+        oracle_square_digit_chain_count,
+        lambda: ((limit,) for limit in range(-2, 200)),
+        lambda rng: [(rng.randint(0, 2000),) for _ in range(60)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the DP reads str(limit)'s digits: exact ints only
+    ),
+    "digit_count_upto": Spec(
+        "digit_count_upto",
+        2,
+        "how many times the digit d (0..9) is written in 1..n (Euler 156's f(n, d))",
+        oracle_digit_count_upto,
+        lambda: ((n, d) for n in range(-2, 260) for d in range(10)),
+        lambda rng: [(rng.randint(0, 5000), rng.randint(0, 9)) for _ in range(60)],
+        lambda n, rng: [(n, 1), (n, 0)],
+        ProofDomain(nested=True),
+        guarded=True,  # the position count assumes exact int n and d
+    ),
+    "next_poly_terms": Spec(
+        "next_poly_terms",
+        1,
+        "for each prefix of ys (ints, the values at x = 1..k), the value at k + 1 of the "
+        "lowest-degree polynomial through it (Euler 101's OP(k, k + 1))",
+        oracle_next_poly_terms,
+        next_poly_cases,
+        lambda rng: (
+            [([rng.randint(-20, 20) for _ in range(rng.randint(0, 12))],) for _ in range(60)]
+            + [
+                ([rng.randint(-(10**20), 10**20) for _ in range(rng.randint(1, 8))],)
+                for _ in range(20)
+            ]
+        ),
+        lambda n, rng: [([rng.randint(-9, 9) for _ in range(min(NEXT_POLY_MAX_LEN, 4 + n // 4))],)],
+        ProofDomain(),
+        guarded=True,  # the difference table assumes exact int items
     ),
     "sort_by_key": Spec(
         "sort_by_key",

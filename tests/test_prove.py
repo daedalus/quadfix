@@ -1598,3 +1598,110 @@ def test_permutation_parity_proof_is_not_vacuous():
         ).status
         != "proved"
     )
+
+
+def test_triangle_max_path_proof_reports_unsupported_not_vacuous():
+    # a triangle is a list of lists: integer lists cannot reach it, so both sides would raise
+    # the same TypeError, a vacuous equivalence that hides the decoy
+    domain = acl.SPECS["triangle_max_path"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("tri_recursive"), lib("tri_greedy_decoy"), domain, 3)
+    assert p.status == "unsupported"
+
+
+def test_collatz_longest_proof_reports_unsupported_not_vacuous():
+    # every chain is an unbounded while loop: the bounded prover cannot unroll it,
+    # so the replacement and the decoys report unsupported, never proved
+    domain = acl.SPECS["collatz_longest"].proof_domain
+    assert domain.with_int
+    for other in ("collatz_table", "collatz_cap_decoy", "collatz_lasttie_decoy"):
+        p = acl.prove_equivalent(lib("collatz_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
+def test_square_digit_chain_count_proof_reports_unsupported_not_vacuous():
+    # each chain is an unbounded while loop over str(): the bounded prover cannot
+    # unroll it, so the replacement and the decoys report unsupported, never proved
+    domain = acl.SPECS["square_digit_chain_count"].proof_domain
+    assert domain.with_int
+    for other in ("sdc_digit_dp", "sdc_firstrepeat_decoy", "sdc_inclusive_decoy"):
+        p = acl.prove_equivalent(lib("sdc_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
+def test_digit_count_upto_proof_reports_unsupported_not_vacuous():
+    # two integer arguments: no symbolic domain fills them, so the replacement and the
+    # decoys report unsupported, never proved
+    domain = acl.SPECS["digit_count_upto"].proof_domain
+    assert domain.nested
+    for other in ("dcu_positions", "dcu_leadingzero_decoy", "dcu_exclusive_decoy"):
+        p = acl.prove_equivalent(lib("dcu_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
+def test_next_poly_terms_proof_reports_unsupported_not_vacuous():
+    # the Lagrange fit builds Fractions, which a symbolic int cannot enter: the
+    # replacement and the decoys report unsupported, never proved
+    domain = acl.SPECS["next_poly_terms"].proof_domain
+    for other in ("npt_differences", "npt_float_decoy", "npt_lowdegree_decoy"):
+        p = acl.prove_equivalent(lib("npt_lagrange"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [acl.ProofDomain(with_int=True), acl.ProofDomain(), acl.ProofDomain(with_k=True)],
+)
+def test_regression_arity_mismatch_is_unsupported(domain):
+    # with_int filled one argument of a two-argument pair: both raised TypeError, so
+    # n + d and n - d were "EQUIVALENT for every integer". Too few or too many
+    # arguments is unsupported, never proved.
+    two = (
+        acl.load("def f(n, d):\n    return n + d\n", "a"),
+        acl.load("def g(n, d):\n    return n - d\n", "b"),
+    )
+    three = (
+        acl.load("def f(a, b, c):\n    return a\n", "a"),
+        acl.load("def g(a, b, c):\n    return b\n", "b"),
+    )
+    one = (acl.load("def f(a):\n    return a\n", "a"), acl.load("def g(a):\n    return 0\n", "b"))
+    for f, g in (two, three, one):
+        supplied = 1 + (domain.with_k or domain.with_target or domain.with_list)
+        if f.__code__.co_argcount == supplied:
+            continue
+        p = acl.prove_equivalent(f, g, domain, 3)
+        assert p.status == "unsupported", (domain, f.__code__.co_argcount)
+        assert "argument" in p.reason
+
+
+FRACTION_SUM = (
+    "def f(xs):\n    from fractions import Fraction\n    return [int(Fraction(x)) for x in xs]\n"
+)
+
+
+def test_regression_symbolic_only_raise_is_unsupported():
+    # Fraction(symbolic int) raised TypeError on both sides: equal, so a pair that
+    # differs on every list of length 2 was "EQUIVALENT"; concretely neither raises
+    f = acl.load(FRACTION_SUM, "a")
+    g = acl.load(FRACTION_SUM.replace("for x in xs]", "for x in xs] + [0] * (len(xs) == 2)"), "b")
+    assert f([0, 0]) != g([0, 0])  # control: they do differ
+    p = acl.prove_equivalent(f, g, acl.ProofDomain(), 3)
+    assert p.status == "unsupported", p.summary()
+    assert "symbolic" in p.reason
+
+
+def test_regression_counterexample_outputs_differ():
+    # one side raised only under symbolic execution: [0] was reported as a
+    # counterexample although both return [0] on it
+    f = acl.load(FRACTION_SUM, "a")
+    g = acl.load("def g(xs):\n    return list(xs)\n", "b")
+    p = acl.prove_equivalent(f, g, acl.ProofDomain(), 3)
+    assert p.status != "counterexample" or not acl.same_behaviour(*p.outputs), p.summary()
+    assert p.status != "proved"
+
+
+def test_real_raise_on_both_sides_still_proves():
+    # control: a raise that Python makes concretely (IndexError on []) stays behaviour
+    f = acl.load("def f(xs):\n    return xs[0]\n", "a")
+    g = acl.load("def g(xs):\n    return xs[:1][0]\n", "b")
+    assert acl.prove_equivalent(f, g, acl.ProofDomain(), 3).status == "proved"
