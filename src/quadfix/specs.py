@@ -159,6 +159,7 @@ class ArgShape(Enum):
     INT_STR_FLOAT = "int_str_float"  # [1, "a", 0.5]: ints beside both
     TUPLE_ROWS = "tuple_rows"  # [(0, 1), 2]: ints and flat int tuples (points, spans)
     TUPLE_TREE = "tuple_tree"  # [(0, 1), (2, [3])]: a list of tuples/lists, int leaves
+    KEYED_ROWS = "keyed_rows"  # [{"a": 1, "b": 0}]: dict rows of ints, keyed by the next argument
 
 
 class Nodes(Enum):
@@ -204,6 +205,11 @@ def _ints_beside(x, kept: tuple) -> bool:
 def _int_row(r) -> bool:
     # an item of a TUPLE_ROWS list, leaves already checked: an int or a flat tuple
     return type(r) is int or (type(r) is tuple and all(type(v) is int for v in r))
+
+
+def _keyed_rows(x: list) -> bool:
+    # exact dicts whose values are exact ints in the str map's range, at least one value
+    return all(type(r) is dict and _int_items(list(r.values())) for r in x) and any(x)
 
 
 def _int_tree(x, nodes: Nodes = Nodes.LISTS) -> bool:
@@ -280,11 +286,18 @@ def _list_shape(x: list) -> ArgShape | None:
             return shape
     if all(_int_items(r) for r in x) and any(x):
         return ArgShape.NESTED
+    if _keyed_rows(x):
+        return ArgShape.KEYED_ROWS
     if _int_tree(x):
         return ArgShape.TREE
     if _int_tree(x, Nodes.LISTS_AND_TUPLES):
         return ArgShape.TUPLE_ROWS if all(_int_row(r) for r in x) else ArgShape.TUPLE_TREE
     return None
+
+
+def _widen_keyed(x: list, kind: Widening) -> list:
+    # values only: the keys still name the fields the key argument picks
+    return [{f: _widen_item(v, kind) for f, v in r.items()} for r in x]
 
 
 def _widen_arg(x, kind: Widening):
@@ -295,6 +308,8 @@ def _widen_arg(x, kind: Widening):
         return _widen_item(x, kind)
     if shape is ArgShape.NESTED:
         return [[_widen_item(v, kind) for v in r] for r in x]
+    if shape is ArgShape.KEYED_ROWS:
+        return _widen_keyed(x, kind)
     if shape in (ArgShape.TREE, ArgShape.TUPLE_ROWS, ArgShape.TUPLE_TREE):
         return _widen_tree(x, kind)
     if shape in MIXED_KEPT:
@@ -518,6 +533,13 @@ def oracle_comparison_sort(a):
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
     return sorted(a)
+
+
+def oracle_sort_by_key(rows, k):
+    # rows sorted by row[k], stable: rows with equal keys keep their order
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sorted(rows, key=lambda r: r[k])
 
 
 def oracle_counting_sort(a):
@@ -3166,7 +3188,8 @@ def comparison_sort_exhaustive() -> list[tuple]:
 
 def comparison_sort_cases(rng: random.Random) -> list[tuple]:
     # wide ints (no counting sort can index them), floats, strings, tuples,
-    # (int, str) tuples, frozensets that nest (a chain: `<` is total there)
+    # (int, str) tuples, frozensets that nest (a chain: `<` is total there),
+    # [int, str] lists, mutable sets that nest, bytes
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
     families = (
@@ -3176,8 +3199,56 @@ def comparison_sort_cases(rng: random.Random) -> list[tuple]:
         lambda: tuple(rng.randint(0, 2) for _ in range(rng.randint(0, 2))),
         lambda: (rng.randint(0, 2), rng.choice("ab"))[: rng.randint(0, 2)],
         lambda: frozenset(range(rng.randint(0, 4))),
+        lambda: [rng.randint(0, 2), rng.choice("ab")][: rng.randint(0, 2)],
+        lambda: set(range(rng.randint(0, 4))),
+        lambda: bytes(rng.choice(b"ab") for _ in range(rng.randint(0, 3))),
     )
     return [([item() for _ in range(rng.randint(0, 20))],) for item in families for _ in range(75)]
+
+
+SORT_KEYS = ("a", "b")  # sort_by_key fields; str keys: an int key would be widened
+
+
+def sort_by_key_exhaustive() -> list[tuple]:
+    # field "a" from one value family, "b" a tag in 0..1 that shows tie order;
+    # int rows sorted by either field
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    families = (
+        ((-1, 0, 1), 3, SORT_KEYS),
+        ((True, 0, -0.5), 2, ("a",)),
+        (("", "a", "b"), 2, ("a",)),
+    )
+    cases: list[tuple] = []
+    for alphabet, hi, keys in families:
+        row_kinds = [(v, t) for v in alphabet for t in (0, 1)]
+        for kinds in lists(row_kinds, 0, hi):
+            cases.extend(([{"a": v, "b": t} for v, t in kinds], k) for k in keys)
+    return cases
+
+
+def sort_by_key_cases(rng: random.Random) -> list[tuple]:
+    # wide ints, floats, strings; rows sometimes carry a third field
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    families = (
+        lambda: rng.randint(-SORT_WIDE, SORT_WIDE),
+        lambda: rng.randint(-2, 2),
+        lambda: rng.uniform(-10, 10),
+        lambda: "".join(rng.choice("ab") for _ in range(rng.randint(0, 3))),
+    )
+
+    def row(item):
+        r = {"a": item(), "b": item()}
+        if rng.random() < 0.5:
+            r["c"] = rng.randint(0, 9)
+        return r
+
+    return [
+        ([row(item) for _ in range(rng.randint(0, 20))], rng.choice(SORT_KEYS))
+        for item in families
+        for _ in range(75)
+    ]
 
 
 def search_sorted_matrix_exhaustive() -> list[tuple]:
@@ -9679,5 +9750,17 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),
         guarded=True,
+    ),
+    "sort_by_key": Spec(
+        "sort_by_key",
+        2,
+        "rows (dicts) sorted stably by the field k (int, float or str values)",
+        oracle_sort_by_key,
+        sort_by_key_exhaustive,
+        sort_by_key_cases,
+        lambda n, rng: [([{"a": v, "b": i} for i, v in enumerate(s)], "a") for s in shapes(n, rng)],
+        # a list of dicts: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
+        items=ItemOrder.TOTAL,
     ),
 }

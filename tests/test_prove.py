@@ -261,6 +261,15 @@ def test_comparison_sort_proof_is_not_vacuous():
     assert acl.prove_equivalent(gnome, shift, domain, 4, timeout=10).status == "proved"
 
 
+def test_sort_by_key_proof_reports_unsupported_not_vacuous():
+    # (rows of dicts, key) fills no integer-list domain: both sides would raise
+    # the same TypeError, a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["sort_by_key"].proof_domain
+    assert domain.nested
+    p = acl.prove_equivalent(lib("sbk_merge"), lib("sbk_merge_tie_decoy"), domain, 4)
+    assert p.status == "unsupported"
+
+
 def test_ncr_proof_reports_unsupported_not_vacuous():
     # (n, r) fills no integer-list or single-integer domain: both sides would
     # raise the same TypeError, a vacuous equivalence that hides the decoys

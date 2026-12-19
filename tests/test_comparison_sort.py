@@ -394,7 +394,6 @@ def test_frozenset_chain_sorts_take_the_fast_path(tmp_path, a):
         [frozenset({k % 4}) for k in range(24)],  # an antichain: order depends on the sort
         chain(23) + [frozenset({9})],  # one set off the chain
         chain(23) + [_Bag()],  # a frozenset subclass
-        [set(s) for s in chain(24)],  # mutable sets
         chain(23) + [frozenset({NAN})],  # NaN inside a set
         chain(23) + [frozenset({(0,)})],  # a tuple inside a set
         chain(23),  # below TOTAL_CHAIN_MIN
@@ -425,8 +424,194 @@ def test_frozenset_chain_checker(x, ok):
     assert ns["chk"](x) is ok
 
 
+# -- mutable sets: the same inclusion order as frozensets ----------------------
+class _Box(set):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return set.__gt__(self, other)
+
+
+def set_chain(n):
+    return [set(s) for s in chain(n)]
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        set_chain(24),
+        set_chain(40),
+        [set("abc"[:k]) for k in (3, 0, 2, 1)] * 6,  # str items
+        [set([0.5, 2][:k]) for k in (2, 0, 1)] * 8,  # floats beside ints
+    ],
+)
+def test_set_chain_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [{k % 4} for k in range(24)],  # an antichain: order depends on the sort
+        set_chain(23) + [{9}],  # one set off the chain
+        set_chain(23) + [_Box()],  # a set subclass
+        set_chain(23) + [frozenset()],  # a frozenset beside sets
+        set_chain(23) + [{NAN}],  # NaN inside a set
+        set_chain(23),  # below TOTAL_CHAIN_MIN
+    ],
+)
+def test_set_non_chains_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([{1, 2}, set(), {1}], True),
+        ([{1}, {2}], False),
+        ([{1}, {1}], True),  # equal sets: still a chain
+        ([{NAN}], False),
+        ([_Box()], False),
+        ([set(), frozenset()], False),  # one kind per list
+    ],
+)
+def test_set_chain_checker(x, ok):
+    ns: dict = {}
+    exec(acl.frozenset_chain_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
+
+
+def test_set_sort_leaves_the_input_sets_unchanged(tmp_path):
+    # the fast path reorders the list, never mutates a set in it
+    bubble, _calls = counted(tmp_path)
+    a = set_chain(24)
+    before = [set(s) for s in a]
+    bubble(a)
+    assert a == before
+
+
+def test_spec_verifies_mutable_set_chains():
+    _ex, rd = acl.SPECS[SPEC].cases()
+    assert any(args[0] and all(type(v) is set for v in args[0]) for args, _out in rd)
+
+
 def test_control_chain_check_only_in_the_total_guard():
     flat = [("a", {acl.ArgShape.FLAT})]
     total = _int_guard(flat, acl.ItemOrder.TOTAL, chain_check="sets")
     assert "sets(a)" in total
     assert "sets" not in _int_guard(flat, acl.ItemOrder.EXACT_INT, chain_check="sets")
+
+
+# -- lists of lists: compared item by item like tuples -------------------------
+@pytest.mark.parametrize(
+    "a",
+    [
+        [[1], [0], [2], []] * 4,
+        [[1, "b"], [0, "c"], [1, "a"], [0]] * 4,  # same kind per position
+        [[0.5, 2], [0.5], [-1, True], [1e9, 0]] * 4,
+    ],
+)
+def test_list_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble([list(r) for r in a]) == slow([list(r) for r in a])
+    assert len(calls) == 1
+
+
+class _Row(list):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return list.__gt__(self, other)
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [[1.0], [NAN], [0.0], [2.0]] * 4,  # NaN inside a list
+        [[1], ["a"], [0], ["b"]] * 4,  # number beside str at position 0
+        [[[1]], [[0]], [[2]], [[3]]] * 4,  # nested lists
+        [_Row([1]), _Row([0]), _Row([2]), _Row([3])] * 4,  # a list subclass
+        [[1], (0,), [2], [3]] * 4,  # a tuple beside lists: not comparable
+        [[1], [0], [2], []] * 3,  # below TOTAL_TUPLES_MIN
+    ],
+)
+def test_unordered_lists_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "x, ok",
+    [
+        ([[], [1, "a"], [0.5]], True),
+        ([[1], (0,)], False),  # one container kind for all items
+        ([(0,), [1]], False),
+        ([_Row([1])], False),
+        ([[NAN]], False),
+    ],
+)
+def test_ordered_rows_checker_lists(x, ok):
+    ns: dict = {}
+    exec(acl.ordered_tuples_source("chk"), ns)  # noqa: S102
+    assert ns["chk"](x) is ok
+
+
+def test_falsification_list_difference_withdraws_the_total_guard():
+    slow = acl.load(BUBBLE, "test:bubble")
+
+    def odd_lists(a):
+        return sorted(a, reverse=bool(a) and a[0].__class__ is list)
+
+    assert not acl.total_order_holds(slow, odd_lists, acl.SPECS[SPEC], 100_000)
+
+
+# -- bytes: lexicographic, a total order like str -----------------------------
+class _Blob(bytes):
+    def __lt__(self, other):  # a reversed order: must keep the original
+        return bytes.__gt__(self, other)
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [b"b", b"", b"a", b"ab"] * 2,
+        [b"\xff", b"\x00", b"\x7f\x00", b"\x7f"] * 4,
+    ],
+)
+def test_bytes_sorts_take_the_fast_path(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert bubble(list(a)) == slow(list(a))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        [b"b", "a", b"c", b""],  # bytes beside str: raises in the original
+        [b"b", bytearray(b"a"), b"c", b""],  # a bytearray is mutable: not admitted
+        [_Blob(b"a"), _Blob(b"b"), _Blob(b"c"), _Blob(b"")],  # a bytes subclass may reorder
+        [b"b", b"a", b"", b"c"],  # below TOTAL_BYTES_MIN: the guard costs more
+    ],
+)
+def test_unordered_bytes_keep_the_original(tmp_path, a):
+    bubble, calls = counted(tmp_path)
+    slow = acl.load(BUBBLE, "test:bubble")
+    assert repr(outcome(bubble, a)) == repr(outcome(slow, a))
+    assert calls == []
+
+
+def test_spec_verifies_bytes_items():
+    _ex, rd = acl.SPECS[SPEC].cases()
+    assert any(args[0] and all(type(v) is bytes for v in args[0]) for args, _out in rd)
+
+
+def test_control_bytes_only_in_the_total_guard():
+    flat = [("a", {acl.ArgShape.FLAT})]
+    assert "bytes" in _int_guard(flat, acl.ItemOrder.TOTAL)
+    assert "bytes" not in _int_guard(flat, acl.ItemOrder.EXACT_INT)
