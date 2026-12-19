@@ -481,6 +481,28 @@ def _record_counterexample(proof: Proof, f: Callable, g: Callable, cex: list) ->
     proof.outputs = (run_safe(f, tuple(cex)), run_safe(g, tuple(cex)))
 
 
+def supplied_arity(domain: ProofDomain) -> int:
+    """How many arguments the domain passes: the integer and its (g, f), or the
+    list and its window, target or second list."""
+    if domain.with_int:
+        return 1 + len(proof_funcs(domain))
+    return 1 + (domain.with_k or domain.with_target or domain.with_list)
+
+
+def _arity_mismatch(f: Callable, g: Callable, supplied: int) -> str | None:
+    """Why f or g cannot take `supplied` positional arguments, or None. A call that
+    cannot bind raises TypeError on both sides: equal, vacuously."""
+    for fn in (f, g):
+        try:
+            inspect.signature(fn).bind(*range(supplied))
+        except TypeError:
+            name = getattr(fn, "__name__", "function")
+            return f"{name} does not take the domain's {supplied} argument(s)"
+        except ValueError:
+            continue  # no signature (a builtin): let the call decide
+    return None
+
+
 def _prove_int(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: Proof) -> None:
     """One symbolic integer: every integer at once, no lengths to enumerate;
     max_n only bounds what a report shows. with_funcs fills the (g, f)
@@ -543,6 +565,11 @@ def prove_equivalent(
             "the input is a list of lists or strings; the prover only ranges over integer lists"
         )
         proof.proved_up_to = -1
+        return proof
+    mismatch = _arity_mismatch(f, g, supplied_arity(domain))
+    if mismatch:
+        # the domain fills too few or too many arguments: both sides raise TypeError
+        proof.status, proof.reason, proof.proved_up_to = "unsupported", mismatch, -1
         return proof
     try:
         with _Alarm(deadline):

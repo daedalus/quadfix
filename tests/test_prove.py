@@ -1618,3 +1618,29 @@ def test_square_digit_chain_count_proof_reports_unsupported_not_vacuous():
     for other in ("sdc_digit_dp", "sdc_firstrepeat_decoy", "sdc_inclusive_decoy"):
         p = acl.prove_equivalent(lib("sdc_scan"), lib(other), domain, 4)
         assert p.status == "unsupported", other
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [acl.ProofDomain(with_int=True), acl.ProofDomain(), acl.ProofDomain(with_k=True)],
+)
+def test_regression_arity_mismatch_is_unsupported(domain):
+    # with_int filled one argument of a two-argument pair: both raised TypeError, so
+    # n + d and n - d were "EQUIVALENT for every integer". Too few or too many
+    # arguments is unsupported, never proved.
+    two = (
+        acl.load("def f(n, d):\n    return n + d\n", "a"),
+        acl.load("def g(n, d):\n    return n - d\n", "b"),
+    )
+    three = (
+        acl.load("def f(a, b, c):\n    return a\n", "a"),
+        acl.load("def g(a, b, c):\n    return b\n", "b"),
+    )
+    one = (acl.load("def f(a):\n    return a\n", "a"), acl.load("def g(a):\n    return 0\n", "b"))
+    for f, g in (two, three, one):
+        supplied = 1 + (domain.with_k or domain.with_target or domain.with_list)
+        if f.__code__.co_argcount == supplied:
+            continue
+        p = acl.prove_equivalent(f, g, domain, 3)
+        assert p.status == "unsupported", (domain, f.__code__.co_argcount)
+        assert "argument" in p.reason
