@@ -3,8 +3,25 @@
 from __future__ import annotations
 
 import random
+import sys
+import sysconfig
 
 import pytest
+
+# stdlib and site-packages: a module loaded from these is no --run target, and an
+# extension (numpy 2.x) refuses a second import per process
+INSTALLED_PATHS = tuple(
+    {sysconfig.get_path(key) for key in ("stdlib", "platstdlib", "purelib", "platlib")}
+)
+
+
+def stale_modules(before: set[str]) -> list[str]:
+    """Modules loaded since `before`, installed ones excepted: what a test leaked."""
+    return sorted(
+        name
+        for name in set(sys.modules) - before
+        if not (getattr(sys.modules[name], "__file__", None) or "").startswith(INSTALLED_PATHS)
+    )
 
 
 @pytest.fixture
@@ -25,13 +42,11 @@ def rng():
 def _restore_process_state():
     """load_target leaves the target's directory on sys.path and its module in
     sys.modules (deliberate, for dataclass lookups): restore both per test so
-    one --run test cannot leak into the next."""
-    import sys
-
+    one --run test cannot leak into the next. Installed modules stay loaded."""
     path, modules = list(sys.path), set(sys.modules)
     yield
     sys.path[:] = path
-    for name in set(sys.modules) - modules:
+    for name in stale_modules(modules):
         del sys.modules[name]
 
 
