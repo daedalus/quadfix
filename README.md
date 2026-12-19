@@ -638,6 +638,10 @@ report gives the largest length that was fully proved.
 | `drop_columns` | every row with the given 0-based column indices removed (an out-of-range index removes nothing) | the column set built once, one pass per row (library), timed; O(total length + columns) instead of a list scan per character |
 | `benjamini_hochberg` | Benjamini-Hochberg q-values: each p scaled by `m / rank`, monotone from the top, capped at 1 | sorted once, one backward pass carrying the minimum (library); O(m log m) instead of O(m²) |
 | `max_bipartite_matching` | largest number of left nodes matched to distinct right neighbours | Kuhn's augmenting paths (library); polynomial instead of the exhaustive search |
+| `matrix_trace` | sum of the main diagonal `m[i][i]` (rows too short to reach it add nothing) | one diagonal cell per row (library); O(n) instead of O(n^2) cells |
+| `set_matrix_zeroes` | a copy with every row and column that holds a 0 set to 0 | zero rows and columns marked in one pass, the copy built in a second (library); O(rows · cols) instead of a row and column clear per zero |
+| `submatrix_sum_k` | number of non-empty rectangles whose cells sum to `k` | per pair of the shorter side, prefix-sum counts along the longer; ints only (library); O(short² · long) instead of O(rows² · cols²) |
+| `matrix_power` | `A^k` of a square integer matrix, `k >= 0` (`A^0` is the identity) | repeated squaring; ints only (library); O(log k) multiplications instead of k |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -864,6 +868,10 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `drop_columns`: columns read as 1-based (`["ab"]`, `[0]` gives `["ab"]`, not `["b"]`); the first dropped column truncates the row (`["abc"]`, `[1]` gives `["a"]`, not `["ac"]`).
 - `benjamini_hochberg`: the minimum not carried down, so q is not monotone (`[0.02, 0.03]` gives `[0.04, 0.03]`, not `[0.03, 0.03]`); monotone in input order instead of p order (`[0.5, 0.01]` gives `[0.01, 0.01]`, not `[0.5, 0.02]`).
 - `max_bipartite_matching`: greedy first free neighbour, no rerouting (`[[0, 1], [0]]` gives 1, not 2); every left node with a neighbour counted, collisions ignored (`[[0], [0]]` gives 2, not 1).
+- `matrix_trace`: every row assumed to reach the diagonal (`[[]]` raises `IndexError`, not 0).
+- `set_matrix_zeroes`: zeros written into the matrix being scanned cascade (`[[0, 1], [1, 1]]` gives all zeros, not `[[0, 0], [0, 1]]`).
+- `submatrix_sum_k`: the empty prefix never seeded, so a run from the first column is missed (`[[1]]`, `1` gives 0, not 1).
+- `matrix_power`: starts from `A`, not the identity (`[[2]]`, `0` gives `[[2]]`, not `[[1]]`).
 - `comparison_sort`: `sorted(set(a))` drops repeats (`[0, 0]` gives `[0]`); a merge sort that never copies the right run's tail (`[0, 1]` gives `[0]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
