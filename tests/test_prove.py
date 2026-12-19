@@ -1439,3 +1439,20 @@ def test_max_bipartite_matching_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     p = acl.prove_equivalent(lib("matching_search"), lib("matching_kuhn"), domain, 4)
     assert p.status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "spec, slow, fast, decoy",
+    [
+        ("matrix_trace", "trace_scan", "trace_diagonal", "trace_square_decoy"),
+        ("set_matrix_zeroes", "zeroes_clear", "zeroes_marks", "zeroes_cascade_decoy"),
+        ("submatrix_sum_k", "submat_pairs", "submat_prefix_counts", "submat_noseed_decoy"),
+        ("matrix_power", "matpow_repeat", "matpow_squaring", "matpow_k0_decoy"),
+    ],
+)
+def test_matrix_proofs_report_unsupported_not_vacuous(spec, slow, fast, decoy):
+    # a list of rows: integer lists cannot reach it, an honest unsupported
+    domain = acl.SPECS[spec].proof_domain
+    assert domain.nested
+    assert acl.prove_equivalent(lib(slow), lib(fast), domain, 4).status == "unsupported"
+    assert acl.prove_equivalent(lib(slow), lib(decoy), domain, 4).status == "unsupported"
