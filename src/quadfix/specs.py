@@ -5959,6 +5959,9 @@ def sqrt_cf_cases(rng: random.Random) -> list[tuple]:
 def sqrt_cf_worst(n):
     """n at size n: the non-square in [n/2, n] with the longest period, so the
     float expansion runs to the period and the block search scans it."""
+    # quadfix false positive: a spec input generator or oracle helper: it picks
+    # the worst-case input the spec's own cases need, never runs on the
+    # analysed program.
     best, best_p = 2, 0
     for k in range(max(2, n - n // 2), n + 1):
         r = math.isqrt(k)
