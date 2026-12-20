@@ -224,7 +224,7 @@ def run_demo(argv: list[str]) -> int:
 
     # ------------------------------------------------------------------ 5
     section("5. CEGIS - synthesis from the specification over program sketches")
-    space = sum(1 for s in SKETCHES for _ in s.space())
+    space = sum(s.size() for s in SKETCHES)
     print(f"  Sketches: {', '.join(s.name for s in SKETCHES)}  ({space} candidates per spec)")
     synthesized: dict[str, Impl] = {}
     synth_growth: dict[str, Growth] = {}

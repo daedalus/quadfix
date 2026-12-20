@@ -330,6 +330,25 @@ def parse_errors(tree) -> list[str]:
 
 
 _TARGET_IDS = itertools.count()
+PACKAGE_MARKER = "__init__.py"
+
+
+def _package_of(directory: str) -> tuple[str, str] | None:
+    """Dotted package of a directory holding __init__.py, and the directory to
+    put on sys.path so it imports: /r/pkg/sub -> ("pkg.sub", "/r"). None
+    outside a package. Lets `from .x import y` resolve under --run."""
+    import os
+
+    parts: list[str] = []
+    while os.path.isfile(os.path.join(directory, PACKAGE_MARKER)):
+        name = os.path.basename(directory)
+        if not name.isidentifier():
+            break
+        parts.append(name)
+        directory = os.path.dirname(directory)
+    if not parts:
+        return None
+    return ".".join(reversed(parts)), directory
 
 
 def load_target(path: str, src: str, budget: int | None = None, seconds: float | None = None):
@@ -351,15 +370,21 @@ def load_target(path: str, src: str, budget: int | None = None, seconds: float |
     # import annotations` fails to import.
     sys.modules[name] = module
     directory = os.path.dirname(os.path.abspath(path)) if not path.startswith("<") else "."
-    added = directory not in sys.path
-    if added:
-        sys.path.insert(0, directory)
+    # A file inside a package imports relative to it: set __package__ and put
+    # the package root on sys.path (src/quadfix/air.py -> "quadfix", "src").
+    package = None if path.startswith("<") else _package_of(directory)
+    if package:
+        module.__package__ = package[0]
+    added = [
+        d for d in dict.fromkeys([directory, package and package[1]]) if d and d not in sys.path
+    ]
+    sys.path[:0] = added
     try:
         _run_module(compile(src, path, "exec"), module.__dict__, budget, seconds)
     except BaseException:
         del sys.modules[name]
-        if added:
-            sys.path.remove(directory)
+        for d in added:
+            sys.path.remove(d)
         raise
     return module.__dict__
 

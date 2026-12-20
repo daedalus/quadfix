@@ -299,6 +299,47 @@ def test_regression_target_import_wall_clock_stops_untracked_work(isolated_impor
     assert time.perf_counter() - start < 10
 
 
+PKG = "qf_relpkg"  # unique top-level name: no clash with an installed package
+
+
+@pytest.fixture
+def relative_package(isolated_import, tmp_path):
+    """tmp/qf_relpkg/{__init__,sib}.py; returns a path for the importing module.
+    Drops the package's sys.modules entries afterwards."""
+    pkg = tmp_path / PKG
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    yield pkg
+    for name in [m for m in sys.modules if m == PKG or m.startswith(PKG + ".")]:
+        del sys.modules[name]
+
+
+def test_regression_run_imports_package_relative_module(relative_package):
+    """`from .sib import X` in a package file: Python's own `-m` import is the
+    independent side; load_target must agree with it."""
+    (relative_package / "sib.py").write_text("X = 7\n")
+    src = "from .sib import X\n\nY = X + 1\n"
+    namespace = acl.load_target(str(relative_package / "mod.py"), src, 1000)
+    assert namespace["Y"] == 8
+    assert namespace["__package__"] == PKG
+
+
+def test_regression_run_package_sibling_import_is_budgeted(relative_package):
+    """Adversarial: a sibling's top-level spin, reached by relative import, is
+    stopped. Its lines are not the target's, so the wall clock stops it."""
+    (relative_package / "sib.py").write_text(TOP_SPIN)
+    start = time.perf_counter()
+    with pytest.raises(targets.BudgetExceeded):
+        acl.load_target(str(relative_package / "mod.py"), "from .sib import X\n", 1000, 0.3)
+    assert time.perf_counter() - start < 10
+
+
+def test_regression_run_module_outside_package_has_no_package(isolated_import):
+    """Control: a file with no __init__.py beside it keeps an empty __package__."""
+    namespace = acl.load_target(isolated_import, TOP_PLAIN, 1000)
+    assert not namespace.get("__package__")
+
+
 def test_regression_analyze_reports_import_over_budget(isolated_import):
     opts = types.SimpleNamespace(
         function=None, run=True, rewrite=None, input_gen=None, sizes=[4], budget=1000

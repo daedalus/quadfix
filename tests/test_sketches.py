@@ -768,3 +768,20 @@ def test_elimination_sketches_do_not_solve_other_matrix_specs():
     for spec in ("matrix_power", "matrix_trace", "set_matrix_zeroes", "submatrix_sum_k"):
         result = cegis(acl.SPECS[spec], SKETCHES)
         assert not family & {s.sketch for s in result.solutions}, spec
+
+
+def test_size_counts_the_space_without_enumerating():
+    # control first (Rule 19): enumeration counted against itself
+    for sketch in SKETCHES:
+        assert sum(1 for _ in sketch.space()) == sum(1 for _ in sketch.space())
+
+    # size is the product identity; the enumeration is derived independently
+    for sketch in SKETCHES:
+        assert sketch.size() == sum(1 for _ in sketch.space()), sketch.name
+
+
+def test_size_edge_cases_match_the_enumeration():
+    # adversarial: no holes is one candidate, an empty hole is none
+    for holes in ({}, {"a": []}, {"a": [1, 2], "b": []}, {"a": [True]}):
+        sketch = acl.Sketch("edge", holes, lambda h: "")
+        assert sketch.size() == len(list(sketch.space())), holes
