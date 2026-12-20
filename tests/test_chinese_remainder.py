@@ -92,7 +92,7 @@ def test_euler271_style_answer():
                 for r2 in (0, 2, m2 + 3):
                     want = acl.SPECS[SPEC].oracle([r1, r2], [m1, m2])
                     out = 0
-                    for r, m in zip((r1, r2), (m1, m2)):
+                    for r, m in zip((r1, r2), (m1, m2), strict=True):
                         p = total // m
                         out += (r % m) * pow(p, -1, m) * p
                     assert out % total == want, ((r1, r2), (m1, m2))

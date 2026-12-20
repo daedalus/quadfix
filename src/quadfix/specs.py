@@ -5901,7 +5901,7 @@ def oracle_chinese_remainder(rs, ms):
     for m in ms:
         total *= m
     for x in range(total + 1):
-        if all((x - r) % m == 0 for r, m in zip(rs, ms)):
+        if all((x - r) % m == 0 for r, m in zip(rs, ms, strict=False)):
             return x
     return None
 
@@ -5997,9 +5997,7 @@ def pell_cases(rng: random.Random) -> list[tuple]:
     # D = n^2 + 1 family (x, y) = (2n^2 + 1, 2n), whose scan stays short
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
-    cases = [
-        (d,) for d in (rng.randint(2, 60) for _ in range(25)) if math.isqrt(d) ** 2 != d
-    ]
+    cases = [(d,) for d in (rng.randint(2, 60) for _ in range(25)) if math.isqrt(d) ** 2 != d]
     return cases + [(n * n + 1,) for n in range(1, 51)]
 
 
@@ -6030,7 +6028,12 @@ def tetration_cases(rng: random.Random) -> list[tuple]:
             for k in rng.sample(range(0, 9), 3)
             for _ in range(1)
         ]
-        + [(a, k, rng.randint(1, 10**6)) for a in range(2, 6) for k in range(0, 4) for _ in range(3)]
+        + [
+            (a, k, rng.randint(1, 10**6))
+            for a in range(2, 6)
+            for k in range(0, 4)
+            for _ in range(3)
+        ]
         + [(2, k, rng.randint(1, 10**6)) for k in (4, 5) for _ in range(6)]
         + [(3, 3, rng.randint(1, 10**6)) for _ in range(6)]
         + [(4, 3, rng.randint(1, 10**6)) for _ in range(3)]
@@ -6060,13 +6063,9 @@ def digit_sum_cases(rng: random.Random) -> list[tuple]:
     # numbers a case, 4 digits only twice
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
-    return (
-        [
-            (rng.randint(1, 3), rng.randint(-2, 27))
-            for _ in range(40)
-        ]
-        + [(4, rng.randint(0, 9)) for _ in range(2)]
-    )
+    return [(rng.randint(1, 3), rng.randint(-2, 27)) for _ in range(40)] + [
+        (4, rng.randint(0, 9)) for _ in range(2)
+    ]
 
 
 def oracle_closest_pair_points(points):
@@ -6088,12 +6087,7 @@ def closest_pair_points_cases(rng: random.Random) -> list[tuple]:
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
     return [
-        (
-            [
-                [rng.randint(0, 5), rng.randint(0, 5)]
-                for _ in range(rng.randint(0, 12))
-            ],
-        )
+        ([[rng.randint(0, 5), rng.randint(0, 5)] for _ in range(rng.randint(0, 12))],)
         for _ in range(150)
     ]
 
@@ -6106,11 +6100,7 @@ def oracle_is_bipartite(adj):
     # by design: it is the slow side everything else is checked against.
     n = len(adj)
     for mask in range(1 << n):
-        if all(
-            (mask >> u & 1) != (mask >> v & 1)
-            for u in range(n)
-            for v in adj[u]
-        ):
+        if all((mask >> u & 1) != (mask >> v & 1) for u in range(n) for v in adj[u]):
             return True
     return False
 
@@ -6123,7 +6113,7 @@ def bipartite_exhaustive():
         pairs = [(u, v) for u in range(n) for v in range(u, n)]
         for edges in itertools.product((0, 1), repeat=len(pairs)):
             adj = [[] for _ in range(n)]
-            for (u, v), has in zip(pairs, edges):
+            for (u, v), has in zip(pairs, edges, strict=True):
                 if has:
                     adj[u].append(v)
                     if v != u:
@@ -6210,7 +6200,9 @@ def oracle_stable_matching(donors, recips):
                 if r == perm[d]:
                     break
                 cur = perm.index(r)
-                if donors[d].index(r) < donors[d].index(perm[d]) and recips[r].index(d) < recips[r].index(cur):
+                if donors[d].index(r) < donors[d].index(perm[d]) and recips[r].index(d) < recips[
+                    r
+                ].index(cur):
                     stable = False
         if not stable:
             continue
@@ -10529,9 +10521,7 @@ SPECS: dict[str, Spec] = {
         oracle_pell_min_x,
         # non-squares only, every one below 61: the y-scan over the whole set
         # stays inside identify's line budget (the largest y is 9100 at D = 53)
-        lambda: (
-            (d,) for d in range(2, 61) if math.isqrt(d) ** 2 != d
-        ),
+        lambda: ((d,) for d in range(2, 61) if math.isqrt(d) ** 2 != d),
         pell_cases,
         # D = (n + 1)^2 + 1 has the fundamental solution (x, y) = (2(n+1)^2 + 1,
         # 2(n+1)): the scan pays 2(n+1) steps, one per unit of size
@@ -10569,9 +10559,7 @@ SPECS: dict[str, Spec] = {
         oracle_digit_sum_constrained_count,
         # digits 1..3 over every window bound (and beyond 27: all numbers pass),
         # the enumeration stays inside identify's line budget
-        lambda: (
-            (d, s) for d in range(1, 4) for s in range(-1, 28)
-        ),
+        lambda: ((d, s) for d in range(1, 4) for s in range(-1, 28)),
         digit_sum_cases,
         # digits = min(5, 1 + n // 50): the enumeration pays 9 * 10^(d-1)
         # numbers, the DP pays 90 states per position
@@ -10590,9 +10578,7 @@ SPECS: dict[str, Spec] = {
             (
                 ([list(p) for p in ps],)
                 for k in range(4)
-                for ps in itertools.product(
-                    ((0, 0), (0, 1), (1, 0), (1, 1)), repeat=k
-                )
+                for ps in itertools.product(((0, 0), (0, 1), (1, 0), (1, 1)), repeat=k)
             ),
             (
                 ([list(p) for p in ps],)
@@ -10603,9 +10589,7 @@ SPECS: dict[str, Spec] = {
         closest_pair_points_cases,
         # two vertical lines a unit apart: the closest pair sits across the
         # midline, the strip holds every point
-        lambda n, rng: [
-            ([[0, i] for i in range(n // 2)] + [[1, i] for i in range(n // 2)],)
-        ],
+        lambda n, rng: [([[0, i] for i in range(n // 2)] + [[1, i] for i in range(n // 2)],)],
         ProofDomain(nested=True),
         guarded=True,  # the divide and conquer assumes exact int coordinates
     ),
@@ -10618,14 +10602,7 @@ SPECS: dict[str, Spec] = {
         bipartite_cases,
         # the complete graph on min(12, 2 + n // 12) nodes: the colouring
         # enumeration pays 2^n masks, the BFS one pass
-        lambda n, rng: [
-            (
-                [
-                    [v for v in range(k) if v != k]
-                    for k in range(min(12, 2 + n // 12))
-                ],
-            )
-        ],
+        lambda n, rng: [([[v for v in range(k) if v != k] for k in range(min(12, 2 + n // 12))],)],
         ProofDomain(nested=True),
     ),
     "longest_dag_path": Spec(
@@ -10637,11 +10614,7 @@ SPECS: dict[str, Spec] = {
         lambda: (
             (
                 [
-                    [
-                        v
-                        for v in range(u + 1, k)
-                        if mask >> (v * (v - 1) // 2 + u) & 1
-                    ]
+                    [v for v in range(u + 1, k) if mask >> (v * (v - 1) // 2 + u) & 1]
                     for u in range(k)
                 ],
             )

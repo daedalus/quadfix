@@ -96,9 +96,7 @@ def test_euler64_count():
     # Euler 64: 1322 of the n below 10000 have an odd period; the fast side
     # reaches the whole range, the float side only its verified window
     odd = sum(
-        1
-        for n in range(2, 10001)
-        if math.isqrt(n) ** 2 != n and lib("scf_recur")(n) % 2 == 1
+        1 for n in range(2, 10001) if math.isqrt(n) ** 2 != n and lib("scf_recur")(n) % 2 == 1
     )
     assert odd == 1322
 
