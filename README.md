@@ -113,9 +113,9 @@ with syntax errors, because tree-sitter recovers and the report says where.
   step empties the `range`. Aliases and
   calls that mutate the bound's sequence are not tracked. Where the library
   corpus decides a fix direction, the hint carries the evidence
-  (`library corpus: 2/2 rewrites resolved by an indexed set/dict pass`); a
+  (`library corpus: 8/9 rewrites resolved by an indexed set/dict pass`); a
   pattern whose tagged specs spread over several fix families — the generic
-  pairwise scan — stays silent rather than guess.
+  pairwise scan, `shift`, `copy` — stays silent rather than guess.
 
 ```text
 -- previous_lower  (line 7)  params: prices
