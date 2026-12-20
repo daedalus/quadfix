@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import pickle
 import threading
 
@@ -383,3 +384,48 @@ def test_prove_cli_with_cache(tmp_path, monkeypatch):
     path.write_text("def f(a):\n    return len(a)\n\ndef g(a):\n    return len(a)\n")
     assert acl.run_prove([str(path), "f", "g", "-n", "2", "--cache"]) == 0
     assert (tmp_path / ".cache" / "quadfix" / "cache.pkl").exists()
+
+
+def test_regression_cached_run_reports_the_same_results(tmp_path, monkeypatch, capsys):
+    # A warm run equals the cold one. The wall clock is the only thing the
+    # cache never reuses, so it is frozen here: everything else must be
+    # byte-identical, or the cache changed a result.
+    monkeypatch.chdir(tmp_path)
+    prog = tmp_path / "prog.py"
+    prog.write_text(
+        "def missing(a):\n"
+        "    for x in range(len(a) + 1):\n"
+        "        if x not in a:\n"
+        "            return x\n"
+    )
+    frozen = dict(sizes=[], costs=[], seconds=[], slope=None, label="frozen")
+    monkeypatch.setattr(analysis, "time_growth", lambda *_a, **_k: dict(frozen))
+    monkeypatch.setattr(
+        analysis, "time_growths", lambda fns, *_a, **_k: [dict(frozen) for _ in fns]
+    )
+
+    def report():
+        assert acl.run_analyze([str(prog), "--run", "--cache", "--sizes", "20,40", "--json"]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    cold = report()
+    monkeypatch.setattr(analysis, "_REPLACEMENTS", {})  # the warm run reloads it too
+    # the warm run must be served by the cache: a recomputed AIR or probe raises
+    monkeypatch.setattr(analysis, "_routed_candidates", _boom)
+    monkeypatch.setattr(analysis, "AIRExtractor", _boom)
+    warm = report()
+    assert cold == warm
+    # control: the timing path did run (the frozen label is in the report)
+    assert "frozen" in set(_labels(cold))
+
+
+def _labels(value):
+    """Every dict's `label` value in a nested report."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key == "label":
+                yield item
+            yield from _labels(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _labels(item)
