@@ -52,7 +52,21 @@ def test_rewritten_source_adds_imports():
     assert "from collections import deque" in new_src
 
 
+# two of the sample's functions: a one- and a two-argument spec. The whole
+# sample probes every spec per function and is the slow variant below
+WRITE_REWRITE_FUNCTIONS = ["has_repeat", "two_sum"]
+
+
 def test_write_rewrite(tmp_path):
+    _check_write_rewrite(tmp_path, WRITE_REWRITE_FUNCTIONS)
+
+
+@pytest.mark.slow
+def test_write_rewrite_whole_sample(tmp_path):
+    _check_write_rewrite(tmp_path, None)
+
+
+def _check_write_rewrite(tmp_path, functions):
     # the sample has identifiable quadratic functions to rewrite
     sample = ROOT / "samples" / "sample.py"
     src = sample.read_text()
@@ -62,7 +76,7 @@ def test_write_rewrite(tmp_path):
         str(sample),
         src,
         argparse.Namespace(
-            function=None,
+            function=functions,
             run=True,
             rewrite=str(out),
             input_gen=None,
@@ -76,6 +90,8 @@ def test_write_rewrite(tmp_path):
     assert report["rewrites"]  # something was rewritten, not just a key
     for r in report["rewrites"]:
         assert {"origin", "verified", "applied"} <= set(r)
+    if functions is not None:
+        assert {r["function"] for r in report["rewrites"]} <= set(functions)
 
 
 @pytest.mark.parametrize("spec", ["nearest", "window", "histogram"])

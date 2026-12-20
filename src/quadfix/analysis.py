@@ -122,9 +122,8 @@ def identify(
     n_args = required_arity(fn)
     notes = []
     for spec in _routed_candidates(n_args, patterns):
-        ex, rd = spec.cases()
         checked = 0
-        for args, expected in itertools.chain(ex, rd):
+        for args, expected in spec.iter_cases():
             got, _ = trace_run(fn, args, budget)
             if is_unknown(got):
                 over = Counterexample(args, expected, got, "exceeded the budget")

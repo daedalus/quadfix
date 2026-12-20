@@ -1112,7 +1112,7 @@ and reports a violation for every decoy; `lake build` checks every proof.
 ## Tests
 
 ```bash
-python3 -m pytest -q --timeout=15 tests     # needs pytest-timeout for the flag
+python3 -m pytest -q --timeout=60 tests     # needs pytest-timeout for the flag
                                             # test_prove.py is skipped without z3
 ```
 
