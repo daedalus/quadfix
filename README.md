@@ -704,6 +704,7 @@ the file (or the `.cache` directory) to start over.
 | `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 | `banded_solve` | `x` of `A x = d` as dense float Gaussian elimination without pivoting computes it | elimination inside the band (`p` bands below, `q` above the diagonal: no pivoting keeps the fill inside them) in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); from 16 rows, plain int/float cells within ±2^53, while the band work stays under a ninth of the dense; a wide band, a zero pivot or a non-finite step keeps the dense form (library); O(d·p·q) after an O(d²) scan instead of O(d³) |
 | `chinese_remainder` | smallest x ≥ 0 with x = r_i (mod m_i) for every i (m_i ≥ 1); None if there is none (Euler 271's family) | generalized CRT: the running x (mod m) merges each r_i (mod m_i) through the extended gcd, stopping at the first inconsistent pair; exact ints, moduli ≥ 1 (library); O(k log m) instead of O(∏ m) |
+| `sqrt_cf_period` | the period of the continued fraction of √n (0 for a perfect square; Euler 64) | the exact (m, d, a) integer recurrence: the periodic part ends at a = 2a₀, one small-int step per term; exact ints (library; a high-precision decimal expansion with a block search is the slow reference); O(period) instead of O(period²) float work |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -957,6 +958,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `cube_roots_of_unity_count`: forgets the 9 case (9 gives 1, not 3); counts 3 like a prime ≡ 1 (mod 3) (3 gives 3, not 1).
 - `farey_count_between`: counts the endpoints 1/3 and 1/2 (2 gives 1, not 0); counts unreduced pairs (10 gives 5: 4/10 beside 2/5).
 - `chinese_remainder`: runs the merge without the consistency check ([0, 1] mod [2, 4] gives 0, not None); tests `x % m == r` with the residue unreduced ([1] mod [1] gives None, not 0).
+- `sqrt_cf_period`: iterates the complete quotient in plain floats, so a long period's 2a₀ term is missed (139 gives 393, not 18); compares only the first half of the blocks, so a short block tiles the early terms (819 gives 1, not 10).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

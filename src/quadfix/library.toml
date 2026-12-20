@@ -21956,3 +21956,142 @@ def crt_modcheck_decoy(rs, ms):
             return x
     return None
 '''
+
+# ---- sqrt continued fraction period ------------------------------------------
+# p64's shape: a high-precision float expansion of sqrt(n), the precision and
+# the length growing together; the period is the smallest block length whose
+# repeats tile the expansion. Verified exact for every n <= 3000 (the tests
+# check the case range against the recurrence below).
+[[impl]]
+name = "scf_float"
+spec = "sqrt_cf_period"
+decoy = false
+src = '''
+def scf_float(n):
+    from decimal import Decimal, localcontext
+    from math import isqrt
+
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    count = 16
+    while True:
+        with localcontext() as ctx:
+            ctx.prec = 4 * count + 40
+            x = Decimal(n).sqrt() - a0
+            terms = []
+            for _ in range(count):
+                a = int(1 / x)
+                terms.append(a)
+                x = 1 / x - a
+        for i in range(1, count // 2 + 1):
+            blocks = count // i
+            if all(terms[j * i : (j + 1) * i] == terms[:i] for j in range(1, blocks)):
+                return i
+        count += 16
+'''
+
+# The exact (m, d, a) integer recurrence: the expansion of sqrt(n) is purely
+# periodic and the periodic part ends with a = 2 a0, so one small-int step per
+# term finds it, O(period). Exact ints only (an int subclass may redefine //
+# or -), anything else takes the float expansion.
+[[impl]]
+name = "scf_recur"
+spec = "sqrt_cf_period"
+decoy = false
+src = '''
+def scf_recur(n):
+    from math import isqrt
+
+    if type(n) is not int:
+        a0 = isqrt(n)
+        if a0 * a0 == n:
+            return 0
+        count = 16
+        while True:
+            from decimal import Decimal, localcontext
+
+            with localcontext() as ctx:
+                ctx.prec = 4 * count + 40
+                x = Decimal(n).sqrt() - a0
+                terms = []
+                for _ in range(count):
+                    a = int(1 / x)
+                    terms.append(a)
+                    x = 1 / x - a
+            for i in range(1, count // 2 + 1):
+                blocks = count // i
+                if all(terms[j * i : (j + 1) * i] == terms[:i] for j in range(1, blocks)):
+                    return i
+            count += 16
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    m, d, a, steps = 0, 1, a0, 0
+    while a != 2 * a0:
+        m = d * a - m
+        d = (n - m * m) // d
+        a = (a0 + m) // d
+        steps += 1
+    return steps
+'''
+
+# p64_large's contFrac in plain floats: the complete quotient stops being exact
+# after a few dozen terms, so the 2 a0 term of a long period is missed and the
+# walk runs on (n = 139 gives 393, not 18).
+[[impl]]
+name = "scf_float64_decoy"
+spec = "sqrt_cf_period"
+decoy = true
+src = '''
+def scf_float64_decoy(n):
+    from math import isqrt, sqrt
+
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    x = sqrt(n) - a0
+    steps = 0
+    while steps < 1000:
+        a = int(1 / x)
+        x = 1 / x - a
+        steps += 1
+        if a == 2 * a0:
+            return steps
+    return -1
+'''
+
+# p64_large's find_period2: only the first half of the blocks compared against
+# block zero, so a block shorter than the period tiles the early terms (the
+# nine 1s of sqrt(819) read as period 1, not 10).
+[[impl]]
+name = "scf_halfwindow_decoy"
+spec = "sqrt_cf_period"
+decoy = true
+src = '''
+def scf_halfwindow_decoy(n):
+    from decimal import Decimal, localcontext
+    from math import isqrt
+
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    count = 16
+    while True:
+        with localcontext() as ctx:
+            ctx.prec = 4 * count + 40
+            x = Decimal(n).sqrt() - a0
+            terms = []
+            for _ in range(count):
+                a = int(1 / x)
+                terms.append(a)
+                x = 1 / x - a
+        for i in range(1, count // 2 + 1):
+            blocks = [terms[j : j + i] for j in range(0, count, i)]
+            for k in range(1, len(blocks) // 2 + 1):
+                if blocks[k] != blocks[0]:
+                    break
+            else:
+                return i
+        count += 16
+'''

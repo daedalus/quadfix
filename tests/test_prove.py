@@ -1746,3 +1746,12 @@ def test_chinese_remainder_proof_reports_unsupported_not_vacuous():
     assert domain.with_list
     for other in ("crt_merge", "crt_unchecked_decoy", "crt_modcheck_decoy"):
         assert acl.prove_equivalent(lib("crt_scan"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_sqrt_cf_period_proof_reports_unsupported_not_vacuous():
+    # the state-return while loop is unbounded: the replacement and the decoys
+    # report unsupported, never proved
+    domain = acl.SPECS["sqrt_cf_period"].proof_domain
+    assert domain.with_int
+    for other in ("scf_recur", "scf_float64_decoy", "scf_halfwindow_decoy"):
+        assert acl.prove_equivalent(lib("scf_float"), lib(other), domain, 4).status == "unsupported"

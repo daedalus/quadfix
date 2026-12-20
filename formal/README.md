@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 268 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 269 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 303 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 304 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -301,6 +301,7 @@ two ways:
 | `FareyCountBetween` | `farey_mobius` / 1/3 and 1/2 counted (`FareyCountBetween_decoy.cfg`) and no Möbius correction (`FareyCountBetween_unreduced_decoy.cfg`) | the closed form equals the per-denominator count, the total is the partial Möbius sum, output = oracle, termination; every limit ≤ 120 |
 | `BandedSolve` | `band_elimination` (finite path; also what the `band_sweep` sketch synthesizes) / `band_lower_width_decoy` (`BandedSolve_decoy.cfg`) | floats as operation terms (equal terms round alike; x · 0 = 0, x − 0 = x, 0 / p = 0): the dense fill stays inside the band, at pivot i rows 1..i (band cells and right side) = the dense ones, back-substituted rows = the dense solution, output = oracle, termination; n ≤ 4, every zero pattern off the diagonal of `A` and in `d` |
 | `ChineseRemainder` | `crt_merge` / the consistency check dropped (`ChineseRemainder_decoy.cfg`) and the residue unreduced in the scan (`ChineseRemainder_modcheck_decoy.cfg`) | the running x satisfies every merged congruence and stays below the running modulus, output = the definitional oracle (-1 for none), termination; up to 2 congruences, moduli 1..4, residues 0..3 |
+| `SqrtCfPeriod` | `scf_recur` / the first half of the blocks only (`SqrtCfPeriod_decoy.cfg`) | the state is a legal complete-quotient state (d | n − m², m² < n), output = the first state return, termination; every non-square n ≤ 850; the float64 decoy has no integer model |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of

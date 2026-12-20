@@ -509,6 +509,7 @@ HAND = [
     ("farey_count_between", (8,), 3),  # Euler 73: 3/8, 2/5, 3/7
     ("banded_solve", ([[2, 1], [1, 2]], [3, 3]), [1.0, 1.0]),
     ("chinese_remainder", ([1, 2], [3, 5]), 7),  # x = 7 mod 15
+    ("sqrt_cf_period", (23,), 4),  # Euler 64: sqrt(23) = [4; overline{1,3,1,8}]
 ]
 
 

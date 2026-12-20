@@ -5922,6 +5922,59 @@ def chinese_remainder_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_sqrt_cf_period(n):
+    # the period of the continued fraction of sqrt(n): the expansion of a
+    # quadratic irrational is purely periodic, so the period is the number of
+    # steps until the exact (m, d, a) state returns to its first value; a
+    # perfect square terminates at once (period 0); (23,) gives 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    a0 = math.isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    m, d, a = 0, 1, a0
+    first = None
+    steps = 0
+    while True:
+        m = d * a - m
+        d = (n - m * m) // d
+        a = (a0 + m) // d
+        steps += 1
+        if first is None:
+            first = (m, d, a)
+        elif (m, d, a) == first:
+            return steps - 1
+
+
+def sqrt_cf_cases(rng: random.Random) -> list[tuple]:
+    # squares, long periods, the two blocks the decoys need
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [(rng.randint(0, 2200),) for _ in range(70)] + [
+        (139,),  # the float64 decoy's first miss: period 18 read as 393
+        (819,),  # the half-window decoy's nine 1s: period 10 read as 1
+    ]
+
+
+def sqrt_cf_worst(n):
+    """n at size n: the non-square in [n/2, n] with the longest period, so the
+    float expansion runs to the period and the block search scans it."""
+    best, best_p = 2, 0
+    for k in range(max(2, n - n // 2), n + 1):
+        r = math.isqrt(k)
+        if r * r == k:
+            continue
+        m, d, a, p = 0, 1, r, 0
+        while a != 2 * r:
+            m = d * a - m
+            d = (k - m * m) // d
+            a = (r + m) // d
+            p += 1
+        if p > best_p:
+            best, best_p = k, p
+    return best
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10180,5 +10233,21 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [([1, 2], [n, n + 1]), ([0, 1], [n, 2 * n])],
         ProofDomain(with_list=True),
         guarded=True,  # the merge assumes exact ints, anything else takes the scan
+    ),
+    "sqrt_cf_period": Spec(
+        "sqrt_cf_period",
+        1,
+        "the period of the continued fraction of sqrt(n), 0 for a perfect square (n >= 0)",
+        oracle_sqrt_cf_period,
+        # every n below 151 (the float64 decoy's first miss is 139) plus the
+        # long periods the worst model rides: the block decoys need 819
+        lambda: itertools.chain(
+            ((n,) for n in range(0, 151)),
+            ((n,) for n in (139, 819, 991, 1726, 2311)),
+        ),
+        sqrt_cf_cases,
+        lambda n, rng: [(sqrt_cf_worst(n),)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the recurrence assumes an exact int n, else the floats
     ),
 }
