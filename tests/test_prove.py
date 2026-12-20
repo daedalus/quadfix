@@ -1737,3 +1737,12 @@ def test_banded_proof_reports_unsupported_not_vacuous():
         assert (
             acl.prove_equivalent(lib("band_dense"), lib(other), domain, 4).status == "unsupported"
         )
+
+
+def test_chinese_remainder_proof_reports_unsupported_not_vacuous():
+    # the scan's range(total) needs concrete moduli: the replacement and the
+    # decoys report unsupported, never proved
+    domain = acl.SPECS["chinese_remainder"].proof_domain
+    assert domain.with_list
+    for other in ("crt_merge", "crt_unchecked_decoy", "crt_modcheck_decoy"):
+        assert acl.prove_equivalent(lib("crt_scan"), lib(other), domain, 4).status == "unsupported"

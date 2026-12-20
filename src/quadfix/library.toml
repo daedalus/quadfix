@@ -21848,3 +21848,111 @@ def band_lower_width_decoy(A, d):
         x[i] = s / M[i][i]
     return x
 '''
+
+# ---- chinese remainder -------------------------------------------------------
+# Euler 271's shape: try x = 0, 1, ... until every congruence holds, O(prod m).
+# The test is (x - r) % m == 0, which also reads residues outside 0..m-1.
+[[impl]]
+name = "crt_scan"
+spec = "chinese_remainder"
+decoy = false
+src = '''
+def crt_scan(rs, ms):
+    total = 1
+    for m in ms:
+        total *= m
+    for x in range(total + 1):
+        ok = True
+        for r, m in zip(rs, ms):
+            if (x - r) % m:
+                ok = False
+                break
+        if ok:
+            return x
+    return None
+'''
+
+# Generalized CRT: the running solution x (mod m) merges with each r (mod n)
+# through the extended gcd, stopping at the first inconsistent pair; O(len(ms)
+# log) against the scan's O(prod m). Exact ints with moduli >= 1 only, anything
+# else takes the scan (an int subclass may redefine // or %).
+[[impl]]
+name = "crt_merge"
+spec = "chinese_remainder"
+decoy = false
+src = '''
+def crt_merge(rs, ms):
+    for r, m in zip(rs, ms):
+        if type(r) is not int or type(m) is not int or m < 1:
+            total = 1
+            for m in ms:
+                total *= m
+            for x in range(total + 1):
+                ok = True
+                for r, m in zip(rs, ms):
+                    if (x - r) % m:
+                        ok = False
+                        break
+                if ok:
+                    return x
+            return None
+    x = 0
+    m = 1
+    for r, n in zip(rs, ms):
+        old_a, a, u, v = 1, 0, m, n
+        while v:
+            q = u // v
+            u, v = v, u - q * v
+            old_a, a = a, old_a - q * a
+        if (r - x) % u:
+            return None
+        nn = n // u
+        k = ((r - x) // u) * (old_a % nn) % nn
+        x = x + m * k
+        m = m * nn
+    return x
+'''
+
+# The consistency check dropped: the merge runs on with truncated division, so
+# (rs = [0, 1], ms = [2, 4]) gives 0 where the system has no solution.
+[[impl]]
+name = "crt_unchecked_decoy"
+spec = "chinese_remainder"
+decoy = true
+src = '''
+def crt_unchecked_decoy(rs, ms):
+    x = 0
+    m = 1
+    for r, n in zip(rs, ms):
+        old_a, a, u, v = 1, 0, m, n
+        while v:
+            q = u // v
+            u, v = v, u - q * v
+            old_a, a = a, old_a - q * a
+        nn = n // u
+        k = ((r - x) // u) * (old_a % nn) % nn
+        x = x + m * k
+        m = m * nn
+    return x
+'''
+
+# x % m == r with the residue unreduced: (rs = [1], ms = [1]) gives None, not 0.
+[[impl]]
+name = "crt_modcheck_decoy"
+spec = "chinese_remainder"
+decoy = true
+src = '''
+def crt_modcheck_decoy(rs, ms):
+    total = 1
+    for m in ms:
+        total *= m
+    for x in range(total + 1):
+        ok = True
+        for r, m in zip(rs, ms):
+            if x % m != r:
+                ok = False
+                break
+        if ok:
+            return x
+    return None
+'''

@@ -5891,6 +5891,37 @@ def oracle_farey_count_between(limit):
     )
 
 
+def oracle_chinese_remainder(rs, ms):
+    # smallest x >= 0 with x = r_i (mod m_i) for every i, None if there is none;
+    # the congruence reads (x - r) % m == 0, so a residue outside 0..m-1 is the
+    # same congruence; ([1, 2], [3, 5]) gives 7, ([0, 1], [2, 4]) gives None
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    total = 1
+    for m in ms:
+        total *= m
+    for x in range(total + 1):
+        if all((x - r) % m == 0 for r, m in zip(rs, ms)):
+            return x
+    return None
+
+
+def chinese_remainder_cases(rng: random.Random) -> list[tuple]:
+    # coprime and non-coprime moduli, residues left unreduced, unsolvable systems
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(90):
+        k = rng.randint(1, 4)
+        ms = []
+        while len(ms) < k:
+            m = rng.randint(1, 12)
+            if math.prod(ms + [m]) <= 300:
+                ms.append(m)
+        cases.append(([rng.randint(0, m + 2) for m in ms], ms))
+    return cases
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10122,5 +10153,32 @@ SPECS: dict[str, Spec] = {
         # a list of rows: integer lists cannot reach it, --prove reports unsupported
         ProofDomain(nested=True),
         guarded=True,
+    ),
+    "chinese_remainder": Spec(
+        "chinese_remainder",
+        2,
+        "smallest x >= 0 with x = r_i (mod m_i) for every i (m_i >= 1); None if there is none",
+        oracle_chinese_remainder,
+        # single moduli, then every pair below 7 with residues 0..5, then triples
+        # over 2..4: the products stay small enough for identify's line budget
+        lambda: itertools.chain(
+            (([r], [m]) for m in range(1, 6) for r in range(6)),
+            (
+                (list(rs), list(ms))
+                for ms in itertools.product(range(1, 7), repeat=2)
+                for rs in itertools.product(range(6), repeat=2)
+            ),
+            (
+                (list(rs), list(ms))
+                for ms in itertools.product((2, 3, 4), repeat=3)
+                for rs in itertools.product((0, 1, 2), repeat=3)
+            ),
+            (([], []),),
+        ),
+        chinese_remainder_cases,
+        # coprime moduli near n, and an unsolvable pair: the scan walks ~n^2 steps
+        lambda n, rng: [([1, 2], [n, n + 1]), ([0, 1], [n, 2 * n])],
+        ProofDomain(with_list=True),
+        guarded=True,  # the merge assumes exact ints, anything else takes the scan
     ),
 }
