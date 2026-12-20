@@ -35,3 +35,8 @@ loop depth); per-impl rank of the depth matrix is the number of loop depths
 used, so `rank >= 3` is `loop_nest >= 2` again. Tensor result: the depth cube's CP
 components are the loop-depth levels 0, 1, >= 2 and match `loop_nest >= 2` at best;
 transition components are grammar couplings and classify below it.
+Tried and dropped (no stage): a 4-way impl × parent × child × loop-depth cube
+(CP fit 0.26 at rank 8, accuracy below `loop_nest >= 2`), and slow-side transition
+cells for naming a spec's mechanism (leave-one-spec-out 0.40 vs 0.39 for
+`PATTERN_AFFINITY`-style tag votes, 185 specs; CP of a slow|fast rewrite cube
+falls below the majority guess).
