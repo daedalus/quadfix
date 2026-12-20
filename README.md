@@ -131,7 +131,7 @@ with syntax errors, because tree-sitter recovers and the report says where.
 
 ### `--run`: behaviour, growth, replacements
 
-`--run` imports the file as a module, not as `__main__`, so `if __name__ == "__main__"` blocks do not run. Then, for each module-level function:
+`--run` imports the file as a module, not as `__main__`, so `if __name__ == "__main__"` blocks do not run. A file inside a package (`__init__.py` beside it) imports as part of that package, so relative imports resolve. Then, for each module-level function:
 
 1. **Identification.** The function runs on the full test set of each built-in
    specification with the same number of arguments. A match means equal output

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,9 +19,15 @@ class Sketch:
     template: Callable[[dict], str]
 
     def space(self):
+        # quadfix false positive: hints `itertools.product`, but cegis must try
+        # every filling; size() counts them by the product identity instead.
         keys = list(self.holes)
         for combo in itertools.product(*(self.holes[k] for k in keys)):
             yield dict(zip(keys, combo))
+
+    def size(self) -> int:
+        """Candidates space() yields: the product of hole sizes (1 with no holes)."""
+        return math.prod(len(options) for options in self.holes.values())
 
 
 def frontier_template(h: dict) -> str:
