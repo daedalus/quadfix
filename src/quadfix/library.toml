@@ -22095,3 +22095,111 @@ def scf_halfwindow_decoy(n):
                 return i
         count += 16
 '''
+
+# ---- pell minimal x ---------------------------------------------------------
+# p66's shape: y = 1, 2, ... until 1 + D y^2 is a perfect square, O(y_fund).
+# A square D has no solution with y >= 1: the scan would never end, so the
+# spec keeps squares out of its cases.
+[[impl]]
+name = "pell_scan"
+spec = "pell_min_x"
+decoy = false
+src = '''
+def pell_scan(d):
+    from math import isqrt
+
+    y = 1
+    while True:
+        t = d * y * y + 1
+        x = isqrt(t)
+        if x * x == t:
+            return x
+        y += 1
+'''
+
+# The convergents of the continued fraction of sqrt(D), built by the same
+# (m, d, a) recurrence as scf_recur: the first h/k with h^2 - D k^2 == 1 is the
+# fundamental solution, O(period) against the scan's O(y_fund). Exact ints
+# only (an int subclass may redefine * or //), anything else takes the scan.
+[[impl]]
+name = "pell_convergents"
+spec = "pell_min_x"
+decoy = false
+src = '''
+def pell_convergents(d):
+    from math import isqrt
+
+    if type(d) is not int:
+        y = 1
+        while True:
+            t = d * y * y + 1
+            x = isqrt(t)
+            if x * x == t:
+                return x
+            y += 1
+    a0 = isqrt(d)
+    m, dd, a = 0, 1, a0
+    h1, h2, k1, k2 = 1, a0, 0, 1
+    while h2 * h2 - d * k2 * k2 != 1:
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        h1, h2 = h2, a * h2 + h1
+        k1, k2 = k2, a * k2 + k1
+    return h2
+'''
+
+# The convergent at index period - 1 solves +1 only for even periods; taken
+# unchecked, an odd period returns the -1 solution (2 gives 1, not 3).
+[[impl]]
+name = "pell_even_decoy"
+spec = "pell_min_x"
+decoy = true
+src = '''
+def pell_even_decoy(d):
+    from math import isqrt
+
+    a0 = isqrt(d)
+    m, dd, a, p = 0, 1, a0, 0
+    while a != 2 * a0:
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        p += 1
+    m, dd, a = 0, 1, a0
+    h1, h2, k1, k2 = 1, a0, 0, 1
+    for _ in range(p - 1):
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        h1, h2 = h2, a * h2 + h1
+        k1, k2 = k2, a * k2 + k1
+    return h2
+'''
+
+# The convergent one term past the period: 3 gives 5, not 2.
+[[impl]]
+name = "pell_extra_decoy"
+spec = "pell_min_x"
+decoy = true
+src = '''
+def pell_extra_decoy(d):
+    from math import isqrt
+
+    a0 = isqrt(d)
+    m, dd, a, p = 0, 1, a0, 0
+    while a != 2 * a0:
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        p += 1
+    m, dd, a = 0, 1, a0
+    h1, h2, k1, k2 = 1, a0, 0, 1
+    for _ in range(p):
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        h1, h2 = h2, a * h2 + h1
+        k1, k2 = k2, a * k2 + k1
+    return h2
+'''

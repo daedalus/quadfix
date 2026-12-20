@@ -1755,3 +1755,12 @@ def test_sqrt_cf_period_proof_reports_unsupported_not_vacuous():
     assert domain.with_int
     for other in ("scf_recur", "scf_float64_decoy", "scf_halfwindow_decoy"):
         assert acl.prove_equivalent(lib("scf_float"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_pell_min_x_proof_reports_unsupported_not_vacuous():
+    # both while loops are unbounded: the replacement and the decoys report
+    # unsupported, never proved
+    domain = acl.SPECS["pell_min_x"].proof_domain
+    assert domain.with_int
+    for other in ("pell_convergents", "pell_even_decoy", "pell_extra_decoy"):
+        assert acl.prove_equivalent(lib("pell_scan"), lib(other), domain, 4).status == "unsupported"

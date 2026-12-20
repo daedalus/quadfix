@@ -5975,6 +5975,34 @@ def sqrt_cf_worst(n):
     return best
 
 
+def oracle_pell_min_x(d):
+    # the smallest x > 1 with x^2 - D y^2 = 1 for an integer y >= 1, from the
+    # definition: y = 1, 2, ... until 1 + D y^2 is a perfect square; (2,) gives
+    # 3, (7,) gives 8; a square D has no solution with y >= 1, so the scan
+    # would never end: the case sets keep squares out
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    y = 1
+    while True:
+        t = d * y * y + 1
+        x = math.isqrt(t)
+        if x * x == t:
+            return x
+        y += 1
+
+
+def pell_cases(rng: random.Random) -> list[tuple]:
+    # non-squares only: a square D has no solution with y >= 1; the scan
+    # reaches every D below 61 (the largest y is 9100 at D = 53), plus the
+    # D = n^2 + 1 family (x, y) = (2n^2 + 1, 2n), whose scan stays short
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [
+        (d,) for d in (rng.randint(2, 60) for _ in range(25)) if math.isqrt(d) ** 2 != d
+    ]
+    return cases + [(n * n + 1,) for n in range(1, 51)]
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10249,5 +10277,22 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(sqrt_cf_worst(n),)],
         ProofDomain(with_int=True),
         guarded=True,  # the recurrence assumes an exact int n, else the floats
+    ),
+    "pell_min_x": Spec(
+        "pell_min_x",
+        1,
+        "smallest x > 1 with x^2 - D y^2 = 1 for an integer y >= 1 (D >= 2, a non-square)",
+        oracle_pell_min_x,
+        # non-squares only, every one below 61: the y-scan over the whole set
+        # stays inside identify's line budget (the largest y is 9100 at D = 53)
+        lambda: (
+            (d,) for d in range(2, 61) if math.isqrt(d) ** 2 != d
+        ),
+        pell_cases,
+        # D = (n + 1)^2 + 1 has the fundamental solution (x, y) = (2(n+1)^2 + 1,
+        # 2(n+1)): the scan pays 2(n+1) steps, one per unit of size
+        lambda n, rng: [((n + 1) ** 2 + 1,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the convergents assume an exact int D, else the scan
     ),
 }
