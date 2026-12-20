@@ -289,6 +289,7 @@ PATTERN_AFFINITY = {
         REORDER: 4,
         ALGEBRAIC_IDENTITY: 2,
     },
+    "enumeration": {ALGEBRAIC_IDENTITY: 4},
     "membership": {INDEXED_STATE: 8, RUNNING_STATE: 1},
     "pair_eq": {INDEXED_STATE: 2, RUNNING_STATE: 2, MONOTONIC: 1},
     "pair_generic": {

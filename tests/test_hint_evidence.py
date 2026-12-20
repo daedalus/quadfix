@@ -102,3 +102,47 @@ def test_control_no_reference_library_impl_carries_the_certificate():
             first[spec] = (name, src)
     assert len(first) > 100  # the control must have something to check
     assert not [name for name, src in first.values() if fast_form(src)]
+
+
+# ---- enumeration: itertools enumerators -> a counting identity ----------------
+PERMS = (
+    "def f(a):\n    from itertools import permutations\n    best = 0\n"
+    "    for p in permutations(a):\n        best = max(best, p[0])\n    return best\n"
+)
+
+
+def test_enumeration_tag_and_hint_for_itertools_permutations():
+    result = air(PERMS)
+    assert "enumeration" in result.tags
+    hint = next(h for h in result.hints if "enumerates" in h)
+    assert hint.startswith("line 4:")
+    assert "library corpus:" in hint and "algebraic identity" in hint
+
+
+def test_enumeration_tag_for_module_qualified_calls():
+    src = "def f(a):\n    import itertools\n    return sum(1 for t in itertools.product(a, a) if t[0] < t[1])\n"
+    assert "enumeration" in air(src).tags
+
+
+def test_enumeration_not_tagged_for_unrelated_product():
+    # adversarial: a user's own `product` or numpy's is not itertools.product
+    for src in (
+        "def f(a):\n    return product(a)\n",
+        "def f(a):\n    import numpy as np\n    return np.product(a)\n",
+        "def f(a):\n    from math import prod\n    return prod(a)\n",
+    ):
+        assert "enumeration" not in air(src).tags, src
+
+
+def test_enumeration_tagged_for_product_imported_from_itertools():
+    src = (
+        "def f(a):\n    from itertools import product\n    return len(list(product(a, repeat=2)))\n"
+    )
+    assert "enumeration" in air(src).tags
+
+
+def test_control_plain_loop_has_no_enumeration_tag():
+    # rule 19: the same function with the enumerator replaced by a plain loop
+    plain = PERMS.replace("permutations(a)", "a").replace("p[0]", "p")
+    assert "enumeration" not in air(plain).tags
+    assert "enumeration" in air(PERMS).tags

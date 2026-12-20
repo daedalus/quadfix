@@ -99,7 +99,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
 - **Hints.** Each hint has a line number. Patterns covered: pairwise `i < j`
   scans (a set/dict for equality, a dict of complements for pair-sums),
   backward nearest-smaller scans (a monotonic stack), list membership (a set),
-  `pop(0)` (`collections.deque`), and repeated aggregates (a running value,
+  `pop(0)` (`collections.deque`), `itertools` permutations/combinations/product
+  enumerations (a counting identity), and repeated aggregates (a running value,
   prefix sums, or a monotonic deque), temporary-variable swaps (`t = x; x = y; y = t`), XOR swaps (`x ^= y; y ^= x; x ^= y`, which
   zero the value when both operands are one element and fail on non-ints) and
   swap-based comparison sorts (bubble, selection, insertion; XOR, tuple or
