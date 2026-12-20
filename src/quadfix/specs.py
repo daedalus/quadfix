@@ -5982,16 +5982,20 @@ def oracle_pell_min_x(d):
     # the smallest x > 1 with x^2 - D y^2 = 1 for an integer y >= 1, from the
     # definition: y = 1, 2, ... until 1 + D y^2 is a perfect square; (2,) gives
     # 3, (7,) gives 8; a square D has no solution with y >= 1, so the scan
-    # would never end: the case sets keep squares out
+    # would never end: the case sets keep squares out. Past y = 10**5 the scan
+    # is out of brute reach (the case sets never need more than y = 9100 at
+    # D = 53; the next record, D = 61, sits at y ~ 2.3e8): it raises, which
+    # run_safe reports as behaviour, so a probe by another spec's cases (the
+    # pairwise spec test, sqrt_cf_period's non-squares) mismatches at once
+    # instead of grinding for hours.
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
-    y = 1
-    while True:
+    for y in range(1, 100_000):
         t = d * y * y + 1
         x = math.isqrt(t)
         if x * x == t:
             return x
-        y += 1
+    raise ValueError("pell scan past y = 10**5: out of brute reach")
 
 
 def pell_cases(rng: random.Random) -> list[tuple]:
