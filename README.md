@@ -708,6 +708,7 @@ the file (or the `.cache` directory) to start over.
 | `pell_min_x` | smallest x > 1 with x² − D·y² = 1 for an integer y ≥ 1 (D ≥ 2 a non-square; Euler 66) | the convergents of √D by the same (m, d, a) recurrence as `sqrt_cf_period`: the first h/k with h² − Dk² = 1; exact ints (library; the y-scan is the slow reference); O(period) against O(y_fund) |
 | `tetration_mod` | a↑↑k mod m (a tower of k a's, 0 of them 1; Euler 188's hyperexponent) | the φ tower: every exponent below the generalized-Euler bound is one exact pow, above it a^x ≡ a^(x mod φ(m) + φ(m)) (mod m) for x ≥ log₂m, so the recursion climbs the φ chain, ≤ log₂m levels; exact ints (library; the exact big-int tower is the slow reference, timed); never touches a big tower |
 | `digit_sum_constrained_count` | how many `digits`-digit numbers (no leading zero) have every 3 consecutive digits summing ≤ `bound` (Euler 164's shape) | a digit DP over the last two digits: ≤ 90 states, one pass of 10 next digits per position; exact ints (library; the full enumeration is the slow reference); O(digits·900) instead of O(digits·10^digits) |
+| `closest_pair_points` | the smallest squared distance between two 2D points [x, y]; inf without a pair (distinct from the 1D `closest_pair`) | a one-function divide and conquer: each level re-sorts its slice by x, recurses on the halves, then scans the y-sorted strip with the dy < d early break (≤ 7 points share a d·2d strip box); exact int coordinates (library; the TAP brute force is the slow reference); O(n log²n) instead of O(n²) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -965,6 +966,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `pell_min_x`: takes the convergent at index period − 1 without checking it solves +1 (an odd period returns the −1 solution: 2 gives 1, not 3); takes the convergent one term past the period (3 gives 5, not 2).
 - `tetration_mod`: reduces the exponent mod m (2, 2, 2 gives 1, not 0; Euler 188's own (2, 3, 3) gives 2, not 1); forgets the +φ(m) in the generalized-Euler exponent (4, 3, 2 gives 1, not 0).
 - `digit_sum_constrained_count`: allows 0 as a first digit (1 with any bound gives 10, not 9); never checks the final position's window (3 with bound 0 gives 900, not 0).
+- `closest_pair_points`: drops the strip step, so a closest pair across the split line is missed ([[0, 0], [0, 1], [0, 1], [1, 0]] gives 1, not 0); compares only consecutive entries of the y-sorted strip, so the pair [0, 3]–[0, 4] behind [2, 3] is missed ([[0, 0], [0, 3], [0, 4], [1, 1], [2, 3]] gives 2, not 1).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

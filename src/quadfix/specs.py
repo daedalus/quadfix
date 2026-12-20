@@ -6069,6 +6069,35 @@ def digit_sum_cases(rng: random.Random) -> list[tuple]:
     )
 
 
+def oracle_closest_pair_points(points):
+    # the smallest squared distance between two points, inf without a pair;
+    # ([[0, 0], [1, 1]],) gives 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    best = math.inf
+    for i in range(len(points)):
+        for j in range(i + 1, len(points)):
+            dx = points[i][0] - points[j][0]
+            dy = points[i][1] - points[j][1]
+            best = min(best, dx * dx + dy * dy)
+    return best
+
+
+def closest_pair_points_cases(rng: random.Random) -> list[tuple]:
+    # points of a 6x6 grid, duplicates included
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [
+        (
+            [
+                [rng.randint(0, 5), rng.randint(0, 5)]
+                for _ in range(rng.randint(0, 12))
+            ],
+        )
+        for _ in range(150)
+    ]
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10400,5 +10429,35 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(min(5, 1 + n // 50), 9)],
         ProofDomain(nested=True),
         guarded=True,  # the DP assumes exact ints, anything else the scan
+    ),
+    "closest_pair_points": Spec(
+        "closest_pair_points",
+        1,
+        "the smallest squared distance between two 2D points [x, y]; inf without a pair",
+        oracle_closest_pair_points,
+        # every list up to length 3 over a 2x2 grid and length 4 over 3 points
+        # (duplicates included), plus the strip decoy's spread-out five
+        lambda: itertools.chain(
+            (
+                ([list(p) for p in ps],)
+                for k in range(4)
+                for ps in itertools.product(
+                    ((0, 0), (0, 1), (1, 0), (1, 1)), repeat=k
+                )
+            ),
+            (
+                ([list(p) for p in ps],)
+                for ps in itertools.product(((0, 0), (0, 1), (1, 0)), repeat=4)
+            ),
+            (([[0, 0], [0, 3], [0, 4], [1, 1], [2, 3]],),),
+        ),
+        closest_pair_points_cases,
+        # two vertical lines a unit apart: the closest pair sits across the
+        # midline, the strip holds every point
+        lambda n, rng: [
+            ([[0, i] for i in range(n // 2)] + [[1, i] for i in range(n // 2)],)
+        ],
+        ProofDomain(nested=True),
+        guarded=True,  # the divide and conquer assumes exact int coordinates
     ),
 }

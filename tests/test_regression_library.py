@@ -513,6 +513,7 @@ HAND = [
     ("pell_min_x", (7,), 8),  # Euler 66: 8^2 - 7*3^2 = 1
     ("tetration_mod", (2, 3, 3), 1),  # 2^2^2 = 16, 16 mod 3
     ("digit_sum_constrained_count", (3, 2), 4),  # 100, 101, 110, 200
+    ("closest_pair_points", ([[0, 0], [3, 4]],), 25),  # 3-4-5 triangle squared
 ]
 
 

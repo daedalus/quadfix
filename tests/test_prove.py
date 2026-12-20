@@ -1781,3 +1781,11 @@ def test_digit_sum_constrained_count_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     for other in ("dsc_dp", "dsc_leadingzero_decoy", "dsc_lastwindow_decoy"):
         assert acl.prove_equivalent(lib("dsc_scan"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_closest_pair_points_proof_reports_unsupported_not_vacuous():
+    # a list of point lists: integer lists cannot reach it, an honest unsupported
+    domain = acl.SPECS["closest_pair_points"].proof_domain
+    assert domain.nested
+    for other in ("cpp_dc", "cpp_halves_decoy", "cpp_adjacent_decoy"):
+        assert acl.prove_equivalent(lib("cpp_brute"), lib(other), domain, 4).status == "unsupported"
