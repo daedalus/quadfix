@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
+- `Spec.iter_cases`: spec cases in `cases()` order, each oracle run on first need. `identify` and `verify` stop at a spec's first mismatch, so a function probes each wrong spec for a few cases instead of computing its whole case set. `--run --rewrite` on `samples/sample.py`, cold: 23.9 s to 14.5 s (227 of 270 specs no longer computed in full); same report and output; `demo --quick` unchanged (81.1 s against 82.2 s)
 - AIR pattern tag `enumeration`: calls to `itertools` `permutations`, `combinations`, `combinations_with_replacement` (bare or qualified) and `product` (qualified or imported from itertools). The hint points at a counting identity (library corpus: 4/4 rewrites resolved by an algebraic identity, the first tag to name that mechanism). Library-wide, the true spec's mean probe rank drops from 61.2 (old table) to 57.6. No tag was found for monotonic stack, sort + sweep or output-sized: no slow-impl feature names them above the confidence bar
 - `matmul_strassen` (`matrix_multiply`, `prefer = true`): from 256 rows, even sizes recurse on 2 x 2 blocks with Strassen's rank-7 table `U`, `V`, `W` down to 128-row leaves that run the zip form, O(n^2.81); int matrices only, below 256 rows it is `matmul_zip`. 0/1 entries: 0.95x at 256 rows, 0.89x at 512; ±99: 0.89x at 256, 0.88x at 384. Smaller leaves lose to the zip form on 0/1 entries (1.1x at 64 rows). Decoy `matmul_strassen_sign_decoy` (recursion to 1 x 1, `m6 = (A21 + A11)(B11 + B12)`: `[[1, 0], [0, 0]]` squared gives `[[1, 0], [0, 2]]`). TLA+ model `MatrixMultiplyStrassen` (one level, 2 x 2 over −1..1) with a decoy cfg; Lean `Quadfix.Strassen` proves the table's 64 Brent equations and the 2 x 2 step for all `Int`
 - `tensor.py`: bilinear maps as 3-tensors (`matmul_tensor`, `poly_tensor`), the Brent check (`holds`), a library impl's table (`impl_decomposition`, `with_decomposition`) and Z3 synthesis of rank-r decompositions over {-1, 0, 1} (`synthesize`; `found`, `none at this rank`, `unknown`, `unsupported` without z3). Finds a 2 x 2 rank-7 scheme in ~0.2 s and Karatsuba (two-term polynomials, rank 3); proves no rank-5 Toom-3 over {-1, 0, 1}. The demo checks every library table and re-derives one at its rank
@@ -300,6 +301,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- `test_write_rewrite` runs two sample functions (3.6 s); the whole sample moves to `test_write_rewrite_whole_sample` (`slow`). Documented test timeout 15 s to 60 s, as CI
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed

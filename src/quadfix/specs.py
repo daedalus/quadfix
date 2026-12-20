@@ -94,24 +94,49 @@ class Spec:
         # floats and str, for problems defined by `<` alone, such as sorting)
         self.items = items
         self._cases = None
+        # cases computed so far, before all are: ([ex args, rd args], [ex done, rd done])
+        self._partial = None
 
     def cases(self):
         """Exhaustive and random cases with their expected outputs, computed once."""
         if self._cases is None:
-            rng = random.Random(1234)
-            ex = [(a, self.oracle(*copy_args(a))) for a in self._exhaustive()]
-            rd = [(a, self.oracle(*copy_args(a))) for a in self._random(rng)]
-            self._cases = (ex, rd)
+            # draining iter_cases fills self._cases
+            for _case in self.iter_cases():
+                pass
         return self._cases
+
+    def iter_cases(self):
+        """cases() in order, each oracle run on first need: a caller that stops
+        at the first mismatch (identify, verify) never pays for the rest, e.g. a
+        brute-force oracle over every case of a spec the function is not."""
+        if self._cases is not None:
+            yield from itertools.chain(*self._cases)
+            return
+
+        # the args are cheap and drawn once, so the seed gives the same cases
+        if self._partial is None:
+            rng = random.Random(1234)
+            self._partial = ([list(self._exhaustive()), list(self._random(rng))], [[], []])
+        parts, done = self._partial
+
+        # extend the shared frontier only: interleaved iterators reuse its cases
+        for args_list, done_list in zip(parts, done, strict=True):
+            for i, args in enumerate(args_list):
+                if i == len(done_list):
+                    done_list.append((args, self.oracle(*copy_args(args))))
+                yield done_list[i]
+        self._cases = (done[0], done[1])
+        self._partial = None
 
     def verify(self, fn) -> tuple[Counterexample | None, int]:
         """First counterexample in (exhaustive, then random) order, or None."""
-        ex, rd = self.cases()
-        for args, expected in itertools.chain(ex, rd):
+        checked = 0
+        for args, expected in self.iter_cases():
             got = run_safe(fn, args)
             if not same_behaviour(got, ("ok", expected)):
                 return Counterexample(args, expected, got), 0
-        return None, len(ex) + len(rd)
+            checked += 1
+        return None, checked
 
     def agrees(self, fn, cex: Counterexample) -> bool:
         return same_behaviour(run_safe(fn, cex.args), ("ok", cex.expected))

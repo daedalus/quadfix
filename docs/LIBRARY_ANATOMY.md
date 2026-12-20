@@ -113,6 +113,6 @@ assumes:
    ranges in the status claim of `formal/README.md`.
 7. `README.md` problem row + decoy bullet, `CHANGELOG.md` entry,
    `formal/README.md` table row, commands and bounds note.
-8. `python -m pytest -q --timeout=15 tests` green, `ruff format .` +
+8. `python -m pytest -q --timeout=60 tests` green, `ruff format .` +
    `ruff check .`, `python -m quadfix demo` ends with
    "All self-checks passed."

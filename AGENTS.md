@@ -100,7 +100,7 @@ someone else's program unguarded.
 
 1. Create a TODO tracking the work.
 2. Make surgical changes; every fixed bug ships with a regression test.
-3. `python3 -m pytest -q --timeout=15 tests` — must be green.
+3. `python3 -m pytest -q --timeout=60 tests` — must be green.
 4. `ruff format .` and `ruff check .`.
 5. If formal models are affected, run TLC and `lake build` (Rule 20).
 6. Update docs (Rule 53).
@@ -125,7 +125,7 @@ the checklist below in full.
 | `pip install -r requirements.txt` | tree-sitter, tree-sitter-python |
 | `pip install -r requirements-smt.txt` | Optional z3-solver (`--prove`) |
 | `pip install pre-commit ruff impactguard pytest pytest-timeout lizard && pre-commit install --hook-type pre-commit --hook-type post-commit` | Dev tools and hooks |
-| `python3 -m pytest -q --timeout=15 tests` | Test suite (prove tests skip without Z3) |
+| `python3 -m pytest -q --timeout=60 tests` | Test suite (prove tests skip without Z3) |
 | `ruff format .` / `ruff check .` | Format / lint |
 | `python -m quadfix samples/sample.py [--run] [--rewrite OUT] [--prove]` | Analyze a program |
 | `python -m quadfix prove FILE F G [-n N]` | Bounded equivalence proof |
