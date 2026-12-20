@@ -23,6 +23,7 @@ LAYER = {
     "common": 0,
     "paths": 0,
     "config": 0,
+    "cache": 0,
     "specs": 1,
     "library": 1,
     "mechanisms": 1,

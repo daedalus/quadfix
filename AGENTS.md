@@ -153,6 +153,7 @@ src/quadfix/        the tool, split by concern
   sarif.py          SARIF 2.1.0 export of the report
   tensor.py         bilinear maps as 3-tensors: Brent check, Z3 low-rank synthesis
   config.py         [tool.quadfix] defaults from pyproject.toml
+  cache.py          result cache keyed by function hashes (--cache)
   analysis.py       analysis, rewrite, report
   proof.py          Z3 bounded equivalence proofs
   demo.py           the laboratory experiment

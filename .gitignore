@@ -9,6 +9,7 @@ formal/tla/states/
 formal/tla/*_TTrace_*
 formal/lean/.lake/
 .ruff_cache/
+.cache/
 .runtime_calls.json
 .runtime_calls.json.lock
 .coverage

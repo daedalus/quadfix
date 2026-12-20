@@ -10,6 +10,7 @@ from .air import *  # noqa: F401, F403
 from .air import _make_parser  # noqa: F401
 from .analysis import *  # noqa: F401, F403
 from .analysis import _REPLACEMENTS, _rewritten_source  # noqa: F401
+from .cache import *  # noqa: F401, F403
 from .cegis import *  # noqa: F401, F403
 from .cli import *  # noqa: F401, F403
 from .common import *  # noqa: F401, F403

@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from .cache import cache_result, cache_session
 from .common import run_safe, same_behaviour
 from .paths import expand_paths
 from .specs import SPECS, ProofDomain
@@ -570,6 +571,16 @@ def _prove_lists(f, g, domain: ProofDomain, max_n: int, deadline: float, proof: 
         proof.proved_up_to = n
 
 
+PROOF_FINAL = frozenset({"proved", "counterexample", "unsupported"})
+# partial and timeout depend on the clock: never cached (a --cache hit is a result)
+
+
+def _completed(proof) -> bool:
+    """Only a finished proof is kept; a partial or timed-out one is redone."""
+    return proof.status in PROOF_FINAL
+
+
+@cache_result(keep=_completed)
 def prove_equivalent(
     f: Callable, g: Callable, domain: ProofDomain, max_n: int, timeout: float = 60.0
 ) -> Proof:
@@ -578,12 +589,19 @@ def prove_equivalent(
     domain has a window argument, or every integer target when it has a target
     argument), or on one symbolic integer argument when domain.with_int (with
     the domain's (g, f) callables trailing it when domain.with_funcs), or
-    return the smallest counterexample."""
-    global _PATH
+    return the smallest counterexample. With --cache, a completed proof is kept
+    by the two functions' hashes, the domain and max_n."""
     require_z3()
     if max_n < 0:
         # no length is checked, so nothing can be proved
         raise ValueError(f"max_n must be >= 0, got {max_n}")
+    return _prove_equivalent(f, g, domain, max_n, timeout)
+
+
+def _prove_equivalent(
+    f: Callable, g: Callable, domain: ProofDomain, max_n: int, timeout: float
+) -> Proof:
+    global _PATH
     start = time.perf_counter()
     deadline = start + timeout
     proof = Proof("proved", max_n, int_arg=domain.with_int)
@@ -709,6 +727,12 @@ def run_prove(argv: list[str]) -> int:
     )
     parser.add_argument("--nonneg", action="store_true", help="restrict list values to >= 0")
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds")
+    parser.add_argument(
+        "--cache",
+        action="store_true",
+        help="reuse completed proofs from .cache/quadfix/cache.pkl under the current "
+        "directory (unpickled: trusted input, like the analyzed program)",
+    )
     parser.add_argument("--json", action="store_true")
     opts = parser.parse_args(argv)
     require_z3()
@@ -718,12 +742,13 @@ def run_prove(argv: list[str]) -> int:
     many = len(opts.files) > 1 or expansion.paths != opts.files
     statuses = [EXIT_USAGE] if expansion.unmatched or not expansion.paths else []
     reports = []
-    for path in expansion.paths:
-        status, report = _prove_file(path, opts, many)
-        if status is not None:
-            statuses.append(status)
-        if report:
-            reports.append(report)
+    with cache_session(opts.cache):
+        for path in expansion.paths:
+            status, report = _prove_file(path, opts, many)
+            if status is not None:
+                statuses.append(status)
+            if report:
+                reports.append(report)
     if not statuses:  # every file was skipped: nothing was proved
         print("acl: no file defines both functions", file=sys.stderr)
         return EXIT_USAGE

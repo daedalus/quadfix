@@ -39,6 +39,7 @@ python -m quadfix demo                 # run the built-in laboratory (~3 s)
 python -m quadfix analyze prog.py            # static analysis (also: quadfix prog.py)
 cat prog.py | python -m quadfix -            # from stdin
 python -m quadfix prog.py --run              # + identify, measure, propose
+python -m quadfix prog.py --run --cache      # + reuse results of earlier runs
 python -m quadfix prog.py --rewrite fast.py  # + write a patched, re-verified copy
 python -m quadfix prog.py --rewrite fast.py --prove   # + Z3 proof per rewrite
 python -m quadfix prog.py -f two_sum         # one function (repeatable)
@@ -322,9 +323,10 @@ budget = 3000000
 prove-timeout = 60
 ```
 
-Nothing that runs the analysed code (`--run`, `--rewrite`, `--prove`) can be set
-from a config file. An unknown key, a wrong type, a non-positive number or an
-unreadable file is a usage error (exit 2). `prove` and `demo` read no config.
+Nothing that runs the analysed code (`--run`, `--rewrite`, `--prove`) or
+unpickles a file (`--cache`) can be set from a config file. An unknown key, a
+wrong type, a non-positive number or an unreadable file is a usage error
+(exit 2). `prove` and `demo` read no config.
 
 ### `--sarif OUT`: code-scanning export
 
@@ -413,6 +415,21 @@ measured:
 
 `--prove-timeout S` (default 60) caps each proof. When the cap is hit, the
 report gives the largest length that was fully proved.
+
+### `--cache`: reuse results across runs
+
+`--cache` keeps the expensive results of a run in `.cache/quadfix/cache.pkl`
+under the current directory and reuses them when the same code is analyzed
+again: each function's static AIR, identification under `--run`, the chosen
+replacement per problem (the CEGIS search included, so it is not repeated) and
+completed proofs under `--prove` or `quadfix prove`.
+
+Entries are keyed by a hash of the function itself: its code, defaults, closure
+cells and the values of the globals it reads. Editing a function, or a global it
+uses, changes the hash, so it is a miss, never a stale hit. The file is a
+pickle, and loading it runs whatever it encodes: pass `--cache` only where you
+trust it, as with `--run`. It cannot be turned on from `[tool.quadfix]`. Delete
+the file (or the `.cache` directory) to start over.
 
 ## Built-in problems
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import functools
 import gc
 import inspect
 import itertools
@@ -16,6 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from .air import (
+    AIR,
     AIRExtractor,
     extract_air,
     fast_form_certificate,
@@ -29,6 +31,7 @@ from .air import (
     ts_text,
     ts_walk,
 )
+from .cache import cache_result, cache_session, cached, function_hash
 from .cegis import SKETCHES, cegis
 from .common import (
     CALL_ERRORS,
@@ -39,6 +42,7 @@ from .common import (
     record_counterexample,
     run_safe,
     same_behaviour,
+    short_hash,
 )
 from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
@@ -100,6 +104,7 @@ def _routed_candidates(n_args: int, patterns) -> list:
     return candidates
 
 
+@cache_result()
 def identify(
     fn: Callable, budget: int, patterns: list[str] | None = None
 ) -> tuple[str | None, int, str]:
@@ -107,7 +112,10 @@ def identify(
     spec's full bounded-exhaustive + random case set (line-budgeted). `patterns`
     (the function's static AIR tags) probes specs whose measured mechanism
     matches first; only the order changes, never the result (specs are pairwise
-    distinct, see test_regression_no_two_specs_compute_the_same_function)."""
+    distinct, see test_regression_no_two_specs_compute_the_same_function).
+    With --cache, the answer is kept by function hash: the same function and
+    budget is not run again (the miss note quotes the probe order, so patterns
+    are part of the key too)."""
     # quadfix false positive: reports O(n^2) for the nested loops, but they run over the fixed SPECS
     # registry and each spec's fixed case set, not over the analysed program's size; each run is
     # line-budgeted.
@@ -274,28 +282,52 @@ def replacement_for(spec_name: str) -> tuple[str, str] | None:
     """(source, origin) of a verified linear replacement: CEGIS first, otherwise
     the best non-decoy library implementation. Guarded specs keep the library
     form: their linear mechanisms assume exact int/bool arithmetic, and only the
-    library's guarded impls (naive scan as fallback) preserve that."""
+    library's guarded impls (naive scan as fallback) preserve that.
+    With --cache, the choice (CEGIS's answer included) is kept per spec, so a
+    later run does not search the sketches again."""
     if spec_name not in _REPLACEMENTS:
-        result = cegis(SPECS[spec_name], SKETCHES)
-        if result.solutions and not SPECS[spec_name].guarded:
-            _REPLACEMENTS[spec_name] = (result.solutions[0].src, "synthesized by CEGIS")
-        else:
-            # Rank by growth. Where the static bound exceeds the line counts,
-            # work hides in C builtins (sum(a[i:j]) is one line, O(k)): time it.
-            library = []
-            for name, spec, decoy, src in LIBRARY_SOURCES:
-                if spec != spec_name or decoy:
-                    continue
-                fn = load(src, f"rank:{name}")
-                bound = extract_air(src).bound
-                slope = measure_growth(fn, SPECS[spec], RANK_SIZES).slope
-                if SPECS[spec].timed or degree(bound) > degree(growth_label(slope)):
-                    timed = time_growth(fn, SPECS[spec].worst, RANK_TIME_SIZES)["slope"]
-                    slope = max(slope, timed or 0)
-                library.append((slope, bound_rank(bound), name, src))
-            _slope, _rank, name, src = _pick_ranked(library)
-            _REPLACEMENTS[spec_name] = (src.strip("\n") + "\n", f"library {name}")
+        _REPLACEMENTS[spec_name] = cached(
+            "replacement",
+            lambda: _compute_replacement(spec_name),
+            spec_name,
+            _replacement_fingerprint(spec_name),
+        )
     return _REPLACEMENTS[spec_name]
+
+
+def _compute_replacement(spec_name: str) -> tuple[str, str]:
+    result = cegis(SPECS[spec_name], SKETCHES)
+    if result.solutions and not SPECS[spec_name].guarded:
+        return result.solutions[0].src, "synthesized by CEGIS"
+    # Rank by growth. Where the static bound exceeds the line counts,
+    # work hides in C builtins (sum(a[i:j]) is one line, O(k)): time it.
+    library = []
+    for name, spec, decoy, src in LIBRARY_SOURCES:
+        if spec != spec_name or decoy:
+            continue
+        fn = load(src, f"rank:{name}")
+        bound = extract_air(src).bound
+        slope = measure_growth(fn, SPECS[spec], RANK_SIZES).slope
+        if SPECS[spec].timed or degree(bound) > degree(growth_label(slope)):
+            timed = time_growth(fn, SPECS[spec].worst, RANK_TIME_SIZES)["slope"]
+            slope = max(slope, timed or 0)
+        library.append((slope, bound_rank(bound), name, src))
+    _slope, _rank, name, src = _pick_ranked(library)
+    return src.strip("\n") + "\n", f"library {name}"
+
+
+def _replacement_fingerprint(spec_name: str) -> str:
+    """What _compute_replacement reads for this spec: its flags and behaviour
+    generators, its library implementations, and every sketch (CEGIS tries them
+    all, pruning by arity only). Any change is a different answer, so a new key."""
+    spec = SPECS[spec_name]
+    parts = [repr((spec.timed, spec.guarded, spec.items))]
+    parts += [function_hash(fn) for fn in (spec.oracle, spec.worst)]
+    parts += [f"{name}:{decoy}:{src}" for name, s, decoy, src in LIBRARY_SOURCES if s == spec_name]
+    parts += [
+        f"{sketch.name}:{sketch.holes!r}:{function_hash(sketch.template)}" for sketch in SKETCHES
+    ]
+    return short_hash("\x1f".join(parts), 32)
 
 
 def _pick_ranked(library: list[tuple]) -> tuple:
@@ -654,6 +686,11 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     return [_queue_mechanical(t, fn, groups[p], model, state) for p in sorted(groups)]
 
 
+def _air_of(target: Any) -> AIR:
+    """Static AIR of one target, cached by its text, start line and name."""
+    return AIRExtractor(target.node, target.qualname).run()
+
+
 def analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
@@ -707,7 +744,15 @@ def analyze_program(path: str, src: str, opts) -> dict:
             )
             report["functions"].append(entry)
             continue
-        air = AIRExtractor(t.node, t.qualname).run()
+        # keyed by the node's own text, its start line and name: the AIR stores
+        # absolute line numbers, so the same function elsewhere is a new entry
+        air = cached(
+            "air",
+            functools.partial(_air_of, t),
+            ts_text(t.node),
+            t.node.start_point[0],
+            t.qualname,
+        )
         entry = dict(
             name=t.qualname,
             line=air.line,
@@ -1833,6 +1878,13 @@ def run_analyze(argv: list[str]) -> int:
         metavar="S",
         help="seconds per proof (default 60); a timeout reports the largest length proved",
     )
+    parser.add_argument(
+        "--cache",
+        action="store_true",
+        help="reuse results of earlier runs, keyed by function hash, in "
+        ".cache/quadfix/cache.pkl under the current directory; the file is "
+        "unpickled, so it is trusted input like the analyzed program",
+    )
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="machine-readable output")
     output.add_argument(
@@ -1880,12 +1932,13 @@ def run_analyze(argv: list[str]) -> int:
     if usage_error:
         print(f"acl: {usage_error}", file=sys.stderr)
         return 2
-    reports, unreadable = _analyze_files(expansion.paths, opts)
-    many = len(opts.files) > 1 or expansion.paths != opts.files
-    if opts.sarif and reports and not _write_sarif(opts.sarif, reports):
-        return 2
-    _print_reports(reports, opts.json, many, opts.format)
-    if unreadable or expansion.unmatched or not reports:
-        _report_blocking(reports, opts.fail_on, opts.format)
-        return 2
-    return _findings_status(reports, opts.fail_on, opts.format)
+    with cache_session(opts.cache):
+        reports, unreadable = _analyze_files(expansion.paths, opts)
+        many = len(opts.files) > 1 or expansion.paths != opts.files
+        if opts.sarif and reports and not _write_sarif(opts.sarif, reports):
+            return 2
+        _print_reports(reports, opts.json, many, opts.format)
+        if unreadable or expansion.unmatched or not reports:
+            _report_blocking(reports, opts.fail_on, opts.format)
+            return 2
+        return _findings_status(reports, opts.fail_on, opts.format)
