@@ -99,7 +99,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
 - **Hints.** Each hint has a line number. Patterns covered: pairwise `i < j`
   scans (a set/dict for equality, a dict of complements for pair-sums),
   backward nearest-smaller scans (a monotonic stack), list membership (a set),
-  `pop(0)` (`collections.deque`), and repeated aggregates (a running value,
+  `pop(0)` (`collections.deque`), `itertools` permutations/combinations/product
+  enumerations (a counting identity), and repeated aggregates (a running value,
   prefix sums, or a monotonic deque), temporary-variable swaps (`t = x; x = y; y = t`), XOR swaps (`x ^= y; y ^= x; x ^= y`, which
   zero the value when both operands are one element and fail on non-ints) and
   swap-based comparison sorts (bubble, selection, insertion; XOR, tuple or
@@ -113,9 +114,9 @@ with syntax errors, because tree-sitter recovers and the report says where.
   step empties the `range`. Aliases and
   calls that mutate the bound's sequence are not tracked. Where the library
   corpus decides a fix direction, the hint carries the evidence
-  (`library corpus: 2/2 rewrites resolved by an indexed set/dict pass`); a
+  (`library corpus: 8/9 rewrites resolved by an indexed set/dict pass`); a
   pattern whose tagged specs spread over several fix families — the generic
-  pairwise scan — stays silent rather than guess.
+  pairwise scan, `shift`, `copy` — stays silent rather than guess.
 
 ```text
 -- previous_lower  (line 7)  params: prices

@@ -910,6 +910,54 @@ HIDDEN_FIXES = {
 }
 HIDDEN_FALLBACK_FIX = "avoid repeating it inside the loop"
 
+# itertools enumerators: walking every arrangement is what a counting identity
+# replaces (det_leibniz, nthperm_scan). `product` alone is too common a name to
+# trust bare: it counts only as `itertools.product` or imported from itertools.
+ITERTOOLS = "itertools"
+ENUMERATORS = frozenset(
+    {"permutations", "combinations", "combinations_with_replacement", "product"}
+)
+BARE_ENUMERATORS = ENUMERATORS - {"product"}
+ENUMERATOR_BYTES = tuple(name.encode() for name in ENUMERATORS)  # the precheck reads raw bytes
+ENUMERATION_HINT = (
+    "`{call}` enumerates every arrangement -> count them with an identity "
+    "(math.comb, math.perm, factorials) or eliminate instead of enumerating"
+)
+
+
+def _itertools_names(body) -> dict[str, str]:
+    """Local name -> itertools name, e.g. `from itertools import product as p` -> {"p": "product"}."""
+    # quadfix false positive: reports O(n*body), but the inner loop runs over one import
+    # statement's own names: each name is visited once, linear in the function.
+    names = {}
+    for n in own_walk(body):
+        module = n.child_by_field_name("module_name") if n.type == "import_from_statement" else None
+        if module is None or ts_text(module) != ITERTOOLS:
+            continue
+        for item in n.children_by_field_name("name"):
+            alias = item.child_by_field_name("alias") if item.type == "aliased_import" else None
+            original = item.child_by_field_name("name") if alias is not None else item
+            names[ts_text(alias if alias is not None else item)] = ts_text(original)
+    return names
+
+
+def enumeration_calls(body) -> list[tuple[int, str]]:
+    """(line, callee) for calls to itertools enumerators, e.g. (4, "permutations")."""
+    # most functions name no enumerator: one substring test skips both tree walks
+    text = body.text
+    if not any(name in text for name in ENUMERATOR_BYTES):
+        return []
+    local = {k: v for k, v in _itertools_names(body).items() if v in ENUMERATORS}
+    local.update({name: name for name in BARE_ENUMERATORS})
+    qualified = {f"{ITERTOOLS}.{name}" for name in ENUMERATORS}
+    calls = []
+    for n in own_walk(body):
+        callee = n.child_by_field_name("function") if n.type == "call" else None
+        text = ts_text(callee) if callee is not None else ""
+        if text in local or text in qualified:
+            calls.append((line_of(n), text))
+    return calls
+
 
 def hidden_pattern(h: dict) -> str | None:
     """The canonical pattern tag of a hidden cost, or None when the matrix
@@ -1137,6 +1185,7 @@ class AIRExtractor:
         self.heap_in_loop = False
         self.has_try = False
         self.recursive = False
+        self.enumerations: list[tuple[int, str]] = []  # itertools enumerator calls, set by run()
         self._exit_tails: dict[tuple[int, int], tuple[dict[int, int], list]] = {}
 
     # -- pre-passes -----------------------------------------------------------
@@ -1673,6 +1722,8 @@ class AIRExtractor:
         tags.update("counting_while" for l in self.loops if l.counting is not None)
         if self._backward_scan_lines():
             tags.add("backward_scan")
+        if self.enumerations:
+            tags.add("enumeration")
         return sorted(tags)
 
     def _hints(self) -> list[str]:
@@ -1695,6 +1746,12 @@ class AIRExtractor:
                 f"line {line}: backward scan for the nearest "
                 f"smaller/greater element -> a monotonic stack makes "
                 f"it O(n) overall{pattern_evidence('backward_scan')}"
+            )
+        for line, call in self.enumerations:
+            hints.append(
+                f"line {line}: "
+                + ENUMERATION_HINT.format(call=call)
+                + pattern_evidence("enumeration")
             )
         seen_fixes: set = set()
         # aggregates indexed by line: one lookup per hidden cost, not a scan of all
@@ -1730,6 +1787,7 @@ class AIRExtractor:
             for child in self.body.named_children:
                 self.visit(child)
         self._amortize()
+        self.enumerations = enumeration_calls(self.body)
         naive = max(([l.extent for l in loop.chain()] for loop in self.loops), key=len, default=[])
         chains = [[l.extent for l in loop.chain() if not l.amortized] for loop in self.loops]
         chains += [
