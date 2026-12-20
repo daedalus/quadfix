@@ -22564,3 +22564,324 @@ def cpp_adjacent_decoy(points):
             best = d
     return best
 '''
+
+# ---- is bipartite -------------------------------------------------------------
+# Every 2-colouring tried, O(2^n * edges): the definitional check.
+[[impl]]
+name = "bip_colourings"
+spec = "is_bipartite"
+decoy = false
+src = '''
+def bip_colourings(adj):
+    n = len(adj)
+    for mask in range(1 << n):
+        ok = True
+        for u in range(n):
+            for v in adj[u]:
+                if (mask >> u & 1) == (mask >> v & 1):
+                    ok = False
+        if ok:
+            return True
+    return False
+'''
+
+# One BFS 2-colouring pass per component, O(nodes + edges); each vertex takes
+# the opposite colour of the vertex that discovered it, and a conflict means
+# the component carries an odd cycle.
+[[impl]]
+name = "bip_bfs"
+spec = "is_bipartite"
+decoy = false
+src = '''
+def bip_bfs(adj):
+    from collections import deque
+
+    color = [-1] * len(adj)
+    for start in range(len(adj)):
+        if color[start] != -1:
+            continue
+        color[start] = 0
+        queue = deque([start])
+        while queue:
+            u = queue.popleft()
+            for v in adj[u]:
+                if color[v] == -1:
+                    color[v] = 1 - color[u]
+                    queue.append(v)
+                elif color[v] == color[u]:
+                    return False
+    return True
+'''
+
+# First-fit greedy colouring in vertex order, accepted when it stays within
+# two colours: the crown graph (K3,3 minus a matching, vertex order a0, b0,
+# b1, b2, a1, a2) needs a third, so a bipartite graph is rejected.
+[[impl]]
+name = "bip_greedy_decoy"
+spec = "is_bipartite"
+decoy = true
+src = '''
+def bip_greedy_decoy(adj):
+    color = [-1] * len(adj)
+    for u in range(len(adj)):
+        taken = {color[v] for v in adj[u] if color[v] >= 0}
+        c = 0
+        while c in taken:
+            c += 1
+        color[u] = c
+        if c > 1:
+            return False
+    return True
+'''
+
+# Only the component of vertex 0 coloured: a triangle in another component
+# goes unnoticed ([[1], [0], [3, 4], [2], [2]] passes, not fails).
+[[impl]]
+name = "bip_firstcomponent_decoy"
+spec = "is_bipartite"
+decoy = true
+src = '''
+def bip_firstcomponent_decoy(adj):
+    from collections import deque
+
+    if not adj:
+        return True
+    color = [-1] * len(adj)
+    color[0] = 0
+    queue = deque([0])
+    while queue:
+        u = queue.popleft()
+        for v in adj[u]:
+            if color[v] == -1:
+                color[v] = 1 - color[u]
+                queue.append(v)
+            elif color[v] == color[u]:
+                return False
+    return True
+'''
+
+# ---- longest dag path ---------------------------------------------------------
+# Every path walked: a stack of (node, path) pairs, each extension rescanning
+# the path for the node, O(paths * path length).
+[[impl]]
+name = "ldp_paths"
+spec = "longest_dag_path"
+decoy = false
+src = '''
+def ldp_paths(adj):
+    best = 0
+    for start in range(len(adj)):
+        stack = [(start, [start])]
+        while stack:
+            node, path = stack.pop()
+            if len(path) - 1 > best:
+                best = len(path) - 1
+            for nxt in adj[node]:
+                if nxt not in path:
+                    stack.append((nxt, path + [nxt]))
+    return best
+'''
+
+# Kahn's topological walk carrying the longest path to each node, O(nodes +
+# edges): dist[v] = max(dist[v], dist[u] + 1) as v's last incoming edge
+# settles.
+[[impl]]
+name = "ldp_topo"
+spec = "longest_dag_path"
+decoy = false
+src = '''
+def ldp_topo(adj):
+    n = len(adj)
+    indeg = [0] * n
+    for u in range(n):
+        for v in adj[u]:
+            indeg[v] += 1
+    order = [u for u in range(n) if indeg[u] == 0]
+    dist = [0] * n
+    i = 0
+    while i < len(order):
+        u = order[i]
+        i += 1
+        for v in adj[u]:
+            if dist[u] + 1 > dist[v]:
+                dist[v] = dist[u] + 1
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                order.append(v)
+    if not dist:
+        return 0
+    return max(dist)
+'''
+
+# BFS levels from every source: the shortest distance from the source, not
+# the longest path (0 -> 1 -> 2 beside 0 -> 2 gives 1, not 2).
+[[impl]]
+name = "ldp_bfs_decoy"
+spec = "longest_dag_path"
+decoy = true
+src = '''
+def ldp_bfs_decoy(adj):
+    from collections import deque
+
+    best = 0
+    for start in range(len(adj)):
+        depth = [-1] * len(adj)
+        depth[start] = 0
+        queue = deque([start])
+        while queue:
+            u = queue.popleft()
+            for v in adj[u]:
+                if depth[v] == -1:
+                    depth[v] = depth[u] + 1
+                    queue.append(v)
+        if depth and max(depth) > best:
+            best = max(depth)
+    return best
+'''
+
+# Nodes on the longest path counted, not edges ([[1], []] gives 2, not 1).
+[[impl]]
+name = "ldp_nodes_decoy"
+spec = "longest_dag_path"
+decoy = true
+src = '''
+def ldp_nodes_decoy(adj):
+    n = len(adj)
+    indeg = [0] * n
+    for u in range(n):
+        for v in adj[u]:
+            indeg[v] += 1
+    order = [u for u in range(n) if indeg[u] == 0]
+    dist = [1] * n
+    i = 0
+    while i < len(order):
+        u = order[i]
+        i += 1
+        for v in adj[u]:
+            if dist[u] + 1 > dist[v]:
+                dist[v] = dist[u] + 1
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                order.append(v)
+    if not dist:
+        return 0
+    return max(dist)
+'''
+
+# ---- stable matching ----------------------------------------------------------
+# Every perfect matching tried, the unstable ones dropped, the stable ones
+# compared by each donor's preference rank in turn, O(n! * n^2).
+[[impl]]
+name = "gs_perms"
+spec = "stable_matching"
+decoy = false
+src = '''
+def gs_perms(donors, recips):
+    from itertools import permutations
+
+    n = len(donors)
+    if n == 0:
+        return []
+    best = None
+    for perm in permutations(range(n)):
+        stable = True
+        for d in range(n):
+            for r in donors[d]:
+                if r == perm[d]:
+                    break
+                cur = perm.index(r)
+                if donors[d].index(r) < donors[d].index(perm[d]) and recips[r].index(d) < recips[r].index(cur):
+                    stable = False
+        if not stable:
+            continue
+        key = [donors[d].index(perm[d]) for d in range(n)]
+        if best is None or key < best[0]:
+            best = (key, list(perm))
+    return best[1] if best else None
+'''
+
+# Gale-Shapley with the donors proposing, the recipient's ranks looked up in
+# a dict per row (the_algorithms' .index() scans are the hidden cost the
+# rewrite removes), at most n^2 proposals.
+[[impl]]
+name = "gs_rankdict"
+spec = "stable_matching"
+decoy = false
+src = '''
+def gs_rankdict(donors, recips):
+    rank = [{r: i for i, r in enumerate(row)} for row in recips]
+    n = len(donors)
+    next_prop = [0] * n
+    out = [-1] * n
+    matched = [-1] * n
+    free = list(range(n))
+    while free:
+        d = free.pop()
+        r = donors[d][next_prop[d]]
+        next_prop[d] += 1
+        cur = matched[r]
+        if cur == -1:
+            matched[r] = d
+            out[d] = r
+        elif rank[r][d] < rank[r][cur]:
+            matched[r] = d
+            out[d] = r
+            out[cur] = -1
+            free.append(cur)
+        else:
+            free.append(d)
+    return out
+'''
+
+# First fit, no displacement: each donor takes its top still-free recipient,
+# so the recipient's own preference never counts (donors [[0, 1], [0, 1]],
+# recipients [[1, 0], [0, 1]] gives [0, 1], not [1, 0]).
+[[impl]]
+name = "gs_firstfit_decoy"
+spec = "stable_matching"
+decoy = true
+src = '''
+def gs_firstfit_decoy(donors, recips):
+    taken = set()
+    out = []
+    for row in donors:
+        for r in row:
+            if r not in taken:
+                taken.add(r)
+                out.append(r)
+                break
+    return out
+'''
+
+# The comparison flipped: the recipient keeps the donor she likes less, so
+# the better donor is pushed on ([[0, 1], [0, 1]] with [[1, 0], [0, 1]] gives
+# [0, 1], not [1, 0]).
+[[impl]]
+name = "gs_flipped_decoy"
+spec = "stable_matching"
+decoy = true
+src = '''
+def gs_flipped_decoy(donors, recips):
+    rank = [{r: i for i, r in enumerate(row)} for row in recips]
+    n = len(donors)
+    next_prop = [0] * n
+    out = [-1] * n
+    matched = [-1] * n
+    free = list(range(n))
+    while free:
+        d = free.pop()
+        r = donors[d][next_prop[d]]
+        next_prop[d] += 1
+        cur = matched[r]
+        if cur == -1:
+            matched[r] = d
+            out[d] = r
+        elif rank[r][cur] < rank[r][d]:
+            matched[r] = d
+            out[d] = r
+            out[cur] = -1
+            free.append(cur)
+        else:
+            free.append(d)
+    return out
+'''

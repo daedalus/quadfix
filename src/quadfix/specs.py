@@ -6098,6 +6098,155 @@ def closest_pair_points_cases(rng: random.Random) -> list[tuple]:
     ]
 
 
+def oracle_is_bipartite(adj):
+    # True if the undirected graph (every edge listed in both rows) has a
+    # 2-colouring, from the definition: every colouring of the n vertices
+    # tried; a self-loop makes both colours of its vertex conflict
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    for mask in range(1 << n):
+        if all(
+            (mask >> u & 1) != (mask >> v & 1)
+            for u in range(n)
+            for v in adj[u]
+        ):
+            return True
+    return False
+
+
+def bipartite_exhaustive():
+    # every undirected graph (self-loops included) on n <= 3 nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(4):
+        pairs = [(u, v) for u in range(n) for v in range(u, n)]
+        for edges in itertools.product((0, 1), repeat=len(pairs)):
+            adj = [[] for _ in range(n)]
+            for (u, v), has in zip(pairs, edges):
+                if has:
+                    adj[u].append(v)
+                    if v != u:
+                        adj[v].append(u)
+            yield (adj,)
+
+
+def bipartite_cases(rng: random.Random) -> list[tuple]:
+    # symmetric graphs up to 7 nodes: the 2^n colouring scan stays inside
+    # identify's line budget
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(100):
+        n = rng.randint(0, 7)
+        adj = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u, n):
+                if rng.random() < (0.35 if u == v else 0.3):
+                    adj[u].append(v)
+                    if v != u:
+                        adj[v].append(u)
+        cases.append((adj,))
+    # the greedy colouring decoy's crown (K3,3 minus a matching), vertex order
+    # a0, b0, b1, b2, a1, a2: first-fit needs a third colour
+    cases.append(([[2, 3], [4, 5], [0, 5], [0, 4], [1, 2], [1, 2, 3]],))
+    # the first-component decoy: a triangle in the second component
+    cases.append(([[1], [0], [3, 4], [2, 4], [2, 3]],))
+    return cases
+
+
+def oracle_longest_dag_path(adj):
+    # the number of edges on the longest directed path, from the definition:
+    # every permutation of the nodes tried as a path order; the cases keep
+    # the graph acyclic, so simple paths suffice; ([[1, 2], [2], []],) gives 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    best = 0
+    for perm in itertools.permutations(range(n)):
+        run = 0
+        for i in range(len(perm) - 1):
+            if perm[i + 1] in adj[perm[i]]:
+                run += 1
+            else:
+                break
+        best = max(best, run)
+    return best
+
+
+def dag_cases(rng: random.Random) -> list[tuple]:
+    # random DAGs: edges only from i to j for i < j
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 6)
+        adj = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u + 1, n):
+                if rng.random() < 0.35:
+                    adj[u].append(v)
+        cases.append((adj,))
+    # the BFS-levels decoy's case: 0 -> 1 -> 2 and 0 -> 2
+    cases.append(([[1, 2], [2], []],))
+    return cases
+
+
+def oracle_stable_matching(donors, recips):
+    # the donor-optimal stable matching: among the perfect matchings with no
+    # blocking pair (donor d prefers r over its match while r prefers d over
+    # hers), the lexicographically best by each donor's preference rank in
+    # turn; Gale-Shapley with the donors proposing computes exactly it
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(donors)
+    if n == 0:
+        return []
+    best = None
+    for perm in itertools.permutations(range(n)):
+        stable = True
+        for d in range(n):
+            for r in donors[d]:
+                if r == perm[d]:
+                    break
+                cur = perm.index(r)
+                if donors[d].index(r) < donors[d].index(perm[d]) and recips[r].index(d) < recips[r].index(cur):
+                    stable = False
+        if not stable:
+            continue
+        key = [donors[d].index(perm[d]) for d in range(n)]
+        if best is None or key < best[0]:
+            best = (key, list(perm))
+    return best[1] if best else None
+
+
+def stable_matching_exhaustive():
+    # every pair of preference profiles on n <= 2 (each row a permutation)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(3):
+        rows = [list(p) for k in range(n + 1) for p in itertools.permutations(range(n))]
+        for d_rows in itertools.product(rows, repeat=n):
+            for r_rows in itertools.product(rows, repeat=n):
+                yield ([list(r) for r in d_rows], [list(r) for r in r_rows])
+
+
+def stable_matching_cases(rng: random.Random) -> list[tuple]:
+    # square profiles: every row a permutation of 0..n-1
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(60):
+        n = rng.randint(0, 5)
+        donors = [rng.sample(range(n), n) for _ in range(n)]
+        recips = [rng.sample(range(n), n) for _ in range(n)]
+        cases.append((donors, recips))
+    # the first-fit decoy's case: the donors both want recipient 0, who
+    # prefers donor 1
+    cases.append(([[0, 1], [0, 1]], [[1, 0], [0, 1]]))
+    return cases
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10459,5 +10608,68 @@ SPECS: dict[str, Spec] = {
         ],
         ProofDomain(nested=True),
         guarded=True,  # the divide and conquer assumes exact int coordinates
+    ),
+    "is_bipartite": Spec(
+        "is_bipartite",
+        1,
+        "True if the undirected graph (every edge listed in both rows, self-loops allowed) has a 2-colouring",
+        oracle_is_bipartite,
+        bipartite_exhaustive,
+        bipartite_cases,
+        # the complete graph on min(12, 2 + n // 12) nodes: the colouring
+        # enumeration pays 2^n masks, the BFS one pass
+        lambda n, rng: [
+            (
+                [
+                    [v for v in range(k) if v != k]
+                    for k in range(min(12, 2 + n // 12))
+                ],
+            )
+        ],
+        ProofDomain(nested=True),
+    ),
+    "longest_dag_path": Spec(
+        "longest_dag_path",
+        1,
+        "the number of edges on the longest directed path of a DAG (adj[u] lists u's successors)",
+        oracle_longest_dag_path,
+        # every DAG on n <= 3 nodes: each edge set over the pairs i < j
+        lambda: (
+            (
+                [
+                    [
+                        v
+                        for v in range(u + 1, k)
+                        if mask >> (v * (v - 1) // 2 + u) & 1
+                    ]
+                    for u in range(k)
+                ],
+            )
+            for k in range(4)
+            for mask in range(1 << (k * (k - 1) // 2))
+        ),
+        dag_cases,
+        # a chain: every start walks to the end, and each step rescans the path
+        lambda n, rng: [([[i + 1] for i in range(n - 1)] + [[]],)],
+        ProofDomain(nested=True),
+    ),
+    "stable_matching": Spec(
+        "stable_matching",
+        2,
+        "the donor-optimal stable matching: the recipient of each donor, among the perfect matchings with "
+        "no blocking pair (Gale-Shapley with the donors proposing)",
+        oracle_stable_matching,
+        stable_matching_exhaustive,
+        stable_matching_cases,
+        # n = min(5, 1 + n // 60) square profiles (rows reversed: the donors
+        # all want the top recipient): the permutation scan pays n! matchings,
+        # the proposals at most n^2
+        lambda n, rng: [
+            (
+                [list(range(min(5, 1 + n // 60) - 1, -1, -1))] * min(5, 1 + n // 60),
+                [list(range(min(5, 1 + n // 60)))] * min(5, 1 + n // 60),
+            )
+        ],
+        ProofDomain(nested=True),
     ),
 }

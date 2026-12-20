@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 273 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 276 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 312 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 318 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -306,6 +306,9 @@ two ways:
 | `TetrationMod` | `tm_phi` / the exponent reduced mod m (`TetrationMod_decoy.cfg`) and the +φ(m) forgotten (`TetrationMod_modphi_decoy.cfg`) | the stack frames hold the φ chain of the frames above them, output = the exact-tower oracle (via binary modpow), termination; a ≤ 4, k ≤ 5 bounded by the 32-bit exponent, m ≤ 32 |
 | `DigitSumConstrained` | `dsc_dp` / 0 allowed as a first digit (`DigitSumConstrained_decoy.cfg`) and the final position's window unchecked (`DigitSumConstrained_lastwindow_decoy.cfg`) | the table holds one count per valid digit-pair prefix, output = the enumerating oracle, termination; digits ≤ 3, bounds 0..6 |
 | `ClosestPairPoints` | `cpp_dc` / no strip frames (`ClosestPairPoints_decoy.cfg`) and strip entries adjacent in (y, x) order only (`ClosestPairPoints_adjacent_decoy.cfg`) | an explicit frame stack walks the recursion, the strip scan is answer-equal to the y-sorted early break, output = the all-pairs oracle, termination; 4–5 points of a 3 x 5 grid |
+| `IsBipartite` | `bip_bfs` / first-fit colouring in vertex order (`IsBipartite_decoy.cfg`) and only vertex 1's component (`IsBipartite_firstcomponent_decoy.cfg`) | output = the 2^n-colouring oracle, termination; every undirected graph on ≤ 3 nodes plus the crown and the second-component triangle |
+| `LongestDagPath` | `ldp_topo` / the BFS first-discovery depth (`LongestDagPath_decoy.cfg`) and vertices counted instead of edges (`LongestDagPath_nodes_decoy.cfg`) | output = the permutation-scan oracle, termination; every DAG on ≤ 3 nodes |
+| `StableMatching` | `gs_rankdict` / no displacement (`StableMatching_decoy.cfg`) and the comparison flipped (`StableMatching_flipped_decoy.cfg`) | the output is the donor-lexicographically best stable permutation, termination; every profile pair on n ≤ 2 |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of

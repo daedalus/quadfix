@@ -514,6 +514,9 @@ HAND = [
     ("tetration_mod", (2, 3, 3), 1),  # 2^2^2 = 16, 16 mod 3
     ("digit_sum_constrained_count", (3, 2), 4),  # 100, 101, 110, 200
     ("closest_pair_points", ([[0, 0], [3, 4]],), 25),  # 3-4-5 triangle squared
+    ("is_bipartite", ([[1, 3], [0, 2], [1, 3], [0, 2]],), True),  # a 4-cycle
+    ("longest_dag_path", ([[1, 2], [2], []],), 2),  # 0->1->2 beside 0->2
+    ("stable_matching", ([[0, 1], [0, 1]], [[1, 0], [0, 1]]), [1, 0]),  # recipient 0 prefers donor 1
 ]
 
 

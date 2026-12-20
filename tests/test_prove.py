@@ -1789,3 +1789,19 @@ def test_closest_pair_points_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     for other in ("cpp_dc", "cpp_halves_decoy", "cpp_adjacent_decoy"):
         assert acl.prove_equivalent(lib("cpp_brute"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_graph_specs_proof_reports_unsupported_not_vacuous():
+    # adjacency lists and preference profiles: integer lists cannot reach them
+    for spec, slow, others in (
+        ("is_bipartite", "bip_colourings", ("bip_bfs", "bip_greedy_decoy", "bip_firstcomponent_decoy")),
+        ("longest_dag_path", "ldp_paths", ("ldp_topo", "ldp_bfs_decoy", "ldp_nodes_decoy")),
+        ("stable_matching", "gs_perms", ("gs_rankdict", "gs_firstfit_decoy", "gs_flipped_decoy")),
+    ):
+        domain = acl.SPECS[spec].proof_domain
+        assert domain.nested
+        for other in others:
+            assert acl.prove_equivalent(lib(slow), lib(other), domain, 4).status == "unsupported", (
+                spec,
+                other,
+            )
