@@ -1772,3 +1772,12 @@ def test_tetration_mod_proof_reports_unsupported_not_vacuous():
     assert domain.nested
     for other in ("tm_phi", "tm_exponent_decoy", "tm_modphi_decoy"):
         assert acl.prove_equivalent(lib("tm_exact"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_digit_sum_constrained_count_proof_reports_unsupported_not_vacuous():
+    # two integer arguments and a 10^digits scan: no domain fills the arity,
+    # an honest unsupported
+    domain = acl.SPECS["digit_sum_constrained_count"].proof_domain
+    assert domain.nested
+    for other in ("dsc_dp", "dsc_leadingzero_decoy", "dsc_lastwindow_decoy"):
+        assert acl.prove_equivalent(lib("dsc_scan"), lib(other), domain, 4).status == "unsupported"

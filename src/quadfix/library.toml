@@ -22330,3 +22330,104 @@ def tm_modphi_decoy(a, k, m):
         total -= total // t
     return pow(a, tm_modphi_decoy(a, k - 1, total), m)
 '''
+
+# ---- digit sum constrained count --------------------------------------------
+# Euler 164's shape: every number of `digits` digits, every 3-digit window
+# checked, O(digits * 10^digits).
+[[impl]]
+name = "dsc_scan"
+spec = "digit_sum_constrained_count"
+decoy = false
+src = '''
+def dsc_scan(digits, bound):
+    if digits <= 0:
+        return 0
+    count = 0
+    for n in range(10 ** (digits - 1), 10**digits):
+        ds = str(n)
+        if all(sum(map(int, ds[i : i + 3])) <= bound for i in range(len(ds) - 2)):
+            count += 1
+    return count
+'''
+
+# A digit DP over the last two digits: at most 90 states, one pass of 10 next
+# digits per position, O(digits * 900). Exact ints only (an int subclass may
+# redefine + or <=), anything else takes the scan.
+[[impl]]
+name = "dsc_dp"
+spec = "digit_sum_constrained_count"
+decoy = false
+src = '''
+def dsc_dp(digits, bound):
+    if type(digits) is not int or type(bound) is not int:
+        if digits <= 0:
+            return 0
+        count = 0
+        for n in range(10 ** (digits - 1), 10**digits):
+            ds = str(n)
+            if all(sum(map(int, ds[i : i + 3])) <= bound for i in range(len(ds) - 2)):
+                count += 1
+        return count
+    if digits <= 0:
+        return 0
+    if digits == 1:
+        return 9
+    counts = {(a, b): 1 for a in range(1, 10) for b in range(10)}
+    for _ in range(digits - 2):
+        new = {}
+        for (a, b), ways in counts.items():
+            for c in range(10):
+                if a + b + c <= bound:
+                    key = (b, c)
+                    new[key] = new.get(key, 0) + ways
+        counts = new
+    return sum(counts.values())
+'''
+
+# The leading zero forgotten: 0 allowed as a first digit, so 10 one-digit
+# numbers are counted (1 with any bound gives 10, not 9).
+[[impl]]
+name = "dsc_leadingzero_decoy"
+spec = "digit_sum_constrained_count"
+decoy = true
+src = '''
+def dsc_leadingzero_decoy(digits, bound):
+    if digits <= 0:
+        return 0
+    if digits == 1:
+        return 10
+    counts = {(a, b): 1 for a in range(10) for b in range(10)}
+    for _ in range(digits - 2):
+        new = {}
+        for (a, b), ways in counts.items():
+            for c in range(10):
+                if a + b + c <= bound:
+                    key = (b, c)
+                    new[key] = new.get(key, 0) + ways
+        counts = new
+    return sum(counts.values())
+'''
+
+# The last window never checked: the final position's window is skipped, so
+# every 3-digit number passes a 0 bound (3 gives 900, not 0).
+[[impl]]
+name = "dsc_lastwindow_decoy"
+spec = "digit_sum_constrained_count"
+decoy = true
+src = '''
+def dsc_lastwindow_decoy(digits, bound):
+    if digits <= 0:
+        return 0
+    if digits == 1:
+        return 9
+    counts = {(a, b): 1 for a in range(1, 10) for b in range(10)}
+    for pos in range(3, digits + 1):
+        new = {}
+        for (a, b), ways in counts.items():
+            for c in range(10):
+                if pos == digits or a + b + c <= bound:
+                    key = (b, c)
+                    new[key] = new.get(key, 0) + ways
+        counts = new
+    return sum(counts.values())
+'''

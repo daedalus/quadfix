@@ -707,6 +707,7 @@ the file (or the `.cache` directory) to start over.
 | `sqrt_cf_period` | the period of the continued fraction of √n (0 for a perfect square; Euler 64) | the exact (m, d, a) integer recurrence: the periodic part ends at a = 2a₀, one small-int step per term; exact ints (library; a high-precision decimal expansion with a block search is the slow reference); O(period) instead of O(period²) float work |
 | `pell_min_x` | smallest x > 1 with x² − D·y² = 1 for an integer y ≥ 1 (D ≥ 2 a non-square; Euler 66) | the convergents of √D by the same (m, d, a) recurrence as `sqrt_cf_period`: the first h/k with h² − Dk² = 1; exact ints (library; the y-scan is the slow reference); O(period) against O(y_fund) |
 | `tetration_mod` | a↑↑k mod m (a tower of k a's, 0 of them 1; Euler 188's hyperexponent) | the φ tower: every exponent below the generalized-Euler bound is one exact pow, above it a^x ≡ a^(x mod φ(m) + φ(m)) (mod m) for x ≥ log₂m, so the recursion climbs the φ chain, ≤ log₂m levels; exact ints (library; the exact big-int tower is the slow reference, timed); never touches a big tower |
+| `digit_sum_constrained_count` | how many `digits`-digit numbers (no leading zero) have every 3 consecutive digits summing ≤ `bound` (Euler 164's shape) | a digit DP over the last two digits: ≤ 90 states, one pass of 10 next digits per position; exact ints (library; the full enumeration is the slow reference); O(digits·900) instead of O(digits·10^digits) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -963,6 +964,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `sqrt_cf_period`: iterates the complete quotient in plain floats, so a long period's 2a₀ term is missed (139 gives 393, not 18); compares only the first half of the blocks, so a short block tiles the early terms (819 gives 1, not 10).
 - `pell_min_x`: takes the convergent at index period − 1 without checking it solves +1 (an odd period returns the −1 solution: 2 gives 1, not 3); takes the convergent one term past the period (3 gives 5, not 2).
 - `tetration_mod`: reduces the exponent mod m (2, 2, 2 gives 1, not 0; Euler 188's own (2, 3, 3) gives 2, not 1); forgets the +φ(m) in the generalized-Euler exponent (4, 3, 2 gives 1, not 0).
+- `digit_sum_constrained_count`: allows 0 as a first digit (1 with any bound gives 10, not 9); never checks the final position's window (3 with bound 0 gives 900, not 0).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

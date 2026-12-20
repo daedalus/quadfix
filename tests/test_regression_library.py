@@ -512,6 +512,7 @@ HAND = [
     ("sqrt_cf_period", (23,), 4),  # Euler 64: sqrt(23) = [4; overline{1,3,1,8}]
     ("pell_min_x", (7,), 8),  # Euler 66: 8^2 - 7*3^2 = 1
     ("tetration_mod", (2, 3, 3), 1),  # 2^2^2 = 16, 16 mod 3
+    ("digit_sum_constrained_count", (3, 2), 4),  # 100, 101, 110, 200
 ]
 
 

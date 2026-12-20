@@ -6038,6 +6038,37 @@ def tetration_cases(rng: random.Random) -> list[tuple]:
     )
 
 
+def oracle_digit_sum_constrained_count(digits, bound):
+    # how many numbers with `digits` digits (no leading zero) have every 3
+    # consecutive digits summing <= bound, from the definition: every number
+    # in 10^(digits-1)..10^digits - 1, every window checked; (3, 1) gives 4:
+    # 100, 101, 110, 200; Euler 164's (20, 9) gives 378158756814587
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if digits <= 0:
+        return 0
+    count = 0
+    for n in range(10 ** (digits - 1), 10**digits):
+        ds = str(n)
+        if all(sum(map(int, ds[i : i + 3])) <= bound for i in range(len(ds) - 2)):
+            count += 1
+    return count
+
+
+def digit_sum_cases(rng: random.Random) -> list[tuple]:
+    # the enumeration stays inside identify's line budget: 3 digits cost 900
+    # numbers a case, 4 digits only twice
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return (
+        [
+            (rng.randint(1, 3), rng.randint(-2, 27))
+            for _ in range(40)
+        ]
+        + [(4, rng.randint(0, 9)) for _ in range(2)]
+    )
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10351,5 +10382,23 @@ SPECS: dict[str, Spec] = {
         ProofDomain(nested=True),
         timed=True,
         guarded=True,  # the phi tower assumes exact ints, anything else the tower
+    ),
+    "digit_sum_constrained_count": Spec(
+        "digit_sum_constrained_count",
+        2,
+        "how many numbers with `digits` digits (no leading zero) have every 3 consecutive digits summing "
+        "<= bound (Euler 164's shape); 0 when digits < 1",
+        oracle_digit_sum_constrained_count,
+        # digits 1..3 over every window bound (and beyond 27: all numbers pass),
+        # the enumeration stays inside identify's line budget
+        lambda: (
+            (d, s) for d in range(1, 4) for s in range(-1, 28)
+        ),
+        digit_sum_cases,
+        # digits = min(5, 1 + n // 50): the enumeration pays 9 * 10^(d-1)
+        # numbers, the DP pays 90 states per position
+        lambda n, rng: [(min(5, 1 + n // 50), 9)],
+        ProofDomain(nested=True),
+        guarded=True,  # the DP assumes exact ints, anything else the scan
     ),
 }
