@@ -22203,3 +22203,130 @@ def pell_extra_decoy(d):
         k1, k2 = k2, a * k2 + k1
     return h2
 '''
+
+# ---- tetration mod ----------------------------------------------------------
+# The tower computed exactly, then reduced (p188's honest shape): only small
+# (a, k) pairs stay reachable, 2 tetrated 5 times already has 19729 digits.
+[[impl]]
+name = "tm_exact"
+spec = "tetration_mod"
+decoy = false
+src = '''
+def tm_exact(a, k, m):
+    if k == 0:
+        return 1 % m
+    t = a
+    for _ in range(k - 1):
+        t = a ** t
+    return t % m
+'''
+
+# The phi tower: every exponent below the generalized-Euler bound (2 tetrated
+# 4 times) is one exact pow; above it, a^x = a^(x mod phi(m) + phi(m)) (mod m)
+# for x >= 64 >= log2(m < 2^64), so the recursion climbs the phi chain, at
+# most log2(m) levels, never touching a big tower. Exact ints only (an int
+# subclass may redefine % or **), anything else takes the exact tower.
+[[impl]]
+name = "tm_phi"
+spec = "tetration_mod"
+decoy = false
+src = '''
+def tm_phi(a, k, m):
+    if type(a) is not int or type(k) is not int or type(m) is not int:
+        if k == 0:
+            return 1 % m
+        t = a
+        for _ in range(k - 1):
+            t = a ** t
+        return t % m
+    if m == 1:
+        return 0
+    if k == 0:
+        return 1 % m
+    if a == 0:
+        return 1 % m if k % 2 == 0 else 0
+    if a == 1:
+        return 1 % m
+    if k == 1:
+        return a % m
+    if k == 2:
+        return pow(a, a, m)
+    if a == 2 and k == 3:
+        return pow(2, 4, m)
+    if a == 2 and k == 4:
+        return pow(2, 16, m)
+    if a == 2 and k == 5:
+        return pow(2, 65536, m)
+    if a == 3 and k == 3:
+        return pow(3, 27, m)
+    total = m
+    t = m
+    d = 2
+    while d * d <= t:
+        if t % d == 0:
+            while t % d == 0:
+                t //= d
+            total -= total // d
+        d += 1
+    if t > 1:
+        total -= total // t
+    return pow(a, tm_phi(a, k - 1, total) + total, m)
+'''
+
+# p188's ak: the exponent reduced mod m instead of the phi tower: (2, 2, 2)
+# gives 1, not 0 (Euler 188's own (2, 3, 3) gives 2, not 1).
+[[impl]]
+name = "tm_exponent_decoy"
+spec = "tetration_mod"
+decoy = true
+src = '''
+def tm_exponent_decoy(a, k, m):
+    if k <= 0:
+        return 1 % m
+    if k == 1:
+        return a % m
+    return pow(a, tm_exponent_decoy(a, k - 1, m), m)
+'''
+
+# The +phi(m) forgotten: the exponent comes back reduced without the cycle
+# repeated, so it falls below every power of a that shares a factor (4, 3, 2)
+# gives 1, not 0.
+[[impl]]
+name = "tm_modphi_decoy"
+spec = "tetration_mod"
+decoy = true
+src = '''
+def tm_modphi_decoy(a, k, m):
+    if m == 1:
+        return 0
+    if k == 0:
+        return 1 % m
+    if a == 0:
+        return 1 % m if k % 2 == 0 else 0
+    if a == 1:
+        return 1 % m
+    if k == 1:
+        return a % m
+    if k == 2:
+        return pow(a, a, m)
+    if a == 2 and k == 3:
+        return pow(2, 4, m)
+    if a == 2 and k == 4:
+        return pow(2, 16, m)
+    if a == 2 and k == 5:
+        return pow(2, 65536, m)
+    if a == 3 and k == 3:
+        return pow(3, 27, m)
+    total = m
+    t = m
+    d = 2
+    while d * d <= t:
+        if t % d == 0:
+            while t % d == 0:
+                t //= d
+            total -= total // d
+        d += 1
+    if t > 1:
+        total -= total // t
+    return pow(a, tm_modphi_decoy(a, k - 1, total), m)
+'''

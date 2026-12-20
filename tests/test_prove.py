@@ -1764,3 +1764,11 @@ def test_pell_min_x_proof_reports_unsupported_not_vacuous():
     assert domain.with_int
     for other in ("pell_convergents", "pell_even_decoy", "pell_extra_decoy"):
         assert acl.prove_equivalent(lib("pell_scan"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_tetration_mod_proof_reports_unsupported_not_vacuous():
+    # three integer arguments: no domain fills the arity, an honest unsupported
+    domain = acl.SPECS["tetration_mod"].proof_domain
+    assert domain.nested
+    for other in ("tm_phi", "tm_exponent_decoy", "tm_modphi_decoy"):
+        assert acl.prove_equivalent(lib("tm_exact"), lib(other), domain, 4).status == "unsupported"

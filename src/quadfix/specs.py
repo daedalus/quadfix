@@ -6003,6 +6003,41 @@ def pell_cases(rng: random.Random) -> list[tuple]:
     return cases + [(n * n + 1,) for n in range(1, 51)]
 
 
+def oracle_tetration_mod(a, k, m):
+    # a tetrated k times (a tower of k a's, 0 tetrated 0 times is 1), mod m;
+    # the tower computed exactly, then reduced: only small (a, k) pairs stay
+    # reachable (2 tetrated 5 times has 19729 digits, 6 is out of reach);
+    # (2, 3, 3) gives 1: 2^2^2 = 16, 16 mod 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if k == 0:
+        return 1 % m
+    t = a
+    for _ in range(k - 1):
+        t = a**t
+    return t % m
+
+
+def tetration_cases(rng: random.Random) -> list[tuple]:
+    # every reachable (a, k): the tower of a below 6 stays computable to
+    # height 3 (5 tetrated 3 times is 5^3125), of 2 to height 5
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return (
+        [
+            (a, k, rng.randint(1, 10**6))
+            for a in (0, 1)
+            for k in rng.sample(range(0, 9), 3)
+            for _ in range(1)
+        ]
+        + [(a, k, rng.randint(1, 10**6)) for a in range(2, 6) for k in range(0, 4) for _ in range(3)]
+        + [(2, k, rng.randint(1, 10**6)) for k in (4, 5) for _ in range(6)]
+        + [(3, 3, rng.randint(1, 10**6)) for _ in range(6)]
+        + [(4, 3, rng.randint(1, 10**6)) for _ in range(3)]
+        + [(5, 3, rng.randint(1, 10**6)) for _ in range(3)]
+    )
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -10294,5 +10329,27 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [((n + 1) ** 2 + 1,)],
         ProofDomain(with_int=True),
         guarded=True,  # the convergents assume an exact int D, else the scan
+    ),
+    "tetration_mod": Spec(
+        "tetration_mod",
+        3,
+        "a tetrated k times (a tower of k a's, 0 of them is 1), mod m (m >= 1)",
+        oracle_tetration_mod,
+        # every reachable (a, k): a below 6 to height 3, 2 to height 5
+        lambda: itertools.chain(
+            ((a, k, m) for a in range(6) for k in range(4) for m in range(1, 9)),
+            ((2, k, m) for k in (4, 5) for m in range(1, 13)),
+            ((3, 3, m) for m in range(1, 9)),
+            ((4, 3, m) for m in range(1, 9)),
+            ((5, 3, m) for m in range(1, 9)),
+        ),
+        tetration_cases,
+        # the exact tower of 2 at height min(5, 1 + n // 250): the height, and
+        # so the work inside the C pow, jumps at the timing sizes (2 tetrated 5
+        # times is 19729 digits), so the clock is the only honest measure
+        lambda n, rng: [(2, min(5, 1 + n // 250), 10**6 + 3)],
+        ProofDomain(nested=True),
+        timed=True,
+        guarded=True,  # the phi tower assumes exact ints, anything else the tower
     ),
 }

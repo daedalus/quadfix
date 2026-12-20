@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 270 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 271 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 306 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 308 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -303,6 +303,7 @@ two ways:
 | `ChineseRemainder` | `crt_merge` / the consistency check dropped (`ChineseRemainder_decoy.cfg`) and the residue unreduced in the scan (`ChineseRemainder_modcheck_decoy.cfg`) | the running x satisfies every merged congruence and stays below the running modulus, output = the definitional oracle (-1 for none), termination; up to 2 congruences, moduli 1..4, residues 0..3 |
 | `SqrtCfPeriod` | `scf_recur` / the first half of the blocks only (`SqrtCfPeriod_decoy.cfg`) | the state is a legal complete-quotient state (d | n − m², m² < n), output = the first state return, termination; every non-square n ≤ 850; the float64 decoy has no integer model |
 | `PellMinX` | `pell_convergents` / the index period − 1 taken unchecked (`PellMinX_decoy.cfg`) and index period, one term too far (`PellMinX_extra_decoy.cfg`) | consecutive convergents keep determinant ±1, output = the y-scan oracle, termination; every non-square D ≤ 26 |
+| `TetrationMod` | `tm_phi` / the exponent reduced mod m (`TetrationMod_decoy.cfg`) and the +φ(m) forgotten (`TetrationMod_modphi_decoy.cfg`) | the stack frames hold the φ chain of the frames above them, output = the exact-tower oracle (via binary modpow), termination; a ≤ 4, k ≤ 5 bounded by the 32-bit exponent, m ≤ 32 |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
