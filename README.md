@@ -216,7 +216,8 @@ list of int tuples or ints (`[(0, 1), 2]`), tuple tree
 `n`) turned into `str`, float with NaN,
 `tuple`, `frozenset` (a partial order) and `list` (unhashable). Under `str`, a
 `bytes` argument becomes the same text as a `str`; under the others, a list of
-the mapped byte values. If both return the same result or raise the same
+the mapped byte values. A string becomes the list of its characters, or of its mapped
+code points, unless it stands beside a list (the field name of `sort_by_key`). If both return the same result or raise the same
 exception every time, the body is replaced. If not (a monotonic stack on NaN,
 say), the replacement goes in as a helper behind an int guard, and your own body
 stays in place for all other items:
@@ -229,7 +230,7 @@ def skyline_area(heights):
 ```
 
 A list of rows is guarded row by row (`_r.__class__ is list and all(...)`), a
-`bytes` argument by `.__class__ is bytes`, a scalar by `.__class__ in (int, bool)`,
+`bytes` argument by `.__class__ is bytes`, a string by `.__class__ is str`, a scalar by `.__class__ in (int, bool)`,
 a list of ints and strings by `_v.__class__ in (int, bool, str)` (`float` for
 floats, both for both), a list of
 tuples item by item (`[((0,), (0,))]` fails it), a deeper tree by a
@@ -1059,7 +1060,7 @@ Established for each accepted replacement:
 - a static bound from a sufficient amortization rule, matched by measured growth.
 - with `--rewrite`, the same behaviour as your original on the specification's
   cases (flat int lists, lists of int rows, deeper int list trees, lists of ints
-  and strings and/or floats, lists of int tuples, int tuple trees, `bytes`, scalar ints) mapped to
+  and strings and/or floats, lists of int tuples, int tuple trees, `bytes`, strings, scalar ints) mapped to
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
   sends every other item to your original body; a scalar below its smallest
   checked value (when that is 0 or more) always runs your original body.

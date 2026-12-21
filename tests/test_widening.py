@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import math
 
+import pytest
+
 import quadfix.acl as acl
 from quadfix.analysis import (
     INT_GUARD_NOTE,
@@ -53,7 +55,7 @@ def test_widen_args_maps_flat_int_lists_only():
 
 
 def test_widen_args_leaves_other_arguments():
-    # bools (1 == True), floats, strings, empty containers, mixed nesting and
+    # bools (1 == True), floats, empty containers, mixed nesting and
     # ints outside the str map's range: nothing to widen
     assert widen_args(([True, 0],), Widening.TUPLE) is None
     assert widen_args(([],), Widening.TUPLE) is None
@@ -63,7 +65,7 @@ def test_widen_args_leaves_other_arguments():
     assert widen_args(([1, ["a"]],), Widening.TUPLE) is None
     assert widen_args(([[1, True]],), Widening.TUPLE) is None
     assert widen_args((b"",), Widening.TUPLE) is None
-    assert widen_args((True, 0.5, "a"), Widening.TUPLE) is None
+    assert widen_args((True, 0.5), Widening.TUPLE) is None
     assert widen_args((10**20,), Widening.TUPLE) is None
 
 
@@ -238,9 +240,22 @@ def test_widened_cases_cover_nested_and_bytes_specs():
         assert {kind for kind, _args in widened_cases(SPECS[spec])} == set(Widening), spec
 
 
-def test_widened_cases_empty_for_a_scalar_spec():
-    # a str scalar: only int scalars are widened
-    assert widened_cases(SPECS["longest_palindrome"]) == []
+def test_widened_cases_cover_every_kind_for_a_text_spec():
+    assert {kind for kind, _args in widened_cases(SPECS["longest_palindrome"])} == set(Widening)
+
+
+def test_widen_args_maps_text_to_other_sequences():
+    assert widen_args(("ba",), Widening.STR) == (["b", "a"],)
+    assert widen_args(("ba", 2), Widening.TUPLE) == ([(98,), (97,)], (2,))
+    assert widen_args(("", "a"), Widening.LIST) == ([], [[97]])
+
+
+def test_widen_args_leaves_text_beside_a_container():
+    # a field name or an item to remove, not a sequence
+    assert widen_args(([5], "k"), Widening.LIST) == ([[5]], "k")
+    assert widened_shapes(SPECS["suffix_array"]) == {0: {ArgShape.TEXT}}
+    assert ArgShape.TEXT not in widened_shapes(SPECS["remove_all"])[1]
+    assert widened_shapes(SPECS["sort_by_key"]) == {0: {ArgShape.KEYED_ROWS}}
 
 
 def test_control_reference_against_itself():
@@ -746,3 +761,60 @@ def test_falsification_mixed_rewrite_differs_beside_strings_and_floats():
     cex, kind, _checked = widened_difference(oracle_count_each, three_way_blind, spec, BUDGET)
     assert kind is Widening.TUPLE
     assert {str, float} <= {type(v) for v in cex.args[0]}
+
+
+# -- text arguments ------------------------------------------------------------
+SUFFIXES = """
+def suffixes(s):
+    sa = []
+    for i in range(len(s)):
+        j = len(sa)
+        while j > 0 and s[sa[j - 1] :] > s[i:]:
+            j -= 1
+        sa.insert(j, i)
+    return sa
+"""
+BRACKETS = """
+def balanced(s):
+    while "()" in s or "[]" in s or "{}" in s:
+        s = s.replace("()", "").replace("[]", "").replace("{}", "")
+    return s == ""
+"""
+# a sequence of anything but str, for each: the original's answer must survive
+NOT_TEXT = [[1, 0, 1, 0], ["b", "a", "b"], b"baba", (2, 1), [], [0.5, 0.25]]
+
+
+@pytest.mark.parametrize("src,spec", [(SUFFIXES, "suffix_array"), (BRACKETS, "valid_parentheses")])
+def test_regression_text_rewrite_changed_other_sequences(tmp_path, src, spec):
+    # suffix_array_doubling calls ord(): the rewrite raised TypeError on [1, 0, 1, 0]
+    report, out = _rewrite(tmp_path, src)
+    (row,) = [f["dynamic"] for f in report["functions"]]
+    assert row["identified_as"] == spec
+    old = acl.load(src, "original")
+    namespace = {}
+    exec(out.read_text(), namespace)  # noqa: S102 - our own rewrite
+    new = namespace[old.__name__]
+    for x in NOT_TEXT:
+        want = acl.run_safe(old, (x,))
+        assert acl.run_safe(old, (x,)) == want  # control: the original against itself
+        assert acl.run_safe(new, (x,)) == want, x
+    # the replacement still runs on text
+    assert ".__class__ is str" in out.read_text()
+    assert new("([])") == old("([])")
+
+
+def test_falsification_agreeing_text_rewrite_stays_unguarded():
+    # slices and comparisons only: the same on every sequence, so no difference
+    fn = acl.load(SUFFIXES, "suffixes")
+    cex, _kind, checked = widened_difference(fn, fn, SPECS["suffix_array"], BUDGET)
+    assert cex is None and checked >= len(Widening)
+
+
+def test_int_guard_text_str():
+    guard = _int_guard([("s", {ArgShape.TEXT})])
+    assert eval(guard, {}, {"s": "ab"}) and eval(guard, {}, {"s": ""})
+
+    class Sub(str):
+        pass  # adversarial: a subclass may redefine `<`
+
+    assert not any(eval(guard, {}, {"s": x}) for x in (Sub("a"), b"a", ["a"], ("a",), None))
