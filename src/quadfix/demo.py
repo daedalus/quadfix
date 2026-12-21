@@ -24,7 +24,14 @@ from .growth import Growth, bound_rank, measure_growth
 from .library import LIBRARY_SOURCES, Impl
 from .signatures import behaviour_signature
 from .specs import NAN, SPECS, oracle_duplicate
-from .tensor import Status, block_tensor, holds, impl_decomposition, synthesize
+from .tensor import (
+    Status,
+    block_tensor,
+    flattening_rank,
+    holds,
+    impl_decomposition,
+    synthesize,
+)
 
 # ============================================================================
 # Main experiment
@@ -55,10 +62,16 @@ def tensor_report(library: list[Impl]) -> None:
         )
         if impl.decoy:
             continue
+
+        # rank equal to the bound is optimal over Q; above it the gap is open
+        bound = flattening_rank(target)
+        gap = "optimal" if bound == d.rank else f"gap {d.rank - bound}"
+        print(f"    flattening lower bound {bound}: {gap}")
         found = synthesize(target, d.rank)
         print(f"    Z3 at rank {d.rank} over {{-1, 0, 1}}: {found.status.value}")
         # a timeout or a missing z3 is no failure; "none exists" would contradict the table
-        check(found.status is not Status.UNSAT, f"Z3 should not refute rank {d.rank}")
+        refuted = found.status in (Status.UNSAT, Status.BELOW_BOUND)
+        check(not refuted, f"Z3 should not refute rank {d.rank}")
 
 
 def run_demo(argv: list[str]) -> int:

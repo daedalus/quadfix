@@ -13,6 +13,7 @@ import quadfix.acl as acl
 from quadfix.tensor import (
     Decomposition,
     Status,
+    flattening_rank,
     holds,
     impl_decomposition,
     matmul_tensor,
@@ -128,6 +129,101 @@ def test_impl_decomposition_is_none_without_a_table():
     assert impl_decomposition("def f(A, B):\n    U = 1\n    return U\n") is None
 
 
+# -- flattening rank: a lower bound on the tensor rank ---------------------------
+def rank_q(rows):
+    """Matrix rank over Q by Fraction Gaussian elimination: independent of flattening_rank (Rule 27)."""
+    from fractions import Fraction
+
+    m = [[Fraction(x) for x in r] for r in rows]
+    rank = 0
+    for col in range(len(m[0]) if m else 0):
+        piv = next((i for i in range(rank, len(m)) if m[i][col]), None)
+        if piv is None:
+            continue
+        m[rank], m[piv] = m[piv], m[rank]
+        for i in range(len(m)):
+            if i != rank and m[i][col]:
+                f = m[i][col] / m[rank][col]
+                m[i] = [x - f * y for x, y in zip(m[i], m[rank], strict=True)]
+        rank += 1
+    return rank
+
+
+def unfold_ranks(t):
+    da, db, dc = len(t), len(t[0]), len(t[0][0])
+    cells = list(itertools.product(range(da), range(db), range(dc)))
+    return tuple(
+        rank_q([[t[a][b][c] for a, b, c in cells if (a, b, c)[mode] == i] for i in range(dim)])
+        for mode, dim in enumerate((da, db, dc))
+    )
+
+
+def random_decomposition(rng, shape, rank):
+    return Decomposition(
+        *(
+            tuple(tuple(rng.randint(-3, 3) for _ in range(dim)) for _ in range(rank))
+            for dim in shape
+        )
+    )
+
+
+def test_control_rank_q_against_itself():
+    # Rule 19: the reference agrees with itself and with hand-known ranks
+    assert rank_q([[1, 2], [2, 4]]) == rank_q([[1, 2], [2, 4]]) == 1
+    assert rank_q([[0, 0], [0, 0]]) == 0
+    assert rank_q([[1, 0], [0, 1]]) == 2
+
+
+@pytest.mark.parametrize(
+    ("tensor", "bound"),
+    [
+        (matmul_tensor(1, 1, 1), 1),
+        (matmul_tensor(2, 2, 2), 4),  # Strassen's 7 is above it: the bound does not prove 7
+        (matmul_tensor(3, 3, 3), 9),
+        (poly_tensor(2), 3),  # Karatsuba is optimal
+        (poly_tensor(3), 5),  # Toom-3 is optimal
+        ([[[0]]], 0),
+    ],
+)
+def test_flattening_rank_by_hand(tensor, bound):
+    assert flattening_rank(tensor) == bound == max(unfold_ranks(tensor))
+
+
+def test_flattening_rank_never_exceeds_a_decomposition():
+    # falsification: a bound above the rank of a known decomposition would refute a real scheme
+    assert (
+        flattening_rank(matmul_tensor(2, 2, 2)) <= impl_decomposition(lib_src(STRASSEN_IMPL)).rank
+    )
+    rng = random.Random(11)
+    for shape, rank in [((2, 3, 4), 1), ((3, 3, 3), 2), ((4, 4, 4), 3), ((2, 5, 3), 6)]:
+        d = random_decomposition(rng, shape, rank)
+        t = reconstruct(d)
+        assert flattening_rank(t) == max(unfold_ranks(t)) <= rank
+
+
+def test_flattening_rank_of_lopsided_and_large_entries():
+    # adversarial: one rank-1 unfolding beside full-rank ones, negative and huge entries
+    t = [[[1, 0], [0, 1]], [[1, 0], [0, 1]]]  # x0 and x1 act alike: mode-1 rank 1
+    assert unfold_ranks(t) == (1, 2, 2) and flattening_rank(t) == 2
+    big = [[[10**30, -(10**30)], [3, -3]], [[2 * 10**30, -2 * 10**30], [7, 5]]]
+    assert flattening_rank(big) == max(unfold_ranks(big))
+
+
+def test_synthesis_below_the_bound_needs_no_z3(monkeypatch):
+    # rank 6 < 9 for 3 x 3: refuted over Q before Z3 is imported
+    real_import = builtins.__import__
+
+    def no_z3(name, *args, **kwargs):
+        if name == "z3":
+            raise ImportError("no z3")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_z3)
+    result = synthesize(matmul_tensor(3, 3, 3), 6)
+    assert result.status is Status.BELOW_BOUND and result.decomposition is None
+    assert synthesize(poly_tensor(2), 3).status is Status.UNSUPPORTED  # at the bound: Z3's call
+
+
 # -- Z3 synthesis -----------------------------------------------------------------
 def test_synthesis_without_z3_is_unsupported(monkeypatch):
     real_import = builtins.__import__
@@ -215,6 +311,7 @@ def test_demo_checks_every_library_table(capsys, monkeypatch):
     assert demo.FAILURES == []
     out = capsys.readouterr().out
     assert f"{STRASSEN_IMPL}: rank 7, holds" in out
+    assert "flattening lower bound 4: gap 3" in out
     assert f"{SIGN_DECOY}: rank 7, FAILS" in out
 
 

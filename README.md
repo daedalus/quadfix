@@ -1021,8 +1021,12 @@ results:
    the verifier runs. It finds every correct filling and lists the specs that
    have no solution in this grammar.
    It then checks every library tensor table (`U`, `V`, `W`) against the Brent
-   equations of its block product (decoys must fail) and asks Z3 for a scheme at
-   the same rank: `found`, `none at this rank over {-1, 0, 1}`, `unknown
+   equations of its block product (decoys must fail), prints the flattening rank
+   (the largest rank of the tensor's three unfoldings, a lower bound on any
+   decomposition over Q: `optimal` when the table meets it, else the gap; 4 for
+   the 2 x 2 product, so Strassen's 7 shows `gap 3`) and asks Z3 for a scheme at
+   the same rank: `found`, `none at this rank over {-1, 0, 1}`, `none at this
+   rank over Q (below the flattening rank)` (decided without Z3), `unknown
    (timeout)` or `unsupported (z3 not installed)`.
 1. **Convergence**: random renaming and comparison flips, edited directly in the
    source over tree-sitter byte ranges. Thousands of program variants reduce to a
