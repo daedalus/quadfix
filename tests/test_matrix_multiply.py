@@ -33,6 +33,9 @@ SOURCE_SUM = (
 SURFACE = {"loop": SOURCE_LOOP, "sum": SOURCE_SUM}
 BIG = 12  # above the zip cutoff
 STRASSEN_MIN = 256  # the Strassen form recurses from this many rows
+KRON = "matmul_kronecker"
+KRON_MIN = 16  # the Kronecker form packs from this many rows
+KRON_MAX_SLOT = 256  # and only while a cell fits a signed slot of this many bits
 
 
 def lib(name):
@@ -174,6 +177,85 @@ def test_decoys_fail_on_their_counterexample():
     e11 = [[1, 0], [0, 0]]
     assert acl.oracle_matrix_multiply(e11, e11) == e11
     assert lib("matmul_strassen_sign_decoy")(e11, e11) == [[1, 0], [0, 2]]
+    # Kronecker slot one bit short: 1 fills the slot's sign bit and reads back as -1
+    assert lib("matmul_kronecker_slot_decoy")([[1]], [[1]]) == [[-1]]
+
+
+# -- Kronecker: rows of B packed into one int each, from KRON_MIN rows -------------
+@pytest.mark.parametrize(
+    "n, lo, hi",
+    [
+        (KRON_MIN, 0, 1),
+        (KRON_MIN + 1, -9, 9),  # odd size
+        (KRON_MIN, -(10**12), 10**12),  # big ints, still narrow slots
+        (64, -9, 9),
+        (KRON_MIN, -(10**50), 10**50),  # slots above KRON_MAX_SLOT: the zip form
+    ],
+)
+def test_kronecker_matches_the_oracle(n, lo, hi):
+    rng = random.Random(n + hi)
+    a, b = matrix(n, rng, lo, hi), matrix(n, rng, lo, hi)
+    fast = lib(KRON)
+    assert fast(a, identity(n)) == a  # independent of every form
+    assert fast(a, b) == acl.oracle_matrix_multiply(a, b)
+
+
+def test_kronecker_matches_the_zip_form_at_512_rows():
+    # the zip form passes the oracle above; the oracle itself is too slow here
+    rng = random.Random(512)
+    a, b = matrix(512, rng), matrix(512, rng)
+    zipped = lib("matmul_zip")
+    assert zipped(a, b) == zipped(a, b)  # control (Rule 19)
+    assert lib(KRON)(a, b) == zipped(a, b)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_kronecker_cells_at_the_slot_bound(sign):
+    # adversarial: every cell is exactly +-max|A| * max|B| * n, the bound the slot is sized for
+    n, m = KRON_MIN, 10**9
+    a = [[sign * m] * n for _ in range(n)]
+    b = [[m] * n for _ in range(n)]
+    assert lib(KRON)(a, b) == [[sign * m * m * n] * n for _ in range(n)]
+
+
+def test_kronecker_zero_rows_and_columns():
+    # adversarial: zero rows of A (empty sum) and zero columns of B (empty slots)
+    rng = random.Random(3)
+    n = KRON_MIN
+    a, b = matrix(n, rng), matrix(n, rng)
+    a[0] = [0] * n
+    for row in b:
+        row[-1] = 0
+    out = lib(KRON)(a, b)
+    assert out == acl.oracle_matrix_multiply(a, b)
+    assert out[0] == [0] * n and all(r[-1] == 0 for r in out)
+    assert lib(KRON)([[0] * n] * n, [[0] * n] * n) == [[0] * n for _ in range(n)]
+
+
+def test_kronecker_slot_bound_switches_at_its_width():
+    # just under and over KRON_MAX_SLOT bits: both sides of the gate stay exact
+    n = KRON_MIN
+    for bits in (KRON_MAX_SLOT - 8, KRON_MAX_SLOT + 8):
+        m = 1 << ((bits - n.bit_length()) // 2)
+        a = [[m if (i + j) % 2 else -m for j in range(n)] for i in range(n)]
+        assert lib(KRON)(a, a) == acl.oracle_matrix_multiply(a, a)
+
+    # adversarial: narrow first rows, one wide entry in the last row: only the full scan sees it
+    rng = random.Random(4)
+    a, b = matrix(n, rng), matrix(n, rng)
+    a[-1][-1] = 1 << KRON_MAX_SLOT
+    assert lib(KRON)(a, b) == acl.oracle_matrix_multiply(a, b)
+
+
+def test_kronecker_keeps_float_and_bool_semantics():
+    # adversarial: packing is int-only; float or bool input keeps the loop
+    rng = random.Random(8)
+    n = KRON_MIN
+    a = [[rng.random() for _ in range(n)] for _ in range(n)]
+    b = [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
+    b[0][0] = True
+    assert lib(KRON)(a, b) == lib("matmul_loop")(a, b)
+    assert lib(KRON)(b, b) == lib("matmul_loop")(b, b)
 
 
 # -- Strassen: the recursion runs only from STRASSEN_MIN rows -----------------------
@@ -265,10 +347,10 @@ def test_run_names_a_library_replacement_and_keeps_behaviour(tmp_path):
     assert namespace["matrix_multiply"](a, b) == acl.oracle_matrix_multiply(a, b)
 
 
-def test_run_picks_the_strassen_form(monkeypatch):
+def test_run_picks_the_kronecker_form(monkeypatch):
     # wiring: below its cutoff it is the zip form, so `prefer` settles the tie
     monkeypatch.setattr(analysis, "_REPLACEMENTS", {})
-    assert acl.replacement_for(SPEC)[1] == "library matmul_strassen"
+    assert acl.replacement_for(SPEC)[1] == f"library {KRON}"
 
 
 # -- never slower (Rule 33): interleaved min-of-N -----------------------------------
@@ -291,5 +373,18 @@ def test_strassen_form_is_not_slower(n):
     rng = random.Random(n)
     a, b = matrix(n, rng, 0, 1), matrix(n, rng, 0, 1)
     slow, fast = lib("matmul_zip"), lib("matmul_strassen")
+    _, _, best_slow, best_fast = race(lambda: slow(a, b), lambda: fast(a, b), repeats=5)
+    assert best_fast < best_slow * 1.1  # a gap inside timer noise
+
+
+@pytest.mark.parametrize("n", [6, KRON_MIN - 1, KRON_MIN, 64, STRASSEN_MIN])
+def test_kronecker_form_is_not_slower(n):
+    if sys.gettrace() is not None:
+        pytest.skip("timing under a tracer (coverage) is meaningless")
+    # 0/1 entries: the narrowest slots, the fewest products packing saves the most on
+    # and the cheapest multiplies for the Strassen form it replaces as the pick
+    rng = random.Random(n)
+    a, b = matrix(n, rng, 0, 1), matrix(n, rng, 0, 1)
+    slow, fast = lib("matmul_strassen"), lib(KRON)
     _, _, best_slow, best_fast = race(lambda: slow(a, b), lambda: fast(a, b), repeats=5)
     assert best_fast < best_slow * 1.1  # a gap inside timer noise
