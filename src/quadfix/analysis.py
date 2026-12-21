@@ -62,6 +62,7 @@ from .specs import (
     Counterexample,
     ItemOrder,
     Nodes,
+    Spec,
     Widening,
     scalar_floors,
     shapes,
@@ -134,32 +135,78 @@ def identify(
     """Which built-in specification does fn compute? Checked by running it on the
     spec's full bounded-exhaustive + random case set (line-budgeted). `patterns`
     (the function's static AIR tags) probes specs whose measured mechanism
-    matches first, `shape` (its tree_features) those with a similar library impl; only the order changes, never the result (specs are pairwise
-    distinct, see test_regression_no_two_specs_compute_the_same_function).
+    matches first, `shape` (its tree_features) those with a similar library impl;
+    only the order changes. A function can match a spec and one that contains it
+    (_wider_specs): the wider one is the answer, whichever is probed first.
     With --cache, the answer is kept by function hash: the same function and
     budget is not run again (the miss note quotes the probe order, so patterns
     are part of the key too)."""
     # quadfix false positive: reports O(n^2) for the nested loops, but they run over the fixed SPECS
-    # registry and each spec's fixed case set, not over the analysed program's size; each run is
-    # line-budgeted.
+    # registry, not over the analysed program's size.
     n_args = required_arity(fn)
     notes = []
     for spec in _probe_order(n_args, patterns, shape):
-        checked = 0
-        for args, expected in spec.iter_cases():
-            got, _ = trace_run(fn, args, budget)
-            if is_unknown(got):
-                over = Counterexample(args, expected, got, "exceeded the budget")
-                notes.append(f"{spec.name}: {over}")
-                break
-            if not same_behaviour(got, ("ok", expected)):
-                record_counterexample(spec.name, args, expected, "identify")
-                notes.append(f"not {spec.name}: {Counterexample(args, expected, got)}")
-                break
-            checked += 1
-        else:
-            return spec.name, checked, ""
+        checked, note = _probe(fn, spec, budget)
+        if note:
+            notes.append(note)
+            continue
+
+        widest, checked = _widest_match(fn, spec, checked, budget)
+        return widest.name, checked, ""
     return None, 0, "; ".join(notes[:2])
+
+
+def _probe(fn: Callable, spec: Spec, budget: int) -> tuple[int, str]:
+    """(cases passed, "") if fn is right on every case of spec, else (0, why not)."""
+    checked = 0
+    for args, expected in spec.iter_cases():
+        got, _ = trace_run(fn, args, budget)
+        if is_unknown(got):
+            over = Counterexample(args, expected, got, "exceeded the budget")
+            return 0, f"{spec.name}: {over}"
+        if not same_behaviour(got, ("ok", expected)):
+            record_counterexample(spec.name, args, expected, "identify")
+            return 0, f"not {spec.name}: {Counterexample(args, expected, got)}"
+        checked += 1
+    return checked, ""
+
+
+def _widest_match(fn: Callable, spec: Spec, checked: int, budget: int) -> tuple[Spec, int]:
+    """Climb from a matched spec to one that contains it, while fn matches that
+    too: e.g. a suffix array matched as inverse_permutation is a suffix_array.
+    One step is not enough: containment on finite cases is not transitive."""
+    # quadfix false positive: reports O(n^2), but it climbs the fixed SPECS registry, one spec per
+    # turn; the registry's chains are one step long.
+    seen = [spec]  # two specs with the same oracle contain each other
+    climbing = True
+    while climbing:
+        climbing = False
+        for wider in _wider_specs(spec):
+            if wider in seen:
+                continue
+            passed, note = _probe(fn, wider, budget)
+            if not note:
+                spec, checked, climbing = wider, passed, True
+                seen.append(wider)
+                break
+    return spec, checked
+
+
+def _wider_specs(spec: Spec) -> Iterator[Spec]:
+    """Specs whose oracle is right on every case of `spec`: e.g. suffix_array for
+    inverse_permutation, since on a permutation the two agree."""
+    # quadfix false positive: reports O(n^2), but it runs over the fixed SPECS registry; almost
+    # every oracle fails on the first cases.
+    for other in SPECS.values():
+        if other is not spec and other.arity == spec.arity and _contains(other, spec):
+            yield other
+
+
+def _contains(wide: Spec, narrow: Spec) -> bool:
+    return all(
+        same_behaviour(run_safe(wide.oracle, args), ("ok", expected))
+        for args, expected in narrow.iter_cases()
+    )
 
 
 def guess_inputs(fn: Callable) -> Callable | None:
@@ -210,12 +257,15 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
     for _ in range(TIME_REPEATS):
         args_copy = copy_args(args)
         collecting = gc.isenabled()
-        gc.disable()
         tracer = sys.gettrace()
-        sys.settrace(None)
         stdio = save_stdio()  # outside the timed window
-        start = time.perf_counter()
+        start = time.perf_counter()  # took stays defined if an alarm lands first
         try:
+            # inside the try: an alarm handled as settrace returns (from 3.12 it
+            # re-instruments loaded code) still gives back the tracer and gc
+            gc.disable()
+            sys.settrace(None)
+            start = time.perf_counter()
             with wall_clock(), memory_cap():
                 fn(*args_copy)
         except BudgetExceeded:
@@ -226,10 +276,14 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
             reraise_abort(exc)
         finally:
             took = time.perf_counter() - start
-            restore_stdio(stdio)
-            sys.settrace(tracer)
-            if collecting:
-                gc.enable()
+            try:
+                restore_stdio(stdio)
+            finally:
+                # nested: an alarm after restore_stdio still gives back gc and the
+                # tracer; the slow settrace goes last
+                if collecting:
+                    gc.enable()
+                sys.settrace(tracer)
         best, spent = min(best, took), spent + took
         if spent > limit:
             break

@@ -293,10 +293,20 @@ def test_fingerprint_zero_threshold_finds_nothing(tmp_path):
 
 
 # -- spectral stage: SVD/PCA/HOSVD of the impl cube ----------------------------
-def test_spectral_reports_every_encoding(out, tmp_path):
-    r = run("spectral.py", "--features", str(out / "features.json"), "--out", str(tmp_path))
+def _spectral(features, out):
+    r = run("spectral.py", "--features", str(features), "--out", str(out))
     assert r.returncode == 0, r.stderr
-    sp = json.loads((tmp_path / "spectral.json").read_text())
+    return _strict_json(out / "spectral.json")
+
+
+@pytest.fixture(scope="module")
+def spectral(out, tmp_path_factory):
+    """One run over the whole library, shared: the stage takes seconds."""
+    return _spectral(out / "features.json", tmp_path_factory.mktemp("spectral"))
+
+
+def test_spectral_reports_every_encoding(out, spectral):
+    sp = spectral
     assert sp["n_impls"] == json.loads((out / "features.json").read_text())["n_ok"]
     assert set(sp["encodings"]) == {"transition_raw", "transition_unit", "depth_raw", "depth_unit"}
     for enc in sp["encodings"].values():
@@ -312,10 +322,8 @@ def _strict_json(path):
     return json.loads(path.read_text(), parse_constant=refuse)
 
 
-def test_spectral_transposed_types_as_samples(out, tmp_path):
-    r = run("spectral.py", "--features", str(out / "features.json"), "--out", str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    sp = _strict_json(tmp_path / "spectral.json")
+def test_spectral_transposed_types_as_samples(spectral):
+    sp = spectral
     for name, enc in sp["encodings"].items():
         t = enc["transposed"]
         assert 1 <= t["types_pcs_for_90"] <= sp["n_types"], name
@@ -345,6 +353,30 @@ def test_spectral_transposed_empty_depth_level_is_not_nan(out, tmp_path):
         "last_mode_cosine"
     ]
     assert cos[-1] == [0.0] * len(cos)  # precondition: nothing reaches the last level
+
+
+def test_spectral_lda_beats_loop_nest_with_specs_held_out(spectral):
+    encodings = spectral["encodings"]
+    d = encodings["depth_unit"]["spec_out"]
+    assert d["wins"] > d["losses"]  # impls only LDA gets right vs only loop_nest >= 2
+    assert d["lda"] > d["centroid"]
+    # control: the same classifier on shuffled labels must fall to chance
+    for name, enc in encodings.items():
+        assert abs(enc["spec_out"]["lda_shuffled"] - 0.5) < 0.1, name
+        assert 1 <= enc["parallel_pcs"] <= enc["shape"][0], name
+
+
+def _constant_impls(rows, n):
+    return [r for r in rows if r.get("cls") == "constant" and not r["decoy"]][:n]
+
+
+def test_spectral_spec_out_single_class_is_finite(out, tmp_path):
+    # adversarial: no slow impl to learn from: predict the only class, no NaN
+    rows = _constant_impls(json.loads((out / "features.json").read_text())["rows"], 12)
+    sub = tmp_path / "features.json"
+    sub.write_text(json.dumps({"rows": rows}))
+    for enc in _spectral(sub, tmp_path)["encodings"].values():
+        assert enc["spec_out"]["lda"] == 1.0
 
 
 # -- rref stage: exact Gaussian elimination on the impl cube --------------------

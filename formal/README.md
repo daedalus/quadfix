@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 282 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 284 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 325 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 329 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -138,6 +138,7 @@ two ways:
 | `LongestPalindromicSubsequenceLength` | `longest_palindromic_subsequence_dp` / `longest_palindromic_subsequence_substring_decoy` (`LongestPalindromicSubsequenceLength_decoy.cfg`) | output = LPS length (interval recurrence = subsequence-subset oracle), termination |
 | `DiscreteLog` | `discrete_log_bsgs` (unit `g`, reduced `h`) / `discrete_log_overwrite_decoy` (`DiscreteLog_decoy.cfg`) | value = g^j, each table entry the smallest exponent of its residue, gamma = h · g^(-i m) with no exponent below i · m hitting h, m · m > p − 1, output = oracle, termination; the scan fallback is the reference loop and is not modelled |
 | `Cache` | `ResultCache` (`--cache`) / a get answered from the first entry without checking its key, a hash collision (`Cache_collide_decoy.cfg`), and a put that keeps the old entry (`Cache_noremove_decoy.cfg`) | no stale answer: every hit is the latest put of its key (a miss is always allowed), one answer per get, keys distinct, values are the latest puts, least recently used first, bounded by `MaxEntries`, termination; scripts of ≤ 3 get/put operations over 3 keys and 2 values |
+| `Identify` | `identify` (which of several matching specs is reported) / the first match returned (`Identify_first_decoy.cfg`) and one step up from it (`Identify_once_decoy.cfg`) | the answer matches, no answer only when nothing matches, no matching spec contains the answer, termination; every probe order, 3 specs over 3 inputs with 2 outputs, containment without cycles |
 | `RemoveAll` | `remove_all_filter` / `remove_all_once_decoy` (`RemoveAll_decoy.cfg`) | removing copies keeps the filtered list, while hopping nothing before `pos` is `x` and the sentinel is last, output = oracle, termination |
 | `FirstPositions` | `first_positions_dict` (int/str path) / `first_positions_last_decoy` (`FirstPositions_decoy.cfg`) | table filled from the end = first position of every item in the walked suffix, output = oracle, termination; the scan fallback is the reference loop and is not modelled |
 | `PartitionLabels` | `partition_labels_last` / `partition_labels_first_decoy` (`PartitionLabels_decoy.cfg`) | closed pieces end exactly at the allowed cuts before `start`, piece ends = cut oracle and sizes tile the string, termination |
@@ -231,6 +232,7 @@ two ways:
 | `StdioGuard` | `save_stdio` / `restore_stdio` (`targets.py`) around each user call / no guard (`StdioGuard_decoy.cfg`), copies at the lowest free fds (`StdioGuard_lowcopy_decoy.cfg`), copy never renewed (`StdioGuard_norenew_decoy.cfg`) | between calls every fd the harness set names its file and every stream object is the harness's, restore never `dup2`s from a closed copy, during a call each copy names the file saved for its fd, termination; the harness may move fds between calls (pytest capture), the call may close, repoint or rebind any of fds 0-2 |
 | `FloorGuard` | the scalar floor guard (`specs.scalar_floors`, `analysis.guarded_edits`) on `window_sum` / no floor guard (`FloorGuard_decoy.cfg`) | the floor is the smallest verified k, the spliced function equals the original on every k (below the floor the original may raise or return anything), the replacement runs on every verified k |
 | `CallOutcome` | how a user call's end becomes a behaviour (`trace_run`, `run_safe`, `_run_module`, `analyze_program`) / `except Exception` (`CallOutcome_decoy.cfg`), import not recording `SystemExit` (`CallOutcome_halfrun_decoy.cfg`), `except BaseException` (`CallOutcome_baseexception_decoy.cfg`) | no call ends quadfix but Ctrl-C, a module loads only if its top level returned, the k-th behaviour classifies the k-th call's end, Ctrl-C is never a behaviour, termination |
+| `TraceGuard` | the tracer and stdio save and restore of `trace_run` (`line_cost`, `_fastest_call` the same shape), with an outer alarm handled at any check point / `settrace(tracer)` before the `try` (`TraceGuard_decoy.cfg`) and `restore_stdio` in a flat `finally` (`TraceGuard_flat_decoy.cfg`) | the caller's tracer and streams are back however the call ends, the harness tracer runs only around the call, termination |
 | `PowerSwap` | `power_swap_pairs_rolling`, `power_swap_ordered_rolling` / `power_swap_pairs_stale_decoy` (`PowerSwap_decoy.cfg`), `power_swap_ordered_no_diagonal_decoy` (`PowerSwap_diagonal_decoy.cfg`), `power_swap_ordered_once_decoy` (`PowerSwap_once_decoy.cfg`) | the list holds `k ** x` for every `k` above `x` while a row is walked, the running product = `x ** y`, count = the swapping pairs visited so far, count = the pair oracle and `n + 2 * count` = the ordered oracle at the end, termination; one step per list advance, per row entry and per `x`; the diagonal decoy of `power_swap_pairs` (`y` from `x`) is a plain scan, checked in Python |
 | `FallingPathSum` | `falling_deque` / `falling_deque_decoy` (`FallingPathSum_decoy.cfg`) | the deque holds earlier columns in increasing order with strictly increasing `dp` values, its front is the minimum of the last three columns above, `ndp` holds the best sums ending in the current row, output = oracle, termination |
 | `ZArray` | `z_function` / `z_nocap_decoy` (`ZArray_decoy.cfg`) | every stored z = longest common prefix with the prefix, successful comparisons ≤ n, output = oracle, termination |
@@ -327,9 +329,9 @@ verified on its spec's cases only, so below a scalar's smallest verified value
 (`rolling_peak` / `rolling_total` rewritten for every k); regression tests are in
 `tests/test_floor_guard.py`.
 
-`StdioGuard` and `CallOutcome` model the `--run` harness, not a replacement: what
+`StdioGuard`, `CallOutcome` and `TraceGuard` model the `--run` harness, not a replacement: what
 a call into user code may do to the process (close or repoint fds 0-2, rebind
-`sys.stdout`, `sys.exit()`, Ctrl-C) and what the harness must still hold after it.
+`sys.stdout`, `sys.exit()`, Ctrl-C, an outer alarm) and what the harness must still hold after it.
 Each decoy is a bug that shipped or a near miss; its regression tests are in
 `tests/test_stdio_guard.py` and `tests/test_user_exit.py`. Not modelled:
 `os._exit()`, signals, a call reaching the guard's own copies near the fd limit.
