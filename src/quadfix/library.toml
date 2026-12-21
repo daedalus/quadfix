@@ -21849,6 +21849,1909 @@ def band_lower_width_decoy(A, d):
     return x
 '''
 
+# ---- chinese remainder -------------------------------------------------------
+# Euler 271's shape: try x = 0, 1, ... until every congruence holds, O(prod m).
+# The test is (x - r) % m == 0, which also reads residues outside 0..m-1.
+[[impl]]
+name = "crt_scan"
+spec = "chinese_remainder"
+decoy = false
+src = '''
+def crt_scan(rs, ms):
+    total = 1
+    for m in ms:
+        total *= m
+    for x in range(total + 1):
+        ok = True
+        for r, m in zip(rs, ms):
+            if (x - r) % m:
+                ok = False
+                break
+        if ok:
+            return x
+    return None
+'''
+
+# Generalized CRT: the running solution x (mod m) merges with each r (mod n)
+# through the extended gcd, stopping at the first inconsistent pair; O(len(ms)
+# log) against the scan's O(prod m). Exact ints with moduli >= 1 only, anything
+# else takes the scan (an int subclass may redefine // or %).
+[[impl]]
+name = "crt_merge"
+spec = "chinese_remainder"
+decoy = false
+src = '''
+def crt_merge(rs, ms):
+    for r, m in zip(rs, ms):
+        if type(r) is not int or type(m) is not int or m < 1:
+            total = 1
+            for m in ms:
+                total *= m
+            for x in range(total + 1):
+                ok = True
+                for r, m in zip(rs, ms):
+                    if (x - r) % m:
+                        ok = False
+                        break
+                if ok:
+                    return x
+            return None
+    x = 0
+    m = 1
+    for r, n in zip(rs, ms):
+        old_a, a, u, v = 1, 0, m, n
+        while v:
+            q = u // v
+            u, v = v, u - q * v
+            old_a, a = a, old_a - q * a
+        if (r - x) % u:
+            return None
+        nn = n // u
+        k = ((r - x) // u) * (old_a % nn) % nn
+        x = x + m * k
+        m = m * nn
+    return x
+'''
+
+# The consistency check dropped: the merge runs on with truncated division, so
+# (rs = [0, 1], ms = [2, 4]) gives 0 where the system has no solution.
+[[impl]]
+name = "crt_unchecked_decoy"
+spec = "chinese_remainder"
+decoy = true
+src = '''
+def crt_unchecked_decoy(rs, ms):
+    x = 0
+    m = 1
+    for r, n in zip(rs, ms):
+        old_a, a, u, v = 1, 0, m, n
+        while v:
+            q = u // v
+            u, v = v, u - q * v
+            old_a, a = a, old_a - q * a
+        nn = n // u
+        k = ((r - x) // u) * (old_a % nn) % nn
+        x = x + m * k
+        m = m * nn
+    return x
+'''
+
+# x % m == r with the residue unreduced: (rs = [1], ms = [1]) gives None, not 0.
+[[impl]]
+name = "crt_modcheck_decoy"
+spec = "chinese_remainder"
+decoy = true
+src = '''
+def crt_modcheck_decoy(rs, ms):
+    total = 1
+    for m in ms:
+        total *= m
+    for x in range(total + 1):
+        ok = True
+        for r, m in zip(rs, ms):
+            if x % m != r:
+                ok = False
+                break
+        if ok:
+            return x
+    return None
+'''
+
+# ---- sqrt continued fraction period ------------------------------------------
+# p64's shape: a high-precision float expansion of sqrt(n), the precision and
+# the length growing together; the period is the smallest block length whose
+# repeats tile the expansion. Verified exact for every n <= 3000 (the tests
+# check the case range against the recurrence below).
+[[impl]]
+name = "scf_float"
+spec = "sqrt_cf_period"
+decoy = false
+src = '''
+def scf_float(n):
+    from decimal import Decimal, localcontext
+    from math import isqrt
+
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    count = 16
+    while True:
+        with localcontext() as ctx:
+            ctx.prec = 4 * count + 40
+            x = Decimal(n).sqrt() - a0
+            terms = []
+            for _ in range(count):
+                a = int(1 / x)
+                terms.append(a)
+                x = 1 / x - a
+        for i in range(1, count // 2 + 1):
+            blocks = count // i
+            if all(terms[j * i : (j + 1) * i] == terms[:i] for j in range(1, blocks)):
+                return i
+        count += 16
+'''
+
+# The exact (m, d, a) integer recurrence: the expansion of sqrt(n) is purely
+# periodic and the periodic part ends with a = 2 a0, so one small-int step per
+# term finds it, O(period). Exact ints only (an int subclass may redefine //
+# or -), anything else takes the float expansion.
+[[impl]]
+name = "scf_recur"
+spec = "sqrt_cf_period"
+decoy = false
+src = '''
+def scf_recur(n):
+    from math import isqrt
+
+    if type(n) is not int:
+        a0 = isqrt(n)
+        if a0 * a0 == n:
+            return 0
+        count = 16
+        while True:
+            from decimal import Decimal, localcontext
+
+            with localcontext() as ctx:
+                ctx.prec = 4 * count + 40
+                x = Decimal(n).sqrt() - a0
+                terms = []
+                for _ in range(count):
+                    a = int(1 / x)
+                    terms.append(a)
+                    x = 1 / x - a
+            for i in range(1, count // 2 + 1):
+                blocks = count // i
+                if all(terms[j * i : (j + 1) * i] == terms[:i] for j in range(1, blocks)):
+                    return i
+            count += 16
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    m, d, a, steps = 0, 1, a0, 0
+    while a != 2 * a0:
+        m = d * a - m
+        d = (n - m * m) // d
+        a = (a0 + m) // d
+        steps += 1
+    return steps
+'''
+
+# p64_large's contFrac in plain floats: the complete quotient stops being exact
+# after a few dozen terms, so the 2 a0 term of a long period is missed and the
+# walk runs on (n = 139 gives 393, not 18).
+[[impl]]
+name = "scf_float64_decoy"
+spec = "sqrt_cf_period"
+decoy = true
+src = '''
+def scf_float64_decoy(n):
+    from math import isqrt, sqrt
+
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    x = sqrt(n) - a0
+    steps = 0
+    while steps < 1000:
+        a = int(1 / x)
+        x = 1 / x - a
+        steps += 1
+        if a == 2 * a0:
+            return steps
+    return -1
+'''
+
+# p64_large's find_period2: only the first half of the blocks compared against
+# block zero, so a block shorter than the period tiles the early terms (the
+# nine 1s of sqrt(819) read as period 1, not 10).
+[[impl]]
+name = "scf_halfwindow_decoy"
+spec = "sqrt_cf_period"
+decoy = true
+src = '''
+def scf_halfwindow_decoy(n):
+    from decimal import Decimal, localcontext
+    from math import isqrt
+
+    a0 = isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    count = 16
+    while True:
+        with localcontext() as ctx:
+            ctx.prec = 4 * count + 40
+            x = Decimal(n).sqrt() - a0
+            terms = []
+            for _ in range(count):
+                a = int(1 / x)
+                terms.append(a)
+                x = 1 / x - a
+        for i in range(1, count // 2 + 1):
+            blocks = [terms[j : j + i] for j in range(0, count, i)]
+            for k in range(1, len(blocks) // 2 + 1):
+                if blocks[k] != blocks[0]:
+                    break
+            else:
+                return i
+        count += 16
+'''
+
+# ---- pell minimal x ---------------------------------------------------------
+# p66's shape: y = 1, 2, ... until 1 + D y^2 is a perfect square, O(y_fund).
+# A square D has no solution with y >= 1: the scan would never end, so the
+# spec keeps squares out of its cases.
+[[impl]]
+name = "pell_scan"
+spec = "pell_min_x"
+decoy = false
+src = '''
+def pell_scan(d):
+    from math import isqrt
+
+    y = 1
+    while True:
+        t = d * y * y + 1
+        x = isqrt(t)
+        if x * x == t:
+            return x
+        y += 1
+'''
+
+# The convergents of the continued fraction of sqrt(D), built by the same
+# (m, d, a) recurrence as scf_recur: the first h/k with h^2 - D k^2 == 1 is the
+# fundamental solution, O(period) against the scan's O(y_fund). Exact ints
+# only (an int subclass may redefine * or //), anything else takes the scan.
+[[impl]]
+name = "pell_convergents"
+spec = "pell_min_x"
+decoy = false
+src = '''
+def pell_convergents(d):
+    from math import isqrt
+
+    if type(d) is not int:
+        y = 1
+        while True:
+            t = d * y * y + 1
+            x = isqrt(t)
+            if x * x == t:
+                return x
+            y += 1
+    a0 = isqrt(d)
+    m, dd, a = 0, 1, a0
+    h1, h2, k1, k2 = 1, a0, 0, 1
+    while h2 * h2 - d * k2 * k2 != 1:
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        h1, h2 = h2, a * h2 + h1
+        k1, k2 = k2, a * k2 + k1
+    return h2
+'''
+
+# The convergent at index period - 1 solves +1 only for even periods; taken
+# unchecked, an odd period returns the -1 solution (2 gives 1, not 3).
+[[impl]]
+name = "pell_even_decoy"
+spec = "pell_min_x"
+decoy = true
+src = '''
+def pell_even_decoy(d):
+    from math import isqrt
+
+    a0 = isqrt(d)
+    m, dd, a, p = 0, 1, a0, 0
+    while a != 2 * a0:
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        p += 1
+    m, dd, a = 0, 1, a0
+    h1, h2, k1, k2 = 1, a0, 0, 1
+    for _ in range(p - 1):
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        h1, h2 = h2, a * h2 + h1
+        k1, k2 = k2, a * k2 + k1
+    return h2
+'''
+
+# The convergent one term past the period: 3 gives 5, not 2.
+[[impl]]
+name = "pell_extra_decoy"
+spec = "pell_min_x"
+decoy = true
+src = '''
+def pell_extra_decoy(d):
+    from math import isqrt
+
+    a0 = isqrt(d)
+    m, dd, a, p = 0, 1, a0, 0
+    while a != 2 * a0:
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        p += 1
+    m, dd, a = 0, 1, a0
+    h1, h2, k1, k2 = 1, a0, 0, 1
+    for _ in range(p):
+        m = dd * a - m
+        dd = (d - m * m) // dd
+        a = (a0 + m) // dd
+        h1, h2 = h2, a * h2 + h1
+        k1, k2 = k2, a * k2 + k1
+    return h2
+'''
+
+# ---- tetration mod ----------------------------------------------------------
+# The tower computed exactly, then reduced (p188's honest shape): only small
+# (a, k) pairs stay reachable, 2 tetrated 5 times already has 19729 digits.
+[[impl]]
+name = "tm_exact"
+spec = "tetration_mod"
+decoy = false
+src = '''
+def tm_exact(a, k, m):
+    if k == 0:
+        return 1 % m
+    t = a
+    for _ in range(k - 1):
+        t = a ** t
+    return t % m
+'''
+
+# The phi tower: every exponent below the generalized-Euler bound (2 tetrated
+# 4 times) is one exact pow; above it, a^x = a^(x mod phi(m) + phi(m)) (mod m)
+# for x >= 64 >= log2(m < 2^64), so the recursion climbs the phi chain, at
+# most log2(m) levels, never touching a big tower. Exact ints only (an int
+# subclass may redefine % or **), anything else takes the exact tower.
+[[impl]]
+name = "tm_phi"
+spec = "tetration_mod"
+decoy = false
+src = '''
+def tm_phi(a, k, m):
+    if type(a) is not int or type(k) is not int or type(m) is not int:
+        if k == 0:
+            return 1 % m
+        t = a
+        for _ in range(k - 1):
+            t = a ** t
+        return t % m
+    if m == 1:
+        return 0
+    if k == 0:
+        return 1 % m
+    if a == 0:
+        return 1 % m if k % 2 == 0 else 0
+    if a == 1:
+        return 1 % m
+    if k == 1:
+        return a % m
+    if k == 2:
+        return pow(a, a, m)
+    if a == 2 and k == 3:
+        return pow(2, 4, m)
+    if a == 2 and k == 4:
+        return pow(2, 16, m)
+    if a == 2 and k == 5:
+        return pow(2, 65536, m)
+    if a == 3 and k == 3:
+        return pow(3, 27, m)
+    total = m
+    t = m
+    d = 2
+    while d * d <= t:
+        if t % d == 0:
+            while t % d == 0:
+                t //= d
+            total -= total // d
+        d += 1
+    if t > 1:
+        total -= total // t
+    return pow(a, tm_phi(a, k - 1, total) + total, m)
+'''
+
+# p188's ak: the exponent reduced mod m instead of the phi tower: (2, 2, 2)
+# gives 1, not 0 (Euler 188's own (2, 3, 3) gives 2, not 1).
+[[impl]]
+name = "tm_exponent_decoy"
+spec = "tetration_mod"
+decoy = true
+src = '''
+def tm_exponent_decoy(a, k, m):
+    if k <= 0:
+        return 1 % m
+    if k == 1:
+        return a % m
+    return pow(a, tm_exponent_decoy(a, k - 1, m), m)
+'''
+
+# The +phi(m) forgotten: the exponent comes back reduced without the cycle
+# repeated, so it falls below every power of a that shares a factor (4, 3, 2)
+# gives 1, not 0.
+[[impl]]
+name = "tm_modphi_decoy"
+spec = "tetration_mod"
+decoy = true
+src = '''
+def tm_modphi_decoy(a, k, m):
+    if m == 1:
+        return 0
+    if k == 0:
+        return 1 % m
+    if a == 0:
+        return 1 % m if k % 2 == 0 else 0
+    if a == 1:
+        return 1 % m
+    if k == 1:
+        return a % m
+    if k == 2:
+        return pow(a, a, m)
+    if a == 2 and k == 3:
+        return pow(2, 4, m)
+    if a == 2 and k == 4:
+        return pow(2, 16, m)
+    if a == 2 and k == 5:
+        return pow(2, 65536, m)
+    if a == 3 and k == 3:
+        return pow(3, 27, m)
+    total = m
+    t = m
+    d = 2
+    while d * d <= t:
+        if t % d == 0:
+            while t % d == 0:
+                t //= d
+            total -= total // d
+        d += 1
+    if t > 1:
+        total -= total // t
+    return pow(a, tm_modphi_decoy(a, k - 1, total), m)
+'''
+
+# ---- digit sum constrained count --------------------------------------------
+# Euler 164's shape: every number of `digits` digits, every 3-digit window
+# checked, O(digits * 10^digits).
+[[impl]]
+name = "dsc_scan"
+spec = "digit_sum_constrained_count"
+decoy = false
+src = '''
+def dsc_scan(digits, bound):
+    if digits <= 0:
+        return 0
+    count = 0
+    for n in range(10 ** (digits - 1), 10**digits):
+        ds = str(n)
+        if all(sum(map(int, ds[i : i + 3])) <= bound for i in range(len(ds) - 2)):
+            count += 1
+    return count
+'''
+
+# A digit DP over the last two digits: at most 90 states, one pass of 10 next
+# digits per position, O(digits * 900). Exact ints only (an int subclass may
+# redefine + or <=), anything else takes the scan.
+[[impl]]
+name = "dsc_dp"
+spec = "digit_sum_constrained_count"
+decoy = false
+src = '''
+def dsc_dp(digits, bound):
+    if type(digits) is not int or type(bound) is not int:
+        if digits <= 0:
+            return 0
+        count = 0
+        for n in range(10 ** (digits - 1), 10**digits):
+            ds = str(n)
+            if all(sum(map(int, ds[i : i + 3])) <= bound for i in range(len(ds) - 2)):
+                count += 1
+        return count
+    if digits <= 0:
+        return 0
+    if digits == 1:
+        return 9
+    counts = {(a, b): 1 for a in range(1, 10) for b in range(10)}
+    for _ in range(digits - 2):
+        new = {}
+        for (a, b), ways in counts.items():
+            for c in range(10):
+                if a + b + c <= bound:
+                    key = (b, c)
+                    new[key] = new.get(key, 0) + ways
+        counts = new
+    return sum(counts.values())
+'''
+
+# The leading zero forgotten: 0 allowed as a first digit, so 10 one-digit
+# numbers are counted (1 with any bound gives 10, not 9).
+[[impl]]
+name = "dsc_leadingzero_decoy"
+spec = "digit_sum_constrained_count"
+decoy = true
+src = '''
+def dsc_leadingzero_decoy(digits, bound):
+    if digits <= 0:
+        return 0
+    if digits == 1:
+        return 10
+    counts = {(a, b): 1 for a in range(10) for b in range(10)}
+    for _ in range(digits - 2):
+        new = {}
+        for (a, b), ways in counts.items():
+            for c in range(10):
+                if a + b + c <= bound:
+                    key = (b, c)
+                    new[key] = new.get(key, 0) + ways
+        counts = new
+    return sum(counts.values())
+'''
+
+# The last window never checked: the final position's window is skipped, so
+# every 3-digit number passes a 0 bound (3 gives 900, not 0).
+[[impl]]
+name = "dsc_lastwindow_decoy"
+spec = "digit_sum_constrained_count"
+decoy = true
+src = '''
+def dsc_lastwindow_decoy(digits, bound):
+    if digits <= 0:
+        return 0
+    if digits == 1:
+        return 9
+    counts = {(a, b): 1 for a in range(1, 10) for b in range(10)}
+    for pos in range(3, digits + 1):
+        new = {}
+        for (a, b), ways in counts.items():
+            for c in range(10):
+                if pos == digits or a + b + c <= bound:
+                    key = (b, c)
+                    new[key] = new.get(key, 0) + ways
+        counts = new
+    return sum(counts.values())
+'''
+
+# ---- closest pair of points (2D) ---------------------------------------------
+# TAP's shape: every pair compared, O(n^2).
+[[impl]]
+name = "cpp_brute"
+spec = "closest_pair_points"
+decoy = false
+src = '''
+def cpp_brute(points):
+    best = float("inf")
+    for i in range(len(points)):
+        for j in range(i + 1, len(points)):
+            dx = points[i][0] - points[j][0]
+            dy = points[i][1] - points[j][1]
+            d = dx * dx + dy * dy
+            if d < best:
+                best = d
+    return best
+'''
+
+# One-function divide and conquer (the TAP version's helpers inlined): each
+# level re-sorts its slice by x, recurses on the halves, then scans the
+# y-sorted strip with the dy < d early break (at most 7 points can share a
+# d-by-2d strip box), O(n log^2 n). Exact int coordinates only, anything else
+# takes the brute force.
+[[impl]]
+name = "cpp_dc"
+spec = "closest_pair_points"
+decoy = false
+src = '''
+def cpp_dc(points):
+    pts = sorted(points)
+    if len(pts) <= 3:
+        best = float("inf")
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                dx = pts[i][0] - pts[j][0]
+                dy = pts[i][1] - pts[j][1]
+                d = dx * dx + dy * dy
+                if d < best:
+                    best = d
+        return best
+    if any(type(x) is not int or type(y) is not int for x, y in pts):
+        best = float("inf")
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                dx = pts[i][0] - pts[j][0]
+                dy = pts[i][1] - pts[j][1]
+                d = dx * dx + dy * dy
+                if d < best:
+                    best = d
+        return best
+    mid = len(pts) // 2
+    midx = pts[mid][0]
+    best = cpp_dc(pts[:mid])
+    right = cpp_dc(pts[mid:])
+    if right < best:
+        best = right
+    strip = sorted([(p[1], p[0]) for p in pts if (p[0] - midx) ** 2 < best])
+    for a in range(len(strip)):
+        b = a + 1
+        while b < len(strip) and (strip[b][0] - strip[a][0]) ** 2 < best:
+            dx = strip[a][1] - strip[b][1]
+            dy = strip[a][0] - strip[b][0]
+            d = dx * dx + dy * dy
+            if d < best:
+                best = d
+            b += 1
+    return best
+'''
+
+# The strip step dropped: only the two halves compared, so a closest pair
+# across the midline is missed ([[0, 0], [0, 1], [0, 1], [1, 0]] gives 1, not 0).
+[[impl]]
+name = "cpp_halves_decoy"
+spec = "closest_pair_points"
+decoy = true
+src = '''
+def cpp_halves_decoy(points):
+    pts = sorted(points)
+    if len(pts) <= 3:
+        best = float("inf")
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                dx = pts[i][0] - pts[j][0]
+                dy = pts[i][1] - pts[j][1]
+                d = dx * dx + dy * dy
+                if d < best:
+                    best = d
+        return best
+    mid = len(pts) // 2
+    best = cpp_halves_decoy(pts[:mid])
+    right = cpp_halves_decoy(pts[mid:])
+    if right < best:
+        best = right
+    return best
+'''
+
+# Only the consecutive entries of the y-sorted strip compared: the pair
+# [0, 3]-[0, 4] of [[0, 0], [0, 3], [0, 4], [1, 1], [2, 3]] is separated by
+# [2, 3] in y order, so 2 is answered, not 1.
+[[impl]]
+name = "cpp_adjacent_decoy"
+spec = "closest_pair_points"
+decoy = true
+src = '''
+def cpp_adjacent_decoy(points):
+    pts = sorted(points)
+    if len(pts) <= 3:
+        best = float("inf")
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                dx = pts[i][0] - pts[j][0]
+                dy = pts[i][1] - pts[j][1]
+                d = dx * dx + dy * dy
+                if d < best:
+                    best = d
+        return best
+    mid = len(pts) // 2
+    midx = pts[mid][0]
+    best = cpp_adjacent_decoy(pts[:mid])
+    right = cpp_adjacent_decoy(pts[mid:])
+    if right < best:
+        best = right
+    strip = sorted([(p[1], p[0]) for p in pts if (p[0] - midx) ** 2 < best])
+    for a in range(len(strip) - 1):
+        dx = strip[a][1] - strip[a + 1][1]
+        dy = strip[a][0] - strip[a + 1][0]
+        d = dx * dx + dy * dy
+        if d < best:
+            best = d
+    return best
+'''
+
+# ---- is bipartite -------------------------------------------------------------
+# Every 2-colouring tried, O(2^n * edges): the definitional check.
+[[impl]]
+name = "bip_colourings"
+spec = "is_bipartite"
+decoy = false
+src = '''
+def bip_colourings(adj):
+    n = len(adj)
+    for mask in range(1 << n):
+        ok = True
+        for u in range(n):
+            for v in adj[u]:
+                if (mask >> u & 1) == (mask >> v & 1):
+                    ok = False
+        if ok:
+            return True
+    return False
+'''
+
+# One BFS 2-colouring pass per component, O(nodes + edges); each vertex takes
+# the opposite colour of the vertex that discovered it, and a conflict means
+# the component carries an odd cycle.
+[[impl]]
+name = "bip_bfs"
+spec = "is_bipartite"
+decoy = false
+src = '''
+def bip_bfs(adj):
+    from collections import deque
+
+    color = [-1] * len(adj)
+    for start in range(len(adj)):
+        if color[start] != -1:
+            continue
+        color[start] = 0
+        queue = deque([start])
+        while queue:
+            u = queue.popleft()
+            for v in adj[u]:
+                if color[v] == -1:
+                    color[v] = 1 - color[u]
+                    queue.append(v)
+                elif color[v] == color[u]:
+                    return False
+    return True
+'''
+
+# First-fit greedy colouring in vertex order, accepted when it stays within
+# two colours: the crown graph (K3,3 minus a matching, vertex order a0, b0,
+# b1, b2, a1, a2) needs a third, so a bipartite graph is rejected.
+[[impl]]
+name = "bip_greedy_decoy"
+spec = "is_bipartite"
+decoy = true
+src = '''
+def bip_greedy_decoy(adj):
+    color = [-1] * len(adj)
+    for u in range(len(adj)):
+        taken = {color[v] for v in adj[u] if color[v] >= 0}
+        c = 0
+        while c in taken:
+            c += 1
+        color[u] = c
+        if c > 1:
+            return False
+    return True
+'''
+
+# Only the component of vertex 0 coloured: a triangle in another component
+# goes unnoticed ([[1], [0], [3, 4], [2], [2]] passes, not fails).
+[[impl]]
+name = "bip_firstcomponent_decoy"
+spec = "is_bipartite"
+decoy = true
+src = '''
+def bip_firstcomponent_decoy(adj):
+    from collections import deque
+
+    if not adj:
+        return True
+    color = [-1] * len(adj)
+    color[0] = 0
+    queue = deque([0])
+    while queue:
+        u = queue.popleft()
+        for v in adj[u]:
+            if color[v] == -1:
+                color[v] = 1 - color[u]
+                queue.append(v)
+            elif color[v] == color[u]:
+                return False
+    return True
+'''
+
+# ---- longest dag path ---------------------------------------------------------
+# Every path walked: a stack of (node, path) pairs, each extension rescanning
+# the path for the node, O(paths * path length).
+[[impl]]
+name = "ldp_paths"
+spec = "longest_dag_path"
+decoy = false
+src = '''
+def ldp_paths(adj):
+    best = 0
+    for start in range(len(adj)):
+        stack = [(start, [start])]
+        while stack:
+            node, path = stack.pop()
+            if len(path) - 1 > best:
+                best = len(path) - 1
+            for nxt in adj[node]:
+                if nxt not in path:
+                    stack.append((nxt, path + [nxt]))
+    return best
+'''
+
+# Kahn's topological walk carrying the longest path to each node, O(nodes +
+# edges): dist[v] = max(dist[v], dist[u] + 1) as v's last incoming edge
+# settles.
+[[impl]]
+name = "ldp_topo"
+spec = "longest_dag_path"
+decoy = false
+src = '''
+def ldp_topo(adj):
+    n = len(adj)
+    indeg = [0] * n
+    for u in range(n):
+        for v in adj[u]:
+            indeg[v] += 1
+    order = [u for u in range(n) if indeg[u] == 0]
+    dist = [0] * n
+    i = 0
+    while i < len(order):
+        u = order[i]
+        i += 1
+        for v in adj[u]:
+            if dist[u] + 1 > dist[v]:
+                dist[v] = dist[u] + 1
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                order.append(v)
+    if not dist:
+        return 0
+    return max(dist)
+'''
+
+# BFS levels from every source: the shortest distance from the source, not
+# the longest path (0 -> 1 -> 2 beside 0 -> 2 gives 1, not 2).
+[[impl]]
+name = "ldp_bfs_decoy"
+spec = "longest_dag_path"
+decoy = true
+src = '''
+def ldp_bfs_decoy(adj):
+    from collections import deque
+
+    best = 0
+    for start in range(len(adj)):
+        depth = [-1] * len(adj)
+        depth[start] = 0
+        queue = deque([start])
+        while queue:
+            u = queue.popleft()
+            for v in adj[u]:
+                if depth[v] == -1:
+                    depth[v] = depth[u] + 1
+                    queue.append(v)
+        if depth and max(depth) > best:
+            best = max(depth)
+    return best
+'''
+
+# Nodes on the longest path counted, not edges ([[1], []] gives 2, not 1).
+[[impl]]
+name = "ldp_nodes_decoy"
+spec = "longest_dag_path"
+decoy = true
+src = '''
+def ldp_nodes_decoy(adj):
+    n = len(adj)
+    indeg = [0] * n
+    for u in range(n):
+        for v in adj[u]:
+            indeg[v] += 1
+    order = [u for u in range(n) if indeg[u] == 0]
+    dist = [1] * n
+    i = 0
+    while i < len(order):
+        u = order[i]
+        i += 1
+        for v in adj[u]:
+            if dist[u] + 1 > dist[v]:
+                dist[v] = dist[u] + 1
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                order.append(v)
+    if not dist:
+        return 0
+    return max(dist)
+'''
+
+# ---- stable matching ----------------------------------------------------------
+# Every perfect matching tried, the unstable ones dropped, the stable ones
+# compared by each donor's preference rank in turn, O(n! * n^2).
+[[impl]]
+name = "gs_perms"
+spec = "stable_matching"
+decoy = false
+src = '''
+def gs_perms(donors, recips):
+    from itertools import permutations
+
+    n = len(donors)
+    if n == 0:
+        return []
+    best = None
+    for perm in permutations(range(n)):
+        stable = True
+        for d in range(n):
+            for r in donors[d]:
+                if r == perm[d]:
+                    break
+                cur = perm.index(r)
+                if donors[d].index(r) < donors[d].index(perm[d]) and recips[r].index(d) < recips[r].index(cur):
+                    stable = False
+        if not stable:
+            continue
+        key = [donors[d].index(perm[d]) for d in range(n)]
+        if best is None or key < best[0]:
+            best = (key, list(perm))
+    return best[1] if best else None
+'''
+
+# Gale-Shapley with the donors proposing, the recipient's ranks looked up in
+# a dict per row (the_algorithms' .index() scans are the hidden cost the
+# rewrite removes), at most n^2 proposals.
+[[impl]]
+name = "gs_rankdict"
+spec = "stable_matching"
+decoy = false
+src = '''
+def gs_rankdict(donors, recips):
+    rank = [{r: i for i, r in enumerate(row)} for row in recips]
+    n = len(donors)
+    next_prop = [0] * n
+    out = [-1] * n
+    matched = [-1] * n
+    free = list(range(n))
+    while free:
+        d = free.pop()
+        r = donors[d][next_prop[d]]
+        next_prop[d] += 1
+        cur = matched[r]
+        if cur == -1:
+            matched[r] = d
+            out[d] = r
+        elif rank[r][d] < rank[r][cur]:
+            matched[r] = d
+            out[d] = r
+            out[cur] = -1
+            free.append(cur)
+        else:
+            free.append(d)
+    return out
+'''
+
+# First fit, no displacement: each donor takes its top still-free recipient,
+# so the recipient's own preference never counts (donors [[0, 1], [0, 1]],
+# recipients [[1, 0], [0, 1]] gives [0, 1], not [1, 0]).
+[[impl]]
+name = "gs_firstfit_decoy"
+spec = "stable_matching"
+decoy = true
+src = '''
+def gs_firstfit_decoy(donors, recips):
+    taken = set()
+    out = []
+    for row in donors:
+        for r in row:
+            if r not in taken:
+                taken.add(r)
+                out.append(r)
+                break
+    return out
+'''
+
+# The comparison flipped: the recipient keeps the donor she likes less, so
+# the better donor is pushed on ([[0, 1], [0, 1]] with [[1, 0], [0, 1]] gives
+# [0, 1], not [1, 0]).
+[[impl]]
+name = "gs_flipped_decoy"
+spec = "stable_matching"
+decoy = true
+src = '''
+def gs_flipped_decoy(donors, recips):
+    rank = [{r: i for i, r in enumerate(row)} for row in recips]
+    n = len(donors)
+    next_prop = [0] * n
+    out = [-1] * n
+    matched = [-1] * n
+    free = list(range(n))
+    while free:
+        d = free.pop()
+        r = donors[d][next_prop[d]]
+        next_prop[d] += 1
+        cur = matched[r]
+        if cur == -1:
+            matched[r] = d
+            out[d] = r
+        elif rank[r][cur] < rank[r][d]:
+            matched[r] = d
+            out[d] = r
+            out[cur] = -1
+            free.append(cur)
+        else:
+            free.append(d)
+    return out
+'''
+
+# ---- continued_fraction -----------------------------------------------
+# Recursive, prepending each quotient: every insert(0) shifts the whole
+# tail, O(k^2) moves for k quotients.
+[[impl]]
+name = "cf_prepend"
+spec = "continued_fraction"
+decoy = false
+src = '''
+def cf_prepend(x, y):
+    q, r = divmod(x, y)
+    if r == 0:
+        return [q]
+    quotients = cf_prepend(y, r)
+    quotients.insert(0, q)
+    return quotients
+'''
+
+# One Euclidean walk, appending in order: O(k).
+[[impl]]
+name = "cf_append"
+spec = "continued_fraction"
+decoy = false
+src = '''
+def cf_append(x, y):
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        out.append(q)
+        x, y = y, r
+    return out
+'''
+
+# The final quotient dropped: 3/1 gives [] instead of [3].
+[[impl]]
+name = "cf_drop_last_decoy"
+spec = "continued_fraction"
+decoy = true
+src = '''
+def cf_drop_last_decoy(x, y):
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        if r:
+            out.append(q)
+        x, y = y, r
+    return out
+'''
+
+# Truncation toward zero instead of floor: -1/2 gives [0, -2] instead of [-1, 2].
+[[impl]]
+name = "cf_trunc_decoy"
+spec = "continued_fraction"
+decoy = true
+src = '''
+def cf_trunc_decoy(x, y):
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        if r and (x < 0) != (y < 0):
+            q += 1  # trunc: the quotient moves toward zero
+        out.append(q)
+        x, y = y, x - q * y
+    return out
+'''
+
+# ---- strongly_connected_components -------------------------------------
+# Mutual reachability by one BFS per node and direction: O(n * (n + e)).
+[[impl]]
+name = "scc_reach"
+spec = "strongly_connected_components"
+decoy = false
+src = '''
+def scc_reach(adj):
+    n = len(adj)
+    reverse = [[] for _ in range(n)]
+    for u in range(n):
+        for v in adj[u]:
+            reverse[v].append(u)
+    labels = []
+    for u in range(n):
+        both = set()
+        for graph in (adj, reverse):
+            seen = {u}
+            queue = [u]
+            for x in queue:
+                for v in graph[x]:
+                    if v not in seen:
+                        seen.add(v)
+                        queue.append(v)
+            both = seen if not both else both & seen
+        labels.append(min(both))
+    return labels
+'''
+
+# Kosaraju: finish order on the graph, then components on the reverse in
+# that order's reverse, each relabelled to its smallest node: O(n + e).
+[[impl]]
+name = "scc_kosaraju"
+spec = "strongly_connected_components"
+decoy = false
+src = '''
+def scc_kosaraju(adj):
+    n = len(adj)
+    reverse = [[] for _ in range(n)]
+    for u in range(n):
+        for v in adj[u]:
+            reverse[v].append(u)
+    order = []
+    seen = [False] * n
+    for start in range(n):
+        if seen[start]:
+            continue
+        seen[start] = True
+        stack = [(start, 0)]
+        while stack:
+            u, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, i + 1)
+                v = adj[u][i]
+                if not seen[v]:
+                    seen[v] = True
+                    stack.append((v, 0))
+            else:
+                order.append(u)
+                stack.pop()
+    label = [-1] * n
+    for start in reversed(order):
+        if label[start] != -1:
+            continue
+        label[start] = start
+        comp = [start]
+        stack = [start]
+        while stack:
+            u = stack.pop()
+            for v in reverse[u]:
+                if label[v] == -1:
+                    label[v] = start
+                    comp.append(v)
+                    stack.append(v)
+        low = min(comp)
+        for u in comp:
+            label[u] = low
+    return label
+'''
+
+# Forward reachability only: [[1, 2], [0], [0]] gives [0, 0, 0], but node 2 is
+# a component of its own.
+[[impl]]
+name = "scc_forward_decoy"
+spec = "strongly_connected_components"
+decoy = true
+src = '''
+def scc_forward_decoy(adj):
+    out = []
+    for u in range(len(adj)):
+        seen = {u}
+        stack = [u]
+        while stack:
+            x = stack.pop()
+            for v in adj[x]:
+                if v not in seen:
+                    seen.add(v)
+                    stack.append(v)
+        out.append(min(seen))
+    return out
+'''
+
+# Every node its own component: [[1], [0]] gives [0, 1], not [0, 0].
+[[impl]]
+name = "scc_self_decoy"
+spec = "strongly_connected_components"
+decoy = true
+src = '''
+def scc_self_decoy(adj):
+    return list(range(len(adj)))
+'''
+
+# ---- bridges ----------------------------------------------------------
+# Every edge removed and the endpoints reconnected by BFS: O(e * (n + e)).
+[[impl]]
+name = "bridges_rescan"
+spec = "bridges"
+decoy = false
+src = '''
+def bridges_rescan(adj):
+    out = []
+    for u in range(len(adj)):
+        for v in adj[u]:
+            if u >= v:
+                continue
+            seen = {u}
+            stack = [u]
+            while stack:
+                x = stack.pop()
+                for w in adj[x]:
+                    if (x == u and w == v) or (x == v and w == u):
+                        continue
+                    if w not in seen:
+                        seen.add(w)
+                        stack.append(w)
+            if v not in seen:
+                out.append([u, v])
+    return out
+'''
+
+# Tarjan's low-link in one iterative DFS: an edge to a parent is a bridge
+# when the child's low is above the parent's discovery time: O(n + e).
+[[impl]]
+name = "bridges_tarjan"
+spec = "bridges"
+decoy = false
+src = '''
+def bridges_tarjan(adj):
+    n = len(adj)
+    disc = [-1] * n
+    low = [0] * n
+    out = []
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = low[start] = timer
+        timer += 1
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = low[v] = timer
+                    timer += 1
+                    stack.append((v, u, 0))
+                elif disc[v] < low[u]:
+                    low[u] = disc[v]
+            else:
+                stack.pop()
+                if stack:
+                    p = stack[-1][0]
+                    if low[u] < low[p]:
+                        low[p] = low[u]
+                    if low[u] > disc[p]:
+                        out.append([min(p, u), max(p, u)])
+    return sorted(out)
+'''
+
+# No back-edge update: every tree edge looks like a bridge. A triangle
+# [[1, 2], [0, 2], [0, 1]] gives all three edges, not [].
+[[impl]]
+name = "bridges_noback_decoy"
+spec = "bridges"
+decoy = true
+src = '''
+def bridges_noback_decoy(adj):
+    n = len(adj)
+    disc = [-1] * n
+    out = []
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = timer
+        timer += 1
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = timer
+                    timer += 1
+                    stack.append((v, u, 0))
+            else:
+                stack.pop()
+                if stack:
+                    p = stack[-1][0]
+                    if disc[u] > disc[p]:
+                        out.append([min(p, u), max(p, u)])
+    return sorted(out)
+'''
+
+# An edge is a bridge only between two degree-1 ends: a path 0-1-2 gives [],
+# not [[0, 1], [1, 2]].
+[[impl]]
+name = "bridges_degree_decoy"
+spec = "bridges"
+decoy = true
+src = '''
+def bridges_degree_decoy(adj):
+    out = []
+    for u in range(len(adj)):
+        for v in adj[u]:
+            if u < v and len(adj[u]) == 1 and len(adj[v]) == 1:
+                out.append([u, v])
+    return out
+'''
+
+# ---- articulation_points ----------------------------------------------
+# The component count recounted without each vertex: O(n * (n + e)).
+[[impl]]
+name = "articulation_rescan"
+spec = "articulation_points"
+decoy = false
+src = '''
+def articulation_rescan(adj):
+    n = len(adj)
+
+    def components(skip):
+        seen = {skip} if skip is not None else set()
+        count = 0
+        for start in range(n):
+            if start in seen:
+                continue
+            count += 1
+            seen.add(start)
+            stack = [start]
+            while stack:
+                u = stack.pop()
+                for v in adj[u]:
+                    if v not in seen:
+                        seen.add(v)
+                        stack.append(v)
+        return count
+
+    base = components(None)
+    return [v for v in range(n) if components(v) > base]
+'''
+
+# The same low-link pass as bridges: a non-root is a cut vertex when its
+# child's low reaches its discovery time, a root with two children: O(n + e).
+[[impl]]
+name = "articulation_tarjan"
+spec = "articulation_points"
+decoy = false
+src = '''
+def articulation_tarjan(adj):
+    n = len(adj)
+    disc = [-1] * n
+    low = [0] * n
+    cut = [False] * n
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = low[start] = timer
+        timer += 1
+        children = 0
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = low[v] = timer
+                    timer += 1
+                    if u == start:
+                        children += 1
+                    stack.append((v, u, 0))
+                elif disc[v] < low[u]:
+                    low[u] = disc[v]
+            else:
+                stack.pop()
+                if stack:
+                    p = stack[-1][0]
+                    if low[u] < low[p]:
+                        low[p] = low[u]
+                    if p != start and low[u] >= disc[p]:
+                        cut[p] = True
+        if children > 1:
+            cut[start] = True
+    return [v for v in range(n) if cut[v]]
+'''
+
+# Degree above one: a triangle's nodes all have degree 2, so it gives
+# [0, 1, 2], not [].
+[[impl]]
+name = "articulation_degree_decoy"
+spec = "articulation_points"
+decoy = true
+src = '''
+def articulation_degree_decoy(adj):
+    return [u for u in range(len(adj)) if len(adj[u]) > 1]
+'''
+
+# No back-edge update: every vertex with a tree child looks like a cut
+# vertex. A cycle 0-1-2-0 gives [0, 1, 2], not [].
+[[impl]]
+name = "articulation_noback_decoy"
+spec = "articulation_points"
+decoy = true
+src = '''
+def articulation_noback_decoy(adj):
+    n = len(adj)
+    disc = [-1] * n
+    cut = [False] * n
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = timer
+        timer += 1
+        children = 0
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = timer
+                    timer += 1
+                    if u == start:
+                        children += 1
+                    else:
+                        cut[u] = True
+                    stack.append((v, u, 0))
+            else:
+                stack.pop()
+        if children > 1:
+            cut[start] = True
+    return [v for v in range(n) if cut[v]]
+'''
+
+# ---- eulerian_trail ----------------------------------------------------
+# Every start and every edge order tried, backtracking on the remaining
+# edges: exponential on a graph without a trail.
+[[impl]]
+name = "euler_search"
+spec = "eulerian_trail"
+decoy = false
+src = '''
+def euler_search(adj):
+    edges = []
+    seen = set()
+    for u in range(len(adj)):
+        for v in adj[u]:
+            key = (min(u, v), max(u, v))
+            if key not in seen:
+                seen.add(key)
+                edges.append(key)
+
+    def search(at, left):
+        if not left:
+            return True
+        for i in range(len(left)):
+            u, v = left[i]
+            if at == u or at == v:
+                if search(v if at == u else u, left[:i] + left[i + 1 :]):
+                    return True
+        return False
+
+    if not edges:
+        return True
+    starts = {u for edge in edges for u in edge}
+    return any(search(s, edges) for s in starts)
+'''
+
+# Parity of the degrees plus one connectivity pass over the non-isolated
+# vertices: O(n + e).
+[[impl]]
+name = "euler_parity_connected"
+spec = "eulerian_trail"
+decoy = false
+src = '''
+def euler_parity_connected(adj):
+    n = len(adj)
+    degree = [0] * n
+    for u in range(n):
+        for v in adj[u]:
+            degree[u] += 2 if u == v else 1
+    odd = sum(1 for d in degree if d % 2)
+    if odd not in (0, 2):
+        return False
+    start = next((u for u in range(n) if degree[u]), None)
+    if start is None:
+        return True
+    seen = {start}
+    stack = [start]
+    while stack:
+        u = stack.pop()
+        for v in adj[u]:
+            if v not in seen:
+                seen.add(v)
+                stack.append(v)
+    return all(not degree[u] or u in seen for u in range(n))
+'''
+
+# Parity only, no connectivity: a triangle plus a lone edge has 2 odd
+# vertices and no single trail, but returns True.
+[[impl]]
+name = "euler_parity_decoy"
+spec = "eulerian_trail"
+decoy = true
+src = '''
+def euler_parity_decoy(adj):
+    degree = [0] * len(adj)
+    for u in range(len(adj)):
+        for v in adj[u]:
+            degree[u] += 2 if u == v else 1
+    return sum(1 for d in degree if d % 2) in (0, 2)
+'''
+
+# Connectivity only, parity ignored: a star with 3 leaves has 4 odd
+# vertices and no trail, but returns True.
+[[impl]]
+name = "euler_connected_decoy"
+spec = "eulerian_trail"
+decoy = true
+src = '''
+def euler_connected_decoy(adj):
+    n = len(adj)
+    start = next((u for u in range(n) if adj[u]), None)
+    if start is None:
+        return True
+    seen = {start}
+    stack = [start]
+    while stack:
+        u = stack.pop()
+        for v in adj[u]:
+            if v not in seen:
+                seen.add(v)
+                stack.append(v)
+    return all(u in seen for u in range(n) if adj[u])
+'''
+
+# ---- minimum_spanning_tree --------------------------------------------
+# Prim, every edge rescanned for the lightest crossing one at each step:
+# O(n * e).
+[[impl]]
+name = "mst_prim_rescan"
+spec = "minimum_spanning_tree"
+decoy = false
+src = '''
+def mst_prim_rescan(n, edges):
+    if n <= 1:
+        return 0
+    in_tree = [False] * n
+    in_tree[0] = True
+    total = 0
+    for _ in range(n - 1):
+        best = None
+        for u, v, w in edges:
+            if in_tree[u] != in_tree[v]:
+                if best is None or w < best[0]:
+                    best = (w, u, v)
+        if best is None:
+            return None
+        w, u, v = best
+        total += w
+        in_tree[u] = in_tree[v] = True
+    return total
+'''
+
+# Kruskal: edges sorted once, a union-find deciding each, O(e log e).
+[[impl]]
+name = "mst_kruskal"
+spec = "minimum_spanning_tree"
+decoy = false
+src = '''
+def mst_kruskal(n, edges):
+    if n <= 1:
+        return 0
+    parent = list(range(n))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    total = 0
+    used = 0
+    for i in sorted(range(len(edges)), key=lambda i: edges[i][2]):
+        u, v, w = edges[i]
+        ru, rv = find(u), find(v)
+        if ru != rv:
+            parent[max(ru, rv)] = min(ru, rv)
+            total += w
+            used += 1
+            if used == n - 1:
+                return total
+    return None
+'''
+
+# The n - 1 lightest edges, no cycle check: a triangle of weight 1 plus a
+# pendant edge of weight 2 gives 3, not 4.
+[[impl]]
+name = "mst_lightest_decoy"
+spec = "minimum_spanning_tree"
+decoy = true
+src = '''
+def mst_lightest_decoy(n, edges):
+    if n <= 1:
+        return 0
+    if len(edges) < n - 1:
+        return None
+    return sum(w for _u, _v, w in sorted(edges, key=lambda e: e[2])[: n - 1])
+'''
+
+# Prim from node 0 that never notices the rest is unreachable: a graph of two
+# separate edges gives 1, not None.
+[[impl]]
+name = "mst_component_decoy"
+spec = "minimum_spanning_tree"
+decoy = true
+src = '''
+def mst_component_decoy(n, edges):
+    if n <= 1:
+        return 0
+    in_tree = [False] * n
+    in_tree[0] = True
+    total = 0
+    for _ in range(n - 1):
+        best = None
+        for u, v, w in edges:
+            if in_tree[u] != in_tree[v]:
+                if best is None or w < best[0]:
+                    best = (w, u, v)
+        if best is None:
+            return total
+        w, u, v = best
+        total += w
+        in_tree[u] = in_tree[v] = True
+    return total
+'''
+
+# ---- max_flow ---------------------------------------------------------
+# Ford-Fulkerson with a DFS and one unit per augmentation: O(e * flow).
+[[impl]]
+name = "flow_dfs_unit"
+spec = "max_flow"
+decoy = false
+src = '''
+def flow_dfs_unit(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            row = cap.setdefault(u, {})
+            row[v] = row.get(v, 0) + c
+    total = 0
+    while True:
+        parent = {s: s}
+        stack = [s]
+        while stack and t not in parent:
+            u = stack.pop()
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in parent:
+                    parent[v] = u
+                    stack.append(v)
+        if t not in parent:
+            return total
+        v = t
+        while v != s:
+            u = parent[v]
+            cap[u][v] -= 1
+            row = cap.setdefault(v, {})
+            row[u] = row.get(u, 0) + 1
+            v = u
+        total += 1
+'''
+
+# Dinic: level graph by BFS, then blocking-flow paths with a DFS and current
+# arcs, O(V^2 * E).
+[[impl]]
+name = "flow_dinic"
+spec = "max_flow"
+decoy = false
+src = '''
+def flow_dinic(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            row = cap.setdefault(u, {})
+            row[v] = row.get(v, 0) + c
+    total = 0
+    while True:
+        level = {s: 0}
+        queue = [s]
+        for u in queue:
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in level:
+                    level[v] = level[u] + 1
+                    queue.append(v)
+        if t not in level:
+            return total
+        # edges of the level graph fixed for the phase: a pushed back edge
+        # goes one level down, so it is never admissible
+        order = {u: list(cap.get(u, {})) for u in range(len(adj))}
+        it = {u: 0 for u in range(len(adj))}
+        while True:
+            path = [s]
+            while path:
+                u = path[-1]
+                if u == t:
+                    break
+                row = cap.get(u, {})
+                while it[u] < len(order[u]) and not (
+                    row.get(order[u][it[u]], 0) > 0
+                    and level.get(order[u][it[u]], -1) == level[u] + 1
+                ):
+                    it[u] += 1
+                if it[u] < len(order[u]):
+                    path.append(order[u][it[u]])
+                else:
+                    level[u] = -1  # dead end for the rest of the phase
+                    path.pop()
+            if not path:
+                break
+            push = min(cap[path[i]][path[i + 1]] for i in range(len(path) - 1))
+            for i in range(len(path) - 1):
+                u, v = path[i], path[i + 1]
+                cap[u][v] -= push
+                row = cap.setdefault(v, {})
+                row[u] = row.get(u, 0) + push
+            total += push
+'''
+
+# Capacity forgotten: one use per edge, i.e. the number of edge-disjoint
+# paths. One edge of capacity 5 gives 1, not 5.
+[[impl]]
+name = "flow_paths_decoy"
+spec = "max_flow"
+decoy = true
+src = '''
+def flow_paths_decoy(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            if c > 0:
+                cap.setdefault(u, {})[v] = 1  # capacity forgotten
+    total = 0
+    while True:
+        parent = {s: s}
+        stack = [s]
+        while stack and t not in parent:
+            u = stack.pop()
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in parent:
+                    parent[v] = u
+                    stack.append(v)
+        if t not in parent:
+            return total
+        v = t
+        while v != s:
+            u = parent[v]
+            cap[u][v] -= 1
+            v = u
+        total += 1
+'''
+
+
+# The capacity matrix filled by assignment, not addition: parallel edges keep
+# only the last one. Two edges 0 -> 1 of capacity 1 and 2 give 2, not 3.
+[[impl]]
+name = "flow_overwrite_decoy"
+spec = "max_flow"
+decoy = true
+src = '''
+def flow_overwrite_decoy(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            cap.setdefault(u, {})[v] = c  # the last parallel edge wins
+    total = 0
+    while True:
+        parent = {s: s}
+        stack = [s]
+        while stack and t not in parent:
+            u = stack.pop()
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in parent:
+                    parent[v] = u
+                    stack.append(v)
+        if t not in parent:
+            return total
+        v = t
+        while v != s:
+            u = parent[v]
+            cap[u][v] -= 1
+            row = cap.setdefault(v, {})
+            row[u] = row.get(u, 0) + 1
+            v = u
+        total += 1
+'''
+
+# ---- chunks to integer (little-endian base-10 chunks) ----------------------
+# Horner from the last chunk: each step multiplies the whole accumulator, so
+# the big-int work is quadratic in the number of chunks (timed).
+[[impl]]
+name = "chunks_fold"
+spec = "from_chunks"
+decoy = false
+src = '''
+def chunks_fold(chunks):
+    result = 0
+    for digit in reversed(chunks):
+        result = result * 10 + digit
+    return result
+'''
+
+# Split in half, convert each half, recombine with one 10**mid multiplication:
+# the operands stay small, so the big-int work is subquadratic. At the ranking
+# sizes the clock cannot separate the two (0.85 against 1.02): prefer keeps the
+# split, which wins as the accumulator grows.
+[[impl]]
+name = "chunks_divide"
+spec = "from_chunks"
+decoy = false
+prefer = true
+src = '''
+def chunks_divide(chunks):
+    def build(part):
+        if not part:
+            return 0
+        if len(part) == 1:
+            return part[0]
+        mid = len(part) // 2
+        low = build(part[:mid])
+        high = build(part[mid:])
+        return high * 10**mid + low
+    return build(chunks)
+'''
+
+# Most significant chunk first: [0, 1] gives 1, not 10.
+[[impl]]
+name = "chunks_msb_decoy"
+spec = "from_chunks"
+decoy = true
+src = '''
+def chunks_msb_decoy(chunks):
+    result = 0
+    for digit in chunks:
+        result = result * 10 + digit
+    return result
+'''
+
+# The exponent is the high half's length, so odd lengths shift one place too
+# far: [0, 0, 1] gives 1000, not 100.
+[[impl]]
+name = "chunks_shift_decoy"
+spec = "from_chunks"
+decoy = true
+src = '''
+def chunks_shift_decoy(chunks):
+    def build(part):
+        if not part:
+            return 0
+        if len(part) == 1:
+            return part[0]
+        mid = len(part) // 2
+        low = build(part[:mid])
+        high = build(part[mid:])
+        return high * 10 ** (len(part) - mid) + low
+    return build(chunks)
+'''
+
 # Euler 407's M(n): square every residue downward from n - 1, O(n).
 [[impl]]
 name = "idem_scan"

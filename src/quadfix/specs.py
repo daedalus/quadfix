@@ -94,24 +94,49 @@ class Spec:
         # floats and str, for problems defined by `<` alone, such as sorting)
         self.items = items
         self._cases = None
+        # cases computed so far, before all are: ([ex args, rd args], [ex done, rd done])
+        self._partial = None
 
     def cases(self):
         """Exhaustive and random cases with their expected outputs, computed once."""
         if self._cases is None:
-            rng = random.Random(1234)
-            ex = [(a, self.oracle(*copy_args(a))) for a in self._exhaustive()]
-            rd = [(a, self.oracle(*copy_args(a))) for a in self._random(rng)]
-            self._cases = (ex, rd)
+            # draining iter_cases fills self._cases
+            for _case in self.iter_cases():
+                pass
         return self._cases
+
+    def iter_cases(self):
+        """cases() in order, each oracle run on first need: a caller that stops
+        at the first mismatch (identify, verify) never pays for the rest, e.g. a
+        brute-force oracle over every case of a spec the function is not."""
+        if self._cases is not None:
+            yield from itertools.chain(*self._cases)
+            return
+
+        # the args are cheap and drawn once, so the seed gives the same cases
+        if self._partial is None:
+            rng = random.Random(1234)
+            self._partial = ([list(self._exhaustive()), list(self._random(rng))], [[], []])
+        parts, done = self._partial
+
+        # extend the shared frontier only: interleaved iterators reuse its cases
+        for args_list, done_list in zip(parts, done, strict=True):
+            for i, args in enumerate(args_list):
+                if i == len(done_list):
+                    done_list.append((args, self.oracle(*copy_args(args))))
+                yield done_list[i]
+        self._cases = (done[0], done[1])
+        self._partial = None
 
     def verify(self, fn) -> tuple[Counterexample | None, int]:
         """First counterexample in (exhaustive, then random) order, or None."""
-        ex, rd = self.cases()
-        for args, expected in itertools.chain(ex, rd):
+        checked = 0
+        for args, expected in self.iter_cases():
             got = run_safe(fn, args)
             if not same_behaviour(got, ("ok", expected)):
                 return Counterexample(args, expected, got), 0
-        return None, len(ex) + len(rd)
+            checked += 1
+        return None, checked
 
     def agrees(self, fn, cex: Counterexample) -> bool:
         return same_behaviour(run_safe(fn, cex.args), ("ok", cex.expected))
@@ -5866,6 +5891,361 @@ def oracle_farey_count_between(limit):
     )
 
 
+def oracle_chinese_remainder(rs, ms):
+    # smallest x >= 0 with x = r_i (mod m_i) for every i, None if there is none;
+    # the congruence reads (x - r) % m == 0, so a residue outside 0..m-1 is the
+    # same congruence; ([1, 2], [3, 5]) gives 7, ([0, 1], [2, 4]) gives None
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    total = 1
+    for m in ms:
+        total *= m
+    for x in range(total + 1):
+        if all((x - r) % m == 0 for r, m in zip(rs, ms, strict=False)):
+            return x
+    return None
+
+
+def chinese_remainder_cases(rng: random.Random) -> list[tuple]:
+    # coprime and non-coprime moduli, residues left unreduced, unsolvable systems
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(90):
+        k = rng.randint(1, 4)
+        ms: list[int] = []
+        while len(ms) < k:
+            m = rng.randint(1, 12)
+            if math.prod(ms + [m]) <= 300:
+                ms.append(m)
+        cases.append(([rng.randint(0, m + 2) for m in ms], ms))
+    return cases
+
+
+def oracle_sqrt_cf_period(n):
+    # the period of the continued fraction of sqrt(n): the expansion of a
+    # quadratic irrational is purely periodic, so the period is the number of
+    # steps until the exact (m, d, a) state returns to its first value; a
+    # perfect square terminates at once (period 0); (23,) gives 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    a0 = math.isqrt(n)
+    if a0 * a0 == n:
+        return 0
+    m, d, a = 0, 1, a0
+    first = None
+    steps = 0
+    while True:
+        m = d * a - m
+        d = (n - m * m) // d
+        a = (a0 + m) // d
+        steps += 1
+        if first is None:
+            first = (m, d, a)
+        elif (m, d, a) == first:
+            return steps - 1
+
+
+def sqrt_cf_cases(rng: random.Random) -> list[tuple]:
+    # squares, long periods, the two blocks the decoys need
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [(rng.randint(0, 2200),) for _ in range(70)] + [
+        (139,),  # the float64 decoy's first miss: period 18 read as 393
+        (819,),  # the half-window decoy's nine 1s: period 10 read as 1
+    ]
+
+
+def sqrt_cf_worst(n):
+    """n at size n: the non-square in [n/2, n] with the longest period, so the
+    float expansion runs to the period and the block search scans it."""
+    # quadfix false positive: a spec input generator or oracle helper: it picks
+    # the worst-case input the spec's own cases need, never runs on the
+    # analysed program.
+    best, best_p = 2, 0
+    for k in range(max(2, n - n // 2), n + 1):
+        r = math.isqrt(k)
+        if r * r == k:
+            continue
+        m, d, a, p = 0, 1, r, 0
+        while a != 2 * r:
+            m = d * a - m
+            d = (k - m * m) // d
+            a = (r + m) // d
+            p += 1
+        if p > best_p:
+            best, best_p = k, p
+    return best
+
+
+def oracle_pell_min_x(d):
+    # the smallest x > 1 with x^2 - D y^2 = 1 for an integer y >= 1, from the
+    # definition: y = 1, 2, ... until 1 + D y^2 is a perfect square; (2,) gives
+    # 3, (7,) gives 8; a square D has no solution with y >= 1, so the scan
+    # would never end: the case sets keep squares out. Past y = 10**5 the scan
+    # is out of brute reach (the case sets never need more than y = 9100 at
+    # D = 53; the next record, D = 61, sits at y ~ 2.3e8): it raises, which
+    # run_safe reports as behaviour, so a probe by another spec's cases (the
+    # pairwise spec test, sqrt_cf_period's non-squares) mismatches at once
+    # instead of grinding for hours.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    for y in range(1, 100_000):
+        t = d * y * y + 1
+        x = math.isqrt(t)
+        if x * x == t:
+            return x
+    raise ValueError("pell scan past y = 10**5: out of brute reach")
+
+
+def pell_cases(rng: random.Random) -> list[tuple]:
+    # non-squares only: a square D has no solution with y >= 1; the scan
+    # reaches every D below 61 (the largest y is 9100 at D = 53), plus the
+    # D = n^2 + 1 family (x, y) = (2n^2 + 1, 2n), whose scan stays short
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [(d,) for d in (rng.randint(2, 60) for _ in range(25)) if math.isqrt(d) ** 2 != d]
+    return cases + [(n * n + 1,) for n in range(1, 51)]
+
+
+def oracle_tetration_mod(a, k, m):
+    # a tetrated k times (a tower of k a's, 0 tetrated 0 times is 1), mod m;
+    # the tower computed exactly, then reduced: only small (a, k) pairs stay
+    # reachable (2 tetrated 5 times has 19729 digits, 6 is out of reach);
+    # (2, 3, 3) gives 1: 2^2^2 = 16, 16 mod 3
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if k == 0:
+        return 1 % m
+    t = a
+    for _ in range(k - 1):
+        t = a**t
+    return t % m
+
+
+def tetration_cases(rng: random.Random) -> list[tuple]:
+    # every reachable (a, k): the tower of a below 6 stays computable to
+    # height 3 (5 tetrated 3 times is 5^3125), of 2 to height 5
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return (
+        [
+            (a, k, rng.randint(1, 10**6))
+            for a in (0, 1)
+            for k in rng.sample(range(0, 9), 3)
+            for _ in range(1)
+        ]
+        + [
+            (a, k, rng.randint(1, 10**6))
+            for a in range(2, 6)
+            for k in range(0, 4)
+            for _ in range(3)
+        ]
+        + [(2, k, rng.randint(1, 10**6)) for k in (4, 5) for _ in range(6)]
+        + [(3, 3, rng.randint(1, 10**6)) for _ in range(6)]
+        + [(4, 3, rng.randint(1, 10**6)) for _ in range(3)]
+        + [(5, 3, rng.randint(1, 10**6)) for _ in range(3)]
+    )
+
+
+def oracle_digit_sum_constrained_count(digits, bound):
+    # how many numbers with `digits` digits (no leading zero) have every 3
+    # consecutive digits summing <= bound, from the definition: every number
+    # in 10^(digits-1)..10^digits - 1, every window checked; (3, 1) gives 4:
+    # 100, 101, 110, 200; Euler 164's (20, 9) gives 378158756814587
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if digits <= 0:
+        return 0
+    count = 0
+    for n in range(10 ** (digits - 1), 10**digits):
+        ds = str(n)
+        if all(sum(map(int, ds[i : i + 3])) <= bound for i in range(len(ds) - 2)):
+            count += 1
+    return count
+
+
+def digit_sum_cases(rng: random.Random) -> list[tuple]:
+    # the enumeration stays inside identify's line budget: 3 digits cost 900
+    # numbers a case, 4 digits only twice
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [(rng.randint(1, 3), rng.randint(-2, 27)) for _ in range(40)] + [
+        (4, rng.randint(0, 9)) for _ in range(2)
+    ]
+
+
+def oracle_closest_pair_points(points):
+    # the smallest squared distance between two points, inf without a pair;
+    # ([[0, 0], [1, 1]],) gives 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    best = math.inf
+    for i in range(len(points)):
+        for j in range(i + 1, len(points)):
+            dx = points[i][0] - points[j][0]
+            dy = points[i][1] - points[j][1]
+            best = min(best, dx * dx + dy * dy)
+    return best
+
+
+def closest_pair_points_cases(rng: random.Random) -> list[tuple]:
+    # points of a 6x6 grid, duplicates included
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [
+        ([[rng.randint(0, 5), rng.randint(0, 5)] for _ in range(rng.randint(0, 12))],)
+        for _ in range(150)
+    ]
+
+
+def oracle_is_bipartite(adj):
+    # True if the undirected graph (every edge listed in both rows) has a
+    # 2-colouring, from the definition: every colouring of the n vertices
+    # tried; a self-loop makes both colours of its vertex conflict
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    for mask in range(1 << n):
+        if all((mask >> u & 1) != (mask >> v & 1) for u in range(n) for v in adj[u]):
+            return True
+    return False
+
+
+def bipartite_exhaustive():
+    # every undirected graph (self-loops included) on n <= 3 nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(4):
+        pairs = [(u, v) for u in range(n) for v in range(u, n)]
+        for edges in itertools.product((0, 1), repeat=len(pairs)):
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for (u, v), has in zip(pairs, edges, strict=True):
+                if has:
+                    adj[u].append(v)
+                    if v != u:
+                        adj[v].append(u)
+            yield (adj,)
+
+
+def bipartite_cases(rng: random.Random) -> list[tuple]:
+    # symmetric graphs up to 7 nodes: the 2^n colouring scan stays inside
+    # identify's line budget
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(100):
+        n = rng.randint(0, 7)
+        adj: list[list[int]] = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u, n):
+                if rng.random() < (0.35 if u == v else 0.3):
+                    adj[u].append(v)
+                    if v != u:
+                        adj[v].append(u)
+        cases.append((adj,))
+    # the greedy colouring decoy's crown (K3,3 minus a matching), vertex order
+    # a0, b0, b1, b2, a1, a2: first-fit needs a third colour
+    cases.append(([[2, 3], [4, 5], [0, 5], [0, 4], [1, 2], [1, 2, 3]],))
+    # the first-component decoy: a triangle in the second component
+    cases.append(([[1], [0], [3, 4], [2, 4], [2, 3]],))
+    return cases
+
+
+def oracle_longest_dag_path(adj):
+    # the number of edges on the longest directed path, from the definition:
+    # every permutation of the nodes tried as a path order; the cases keep
+    # the graph acyclic, so simple paths suffice; ([[1, 2], [2], []],) gives 2
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    best = 0
+    for perm in itertools.permutations(range(n)):
+        run = 0
+        for i in range(len(perm) - 1):
+            if perm[i + 1] in adj[perm[i]]:
+                run += 1
+            else:
+                break
+        best = max(best, run)
+    return best
+
+
+def dag_cases(rng: random.Random) -> list[tuple]:
+    # random DAGs: edges only from i to j for i < j
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 6)
+        adj: list[list[int]] = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u + 1, n):
+                if rng.random() < 0.35:
+                    adj[u].append(v)
+        cases.append((adj,))
+    # the BFS-levels decoy's case: 0 -> 1 -> 2 and 0 -> 2
+    cases.append(([[1, 2], [2], []],))
+    return cases
+
+
+def oracle_stable_matching(donors, recips):
+    # the donor-optimal stable matching: among the perfect matchings with no
+    # blocking pair (donor d prefers r over its match while r prefers d over
+    # hers), the lexicographically best by each donor's preference rank in
+    # turn; Gale-Shapley with the donors proposing computes exactly it
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(donors)
+    if n == 0:
+        return []
+    best = None
+    for perm in itertools.permutations(range(n)):
+        stable = True
+        for d in range(n):
+            for r in donors[d]:
+                if r == perm[d]:
+                    break
+                cur = perm.index(r)
+                if donors[d].index(r) < donors[d].index(perm[d]) and recips[r].index(d) < recips[
+                    r
+                ].index(cur):
+                    stable = False
+        if not stable:
+            continue
+        key = [donors[d].index(perm[d]) for d in range(n)]
+        if best is None or key < best[0]:
+            best = (key, list(perm))
+    return best[1] if best else None
+
+
+def stable_matching_exhaustive():
+    # every pair of preference profiles on n <= 2 (each row a permutation)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(3):
+        rows = [list(p) for k in range(n + 1) for p in itertools.permutations(range(n))]
+        for d_rows in itertools.product(rows, repeat=n):
+            for r_rows in itertools.product(rows, repeat=n):
+                yield ([list(r) for r in d_rows], [list(r) for r in r_rows])
+
+
+def stable_matching_cases(rng: random.Random) -> list[tuple]:
+    # square profiles: every row a permutation of 0..n-1
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(60):
+        n = rng.randint(0, 5)
+        donors = [rng.sample(range(n), n) for _ in range(n)]
+        recips = [rng.sample(range(n), n) for _ in range(n)]
+        cases.append((donors, recips))
+    # the first-fit decoy's case: the donors both want recipient 0, who
+    # prefers donor 1
+    cases.append(([[0, 1], [0, 1]], [[1, 0], [0, 1]]))
+    return cases
+
+
 BAND_PATH_ROWS = (16, 20)  # banded_solve cases this large reach the band path of band_elimination
 BAND_WORST_WIDTH = 2  # banded_solve worst model: bands on each side of the diagonal
 
@@ -5946,6 +6326,417 @@ def banded_solve_worst(n: int, rng: random.Random) -> list[tuple]:
     for i in range(m):
         a[i][i] = rng.uniform(2 * w + 1, 2 * w + 2)
     return [(a, [rng.uniform(-1, 1) for _ in range(m)])]
+
+
+def oracle_continued_fraction(x, y):
+    # Euclidean partial quotients of x / y (y != 0), floor division so
+    # negative values work too; the zero remainder ends it:
+    # 415/93 gives [4, 2, 6, 7], 21/13 gives [1, 1, 1, 1, 1, 2]
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        out.append(q)
+        x, y = y, r
+    return out
+
+
+def continued_fraction_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        x = rng.randint(-200, 200)
+        y = rng.randint(-200, 200) or 1  # 0 has no continued fraction
+        cases.append((x, y))
+    # consecutive Fibonacci numbers: the longest expansion for their size
+    a, b = 1, 1
+    for _ in range(12):
+        a, b = b, a + b
+        cases.append((b, a))
+    return cases
+
+
+def continued_fraction_worst(n: int, rng: random.Random) -> list[tuple]:
+    # consecutive Fibonacci numbers: every quotient but the last is 1, the
+    # slowest case of Euclid, so the expansion has ~n quotients
+    a, b = 1, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return [(b, a)]
+
+
+def _reachable(adj, src, dst, skip_edge=None):
+    # BFS from src to dst, ignoring one undirected edge (a (u, v) pair)
+    seen = {src}
+    stack = [src]
+    while stack:
+        u = stack.pop()
+        if u == dst:
+            return True
+        for v in adj[u]:
+            if skip_edge is not None and {u, v} == set(skip_edge):
+                continue
+            if v not in seen:
+                seen.add(v)
+                stack.append(v)
+    return False
+
+
+def _component_count(adj, skip_vertex=None):
+    # number of connected components, one vertex (and its edges) left out
+    n = len(adj)
+    seen = {skip_vertex} if skip_vertex is not None else set()
+    count = 0
+    for start in range(n):
+        if start in seen:
+            continue
+        count += 1
+        seen.add(start)
+        stack = [start]
+        while stack:
+            u = stack.pop()
+            for v in adj[u]:
+                if v not in seen:
+                    seen.add(v)
+                    stack.append(v)
+    return count
+
+
+def _path_graph(n):
+    # the undirected path 0 - 1 - ... - (n - 1), every edge listed in both rows
+    adj: list[list[int]] = [[] for _ in range(n)]
+    for i in range(n - 1):
+        adj[i].append(i + 1)
+        adj[i + 1].append(i)
+    return adj
+
+
+def max_flow_worst(n: int, rng: random.Random) -> list[tuple]:
+    # k disjoint two-step paths from s to t: the unit-augmenting DFS pays one
+    # path per scan, Dinic clears them all in one phase
+    k = max(1, n // 2)
+    adj: list[list[list[int]]] = [[] for _ in range(2 * k + 2)]
+    for i in range(k):
+        a, b = 2 + 2 * i, 3 + 2 * i
+        adj[0].append([a, 1])
+        adj[a].append([b, 1])
+        adj[b].append([1, 1])
+    return [(adj, 0, 1)]
+
+
+def _undirected_edges(adj):
+    # every edge once, as an ascending pair (the rows list each edge twice)
+    return sorted({(min(u, v), max(u, v)) for u in range(len(adj)) for v in adj[u]})
+
+
+def oracle_strongly_connected_components(adj):
+    # the component of u is {v : v reaches u and u reaches v}, labelled by
+    # its smallest node, from the definition: [[1], [0], []] gives [0, 0, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    reverse: list[list[int]] = [[] for _ in range(n)]
+    for u in range(n):
+        for v in adj[u]:
+            reverse[v].append(u)
+    out = []
+    for u in range(n):
+        forward = {u}
+        stack = [u]
+        while stack:
+            x = stack.pop()
+            for v in adj[x]:
+                if v not in forward:
+                    forward.add(v)
+                    stack.append(v)
+        backward = {u}
+        stack = [u]
+        while stack:
+            x = stack.pop()
+            for v in reverse[x]:
+                if v not in backward:
+                    backward.add(v)
+                    stack.append(v)
+        out.append(min(forward & backward))
+    return out
+
+
+def scc_exhaustive():
+    # every directed graph (self-loops included) on n <= 3 nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(4):
+        pairs = [(u, v) for u in range(n) for v in range(n)]
+        for bits in itertools.product((0, 1), repeat=len(pairs)):
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for (u, v), on in zip(pairs, bits, strict=True):
+                if on:
+                    adj[u].append(v)
+            yield (adj,)
+
+
+def scc_cases(rng: random.Random) -> list[tuple]:
+    # sparse and dense digraphs up to 8 nodes, cycles and chains among them
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 8)
+        adj: list[list[int]] = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(n):
+                if rng.random() < 0.25:
+                    adj[u].append(v)
+        cases.append((adj,))
+    cases.append(([[1], [2], [0]],))  # one 3-cycle
+    cases.append(([[1], [2], []],))  # a chain
+    return cases
+
+
+def eulerian_worst(n: int, rng: random.Random) -> list[tuple]:
+    # K_k with two pendant edges (k = min(5, 2 + n // 60)): four odd vertices,
+    # so no trail exists and the backtracking search must explore every
+    # partial trail, while the parity-and-connectivity check is one pass
+    k = min(5, 2 + n // 60)
+    adj = [[v for v in range(k) if v != u] for u in range(k)]
+    for at in (0, 1):
+        adj[at].append(len(adj))
+        adj.append([at])
+    return [(adj,)]
+
+
+def oracle_bridges(adj):
+    # an edge is a bridge when its endpoints are disconnected without it,
+    # from the definition; self-loops never are: [[1], [0, 2], [1]] gives
+    # [[1, 2]] (the 0-1 edge lies on a cycle? no: 0-1 and 1-2 are both bridges
+    # in a path, the triangle [[1, 2], [0, 2], [0, 1]] has none)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = []
+    for u, v in _undirected_edges(adj):
+        if u == v:
+            continue
+        if not _reachable(adj, u, v, skip_edge=(u, v)):
+            out.append([u, v])
+    return out
+
+
+def undirected_exhaustive():
+    # every undirected graph (self-loops included) on n <= 4 nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(5):
+        pairs = [(u, v) for u in range(n) for v in range(u, n)]
+        for bits in itertools.product((0, 1), repeat=len(pairs)):
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for (u, v), on in zip(pairs, bits, strict=True):
+                if on:
+                    adj[u].append(v)
+                    if u != v:
+                        adj[v].append(u)
+            yield (adj,)
+
+
+def undirected_cases(rng: random.Random) -> list[tuple]:
+    # sparse and dense undirected graphs up to 8 nodes
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 8)
+        adj: list[list[int]] = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u, n):
+                if rng.random() < (0.3 if u == v else 0.25):
+                    adj[u].append(v)
+                    if u != v:
+                        adj[v].append(u)
+        cases.append((adj,))
+    cases.append(([[1], [0, 2], [1, 3], [2]],))  # a path: every edge a bridge
+    cases.append(([[1, 2], [0, 2], [0, 1]],))  # a triangle: none
+    return cases
+
+
+def eulerian_cases(rng: random.Random) -> list[tuple]:
+    # sparse undirected graphs up to 6 nodes: the backtracking search stays
+    # inside identify's line budget on them (dense ones explode)
+    cases = []
+    for _ in range(80):
+        n = rng.randint(0, 6)
+        adj: list[list[int]] = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u, n):
+                if rng.random() < 0.2:
+                    adj[u].append(v)
+                    if u != v:
+                        adj[v].append(u)
+        cases.append((adj,))
+    cases.append(([[1, 2], [0, 2], [0, 1]],))  # a triangle: a circuit
+    return cases
+
+
+def oracle_articulation_points(adj):
+    # v is a cut vertex when removing it leaves more components than before
+    # (an isolated v lowers the count, so it is not one), from the definition:
+    # the centre of a star is, the nodes of a triangle are not
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    base = _component_count(adj)
+    return [v for v in range(len(adj)) if _component_count(adj, skip_vertex=v) > base]
+
+
+def oracle_eulerian_trail(adj):
+    # True when one trail uses every edge exactly once, from the definition:
+    # every start and every edge order tried; self-loops are edges too
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    edges = _undirected_edges(adj)
+
+    def search(at, left):
+        if not left:
+            return True
+        for i, (u, v) in enumerate(left):
+            if at in (u, v):
+                rest = left[:i] + left[i + 1 :]
+                if search(v if at == u else u, rest):
+                    return True
+        return False
+
+    starts = {x for edge in edges for x in edge} or {0}
+    return any(search(s, edges) for s in starts)
+
+
+def oracle_minimum_spanning_tree(n, edges):
+    # the lightest spanning tree, every set of n - 1 edges tried, from the
+    # definition; n <= 1 is 0 and a disconnected graph None
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if n <= 1:
+        return 0
+    best = None
+    for combo in itertools.combinations(range(len(edges)), n - 1):
+        seen = {0}
+        changed = True
+        while changed:
+            changed = False
+            for i in combo:
+                u, v, _w = edges[i]
+                if (u in seen) != (v in seen):
+                    seen.update((u, v))
+                    changed = True
+        if len(seen) == n:
+            total = sum(edges[i][2] for i in combo)
+            if best is None or total < best:
+                best = total
+    return best
+
+
+def mst_exhaustive():
+    # every graph on n <= 3 nodes with weights 0..2, every edge once
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(4):
+        pairs = [(u, v) for u in range(n) for v in range(u + 1, n)]
+        for bits in itertools.product((0, 1), repeat=len(pairs)):
+            live = [p for p, on in zip(pairs, bits, strict=True) if on]
+            for weights in itertools.product((0, 1, 2), repeat=len(live)):
+                yield (n, [[u, v, w] for (u, v), w in zip(live, weights, strict=True)])
+
+
+def mst_cases(rng: random.Random) -> list[tuple]:
+    # up to 7 nodes and 10 edges, negative weights included
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 7)
+        pairs = [(u, v) for u in range(n) for v in range(u + 1, n)]
+        rng.shuffle(pairs)
+        edges = [[u, v, rng.randint(-3, 5)] for u, v in pairs[: rng.randint(0, 10)]]
+        cases.append((n, edges))
+    cases.append((4, [[0, 1, 1], [1, 2, 1], [0, 2, 1], [2, 3, 2]]))  # a triangle plus a pendant
+    return cases
+
+
+def oracle_max_flow(adj, s, t):
+    # the value of a maximum flow is the capacity of a minimum cut, from the
+    # definition: every set S with s in S and t outside it tried
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    cap = [[0] * n for _ in range(n)]
+    for u in range(n):
+        for v, c in adj[u]:
+            cap[u][v] += c
+    best = None
+    for mask in range(1 << n):
+        if not (mask >> s & 1) or (mask >> t & 1):
+            continue
+        total = sum(
+            cap[u][v] for u in range(n) for v in range(n) if (mask >> u & 1) and not (mask >> v & 1)
+        )
+        if best is None or total < best:
+            best = total
+    return best
+
+
+def oracle_from_chunks(chunks):
+    # sum(chunks[i] * 10**i): chunks least significant first
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(c * 10**i for i, c in enumerate(chunks))
+
+
+def max_flow_exhaustive():
+    # every 3-node digraph with capacities 0/1, every ordered (s, t)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    n = 3
+    pairs = [(u, v) for u in range(n) for v in range(n)]
+    for bits in itertools.product((0, 1), repeat=len(pairs)):
+        adj: list[list[list[int]]] = [[] for _ in range(n)]
+        for (u, v), on in zip(pairs, bits, strict=True):
+            if on and u != v:
+                adj[u].append([v, 1])
+        for s in range(n):
+            for t in range(n):
+                if s != t:
+                    yield (adj, s, t)
+
+
+def max_flow_cases(rng: random.Random) -> list[tuple]:
+    # 2..6 nodes, capacities 0..3, parallel edges, s and t drawn apart
+    cases = []
+    for _ in range(100):
+        n = rng.randint(2, 6)
+        adj: list[list[list[int]]] = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(n):
+                if u != v and rng.random() < 0.3:
+                    adj[u].append([v, rng.randint(0, 3)])
+                    if rng.random() < 0.1:
+                        adj[u].append([v, rng.randint(0, 3)])  # parallel edge
+        s, t = rng.sample(range(n), 2)
+        cases.append((adj, s, t))
+    return cases
+
+
+def from_chunks_exhaustive():
+    # digits 0, 1, 9, a chunk above the base (12) and True (1 == True)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return ((c,) for c in lists((0, 1, 9, 12, True), 0, 4))
+
+
+def from_chunks_cases(rng: random.Random) -> list[tuple]:
+    # mostly digits, some chunks above the base and negative ones: the value is
+    # the polynomial for any integer chunks
+    cases = []
+    for _ in range(300):
+        chunks = [
+            rng.randrange(10) if rng.random() < 0.7 else rng.choice((12, 99, -1, -(10**6)))
+            for _ in range(rng.randint(0, 30))
+        ]
+        cases.append((chunks,))
+    return cases
+
+
+def from_chunks_worst(n, rng):
+    # all nines: the accumulator is as large as it can get, the fold's per-step
+    # big-int work at its peak; a random list is the same shape
+    return [([9] * n,), ([rng.randrange(10) for _ in range(n)],)]
 
 
 def oracle_largest_idempotent(n):
@@ -10119,6 +10910,276 @@ SPECS: dict[str, Spec] = {
         # a list of rows: integer lists cannot reach it, --prove reports unsupported
         ProofDomain(nested=True),
         guarded=True,
+    ),
+    "chinese_remainder": Spec(
+        "chinese_remainder",
+        2,
+        "smallest x >= 0 with x = r_i (mod m_i) for every i (m_i >= 1); None if there is none",
+        oracle_chinese_remainder,
+        # single moduli, then every pair below 7 with residues 0..5, then triples
+        # over 2..4: the products stay small enough for identify's line budget
+        lambda: itertools.chain(
+            (([r], [m]) for m in range(1, 6) for r in range(6)),
+            (
+                (list(rs), list(ms))
+                for ms in itertools.product(range(1, 7), repeat=2)
+                for rs in itertools.product(range(6), repeat=2)
+            ),
+            (
+                (list(rs), list(ms))
+                for ms in itertools.product((2, 3, 4), repeat=3)
+                for rs in itertools.product((0, 1, 2), repeat=3)
+            ),
+            (([], []),),
+        ),
+        chinese_remainder_cases,
+        # coprime moduli near n, and an unsolvable pair: the scan walks ~n^2 steps
+        lambda n, rng: [([1, 2], [n, n + 1]), ([0, 1], [n, 2 * n])],
+        ProofDomain(with_list=True),
+        guarded=True,  # the merge assumes exact ints, anything else takes the scan
+    ),
+    "sqrt_cf_period": Spec(
+        "sqrt_cf_period",
+        1,
+        "the period of the continued fraction of sqrt(n), 0 for a perfect square (n >= 0)",
+        oracle_sqrt_cf_period,
+        # every n below 151 (the float64 decoy's first miss is 139) plus the
+        # long periods the worst model rides: the block decoys need 819
+        lambda: itertools.chain(
+            ((n,) for n in range(0, 151)),
+            ((n,) for n in (139, 819, 991, 1726, 2311)),
+        ),
+        sqrt_cf_cases,
+        lambda n, rng: [(sqrt_cf_worst(n),)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the recurrence assumes an exact int n, else the floats
+    ),
+    "pell_min_x": Spec(
+        "pell_min_x",
+        1,
+        "smallest x > 1 with x^2 - D y^2 = 1 for an integer y >= 1 (D >= 2, a non-square)",
+        oracle_pell_min_x,
+        # non-squares only, every one below 61: the y-scan over the whole set
+        # stays inside identify's line budget (the largest y is 9100 at D = 53)
+        lambda: ((d,) for d in range(2, 61) if math.isqrt(d) ** 2 != d),
+        pell_cases,
+        # D = (n + 1)^2 + 1 has the fundamental solution (x, y) = (2(n+1)^2 + 1,
+        # 2(n+1)): the scan pays 2(n+1) steps, one per unit of size
+        lambda n, rng: [((n + 1) ** 2 + 1,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the convergents assume an exact int D, else the scan
+    ),
+    "tetration_mod": Spec(
+        "tetration_mod",
+        3,
+        "a tetrated k times (a tower of k a's, 0 of them is 1), mod m (m >= 1)",
+        oracle_tetration_mod,
+        # every reachable (a, k): a below 6 to height 3, 2 to height 5
+        lambda: itertools.chain(
+            ((a, k, m) for a in range(6) for k in range(4) for m in range(1, 9)),
+            ((2, k, m) for k in (4, 5) for m in range(1, 13)),
+            ((3, 3, m) for m in range(1, 9)),
+            ((4, 3, m) for m in range(1, 9)),
+            ((5, 3, m) for m in range(1, 9)),
+        ),
+        tetration_cases,
+        # the exact tower of 2 at height min(5, 1 + n // 250): the height, and
+        # so the work inside the C pow, jumps at the timing sizes (2 tetrated 5
+        # times is 19729 digits), so the clock is the only honest measure
+        lambda n, rng: [(2, min(5, 1 + n // 250), 10**6 + 3)],
+        ProofDomain(nested=True),
+        timed=True,
+        guarded=True,  # the phi tower assumes exact ints, anything else the tower
+    ),
+    "digit_sum_constrained_count": Spec(
+        "digit_sum_constrained_count",
+        2,
+        "how many numbers with `digits` digits (no leading zero) have every 3 consecutive digits summing "
+        "<= bound (Euler 164's shape); 0 when digits < 1",
+        oracle_digit_sum_constrained_count,
+        # digits 1..3 over every window bound (and beyond 27: all numbers pass),
+        # the enumeration stays inside identify's line budget
+        lambda: ((d, s) for d in range(1, 4) for s in range(-1, 28)),
+        digit_sum_cases,
+        # digits = min(5, 1 + n // 50): the enumeration pays 9 * 10^(d-1)
+        # numbers, the DP pays 90 states per position
+        lambda n, rng: [(min(5, 1 + n // 50), 9)],
+        ProofDomain(nested=True),
+        guarded=True,  # the DP assumes exact ints, anything else the scan
+    ),
+    "closest_pair_points": Spec(
+        "closest_pair_points",
+        1,
+        "the smallest squared distance between two 2D points [x, y]; inf without a pair",
+        oracle_closest_pair_points,
+        # every list up to length 3 over a 2x2 grid and length 4 over 3 points
+        # (duplicates included), plus the strip decoy's spread-out five
+        lambda: itertools.chain(
+            (
+                ([list(p) for p in ps],)
+                for k in range(4)
+                for ps in itertools.product(((0, 0), (0, 1), (1, 0), (1, 1)), repeat=k)
+            ),
+            (
+                ([list(p) for p in ps],)
+                for ps in itertools.product(((0, 0), (0, 1), (1, 0)), repeat=4)
+            ),
+            (([[0, 0], [0, 3], [0, 4], [1, 1], [2, 3]],),),
+        ),
+        closest_pair_points_cases,
+        # two vertical lines a unit apart: the closest pair sits across the
+        # midline, the strip holds every point
+        lambda n, rng: [([[0, i] for i in range(n // 2)] + [[1, i] for i in range(n // 2)],)],
+        ProofDomain(nested=True),
+        guarded=True,  # the divide and conquer assumes exact int coordinates
+    ),
+    "is_bipartite": Spec(
+        "is_bipartite",
+        1,
+        "True if the undirected graph (every edge listed in both rows, self-loops allowed) has a 2-colouring",
+        oracle_is_bipartite,
+        bipartite_exhaustive,
+        bipartite_cases,
+        # the complete graph on min(12, 2 + n // 12) nodes: the colouring
+        # enumeration pays 2^n masks, the BFS one pass
+        lambda n, rng: [([[v for v in range(k) if v != k] for k in range(min(12, 2 + n // 12))],)],
+        ProofDomain(nested=True),
+    ),
+    "longest_dag_path": Spec(
+        "longest_dag_path",
+        1,
+        "the number of edges on the longest directed path of a DAG (adj[u] lists u's successors)",
+        oracle_longest_dag_path,
+        # every DAG on n <= 3 nodes: each edge set over the pairs i < j
+        lambda: (
+            (
+                [
+                    [v for v in range(u + 1, k) if mask >> (v * (v - 1) // 2 + u) & 1]
+                    for u in range(k)
+                ],
+            )
+            for k in range(4)
+            for mask in range(1 << (k * (k - 1) // 2))
+        ),
+        dag_cases,
+        # a chain: every start walks to the end, and each step rescans the path
+        lambda n, rng: [([[i + 1] for i in range(n - 1)] + [[]],)],
+        ProofDomain(nested=True),
+    ),
+    "stable_matching": Spec(
+        "stable_matching",
+        2,
+        "the donor-optimal stable matching: the recipient of each donor, among the perfect matchings with "
+        "no blocking pair (Gale-Shapley with the donors proposing)",
+        oracle_stable_matching,
+        stable_matching_exhaustive,
+        stable_matching_cases,
+        # n = min(5, 1 + n // 60) square profiles (rows reversed: the donors
+        # all want the top recipient): the permutation scan pays n! matchings,
+        # the proposals at most n^2
+        lambda n, rng: [
+            (
+                [list(range(min(5, 1 + n // 60) - 1, -1, -1))] * min(5, 1 + n // 60),
+                [list(range(min(5, 1 + n // 60)))] * min(5, 1 + n // 60),
+            )
+        ],
+        ProofDomain(nested=True),
+    ),
+    "continued_fraction": Spec(
+        "continued_fraction",
+        2,
+        "Euclidean partial quotients of x / y (y != 0), floor division",
+        oracle_continued_fraction,
+        lambda: ((x, y) for x in range(-4, 5) for y in range(-4, 5) if y != 0),
+        continued_fraction_cases,
+        # consecutive Fibonacci numbers: n quotients of 1, the slowest Euclid case
+        continued_fraction_worst,
+        # two integer arguments: integer lists cannot reach them, --prove reports unsupported
+        ProofDomain(nested=True),
+    ),
+    "strongly_connected_components": Spec(
+        "strongly_connected_components",
+        1,
+        "strongly connected components of a digraph (adj[u] lists u's successors), "
+        "each node labelled by the smallest node of its component",
+        oracle_strongly_connected_components,
+        scc_exhaustive,
+        scc_cases,
+        # one directed cycle: every node reaches every other, so the reference
+        # scans n times while Tarjan walks the graph once
+        lambda n, rng: [([[(i + 1) % n] for i in range(n)],)],
+        ProofDomain(nested=True),
+    ),
+    "bridges": Spec(
+        "bridges",
+        1,
+        "edges whose removal disconnects their endpoints, ascending as [u, v] pairs "
+        "(an undirected graph, each edge listed in both rows)",
+        oracle_bridges,
+        undirected_exhaustive,
+        undirected_cases,
+        # a path: every edge is a bridge, and the reference re-checks connectivity
+        # for each of them
+        lambda n, rng: [(_path_graph(n),)],
+        ProofDomain(nested=True),
+    ),
+    "articulation_points": Spec(
+        "articulation_points",
+        1,
+        "vertices whose removal leaves more connected components, ascending "
+        "(an undirected graph, each edge listed in both rows)",
+        oracle_articulation_points,
+        undirected_exhaustive,
+        undirected_cases,
+        # a path: every inner vertex is a cut vertex, and the reference recounts
+        # components for each of them
+        lambda n, rng: [(_path_graph(n),)],
+        ProofDomain(nested=True),
+    ),
+    "eulerian_trail": Spec(
+        "eulerian_trail",
+        1,
+        "True if one trail uses every edge exactly once "
+        "(an undirected graph, each edge listed in both rows, self-loops allowed)",
+        oracle_eulerian_trail,
+        undirected_exhaustive,
+        eulerian_cases,
+        eulerian_worst,
+        ProofDomain(nested=True),
+    ),
+    "minimum_spanning_tree": Spec(
+        "minimum_spanning_tree",
+        2,
+        "total weight of the lightest spanning tree of n nodes, None when disconnected "
+        "(n <= 1 is 0; edges are [u, v, weight])",
+        oracle_minimum_spanning_tree,
+        mst_exhaustive,
+        mst_cases,
+        # a path: every Prim step rescans every edge for the one crossing edge
+        lambda n, rng: [(max(2, n), [[i, i + 1, (i * 7) % 5 + 1] for i in range(max(2, n) - 1)])],
+        ProofDomain(nested=True),
+    ),
+    "max_flow": Spec(
+        "max_flow",
+        3,
+        "maximum flow value from s to t, adj[u] = [[v, capacity], ...]",
+        oracle_max_flow,
+        max_flow_exhaustive,
+        max_flow_cases,
+        max_flow_worst,
+        ProofDomain(nested=True),
+    ),
+    "from_chunks": Spec(
+        "from_chunks",
+        1,
+        "integer from little-endian base-10 chunks: sum chunks[i] * 10**i",
+        oracle_from_chunks,
+        from_chunks_exhaustive,
+        from_chunks_cases,
+        from_chunks_worst,
+        # the work hides in big-int arithmetic inside C: the clock sees the
+        # growing accumulator that line counts cannot
+        timed=True,
     ),
     "largest_idempotent": Spec(
         "largest_idempotent",

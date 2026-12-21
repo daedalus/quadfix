@@ -509,6 +509,32 @@ HAND = [
     ("farey_count_between", (8,), 3),  # Euler 73: 3/8, 2/5, 3/7
     ("largest_idempotent", (6,), 4),  # Euler 407: idempotents 0, 1, 3, 4
     ("banded_solve", ([[2, 1], [1, 2]], [3, 3]), [1.0, 1.0]),
+    ("chinese_remainder", ([1, 2], [3, 5]), 7),  # x = 7 mod 15
+    ("sqrt_cf_period", (23,), 4),  # Euler 64: sqrt(23) = [4; overline{1,3,1,8}]
+    ("pell_min_x", (7,), 8),  # Euler 66: 8^2 - 7*3^2 = 1
+    ("tetration_mod", (2, 3, 3), 1),  # 2^2^2 = 16, 16 mod 3
+    ("digit_sum_constrained_count", (3, 2), 4),  # 100, 101, 110, 200
+    ("closest_pair_points", ([[0, 0], [3, 4]],), 25),  # 3-4-5 triangle squared
+    ("is_bipartite", ([[1, 3], [0, 2], [1, 3], [0, 2]],), True),  # a 4-cycle
+    ("longest_dag_path", ([[1, 2], [2], []],), 2),  # 0->1->2 beside 0->2
+    (
+        "stable_matching",
+        ([[0, 1], [0, 1]], [[1, 0], [0, 1]]),
+        [1, 0],
+    ),  # recipient 0 prefers donor 1
+    ("continued_fraction", (415, 93), [4, 2, 6, 7]),
+    ("continued_fraction", (-1, 2), [-1, 2]),  # floor division, not truncation
+    ("strongly_connected_components", ([[1], [0], []],), [0, 0, 2]),
+    ("bridges", ([[1], [0, 2], [1]],), [[0, 1], [1, 2]]),  # a path: both edges
+    ("articulation_points", ([[1, 2, 3], [0], [0], [0]],), [0]),  # a star's centre
+    ("eulerian_trail", ([[1, 2], [0, 2], [0, 1]],), True),  # a triangle circuit
+    ("eulerian_trail", ([[1, 2, 3], [0], [0], [0]],), False),  # four odd vertices
+    ("minimum_spanning_tree", (3, [[0, 1, 1], [1, 2, 1], [0, 2, 5]]), 2),
+    ("minimum_spanning_tree", (4, [[0, 1, 1], [2, 3, 1]]), None),  # disconnected
+    ("max_flow", ([[[1, 1], [2, 1]], [[2, 1]], []], 0, 2), 2),
+    ("max_flow", ([[[1, 5]], []], 0, 1), 5),
+    ("from_chunks", ([1, 2, 3],), 321),  # 1 + 20 + 300
+    ("from_chunks", ([0, 0, 1],), 100),  # leading zeros cost nothing
 ]
 
 

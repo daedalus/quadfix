@@ -704,6 +704,23 @@ the file (or the `.cache` directory) to start over.
 | `largest_idempotent` | the largest a < n with a² ≡ a (mod n) (Euler 407's M(n)) | a = n − d is idempotent iff n ∣ d(d + 1), so d ≥ ⌊√n⌋: scan d from ⌊√n⌋ for ⌊√n⌋/3 steps, then by CRT the largest sum of the e_q ≡ 1 (mod q), 0 (mod n/q) over n's prime powers q; exact ints of 2048 or more, below the scan's fixed cost wins (library); O(√n) instead of O(n) |
 | `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 | `banded_solve` | `x` of `A x = d` as dense float Gaussian elimination without pivoting computes it | elimination inside the band (`p` bands below, `q` above the diagonal: no pivoting keeps the fill inside them) in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); from 16 rows, plain int/float cells within ±2^53, while the band work stays under a ninth of the dense; a wide band, a zero pivot or a non-finite step keeps the dense form (library); O(d·p·q) after an O(d²) scan instead of O(d³) |
+| `chinese_remainder` | smallest x ≥ 0 with x = r_i (mod m_i) for every i (m_i ≥ 1); None if there is none (Euler 271's family) | generalized CRT: the running x (mod m) merges each r_i (mod m_i) through the extended gcd, stopping at the first inconsistent pair; exact ints, moduli ≥ 1 (library); O(k log m) instead of O(∏ m) |
+| `sqrt_cf_period` | the period of the continued fraction of √n (0 for a perfect square; Euler 64) | the exact (m, d, a) integer recurrence: the periodic part ends at a = 2a₀, one small-int step per term; exact ints (library; a high-precision decimal expansion with a block search is the slow reference); O(period) instead of O(period²) float work |
+| `pell_min_x` | smallest x > 1 with x² − D·y² = 1 for an integer y ≥ 1 (D ≥ 2 a non-square; Euler 66) | the convergents of √D by the same (m, d, a) recurrence as `sqrt_cf_period`: the first h/k with h² − Dk² = 1; exact ints (library; the y-scan is the slow reference); O(period) against O(y_fund) |
+| `tetration_mod` | a↑↑k mod m (a tower of k a's, 0 of them 1; Euler 188's hyperexponent) | the φ tower: every exponent below the generalized-Euler bound is one exact pow, above it a^x ≡ a^(x mod φ(m) + φ(m)) (mod m) for x ≥ log₂m, so the recursion climbs the φ chain, ≤ log₂m levels; exact ints (library; the exact big-int tower is the slow reference, timed); never touches a big tower |
+| `digit_sum_constrained_count` | how many `digits`-digit numbers (no leading zero) have every 3 consecutive digits summing ≤ `bound` (Euler 164's shape) | a digit DP over the last two digits: ≤ 90 states, one pass of 10 next digits per position; exact ints (library; the full enumeration is the slow reference); O(digits·900) instead of O(digits·10^digits) |
+| `closest_pair_points` | the smallest squared distance between two 2D points [x, y]; inf without a pair (distinct from the 1D `closest_pair`) | a one-function divide and conquer: each level re-sorts its slice by x, recurses on the halves, then scans the y-sorted strip with the dy < d early break (≤ 7 points share a d·2d strip box); exact int coordinates (library; the TAP brute force is the slow reference); O(n log²n) instead of O(n²) |
+| `is_bipartite` | True if the undirected graph (every edge listed in both rows, self-loops allowed) has a 2-colouring | one BFS pass per component: each vertex takes the opposite colour of its discoverer, a conflict means an odd cycle (library; the all-2^n-colourings scan is the slow reference); O(n + e) instead of O(2^n·e) |
+| `longest_dag_path` | the number of edges on the longest directed path of a DAG (adj[u] lists u's successors) | Kahn's topological walk carrying the longest path to each node, dist[v] = max(dist[v], dist[u] + 1) as v's last incoming edge settles (library; the all-paths stack walk is the slow reference); O(n + e) instead of O(paths·path length) |
+| `stable_matching` | the donor-optimal stable matching: the recipient of each donor, among the perfect matchings with no blocking pair (Gale–Shapley with the donors proposing) | the proposals walk with the recipients' ranks in per-row dicts (the_algorithms' `.index()` scans are the hidden cost the rewrite removes), at most n² proposals (library; the permutation scan with a stability check is the slow reference) |
+| `continued_fraction` | Euclidean partial quotients of `x / y` (`y != 0`), floor division | one walk appending in order (library); the prepend form moves the whole tail per quotient, O(k²) element moves instead of O(k) |
+| `strongly_connected_components` | strongly connected components of a digraph, each node labelled by the smallest node of its component | Kosaraju, a finish-order pass then a reverse pass, O(n + e) instead of one reachability BFS per node and direction |
+| `bridges` | edges whose removal disconnects their endpoints, ascending (undirected, each edge in both rows) | Tarjan's low-link in one DFS, O(n + e) instead of re-checking connectivity per edge |
+| `articulation_points` | vertices whose removal leaves more connected components, ascending | the same low-link pass with the root rule, O(n + e) instead of recounting components per vertex |
+| `eulerian_trail` | True if one trail uses every edge exactly once | degree parity plus one connectivity pass, O(n + e) instead of a backtracking search |
+| `minimum_spanning_tree` | total weight of the lightest spanning tree of `n` nodes, `None` when disconnected | Kruskal: one sort and union-find, O(e log e) instead of rescanning every edge per Prim step |
+| `from_chunks` | integer from little-endian base-10 chunks (`sum chunks[i] · 10^i`) | split in half, convert each half, recombine with one `10**mid` multiplication (library); subquadratic big-int work instead of the Horner fold's quadratic accumulator, timed |
+| `max_flow` | maximum flow value from `s` to `t` | Dinic's level graph with blocking-flow paths, O(V²E) instead of one unit per augmenting path |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -956,6 +973,23 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `next_poly_terms`: Lagrange with float division (`[0, 2^53 + 1]` gives 2^54, not 2^54 + 2); drops the top difference (`[0, 1]` gives `[0, 1]`, not `[0, 2]`).
 - `cube_roots_of_unity_count`: forgets the 9 case (9 gives 1, not 3); counts 3 like a prime ≡ 1 (mod 3) (3 gives 3, not 1).
 - `farey_count_between`: counts the endpoints 1/3 and 1/2 (2 gives 1, not 0); counts unreduced pairs (10 gives 5: 4/10 beside 2/5).
+- `chinese_remainder`: runs the merge without the consistency check ([0, 1] mod [2, 4] gives 0, not None); tests `x % m == r` with the residue unreduced ([1] mod [1] gives None, not 0).
+- `sqrt_cf_period`: iterates the complete quotient in plain floats, so a long period's 2a₀ term is missed (139 gives 393, not 18); compares only the first half of the blocks, so a short block tiles the early terms (819 gives 1, not 10).
+- `pell_min_x`: takes the convergent at index period − 1 without checking it solves +1 (an odd period returns the −1 solution: 2 gives 1, not 3); takes the convergent one term past the period (3 gives 5, not 2).
+- `tetration_mod`: reduces the exponent mod m (2, 2, 2 gives 1, not 0; Euler 188's own (2, 3, 3) gives 2, not 1); forgets the +φ(m) in the generalized-Euler exponent (4, 3, 2 gives 1, not 0).
+- `digit_sum_constrained_count`: allows 0 as a first digit (1 with any bound gives 10, not 9); never checks the final position's window (3 with bound 0 gives 900, not 0).
+- `closest_pair_points`: drops the strip step, so a closest pair across the split line is missed ([[0, 0], [0, 1], [0, 1], [1, 0]] gives 1, not 0); compares only consecutive entries of the y-sorted strip, so the pair [0, 3]–[0, 4] behind [2, 3] is missed ([[0, 0], [0, 3], [0, 4], [1, 1], [2, 3]] gives 2, not 1).
+- `is_bipartite`: first-fit colouring in vertex order, rejected past two colours (the crown K3,3 minus a matching needs a third); colours only the component of vertex 0, so a triangle in another component goes unnoticed.
+- `longest_dag_path`: takes the BFS depth from every source, not the longest path (0→1→2 beside 0→2 gives 1, not 2); counts vertices instead of edges ([[1], []] gives 2, not 1).
+- `stable_matching`: first fit without displacement, so the recipient's own preference never counts; flips the comparison, so the recipient keeps the donor she likes less (both give [0, 1], not [1, 0] on donors [[0, 1], [0, 1]] with recipients [[1, 0], [0, 1]]).
+- `continued_fraction`: the final quotient dropped (`3/1` gives `[]`, not `[3]`); truncation toward zero instead of floor (`(-1, 2)` gives `[0, -2]`, not `[-1, 2]`).
+- `strongly_connected_components`: forward reachability only (`[[1], [0], [0]]` gives `[0, 0, 0]`, not `[0, 0, 2]`); every node its own component (`[[1], [0]]` gives `[0, 1]`).
+- `bridges`: no back-edge update, so every tree edge looks like a bridge (a triangle gives two edges, not none); an edge is a bridge only between two degree-1 ends (a path gives none).
+- `articulation_points`: degree above one (a triangle's nodes all have degree 2 but none is a cut); no back-edge update (a cycle's every node looks like a cut).
+- `eulerian_trail`: parity only, no connectivity (a triangle plus a lone edge has two odd vertices but no trail); connectivity only, parity ignored (a star with 3 leaves has four odd vertices).
+- `minimum_spanning_tree`: the `n - 1` lightest edges without a cycle check (a triangle of weight 1 plus a pendant of weight 2 gives 3, not 4); no disconnection check (a graph of two separate edges gives 1, not `None`).
+- `max_flow`: capacity forgotten, one use per edge (one edge of capacity 5 gives 1); parallel edges overwritten (edges 1 and 2 from the same pair give 2, not 3).
+- `from_chunks`: the most-significant-first fold reads `[0, 1]` as 1, not 10; the high half's length as exponent shifts odd lengths one place too far (`[0, 0, 1]` gives 1000, not 100).
 - `largest_idempotent`: ignores the trivial idempotent 1 (2 gives 0, not 1); drops the CRT inverse, e_q = n/q (6 gives 5, not 4).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
@@ -1114,7 +1148,7 @@ and reports a violation for every decoy; `lake build` checks every proof.
 ## Tests
 
 ```bash
-python3 -m pytest -q --timeout=15 tests     # needs pytest-timeout for the flag
+python3 -m pytest -q --timeout=60 tests     # needs pytest-timeout for the flag
                                             # test_prove.py is skipped without z3
 ```
 

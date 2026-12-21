@@ -1408,6 +1408,18 @@ def test_multiplicative_order_proof_reports_unsupported_not_vacuous():
         ("subarray_xor_k", "sxk_pairs", "sxk_prefix", "sxk_noseed_decoy"),
         ("longest_valid_parentheses", "lvp_starts", "lvp_stack", "lvp_onepass_decoy"),
         ("celebrity", "celeb_scan", "celeb_eliminate", "celeb_noverify_decoy"),
+        ("continued_fraction", "cf_prepend", "cf_append", "cf_drop_last_decoy"),
+        ("strongly_connected_components", "scc_reach", "scc_kosaraju", "scc_forward_decoy"),
+        ("bridges", "bridges_rescan", "bridges_tarjan", "bridges_noback_decoy"),
+        (
+            "articulation_points",
+            "articulation_rescan",
+            "articulation_tarjan",
+            "articulation_degree_decoy",
+        ),
+        ("eulerian_trail", "euler_search", "euler_parity_connected", "euler_parity_decoy"),
+        ("minimum_spanning_tree", "mst_prim_rescan", "mst_kruskal", "mst_lightest_decoy"),
+        ("max_flow", "flow_dfs_unit", "flow_dinic", "flow_paths_decoy"),
         ("four_sum_count", "foursum_quads", "foursum_pairs", "foursum_distinct_decoy"),
     ],
 )
@@ -1747,3 +1759,87 @@ def test_banded_proof_reports_unsupported_not_vacuous():
         assert (
             acl.prove_equivalent(lib("band_dense"), lib(other), domain, 4).status == "unsupported"
         )
+
+
+def test_chinese_remainder_proof_reports_unsupported_not_vacuous():
+    # the scan's range(total) needs concrete moduli: the replacement and the
+    # decoys report unsupported, never proved
+    domain = acl.SPECS["chinese_remainder"].proof_domain
+    assert domain.with_list
+    for other in ("crt_merge", "crt_unchecked_decoy", "crt_modcheck_decoy"):
+        assert acl.prove_equivalent(lib("crt_scan"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_sqrt_cf_period_proof_reports_unsupported_not_vacuous():
+    # the state-return while loop is unbounded: the replacement and the decoys
+    # report unsupported, never proved
+    domain = acl.SPECS["sqrt_cf_period"].proof_domain
+    assert domain.with_int
+    for other in ("scf_recur", "scf_float64_decoy", "scf_halfwindow_decoy"):
+        assert acl.prove_equivalent(lib("scf_float"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_pell_min_x_proof_reports_unsupported_not_vacuous():
+    # both while loops are unbounded: the replacement and the decoys report
+    # unsupported, never proved
+    domain = acl.SPECS["pell_min_x"].proof_domain
+    assert domain.with_int
+    for other in ("pell_convergents", "pell_even_decoy", "pell_extra_decoy"):
+        assert acl.prove_equivalent(lib("pell_scan"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_tetration_mod_proof_reports_unsupported_not_vacuous():
+    # three integer arguments: no domain fills the arity, an honest unsupported
+    domain = acl.SPECS["tetration_mod"].proof_domain
+    assert domain.nested
+    for other in ("tm_phi", "tm_exponent_decoy", "tm_modphi_decoy"):
+        assert acl.prove_equivalent(lib("tm_exact"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_digit_sum_constrained_count_proof_reports_unsupported_not_vacuous():
+    # two integer arguments and a 10^digits scan: no domain fills the arity,
+    # an honest unsupported
+    domain = acl.SPECS["digit_sum_constrained_count"].proof_domain
+    assert domain.nested
+    for other in ("dsc_dp", "dsc_leadingzero_decoy", "dsc_lastwindow_decoy"):
+        assert acl.prove_equivalent(lib("dsc_scan"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_closest_pair_points_proof_reports_unsupported_not_vacuous():
+    # a list of point lists: integer lists cannot reach it, an honest unsupported
+    domain = acl.SPECS["closest_pair_points"].proof_domain
+    assert domain.nested
+    for other in ("cpp_dc", "cpp_halves_decoy", "cpp_adjacent_decoy"):
+        assert acl.prove_equivalent(lib("cpp_brute"), lib(other), domain, 4).status == "unsupported"
+
+
+def test_graph_specs_proof_reports_unsupported_not_vacuous():
+    # adjacency lists and preference profiles: integer lists cannot reach them
+    for spec, slow, others in (
+        (
+            "is_bipartite",
+            "bip_colourings",
+            ("bip_bfs", "bip_greedy_decoy", "bip_firstcomponent_decoy"),
+        ),
+        ("longest_dag_path", "ldp_paths", ("ldp_topo", "ldp_bfs_decoy", "ldp_nodes_decoy")),
+        ("stable_matching", "gs_perms", ("gs_rankdict", "gs_firstfit_decoy", "gs_flipped_decoy")),
+    ):
+        domain = acl.SPECS[spec].proof_domain
+        assert domain.nested
+        for other in others:
+            assert acl.prove_equivalent(lib(slow), lib(other), domain, 4).status == "unsupported", (
+                spec,
+                other,
+            )
+
+
+def test_from_chunks_proof_is_not_vacuous():
+    # the list domain fills the one argument: the fold is proved equal to the
+    # divide-and-conquer over every integer list up to the bound, and both
+    # decoys are refuted
+    domain = acl.SPECS["from_chunks"].proof_domain
+    fold = lib("chunks_fold")
+    p = acl.prove_equivalent(fold, lib("chunks_divide"), domain, 4)
+    assert p.status == "proved" and p.proved_up_to == 4
+    for decoy in ("chunks_msb_decoy", "chunks_shift_decoy"):
+        assert acl.prove_equivalent(fold, lib(decoy), domain, 4).status == "counterexample"

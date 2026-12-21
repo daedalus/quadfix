@@ -52,7 +52,21 @@ def test_rewritten_source_adds_imports():
     assert "from collections import deque" in new_src
 
 
+# two of the sample's functions: a one- and a two-argument spec. The whole
+# sample probes every spec per function and is the slow variant below
+WRITE_REWRITE_FUNCTIONS = ["has_repeat", "two_sum"]
+
+
 def test_write_rewrite(tmp_path):
+    _check_write_rewrite(tmp_path, WRITE_REWRITE_FUNCTIONS)
+
+
+@pytest.mark.slow
+def test_write_rewrite_whole_sample(tmp_path):
+    _check_write_rewrite(tmp_path, None)
+
+
+def _check_write_rewrite(tmp_path, functions):
     # the sample has identifiable quadratic functions to rewrite
     sample = ROOT / "samples" / "sample.py"
     src = sample.read_text()
@@ -62,7 +76,7 @@ def test_write_rewrite(tmp_path):
         str(sample),
         src,
         argparse.Namespace(
-            function=None,
+            function=functions,
             run=True,
             rewrite=str(out),
             input_gen=None,
@@ -76,6 +90,8 @@ def test_write_rewrite(tmp_path):
     assert report["rewrites"]  # something was rewritten, not just a key
     for r in report["rewrites"]:
         assert {"origin", "verified", "applied"} <= set(r)
+    if functions is not None:
+        assert {r["function"] for r in report["rewrites"]} <= set(functions)
 
 
 @pytest.mark.parametrize("spec", ["nearest", "window", "histogram"])
@@ -138,3 +154,64 @@ def test_regression_nearest_nan_partial_order():
         )
     for case in NON_INT_NEAREST_CASES:
         assert acl.run_safe(rep, (case,)) == acl.run_safe(_nearest_reference, (case,)), case
+
+
+# -- idempotence: --rewrite on its own output is a fixed point -------------
+# treeval: a plain library rewrite; sentinel: a CEGIS rewrite under an int
+# guard, whose guarded body must not be wrapped again
+IDEMPOTENT_SAMPLES = ["treeval.py", "sentinel.py"]
+
+
+def _rewrite_opts(out: Path) -> argparse.Namespace:
+    """--run --rewrite OUT at the sizes test_write_rewrite uses."""
+    return argparse.Namespace(
+        function=None,
+        run=True,
+        rewrite=str(out),
+        input_gen=None,
+        sizes=[50, 100, 200],
+        time_sizes=[500, 1000, 2000, 4000],
+        budget=3_000_000,
+        prove=None,
+        prove_timeout=60.0,
+    )
+
+
+def _rewrite(path: Path, out: Path) -> dict:
+    """One --rewrite pass over `path`, written to `out`."""
+    return acl.analyze_program(str(path), path.read_text(), _rewrite_opts(out))
+
+
+@pytest.mark.parametrize("name", IDEMPOTENT_SAMPLES)
+def test_rewrite_is_idempotent(tmp_path, name):
+    first, second = tmp_path / "first.py", tmp_path / "second.py"
+
+    # control first (rule 19): the original is not a fixed point
+    report = _rewrite(ROOT / "samples" / name, first)
+    assert any(r["applied"] for r in report["rewrites"])
+    assert first.read_text() != (ROOT / "samples" / name).read_text()
+
+    # a second pass applies nothing and writes nothing
+    report = _rewrite(first, second)
+    assert not any(r["applied"] for r in report["rewrites"])
+    assert not second.exists()
+
+
+@pytest.mark.parametrize("name", IDEMPOTENT_SAMPLES)
+def test_rewrite_fixed_point_still_identified(tmp_path, name):
+    # adversarial: "nothing rewritten" must not come from the rewritten code
+    # going unrecognized; each rewritten function is identified again as the
+    # same spec and skipped as no faster
+    first = tmp_path / "first.py"
+    applied = {
+        r["function"]: r["spec"]
+        for r in _rewrite(ROOT / "samples" / name, first)["rewrites"]
+        if r["applied"]
+    }
+    assert applied
+
+    report = _rewrite(first, tmp_path / "second.py")
+    dynamic = {f["name"]: f.get("dynamic") or {} for f in report["functions"]}
+    for function, spec in applied.items():
+        assert dynamic[function]["identified_as"] == spec, function
+        assert "rewrite_skipped" in dynamic[function], function
