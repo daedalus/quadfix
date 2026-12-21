@@ -396,6 +396,59 @@ def scalar_floors(spec) -> dict[int, int]:
     return floors
 
 
+def _flat_lists(spec) -> dict[int, list[list]]:
+    """Argument position -> every flat int list the spec's cases hold there."""
+    ex, rd = spec.cases()
+    out: dict[int, list[list]] = {}
+    for args, _expected in ex + rd:
+        for i, x in enumerate(args):
+            if type(x) is list and _int_items(x):
+                out.setdefault(i, []).append(x)
+    return out
+
+
+def sorted_args(spec) -> set[int]:
+    """Argument positions whose flat int lists are non-decreasing in every case:
+    merge_two_sorted_lists -> {0, 1}. A user's insertion merge or linear search is
+    defined on unsorted lists too, where the replacement was never compared."""
+    return {
+        i
+        for i, lists in _flat_lists(spec).items()
+        if any(len(xs) > 1 for xs in lists) and all(xs == sorted(xs) for xs in lists)
+    }
+
+
+def item_floors(spec) -> dict[int, int]:
+    """Argument position -> the smallest item its flat int lists hold in any case,
+    when that is >= 0: trapping_rain_water -> {0: 0}. Like scalar_floors, but many
+    rewrites agree below it (duplicate): analysis.below_floor_differs decides."""
+    lows = {
+        i: min((x for xs in lists for x in xs), default=-1)
+        for i, lists in _flat_lists(spec).items()
+    }
+    return {i: low for i, low in lows.items() if low >= 0}
+
+
+def below_floor_cases(spec, i: int, floor: int) -> list[tuple]:
+    """The widen base with items of argument i moved below `floor`: the first, the
+    middle, the last, or all of them ([0, 2] -> [-1, 2], [0, -1], [-1, -3])."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    is_sorted = i in sorted_args(spec)
+    out = []
+    for args in _widen_base(spec):
+        xs = args[i] if i < len(args) else None
+        if type(xs) is not list or not xs or not _int_items(xs):
+            continue
+        variants = [[2 * floor - 1 - x for x in xs]]
+        for j in sorted({0, len(xs) // 2, len(xs) - 1}):
+            variants.append([*xs[:j], floor - 1, *xs[j + 1 :]])
+        for low in variants:
+            # one fact at a time: a sorted argument stays sorted
+            out.append((*args[:i], sorted(low) if is_sorted else low, *args[i + 1 :]))
+    return out
+
+
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
     """(kind, args) for the spec's widen base (exhaustive, then random), per kind."""
     # quadfix false positive: a spec input generator or oracle helper: it builds the
