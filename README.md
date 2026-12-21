@@ -138,7 +138,7 @@ with syntax errors, because tree-sitter recovers and the report says where.
    on every input, whatever the function is called. The probes are ordered by
    the function's static patterns and the measured rewrite-mechanism table
    (`mechanisms.py`), then by how much the function's syntax tree resembles
-   each library implementation (`similarity.py`): plausible specifications are
+   each library implementation beyond what they all share (`similarity.py`): plausible specifications are
    probed first. Only the cost
    changes. A function can match two specifications when one contains the other
    (a suffix array of a permutation is its inverse permutation): the wider one is
