@@ -6328,6 +6328,41 @@ def banded_solve_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(a, [rng.uniform(-1, 1) for _ in range(m)])]
 
 
+def oracle_continued_fraction(x, y):
+    # Euclidean partial quotients of x / y (y != 0), floor division so
+    # negative values work too; the zero remainder ends it:
+    # 415/93 gives [4, 2, 6, 7], 21/13 gives [1, 1, 1, 1, 1, 2]
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        out.append(q)
+        x, y = y, r
+    return out
+
+
+def continued_fraction_cases(rng: random.Random) -> list[tuple]:
+    cases = []
+    for _ in range(300):
+        x = rng.randint(-200, 200)
+        y = rng.randint(-200, 200) or 1  # 0 has no continued fraction
+        cases.append((x, y))
+    # consecutive Fibonacci numbers: the longest expansion for their size
+    a, b = 1, 1
+    for _ in range(12):
+        a, b = b, a + b
+        cases.append((b, a))
+    return cases
+
+
+def continued_fraction_worst(n: int, rng: random.Random) -> list[tuple]:
+    # consecutive Fibonacci numbers: every quotient but the last is 1, the
+    # slowest case of Euclid, so the expansion has ~n quotients
+    a, b = 1, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return [(b, a)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -10650,6 +10685,18 @@ SPECS: dict[str, Spec] = {
                 [list(range(min(5, 1 + n // 60)))] * min(5, 1 + n // 60),
             )
         ],
+        ProofDomain(nested=True),
+    ),
+    "continued_fraction": Spec(
+        "continued_fraction",
+        2,
+        "Euclidean partial quotients of x / y (y != 0), floor division",
+        oracle_continued_fraction,
+        lambda: ((x, y) for x in range(-4, 5) for y in range(-4, 5) if y != 0),
+        continued_fraction_cases,
+        # consecutive Fibonacci numbers: n quotients of 1, the slowest Euclid case
+        continued_fraction_worst,
+        # two integer arguments: integer lists cannot reach them, --prove reports unsupported
         ProofDomain(nested=True),
     ),
 }

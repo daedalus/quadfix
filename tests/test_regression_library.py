@@ -521,6 +521,8 @@ HAND = [
         ([[0, 1], [0, 1]], [[1, 0], [0, 1]]),
         [1, 0],
     ),  # recipient 0 prefers donor 1
+    ("continued_fraction", (415, 93), [4, 2, 6, 7]),
+    ("continued_fraction", (-1, 2), [-1, 2]),  # floor division, not truncation
 ]
 
 

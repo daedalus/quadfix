@@ -1408,6 +1408,7 @@ def test_multiplicative_order_proof_reports_unsupported_not_vacuous():
         ("subarray_xor_k", "sxk_pairs", "sxk_prefix", "sxk_noseed_decoy"),
         ("longest_valid_parentheses", "lvp_starts", "lvp_stack", "lvp_onepass_decoy"),
         ("celebrity", "celeb_scan", "celeb_eliminate", "celeb_noverify_decoy"),
+        ("continued_fraction", "cf_prepend", "cf_append", "cf_drop_last_decoy"),
         ("four_sum_count", "foursum_quads", "foursum_pairs", "foursum_distinct_decoy"),
     ],
 )

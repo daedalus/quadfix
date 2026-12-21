@@ -711,7 +711,8 @@ the file (or the `.cache` directory) to start over.
 | `closest_pair_points` | the smallest squared distance between two 2D points [x, y]; inf without a pair (distinct from the 1D `closest_pair`) | a one-function divide and conquer: each level re-sorts its slice by x, recurses on the halves, then scans the y-sorted strip with the dy < d early break (≤ 7 points share a d·2d strip box); exact int coordinates (library; the TAP brute force is the slow reference); O(n log²n) instead of O(n²) |
 | `is_bipartite` | True if the undirected graph (every edge listed in both rows, self-loops allowed) has a 2-colouring | one BFS pass per component: each vertex takes the opposite colour of its discoverer, a conflict means an odd cycle (library; the all-2^n-colourings scan is the slow reference); O(n + e) instead of O(2^n·e) |
 | `longest_dag_path` | the number of edges on the longest directed path of a DAG (adj[u] lists u's successors) | Kahn's topological walk carrying the longest path to each node, dist[v] = max(dist[v], dist[u] + 1) as v's last incoming edge settles (library; the all-paths stack walk is the slow reference); O(n + e) instead of O(paths·path length) |
-| `stable_matching` | the donor-optimal stable matching: the recipient of each donor, among the perfect matchings with no blocking pair (Gale–Shapley with the donors proposing) | the proposals walk with the recipients' ranks in per-row dicts (the_algorithms' `.index()` scans are the hidden cost the rewrite removes), at most n² proposals (library; the permutation scan with a stability check is the slow reference) |
+| `stable_matching` | the donor-optimal stable matching: the recipient of each donor, among the perfect matchings with no blocking pair (Gale–Shapley with the donors proposing) |
+| `continued_fraction` | Euclidean partial quotients of `x / y` (`y != 0`), floor division | one walk appending in order (library); the prepend form moves the whole tail per quotient, O(k²) element moves instead of O(k) | the proposals walk with the recipients' ranks in per-row dicts (the_algorithms' `.index()` scans are the hidden cost the rewrite removes), at most n² proposals (library; the permutation scan with a stability check is the slow reference) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -973,6 +974,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `is_bipartite`: first-fit colouring in vertex order, rejected past two colours (the crown K3,3 minus a matching needs a third); colours only the component of vertex 0, so a triangle in another component goes unnoticed.
 - `longest_dag_path`: takes the BFS depth from every source, not the longest path (0→1→2 beside 0→2 gives 1, not 2); counts vertices instead of edges ([[1], []] gives 2, not 1).
 - `stable_matching`: first fit without displacement, so the recipient's own preference never counts; flips the comparison, so the recipient keeps the donor she likes less (both give [0, 1], not [1, 0] on donors [[0, 1], [0, 1]] with recipients [[1, 0], [0, 1]]).
+- `continued_fraction`: the final quotient dropped (`3/1` gives `[]`, not `[3]`); truncation toward zero instead of floor (`(-1, 2)` gives `[0, -2]`, not `[-1, 2]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

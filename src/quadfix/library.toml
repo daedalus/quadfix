@@ -22885,3 +22885,68 @@ def gs_flipped_decoy(donors, recips):
             free.append(d)
     return out
 '''
+
+# ---- continued_fraction -----------------------------------------------
+# Recursive, prepending each quotient: every insert(0) shifts the whole
+# tail, O(k^2) moves for k quotients.
+[[impl]]
+name = "cf_prepend"
+spec = "continued_fraction"
+decoy = false
+src = '''
+def cf_prepend(x, y):
+    q, r = divmod(x, y)
+    if r == 0:
+        return [q]
+    quotients = cf_prepend(y, r)
+    quotients.insert(0, q)
+    return quotients
+'''
+
+# One Euclidean walk, appending in order: O(k).
+[[impl]]
+name = "cf_append"
+spec = "continued_fraction"
+decoy = false
+src = '''
+def cf_append(x, y):
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        out.append(q)
+        x, y = y, r
+    return out
+'''
+
+# The final quotient dropped: 3/1 gives [] instead of [3].
+[[impl]]
+name = "cf_drop_last_decoy"
+spec = "continued_fraction"
+decoy = true
+src = '''
+def cf_drop_last_decoy(x, y):
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        if r:
+            out.append(q)
+        x, y = y, r
+    return out
+'''
+
+# Truncation toward zero instead of floor: -1/2 gives [0, -2] instead of [-1, 2].
+[[impl]]
+name = "cf_trunc_decoy"
+spec = "continued_fraction"
+decoy = true
+src = '''
+def cf_trunc_decoy(x, y):
+    out = []
+    while y:
+        q, r = divmod(x, y)
+        if r and (x < 0) != (y < 0):
+            q += 1  # trunc: the quotient moves toward zero
+        out.append(q)
+        x, y = y, x - q * y
+    return out
+'''

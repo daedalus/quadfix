@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 276 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 277 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 318 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 319 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -309,6 +309,7 @@ two ways:
 | `IsBipartite` | `bip_bfs` / first-fit colouring in vertex order (`IsBipartite_decoy.cfg`) and only vertex 1's component (`IsBipartite_firstcomponent_decoy.cfg`) | output = the 2^n-colouring oracle, termination; every undirected graph on ≤ 3 nodes plus the crown and the second-component triangle |
 | `LongestDagPath` | `ldp_topo` / the BFS first-discovery depth (`LongestDagPath_decoy.cfg`) and vertices counted instead of edges (`LongestDagPath_nodes_decoy.cfg`) | output = the permutation-scan oracle, termination; every DAG on ≤ 3 nodes |
 | `StableMatching` | `gs_rankdict` / no displacement (`StableMatching_decoy.cfg`) and the comparison flipped (`StableMatching_flipped_decoy.cfg`) | the output is the donor-lexicographically best stable permutation, termination; every profile pair on n ≤ 2 |
+| `ContinuedFraction` | `cf_append` / the final quotient dropped (`ContinuedFraction_decoy.cfg`) | the quotients written so far followed by the rest of the expansion are exactly the expansion of the input, output = oracle, termination; x0 in 0..5, y0 in 1..5 (TLA's `\div` is the positive one; negatives are checked in Python) |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
