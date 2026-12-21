@@ -711,8 +711,14 @@ the file (or the `.cache` directory) to start over.
 | `closest_pair_points` | the smallest squared distance between two 2D points [x, y]; inf without a pair (distinct from the 1D `closest_pair`) | a one-function divide and conquer: each level re-sorts its slice by x, recurses on the halves, then scans the y-sorted strip with the dy < d early break (≤ 7 points share a d·2d strip box); exact int coordinates (library; the TAP brute force is the slow reference); O(n log²n) instead of O(n²) |
 | `is_bipartite` | True if the undirected graph (every edge listed in both rows, self-loops allowed) has a 2-colouring | one BFS pass per component: each vertex takes the opposite colour of its discoverer, a conflict means an odd cycle (library; the all-2^n-colourings scan is the slow reference); O(n + e) instead of O(2^n·e) |
 | `longest_dag_path` | the number of edges on the longest directed path of a DAG (adj[u] lists u's successors) | Kahn's topological walk carrying the longest path to each node, dist[v] = max(dist[v], dist[u] + 1) as v's last incoming edge settles (library; the all-paths stack walk is the slow reference); O(n + e) instead of O(paths·path length) |
-| `stable_matching` | the donor-optimal stable matching: the recipient of each donor, among the perfect matchings with no blocking pair (Gale–Shapley with the donors proposing) |
-| `continued_fraction` | Euclidean partial quotients of `x / y` (`y != 0`), floor division | one walk appending in order (library); the prepend form moves the whole tail per quotient, O(k²) element moves instead of O(k) | the proposals walk with the recipients' ranks in per-row dicts (the_algorithms' `.index()` scans are the hidden cost the rewrite removes), at most n² proposals (library; the permutation scan with a stability check is the slow reference) |
+| `stable_matching` | the donor-optimal stable matching: the recipient of each donor, among the perfect matchings with no blocking pair (Gale–Shapley with the donors proposing) | the proposals walk with the recipients' ranks in per-row dicts (the_algorithms' `.index()` scans are the hidden cost the rewrite removes), at most n² proposals (library; the permutation scan with a stability check is the slow reference) |
+| `continued_fraction` | Euclidean partial quotients of `x / y` (`y != 0`), floor division | one walk appending in order (library); the prepend form moves the whole tail per quotient, O(k²) element moves instead of O(k) |
+| `strongly_connected_components` | strongly connected components of a digraph, each node labelled by the smallest node of its component | Kosaraju, a finish-order pass then a reverse pass, O(n + e) instead of one reachability BFS per node and direction |
+| `bridges` | edges whose removal disconnects their endpoints, ascending (undirected, each edge in both rows) | Tarjan's low-link in one DFS, O(n + e) instead of re-checking connectivity per edge |
+| `articulation_points` | vertices whose removal leaves more connected components, ascending | the same low-link pass with the root rule, O(n + e) instead of recounting components per vertex |
+| `eulerian_trail` | True if one trail uses every edge exactly once | degree parity plus one connectivity pass, O(n + e) instead of a backtracking search |
+| `minimum_spanning_tree` | total weight of the lightest spanning tree of `n` nodes, `None` when disconnected | Kruskal: one sort and union-find, O(e log e) instead of rescanning every edge per Prim step |
+| `max_flow` | maximum flow value from `s` to `t` | Dinic's level graph with blocking-flow paths, O(V²E) instead of one unit per augmenting path |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -975,6 +981,12 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `longest_dag_path`: takes the BFS depth from every source, not the longest path (0→1→2 beside 0→2 gives 1, not 2); counts vertices instead of edges ([[1], []] gives 2, not 1).
 - `stable_matching`: first fit without displacement, so the recipient's own preference never counts; flips the comparison, so the recipient keeps the donor she likes less (both give [0, 1], not [1, 0] on donors [[0, 1], [0, 1]] with recipients [[1, 0], [0, 1]]).
 - `continued_fraction`: the final quotient dropped (`3/1` gives `[]`, not `[3]`); truncation toward zero instead of floor (`(-1, 2)` gives `[0, -2]`, not `[-1, 2]`).
+- `strongly_connected_components`: forward reachability only (`[[1], [0], [0]]` gives `[0, 0, 0]`, not `[0, 0, 2]`); every node its own component (`[[1], [0]]` gives `[0, 1]`).
+- `bridges`: no back-edge update, so every tree edge looks like a bridge (a triangle gives two edges, not none); an edge is a bridge only between two degree-1 ends (a path gives none).
+- `articulation_points`: degree above one (a triangle's nodes all have degree 2 but none is a cut); no back-edge update (a cycle's every node looks like a cut).
+- `eulerian_trail`: parity only, no connectivity (a triangle plus a lone edge has two odd vertices but no trail); connectivity only, parity ignored (a star with 3 leaves has four odd vertices).
+- `minimum_spanning_tree`: the `n - 1` lightest edges without a cycle check (a triangle of weight 1 plus a pendant of weight 2 gives 3, not 4); no disconnection check (a graph of two separate edges gives 1, not `None`).
+- `max_flow`: capacity forgotten, one use per edge (one edge of capacity 5 gives 1); parallel edges overwritten (edges 1 and 2 from the same pair give 2, not 3).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

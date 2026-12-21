@@ -6363,6 +6363,349 @@ def continued_fraction_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(b, a)]
 
 
+def _reachable(adj, src, dst, skip_edge=None):
+    # BFS from src to dst, ignoring one undirected edge (a (u, v) pair)
+    seen = {src}
+    stack = [src]
+    while stack:
+        u = stack.pop()
+        if u == dst:
+            return True
+        for v in adj[u]:
+            if skip_edge is not None and {u, v} == set(skip_edge):
+                continue
+            if v not in seen:
+                seen.add(v)
+                stack.append(v)
+    return False
+
+
+def _component_count(adj, skip_vertex=None):
+    # number of connected components, one vertex (and its edges) left out
+    n = len(adj)
+    seen = {skip_vertex} if skip_vertex is not None else set()
+    count = 0
+    for start in range(n):
+        if start in seen:
+            continue
+        count += 1
+        seen.add(start)
+        stack = [start]
+        while stack:
+            u = stack.pop()
+            for v in adj[u]:
+                if v not in seen:
+                    seen.add(v)
+                    stack.append(v)
+    return count
+
+
+def _path_graph(n):
+    # the undirected path 0 - 1 - ... - (n - 1), every edge listed in both rows
+    adj = [[] for _ in range(n)]
+    for i in range(n - 1):
+        adj[i].append(i + 1)
+        adj[i + 1].append(i)
+    return adj
+
+
+def max_flow_worst(n: int, rng: random.Random) -> list[tuple]:
+    # k disjoint two-step paths from s to t: the unit-augmenting DFS pays one
+    # path per scan, Dinic clears them all in one phase
+    k = max(1, n // 2)
+    adj = [[] for _ in range(2 * k + 2)]
+    for i in range(k):
+        a, b = 2 + 2 * i, 3 + 2 * i
+        adj[0].append([a, 1])
+        adj[a].append([b, 1])
+        adj[b].append([1, 1])
+    return [(adj, 0, 1)]
+
+
+def _undirected_edges(adj):
+    # every edge once, as an ascending pair (the rows list each edge twice)
+    return sorted({(min(u, v), max(u, v)) for u in range(len(adj)) for v in adj[u]})
+
+
+def oracle_strongly_connected_components(adj):
+    # the component of u is {v : v reaches u and u reaches v}, labelled by
+    # its smallest node, from the definition: [[1], [0], []] gives [0, 0, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    reverse = [[] for _ in range(n)]
+    for u in range(n):
+        for v in adj[u]:
+            reverse[v].append(u)
+    out = []
+    for u in range(n):
+        forward = {u}
+        stack = [u]
+        while stack:
+            x = stack.pop()
+            for v in adj[x]:
+                if v not in forward:
+                    forward.add(v)
+                    stack.append(v)
+        backward = {u}
+        stack = [u]
+        while stack:
+            x = stack.pop()
+            for v in reverse[x]:
+                if v not in backward:
+                    backward.add(v)
+                    stack.append(v)
+        out.append(min(forward & backward))
+    return out
+
+
+def scc_exhaustive():
+    # every directed graph (self-loops included) on n <= 3 nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(4):
+        pairs = [(u, v) for u in range(n) for v in range(n)]
+        for bits in itertools.product((0, 1), repeat=len(pairs)):
+            adj = [[] for _ in range(n)]
+            for (u, v), on in zip(pairs, bits, strict=True):
+                if on:
+                    adj[u].append(v)
+            yield (adj,)
+
+
+def scc_cases(rng: random.Random) -> list[tuple]:
+    # sparse and dense digraphs up to 8 nodes, cycles and chains among them
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 8)
+        adj = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(n):
+                if rng.random() < 0.25:
+                    adj[u].append(v)
+        cases.append((adj,))
+    cases.append(([[1], [2], [0]],))  # one 3-cycle
+    cases.append(([[1], [2], []],))  # a chain
+    return cases
+
+
+def eulerian_worst(n: int, rng: random.Random) -> list[tuple]:
+    # K_k with two pendant edges (k = min(5, 2 + n // 60)): four odd vertices,
+    # so no trail exists and the backtracking search must explore every
+    # partial trail, while the parity-and-connectivity check is one pass
+    k = min(5, 2 + n // 60)
+    adj = [[v for v in range(k) if v != u] for u in range(k)]
+    for at in (0, 1):
+        adj[at].append(len(adj))
+        adj.append([at])
+    return [(adj,)]
+
+
+def oracle_bridges(adj):
+    # an edge is a bridge when its endpoints are disconnected without it,
+    # from the definition; self-loops never are: [[1], [0, 2], [1]] gives
+    # [[1, 2]] (the 0-1 edge lies on a cycle? no: 0-1 and 1-2 are both bridges
+    # in a path, the triangle [[1, 2], [0, 2], [0, 1]] has none)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = []
+    for u, v in _undirected_edges(adj):
+        if u == v:
+            continue
+        if not _reachable(adj, u, v, skip_edge=(u, v)):
+            out.append([u, v])
+    return out
+
+
+def undirected_exhaustive():
+    # every undirected graph (self-loops included) on n <= 4 nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(5):
+        pairs = [(u, v) for u in range(n) for v in range(u, n)]
+        for bits in itertools.product((0, 1), repeat=len(pairs)):
+            adj = [[] for _ in range(n)]
+            for (u, v), on in zip(pairs, bits, strict=True):
+                if on:
+                    adj[u].append(v)
+                    if u != v:
+                        adj[v].append(u)
+            yield (adj,)
+
+
+def undirected_cases(rng: random.Random) -> list[tuple]:
+    # sparse and dense undirected graphs up to 8 nodes
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 8)
+        adj = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u, n):
+                if rng.random() < (0.3 if u == v else 0.25):
+                    adj[u].append(v)
+                    if u != v:
+                        adj[v].append(u)
+        cases.append((adj,))
+    cases.append(([[1], [0, 2], [1, 3], [2]],))  # a path: every edge a bridge
+    cases.append(([[1, 2], [0, 2], [0, 1]],))  # a triangle: none
+    return cases
+
+
+def eulerian_cases(rng: random.Random) -> list[tuple]:
+    # sparse undirected graphs up to 6 nodes: the backtracking search stays
+    # inside identify's line budget on them (dense ones explode)
+    cases = []
+    for _ in range(80):
+        n = rng.randint(0, 6)
+        adj = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(u, n):
+                if rng.random() < 0.2:
+                    adj[u].append(v)
+                    if u != v:
+                        adj[v].append(u)
+        cases.append((adj,))
+    cases.append(([[1, 2], [0, 2], [0, 1]],))  # a triangle: a circuit
+    return cases
+
+
+def oracle_articulation_points(adj):
+    # v is a cut vertex when removing it leaves more components than before
+    # (an isolated v lowers the count, so it is not one), from the definition:
+    # the centre of a star is, the nodes of a triangle are not
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    base = _component_count(adj)
+    return [v for v in range(len(adj)) if _component_count(adj, skip_vertex=v) > base]
+
+
+def oracle_eulerian_trail(adj):
+    # True when one trail uses every edge exactly once, from the definition:
+    # every start and every edge order tried; self-loops are edges too
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    edges = _undirected_edges(adj)
+
+    def search(at, left):
+        if not left:
+            return True
+        for i, (u, v) in enumerate(left):
+            if at in (u, v):
+                rest = left[:i] + left[i + 1 :]
+                if search(v if at == u else u, rest):
+                    return True
+        return False
+
+    starts = {x for edge in edges for x in edge} or {0}
+    return any(search(s, edges) for s in starts)
+
+
+def oracle_minimum_spanning_tree(n, edges):
+    # the lightest spanning tree, every set of n - 1 edges tried, from the
+    # definition; n <= 1 is 0 and a disconnected graph None
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if n <= 1:
+        return 0
+    best = None
+    for combo in itertools.combinations(range(len(edges)), n - 1):
+        seen = {0}
+        changed = True
+        while changed:
+            changed = False
+            for i in combo:
+                u, v, _w = edges[i]
+                if (u in seen) != (v in seen):
+                    seen.update((u, v))
+                    changed = True
+        if len(seen) == n:
+            total = sum(edges[i][2] for i in combo)
+            if best is None or total < best:
+                best = total
+    return best
+
+
+def mst_exhaustive():
+    # every graph on n <= 3 nodes with weights 0..2, every edge once
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(4):
+        pairs = [(u, v) for u in range(n) for v in range(u + 1, n)]
+        for bits in itertools.product((0, 1), repeat=len(pairs)):
+            live = [p for p, on in zip(pairs, bits, strict=True) if on]
+            for weights in itertools.product((0, 1, 2), repeat=len(live)):
+                yield (n, [[u, v, w] for (u, v), w in zip(live, weights, strict=True)])
+
+
+def mst_cases(rng: random.Random) -> list[tuple]:
+    # up to 7 nodes and 10 edges, negative weights included
+    cases = []
+    for _ in range(120):
+        n = rng.randint(0, 7)
+        pairs = [(u, v) for u in range(n) for v in range(u + 1, n)]
+        rng.shuffle(pairs)
+        edges = [[u, v, rng.randint(-3, 5)] for u, v in pairs[: rng.randint(0, 10)]]
+        cases.append((n, edges))
+    cases.append((4, [[0, 1, 1], [1, 2, 1], [0, 2, 1], [2, 3, 2]]))  # a triangle plus a pendant
+    return cases
+
+
+def oracle_max_flow(adj, s, t):
+    # the value of a maximum flow is the capacity of a minimum cut, from the
+    # definition: every set S with s in S and t outside it tried
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    cap = [[0] * n for _ in range(n)]
+    for u in range(n):
+        for v, c in adj[u]:
+            cap[u][v] += c
+    best = None
+    for mask in range(1 << n):
+        if not (mask >> s & 1) or (mask >> t & 1):
+            continue
+        total = sum(
+            cap[u][v] for u in range(n) for v in range(n) if (mask >> u & 1) and not (mask >> v & 1)
+        )
+        if best is None or total < best:
+            best = total
+    return best
+
+
+def max_flow_exhaustive():
+    # every 3-node digraph with capacities 0/1, every ordered (s, t)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    n = 3
+    pairs = [(u, v) for u in range(n) for v in range(n)]
+    for bits in itertools.product((0, 1), repeat=len(pairs)):
+        adj = [[] for _ in range(n)]
+        for (u, v), on in zip(pairs, bits, strict=True):
+            if on and u != v:
+                adj[u].append([v, 1])
+        for s in range(n):
+            for t in range(n):
+                if s != t:
+                    yield (adj, s, t)
+
+
+def max_flow_cases(rng: random.Random) -> list[tuple]:
+    # 2..6 nodes, capacities 0..3, parallel edges, s and t drawn apart
+    cases = []
+    for _ in range(100):
+        n = rng.randint(2, 6)
+        adj = [[] for _ in range(n)]
+        for u in range(n):
+            for v in range(n):
+                if u != v and rng.random() < 0.3:
+                    adj[u].append([v, rng.randint(0, 3)])
+                    if rng.random() < 0.1:
+                        adj[u].append([v, rng.randint(0, 3)])  # parallel edge
+        s, t = rng.sample(range(n), 2)
+        cases.append((adj, s, t))
+    return cases
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -10697,6 +11040,78 @@ SPECS: dict[str, Spec] = {
         # consecutive Fibonacci numbers: n quotients of 1, the slowest Euclid case
         continued_fraction_worst,
         # two integer arguments: integer lists cannot reach them, --prove reports unsupported
+        ProofDomain(nested=True),
+    ),
+    "strongly_connected_components": Spec(
+        "strongly_connected_components",
+        1,
+        "strongly connected components of a digraph (adj[u] lists u's successors), "
+        "each node labelled by the smallest node of its component",
+        oracle_strongly_connected_components,
+        scc_exhaustive,
+        scc_cases,
+        # one directed cycle: every node reaches every other, so the reference
+        # scans n times while Tarjan walks the graph once
+        lambda n, rng: [([[(i + 1) % n] for i in range(n)],)],
+        ProofDomain(nested=True),
+    ),
+    "bridges": Spec(
+        "bridges",
+        1,
+        "edges whose removal disconnects their endpoints, ascending as [u, v] pairs "
+        "(an undirected graph, each edge listed in both rows)",
+        oracle_bridges,
+        undirected_exhaustive,
+        undirected_cases,
+        # a path: every edge is a bridge, and the reference re-checks connectivity
+        # for each of them
+        lambda n, rng: [(_path_graph(n),)],
+        ProofDomain(nested=True),
+    ),
+    "articulation_points": Spec(
+        "articulation_points",
+        1,
+        "vertices whose removal leaves more connected components, ascending "
+        "(an undirected graph, each edge listed in both rows)",
+        oracle_articulation_points,
+        undirected_exhaustive,
+        undirected_cases,
+        # a path: every inner vertex is a cut vertex, and the reference recounts
+        # components for each of them
+        lambda n, rng: [(_path_graph(n),)],
+        ProofDomain(nested=True),
+    ),
+    "eulerian_trail": Spec(
+        "eulerian_trail",
+        1,
+        "True if one trail uses every edge exactly once "
+        "(an undirected graph, each edge listed in both rows, self-loops allowed)",
+        oracle_eulerian_trail,
+        undirected_exhaustive,
+        eulerian_cases,
+        eulerian_worst,
+        ProofDomain(nested=True),
+    ),
+    "minimum_spanning_tree": Spec(
+        "minimum_spanning_tree",
+        2,
+        "total weight of the lightest spanning tree of n nodes, None when disconnected "
+        "(n <= 1 is 0; edges are [u, v, weight])",
+        oracle_minimum_spanning_tree,
+        mst_exhaustive,
+        mst_cases,
+        # a path: every Prim step rescans every edge for the one crossing edge
+        lambda n, rng: [(max(2, n), [[i, i + 1, (i * 7) % 5 + 1] for i in range(max(2, n) - 1)])],
+        ProofDomain(nested=True),
+    ),
+    "max_flow": Spec(
+        "max_flow",
+        3,
+        "maximum flow value from s to t, adj[u] = [[v, capacity], ...]",
+        oracle_max_flow,
+        max_flow_exhaustive,
+        max_flow_cases,
+        max_flow_worst,
         ProofDomain(nested=True),
     ),
 }

@@ -523,6 +523,15 @@ HAND = [
     ),  # recipient 0 prefers donor 1
     ("continued_fraction", (415, 93), [4, 2, 6, 7]),
     ("continued_fraction", (-1, 2), [-1, 2]),  # floor division, not truncation
+    ("strongly_connected_components", ([[1], [0], []],), [0, 0, 2]),
+    ("bridges", ([[1], [0, 2], [1]],), [[0, 1], [1, 2]]),  # a path: both edges
+    ("articulation_points", ([[1, 2, 3], [0], [0], [0]],), [0]),  # a star's centre
+    ("eulerian_trail", ([[1, 2], [0, 2], [0, 1]],), True),  # a triangle circuit
+    ("eulerian_trail", ([[1, 2, 3], [0], [0], [0]],), False),  # four odd vertices
+    ("minimum_spanning_tree", (3, [[0, 1, 1], [1, 2, 1], [0, 2, 5]]), 2),
+    ("minimum_spanning_tree", (4, [[0, 1, 1], [2, 3, 1]]), None),  # disconnected
+    ("max_flow", ([[[1, 1], [2, 1]], [[2, 1]], []], 0, 2), 2),
+    ("max_flow", ([[[1, 5]], []], 0, 1), 5),
 ]
 
 

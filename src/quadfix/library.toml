@@ -22950,3 +22950,733 @@ def cf_trunc_decoy(x, y):
         x, y = y, x - q * y
     return out
 '''
+
+# ---- strongly_connected_components -------------------------------------
+# Mutual reachability by one BFS per node and direction: O(n * (n + e)).
+[[impl]]
+name = "scc_reach"
+spec = "strongly_connected_components"
+decoy = false
+src = '''
+def scc_reach(adj):
+    n = len(adj)
+    reverse = [[] for _ in range(n)]
+    for u in range(n):
+        for v in adj[u]:
+            reverse[v].append(u)
+    labels = []
+    for u in range(n):
+        both = set()
+        for graph in (adj, reverse):
+            seen = {u}
+            queue = [u]
+            for x in queue:
+                for v in graph[x]:
+                    if v not in seen:
+                        seen.add(v)
+                        queue.append(v)
+            both = seen if not both else both & seen
+        labels.append(min(both))
+    return labels
+'''
+
+# Kosaraju: finish order on the graph, then components on the reverse in
+# that order's reverse, each relabelled to its smallest node: O(n + e).
+[[impl]]
+name = "scc_kosaraju"
+spec = "strongly_connected_components"
+decoy = false
+src = '''
+def scc_kosaraju(adj):
+    n = len(adj)
+    reverse = [[] for _ in range(n)]
+    for u in range(n):
+        for v in adj[u]:
+            reverse[v].append(u)
+    order = []
+    seen = [False] * n
+    for start in range(n):
+        if seen[start]:
+            continue
+        seen[start] = True
+        stack = [(start, 0)]
+        while stack:
+            u, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, i + 1)
+                v = adj[u][i]
+                if not seen[v]:
+                    seen[v] = True
+                    stack.append((v, 0))
+            else:
+                order.append(u)
+                stack.pop()
+    label = [-1] * n
+    for start in reversed(order):
+        if label[start] != -1:
+            continue
+        label[start] = start
+        comp = [start]
+        stack = [start]
+        while stack:
+            u = stack.pop()
+            for v in reverse[u]:
+                if label[v] == -1:
+                    label[v] = start
+                    comp.append(v)
+                    stack.append(v)
+        low = min(comp)
+        for u in comp:
+            label[u] = low
+    return label
+'''
+
+# Forward reachability only: [[1, 2], [0], [0]] gives [0, 0, 0], but node 2 is
+# a component of its own.
+[[impl]]
+name = "scc_forward_decoy"
+spec = "strongly_connected_components"
+decoy = true
+src = '''
+def scc_forward_decoy(adj):
+    out = []
+    for u in range(len(adj)):
+        seen = {u}
+        stack = [u]
+        while stack:
+            x = stack.pop()
+            for v in adj[x]:
+                if v not in seen:
+                    seen.add(v)
+                    stack.append(v)
+        out.append(min(seen))
+    return out
+'''
+
+# Every node its own component: [[1], [0]] gives [0, 1], not [0, 0].
+[[impl]]
+name = "scc_self_decoy"
+spec = "strongly_connected_components"
+decoy = true
+src = '''
+def scc_self_decoy(adj):
+    return list(range(len(adj)))
+'''
+
+# ---- bridges ----------------------------------------------------------
+# Every edge removed and the endpoints reconnected by BFS: O(e * (n + e)).
+[[impl]]
+name = "bridges_rescan"
+spec = "bridges"
+decoy = false
+src = '''
+def bridges_rescan(adj):
+    out = []
+    for u in range(len(adj)):
+        for v in adj[u]:
+            if u >= v:
+                continue
+            seen = {u}
+            stack = [u]
+            while stack:
+                x = stack.pop()
+                for w in adj[x]:
+                    if (x == u and w == v) or (x == v and w == u):
+                        continue
+                    if w not in seen:
+                        seen.add(w)
+                        stack.append(w)
+            if v not in seen:
+                out.append([u, v])
+    return out
+'''
+
+# Tarjan's low-link in one iterative DFS: an edge to a parent is a bridge
+# when the child's low is above the parent's discovery time: O(n + e).
+[[impl]]
+name = "bridges_tarjan"
+spec = "bridges"
+decoy = false
+src = '''
+def bridges_tarjan(adj):
+    n = len(adj)
+    disc = [-1] * n
+    low = [0] * n
+    out = []
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = low[start] = timer
+        timer += 1
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = low[v] = timer
+                    timer += 1
+                    stack.append((v, u, 0))
+                elif disc[v] < low[u]:
+                    low[u] = disc[v]
+            else:
+                stack.pop()
+                if stack:
+                    p = stack[-1][0]
+                    if low[u] < low[p]:
+                        low[p] = low[u]
+                    if low[u] > disc[p]:
+                        out.append([min(p, u), max(p, u)])
+    return sorted(out)
+'''
+
+# No back-edge update: every tree edge looks like a bridge. A triangle
+# [[1, 2], [0, 2], [0, 1]] gives all three edges, not [].
+[[impl]]
+name = "bridges_noback_decoy"
+spec = "bridges"
+decoy = true
+src = '''
+def bridges_noback_decoy(adj):
+    n = len(adj)
+    disc = [-1] * n
+    out = []
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = timer
+        timer += 1
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = timer
+                    timer += 1
+                    stack.append((v, u, 0))
+            else:
+                stack.pop()
+                if stack:
+                    p = stack[-1][0]
+                    if disc[u] > disc[p]:
+                        out.append([min(p, u), max(p, u)])
+    return sorted(out)
+'''
+
+# An edge is a bridge only between two degree-1 ends: a path 0-1-2 gives [],
+# not [[0, 1], [1, 2]].
+[[impl]]
+name = "bridges_degree_decoy"
+spec = "bridges"
+decoy = true
+src = '''
+def bridges_degree_decoy(adj):
+    out = []
+    for u in range(len(adj)):
+        for v in adj[u]:
+            if u < v and len(adj[u]) == 1 and len(adj[v]) == 1:
+                out.append([u, v])
+    return out
+'''
+
+# ---- articulation_points ----------------------------------------------
+# The component count recounted without each vertex: O(n * (n + e)).
+[[impl]]
+name = "articulation_rescan"
+spec = "articulation_points"
+decoy = false
+src = '''
+def articulation_rescan(adj):
+    n = len(adj)
+
+    def components(skip):
+        seen = {skip} if skip is not None else set()
+        count = 0
+        for start in range(n):
+            if start in seen:
+                continue
+            count += 1
+            seen.add(start)
+            stack = [start]
+            while stack:
+                u = stack.pop()
+                for v in adj[u]:
+                    if v not in seen:
+                        seen.add(v)
+                        stack.append(v)
+        return count
+
+    base = components(None)
+    return [v for v in range(n) if components(v) > base]
+'''
+
+# The same low-link pass as bridges: a non-root is a cut vertex when its
+# child's low reaches its discovery time, a root with two children: O(n + e).
+[[impl]]
+name = "articulation_tarjan"
+spec = "articulation_points"
+decoy = false
+src = '''
+def articulation_tarjan(adj):
+    n = len(adj)
+    disc = [-1] * n
+    low = [0] * n
+    cut = [False] * n
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = low[start] = timer
+        timer += 1
+        children = 0
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = low[v] = timer
+                    timer += 1
+                    if u == start:
+                        children += 1
+                    stack.append((v, u, 0))
+                elif disc[v] < low[u]:
+                    low[u] = disc[v]
+            else:
+                stack.pop()
+                if stack:
+                    p = stack[-1][0]
+                    if low[u] < low[p]:
+                        low[p] = low[u]
+                    if p != start and low[u] >= disc[p]:
+                        cut[p] = True
+        if children > 1:
+            cut[start] = True
+    return [v for v in range(n) if cut[v]]
+'''
+
+# Degree above one: a triangle's nodes all have degree 2, so it gives
+# [0, 1, 2], not [].
+[[impl]]
+name = "articulation_degree_decoy"
+spec = "articulation_points"
+decoy = true
+src = '''
+def articulation_degree_decoy(adj):
+    return [u for u in range(len(adj)) if len(adj[u]) > 1]
+'''
+
+# No back-edge update: every vertex with a tree child looks like a cut
+# vertex. A cycle 0-1-2-0 gives [0, 1, 2], not [].
+[[impl]]
+name = "articulation_noback_decoy"
+spec = "articulation_points"
+decoy = true
+src = '''
+def articulation_noback_decoy(adj):
+    n = len(adj)
+    disc = [-1] * n
+    cut = [False] * n
+    timer = 0
+    for start in range(n):
+        if disc[start] != -1:
+            continue
+        disc[start] = timer
+        timer += 1
+        children = 0
+        stack = [(start, -1, 0)]
+        while stack:
+            u, parent, i = stack[-1]
+            if i < len(adj[u]):
+                stack[-1] = (u, parent, i + 1)
+                v = adj[u][i]
+                if v == parent:
+                    continue
+                if disc[v] == -1:
+                    disc[v] = timer
+                    timer += 1
+                    if u == start:
+                        children += 1
+                    else:
+                        cut[u] = True
+                    stack.append((v, u, 0))
+            else:
+                stack.pop()
+        if children > 1:
+            cut[start] = True
+    return [v for v in range(n) if cut[v]]
+'''
+
+# ---- eulerian_trail ----------------------------------------------------
+# Every start and every edge order tried, backtracking on the remaining
+# edges: exponential on a graph without a trail.
+[[impl]]
+name = "euler_search"
+spec = "eulerian_trail"
+decoy = false
+src = '''
+def euler_search(adj):
+    edges = []
+    seen = set()
+    for u in range(len(adj)):
+        for v in adj[u]:
+            key = (min(u, v), max(u, v))
+            if key not in seen:
+                seen.add(key)
+                edges.append(key)
+
+    def search(at, left):
+        if not left:
+            return True
+        for i in range(len(left)):
+            u, v = left[i]
+            if at == u or at == v:
+                if search(v if at == u else u, left[:i] + left[i + 1 :]):
+                    return True
+        return False
+
+    if not edges:
+        return True
+    starts = {u for edge in edges for u in edge}
+    return any(search(s, edges) for s in starts)
+'''
+
+# Parity of the degrees plus one connectivity pass over the non-isolated
+# vertices: O(n + e).
+[[impl]]
+name = "euler_parity_connected"
+spec = "eulerian_trail"
+decoy = false
+src = '''
+def euler_parity_connected(adj):
+    n = len(adj)
+    degree = [0] * n
+    for u in range(n):
+        for v in adj[u]:
+            degree[u] += 2 if u == v else 1
+    odd = sum(1 for d in degree if d % 2)
+    if odd not in (0, 2):
+        return False
+    start = next((u for u in range(n) if degree[u]), None)
+    if start is None:
+        return True
+    seen = {start}
+    stack = [start]
+    while stack:
+        u = stack.pop()
+        for v in adj[u]:
+            if v not in seen:
+                seen.add(v)
+                stack.append(v)
+    return all(not degree[u] or u in seen for u in range(n))
+'''
+
+# Parity only, no connectivity: a triangle plus a lone edge has 2 odd
+# vertices and no single trail, but returns True.
+[[impl]]
+name = "euler_parity_decoy"
+spec = "eulerian_trail"
+decoy = true
+src = '''
+def euler_parity_decoy(adj):
+    degree = [0] * len(adj)
+    for u in range(len(adj)):
+        for v in adj[u]:
+            degree[u] += 2 if u == v else 1
+    return sum(1 for d in degree if d % 2) in (0, 2)
+'''
+
+# Connectivity only, parity ignored: a star with 3 leaves has 4 odd
+# vertices and no trail, but returns True.
+[[impl]]
+name = "euler_connected_decoy"
+spec = "eulerian_trail"
+decoy = true
+src = '''
+def euler_connected_decoy(adj):
+    n = len(adj)
+    start = next((u for u in range(n) if adj[u]), None)
+    if start is None:
+        return True
+    seen = {start}
+    stack = [start]
+    while stack:
+        u = stack.pop()
+        for v in adj[u]:
+            if v not in seen:
+                seen.add(v)
+                stack.append(v)
+    return all(u in seen for u in range(n) if adj[u])
+'''
+
+# ---- minimum_spanning_tree --------------------------------------------
+# Prim, every edge rescanned for the lightest crossing one at each step:
+# O(n * e).
+[[impl]]
+name = "mst_prim_rescan"
+spec = "minimum_spanning_tree"
+decoy = false
+src = '''
+def mst_prim_rescan(n, edges):
+    if n <= 1:
+        return 0
+    in_tree = [False] * n
+    in_tree[0] = True
+    total = 0
+    for _ in range(n - 1):
+        best = None
+        for u, v, w in edges:
+            if in_tree[u] != in_tree[v]:
+                if best is None or w < best[0]:
+                    best = (w, u, v)
+        if best is None:
+            return None
+        w, u, v = best
+        total += w
+        in_tree[u] = in_tree[v] = True
+    return total
+'''
+
+# Kruskal: edges sorted once, a union-find deciding each, O(e log e).
+[[impl]]
+name = "mst_kruskal"
+spec = "minimum_spanning_tree"
+decoy = false
+src = '''
+def mst_kruskal(n, edges):
+    if n <= 1:
+        return 0
+    parent = list(range(n))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    total = 0
+    used = 0
+    for i in sorted(range(len(edges)), key=lambda i: edges[i][2]):
+        u, v, w = edges[i]
+        ru, rv = find(u), find(v)
+        if ru != rv:
+            parent[max(ru, rv)] = min(ru, rv)
+            total += w
+            used += 1
+            if used == n - 1:
+                return total
+    return None
+'''
+
+# The n - 1 lightest edges, no cycle check: a triangle of weight 1 plus a
+# pendant edge of weight 2 gives 3, not 4.
+[[impl]]
+name = "mst_lightest_decoy"
+spec = "minimum_spanning_tree"
+decoy = true
+src = '''
+def mst_lightest_decoy(n, edges):
+    if n <= 1:
+        return 0
+    if len(edges) < n - 1:
+        return None
+    return sum(w for _u, _v, w in sorted(edges, key=lambda e: e[2])[: n - 1])
+'''
+
+# Prim from node 0 that never notices the rest is unreachable: a graph of two
+# separate edges gives 1, not None.
+[[impl]]
+name = "mst_component_decoy"
+spec = "minimum_spanning_tree"
+decoy = true
+src = '''
+def mst_component_decoy(n, edges):
+    if n <= 1:
+        return 0
+    in_tree = [False] * n
+    in_tree[0] = True
+    total = 0
+    for _ in range(n - 1):
+        best = None
+        for u, v, w in edges:
+            if in_tree[u] != in_tree[v]:
+                if best is None or w < best[0]:
+                    best = (w, u, v)
+        if best is None:
+            return total
+        w, u, v = best
+        total += w
+        in_tree[u] = in_tree[v] = True
+    return total
+'''
+
+# ---- max_flow ---------------------------------------------------------
+# Ford-Fulkerson with a DFS and one unit per augmentation: O(e * flow).
+[[impl]]
+name = "flow_dfs_unit"
+spec = "max_flow"
+decoy = false
+src = '''
+def flow_dfs_unit(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            row = cap.setdefault(u, {})
+            row[v] = row.get(v, 0) + c
+    total = 0
+    while True:
+        parent = {s: s}
+        stack = [s]
+        while stack and t not in parent:
+            u = stack.pop()
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in parent:
+                    parent[v] = u
+                    stack.append(v)
+        if t not in parent:
+            return total
+        v = t
+        while v != s:
+            u = parent[v]
+            cap[u][v] -= 1
+            row = cap.setdefault(v, {})
+            row[u] = row.get(u, 0) + 1
+            v = u
+        total += 1
+'''
+
+# Dinic: level graph by BFS, then blocking-flow paths with a DFS and current
+# arcs, O(V^2 * E).
+[[impl]]
+name = "flow_dinic"
+spec = "max_flow"
+decoy = false
+src = '''
+def flow_dinic(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            row = cap.setdefault(u, {})
+            row[v] = row.get(v, 0) + c
+    total = 0
+    while True:
+        level = {s: 0}
+        queue = [s]
+        for u in queue:
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in level:
+                    level[v] = level[u] + 1
+                    queue.append(v)
+        if t not in level:
+            return total
+        # edges of the level graph fixed for the phase: a pushed back edge
+        # goes one level down, so it is never admissible
+        order = {u: list(cap.get(u, {})) for u in range(len(adj))}
+        it = {u: 0 for u in range(len(adj))}
+        while True:
+            path = [s]
+            while path:
+                u = path[-1]
+                if u == t:
+                    break
+                row = cap.get(u, {})
+                while it[u] < len(order[u]) and not (
+                    row.get(order[u][it[u]], 0) > 0
+                    and level.get(order[u][it[u]], -1) == level[u] + 1
+                ):
+                    it[u] += 1
+                if it[u] < len(order[u]):
+                    path.append(order[u][it[u]])
+                else:
+                    level[u] = -1  # dead end for the rest of the phase
+                    path.pop()
+            if not path:
+                break
+            push = min(cap[path[i]][path[i + 1]] for i in range(len(path) - 1))
+            for i in range(len(path) - 1):
+                u, v = path[i], path[i + 1]
+                cap[u][v] -= push
+                row = cap.setdefault(v, {})
+                row[u] = row.get(u, 0) + push
+            total += push
+'''
+
+# Capacity forgotten: one use per edge, i.e. the number of edge-disjoint
+# paths. One edge of capacity 5 gives 1, not 5.
+[[impl]]
+name = "flow_paths_decoy"
+spec = "max_flow"
+decoy = true
+src = '''
+def flow_paths_decoy(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            if c > 0:
+                cap.setdefault(u, {})[v] = 1  # capacity forgotten
+    total = 0
+    while True:
+        parent = {s: s}
+        stack = [s]
+        while stack and t not in parent:
+            u = stack.pop()
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in parent:
+                    parent[v] = u
+                    stack.append(v)
+        if t not in parent:
+            return total
+        v = t
+        while v != s:
+            u = parent[v]
+            cap[u][v] -= 1
+            v = u
+        total += 1
+'''
+
+
+# The capacity matrix filled by assignment, not addition: parallel edges keep
+# only the last one. Two edges 0 -> 1 of capacity 1 and 2 give 2, not 3.
+[[impl]]
+name = "flow_overwrite_decoy"
+spec = "max_flow"
+decoy = true
+src = '''
+def flow_overwrite_decoy(adj, s, t):
+    cap = {}
+    for u in range(len(adj)):
+        for v, c in adj[u]:
+            cap.setdefault(u, {})[v] = c  # the last parallel edge wins
+    total = 0
+    while True:
+        parent = {s: s}
+        stack = [s]
+        while stack and t not in parent:
+            u = stack.pop()
+            for v, c in cap.get(u, {}).items():
+                if c > 0 and v not in parent:
+                    parent[v] = u
+                    stack.append(v)
+        if t not in parent:
+            return total
+        v = t
+        while v != s:
+            u = parent[v]
+            cap[u][v] -= 1
+            row = cap.setdefault(v, {})
+            row[u] = row.get(u, 0) + 1
+            v = u
+        total += 1
+'''
