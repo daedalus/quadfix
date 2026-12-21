@@ -142,6 +142,7 @@ def test_identified_and_rewritten(tmp_path):
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
     assert dyn["replacement"]["origin"] == "library cpp_dc"
+    assert [r["applied"] for r in report["rewrites"]] == [True]  # recursive: self-calls renamed
     ns: dict = {}
     exec(compile(out.read_text(), "fast", "exec"), ns)  # noqa: S102
     assert ns["min_dist_sq"]([[0, 0], [3, 4]]) == 25

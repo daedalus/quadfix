@@ -380,6 +380,13 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
             f"shadow names the replacement uses"
         )
     rename = dict(zip(rep_params, target_params))
+    own = ts_text(rep_fn.child_by_field_name("name"))
+    if own in used_globals:
+        # a recursive replacement calls itself by the target's name from now on
+        target = ts_text(fn_node.child_by_field_name("name"))
+        if target in {*target_params, *(set(function_locals(rep_fn)) - set(rep_params))}:
+            raise ValueError(f"a parameter or local would shadow the self-call {target}")
+        rename[own] = target
     rendered = render(replacement_src.encode(), rep_tree.root_node, rename, lambda _n: False)
     rep_body = ts_function(ts_parse(rendered)).child_by_field_name("body")
     body_text = rendered.encode()[rep_body.start_byte : rep_body.end_byte].decode()
@@ -527,10 +534,10 @@ def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, o
 
 
 def helper_source(rep_src: str, name: str) -> str:
-    """The replacement function, renamed to `name`."""
-    ident = ts_function(ts_parse(rep_src)).child_by_field_name("name")
-    data = rep_src.encode()
-    return (data[: ident.start_byte] + name.encode() + data[ident.end_byte :]).decode()
+    """The replacement function, renamed to `name`, its self-calls included."""
+    tree = ts_parse(rep_src)
+    own = ts_text(ts_function(tree).child_by_field_name("name"))
+    return render(rep_src.encode(), tree.root_node, {own: name}, lambda _n: False)
 
 
 def top_level_start(node) -> int:
