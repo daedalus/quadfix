@@ -6,6 +6,8 @@ import hashlib
 import heapq
 import inspect
 import itertools
+import signal
+import traceback
 from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -143,10 +145,32 @@ def copy_args(args: tuple) -> tuple:
     return tuple(copy(x, 0) for x in args)
 
 
-# What a call into user code may raise as its behaviour. SystemExit is a
-# BaseException, so `except Exception` let a target's `sys.exit(1)` end quadfix
-# with no report. KeyboardInterrupt stays out: Ctrl-C belongs to the user.
-CALL_ERRORS = (Exception, SystemExit)
+class HarnessAbort(BaseException):
+    """quadfix stopping a call itself (budget, proof deadline): never a behaviour."""
+
+
+# What a call into user code may raise as its behaviour: anything, since a target's
+# `sys.exit(0)` or `asyncio.CancelledError` is a BaseException. Every handler
+# passes what it caught to reraise_abort first.
+CALL_ERRORS = (BaseException,)
+
+
+def reraise_abort(exc: BaseException) -> None:
+    """Re-raise what is not the call's own: quadfix's aborts, Ctrl-C (it belongs to
+    the user) and the exception of a caller's alarm (e.g. pytest-timeout)."""
+    if isinstance(exc, (Exception, SystemExit)):
+        return
+    if isinstance(exc, (HarnessAbort, KeyboardInterrupt)) or _from_alarm(exc):
+        raise exc
+
+
+def _from_alarm(exc: BaseException) -> bool:
+    """True when the SIGALRM handler in place raised exc: its code is in the traceback."""
+    if not hasattr(signal, "SIGALRM"):
+        return False
+    handler = getattr(signal.getsignal(signal.SIGALRM), "__code__", None)
+    frames = traceback.walk_tb(exc.__traceback__)
+    return handler is not None and any(frame.f_code is handler for frame, _ in frames)
 
 
 def run_safe(fn: Callable, args: tuple):
@@ -154,6 +178,7 @@ def run_safe(fn: Callable, args: tuple):
     try:
         return ("ok", fn(*copy_args(args)))
     except CALL_ERRORS as exc:  # exceptions are behaviour here
+        reraise_abort(exc)
         return ("raise", type(exc).__name__)
 
 
