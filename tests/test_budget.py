@@ -229,6 +229,53 @@ def test_regression_wall_clock_does_not_mask_an_earlier_outer_alarm():
             signal.setitimer(signal.ITIMER_REAL, *old_timer)
 
 
+class AlarmAfterSettrace(BaseException):
+    """A signal handled right after sys.settrace returns (pytest-timeout's alarm)."""
+
+
+def settrace_then_alarm(monkeypatch):
+    """sys.settrace that installs a harness tracer, then delivers SIGALRM: from
+    3.12 the call re-instruments loaded code, so an alarm due meanwhile is
+    handled right after it returns."""
+    real = sys.settrace
+
+    def settrace(fn):
+        real(fn)
+        if fn is not None and fn.__qualname__.endswith("<locals>.tracer"):
+            signal.raise_signal(signal.SIGALRM)
+
+    monkeypatch.setattr(sys, "settrace", settrace)
+
+
+def on_alarm(*_):
+    raise AlarmAfterSettrace
+
+
+@pytest.mark.parametrize("run", [acl.trace_run, acl.line_cost])
+def test_regression_trace_run_tracer_leak(monkeypatch, run):
+    """An alarm right after the tracer goes in leaves the caller's tracer, not ours:
+    a leaked tracer ran the next test under a spent budget (BudgetExceeded)."""
+    prev = sys.gettrace()
+    old_handler = signal.signal(signal.SIGALRM, on_alarm)
+    settrace_then_alarm(monkeypatch)
+    try:
+        with pytest.raises(AlarmAfterSettrace):
+            run(untracked(LENGTH, "f"), ([1],))
+        assert sys.gettrace() is prev
+    finally:
+        monkeypatch.undo()
+        sys.settrace(prev)
+        signal.signal(signal.SIGALRM, old_handler)
+
+
+@pytest.mark.parametrize("run", [acl.trace_run, acl.line_cost])
+def test_regression_trace_run_tracer_leak_control(run):
+    """Control: without the alarm the caller's tracer is back after a normal call."""
+    prev = sys.gettrace()
+    run(untracked(LENGTH, "f"), ([1],))
+    assert sys.gettrace() is prev
+
+
 def test_wall_clock_off_the_main_thread_runs_normally():
     """Signals only reach the main thread: elsewhere the guard steps aside."""
     length = untracked(LENGTH, "f")
