@@ -355,8 +355,8 @@ def _package_of(directory: str) -> tuple[str, str] | None:
 def load_target(path: str, src: str, budget: int | None = None, seconds: float | None = None):
     """Import the program as a module (not as __main__) and return its namespace.
     Its top-level code runs under trace_run: a runaway raises BudgetExceeded."""
-    # quadfix false positive: reports O(n^2) for sys.path.remove() inside a loop, but `added`
-    # holds at most two directories: the file's own and its package root.
+    # quadfix false positive: reports O(n^2) for the sys.path.remove loop, but `added` holds
+    # at most two directories.
     import os
     import types
 

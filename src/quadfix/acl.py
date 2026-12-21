@@ -36,6 +36,7 @@ from .proof import (  # noqa: F401
 )
 from .sarif import *  # noqa: F401, F403
 from .signatures import *  # noqa: F401, F403
+from .similarity import *  # noqa: F401, F403
 from .specs import *  # noqa: F401, F403
 from .targets import *  # noqa: F401, F403
 from .tensor import *  # noqa: F401, F403

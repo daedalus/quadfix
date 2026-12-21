@@ -6365,8 +6365,8 @@ def continued_fraction_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def _reachable(adj, src, dst, skip_edge=None):
     # BFS from src to dst, ignoring one undirected edge (a (u, v) pair)
-    # quadfix false positive: a spec input generator or oracle helper: it builds the
-    # fixed, small test cases the oracles check, never runs on the analysed program.
+    # quadfix false positive: every node is pushed once and its row read once: one
+    # pass over the nodes and edges.
     seen = {src}
     stack = [src]
     while stack:
@@ -6384,8 +6384,8 @@ def _reachable(adj, src, dst, skip_edge=None):
 
 def _component_count(adj, skip_vertex=None):
     # number of connected components, one vertex (and its edges) left out
-    # quadfix false positive: a spec input generator or oracle helper: it builds the
-    # fixed, small test cases the oracles check, never runs on the analysed program.
+    # quadfix false positive: every node is pushed once and its row read once: one
+    # pass over the nodes and edges.
     n = len(adj)
     seen = {skip_vertex} if skip_vertex is not None else set()
     count = 0
@@ -6428,8 +6428,7 @@ def max_flow_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def _undirected_edges(adj):
     # every edge once, as an ascending pair (the rows list each edge twice)
-    # quadfix false positive: a spec input generator or oracle helper: it builds the
-    # fixed, small test cases the oracles check, never runs on the analysed program.
+    # quadfix false positive: the inner loop reads u's own row: one pass over the edges.
     return sorted({(min(u, v), max(u, v)) for u in range(len(adj)) for v in adj[u]})
 
 
@@ -6601,8 +6600,7 @@ def oracle_eulerian_trail(adj):
     edges = _undirected_edges(adj)
 
     def search(at, left):
-        # quadfix false positive: an oracle is the brute-force reference definition
-        # by design: it is the slow side everything else is checked against.
+        # quadfix false positive: part of the oracle: brute force by design.
         if not left:
             return True
         for i, (u, v) in enumerate(left):

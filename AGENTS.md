@@ -80,7 +80,7 @@ someone else's program unguarded.
 42. Empty lines between logical blocks.
 43. A short comment per block: *what* and *why*, with an example when possible.
 44. A big class with many members is preferable to a big procedure.
-45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif/tensor → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
+45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif/tensor/similarity → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
 
 ### Process and communication
 
@@ -113,7 +113,7 @@ Read `docs/LIBRARY_ANATOMY.md` first: it maps every piece of the library
 the checklist below in full.
 
 1. Write the spec from the mathematical definition: oracle, bounded-exhaustive inputs, random inputs. Register it in `SPECS`.
-2. Add slow, fast and decoy implementations to `library.toml`. The decoy must fail with a minimal counterexample.
+2. Add slow, fast and decoy implementations to `library.toml`. The decoy must fail with a minimal counterexample. Then run `python tools/similarity_index.py`.
 3. If CEGIS should find it, add or extend a sketch in `SKETCHES`.
 4. Run `python -m quadfix demo` — it must end with "All self-checks passed."
 5. Add a `formal/tla` model with a decoy cfg (Rule 20) and a README row.
@@ -147,6 +147,7 @@ src/quadfix/        the tool, split by concern
   growth.py         cost growth from executed lines
   cegis.py          sketch synthesis
   signatures.py     behavioural signatures
+  similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function, as callable wrappers
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
@@ -160,7 +161,7 @@ src/quadfix/        the tool, split by concern
   cli.py            argparse entry point
   paths.py          file/glob expansion for the FILE arguments
   acl.py            compatibility facade (re-exports the public API)
-tools/              release.sh; fuzz.py + fuzzkit/ (robustness fuzzer; `regress` mutators in fuzzkit/regress.py); lint_ratchet.sh (mypy/lizard baselines); scan_use_before_def.py (import-time loads of later-bound names); tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark); sketcher.py (draft a Sketch from an impl); tla_coverage.py (modeled vs unmodeled problems); impactguard_staged.py (pre-commit ImpactGuard on the files pre-commit passes, so its `exclude` applies)
+tools/              release.sh; fuzz.py + fuzzkit/ (robustness fuzzer; `regress` mutators in fuzzkit/regress.py); lint_ratchet.sh (mypy/lizard baselines); scan_use_before_def.py (import-time loads of later-bound names); tree_pipeline/ (static analysis of library impl trees); cegis_bench.py (CEGIS synthesis benchmark); sketcher.py (draft a Sketch from an impl); similarity_index.py (rewrite similarity.json from library.toml); tla_coverage.py (modeled vs unmodeled problems); impactguard_staged.py (pre-commit ImpactGuard on the files pre-commit passes, so its `exclude` applies)
 samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py, tchoukaillon*.py
 tests/              test_acl.py, test_prove.py, concern tests (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)

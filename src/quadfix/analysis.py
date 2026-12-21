@@ -12,7 +12,7 @@ import os
 import random
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from enum import StrEnum
 from typing import Any
 
@@ -54,6 +54,7 @@ from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths, is_python_name
 from .proof import prove_equivalent, require_z3
 from .sarif import QUADRATIC_DEGREE, RULE_HIDDEN, RULE_QUADRATIC, to_sarif_many
+from .similarity import spec_scores, tree_features
 from .specs import (
     SPECS,
     ArgShape,
@@ -95,7 +96,7 @@ from .targets import (
 # --run is opt-in. Every call into the target is line-budgeted to stop runaways.
 
 
-def _routed_candidates(n_args: int, patterns) -> list:
+def _routed_candidates(n_args: int | None, patterns) -> list:
     """Specs of this arity, the plausible ones first: affinity from the
     mechanism matrix. Only the order; ties and unmeasured specs keep registry
     order (stable sort), so worst case equals the plain scan."""
@@ -105,14 +106,33 @@ def _routed_candidates(n_args: int, patterns) -> list:
     return candidates
 
 
+def _probe_order(n_args: int | None, patterns, shape: dict[str, int] | None) -> Iterator:
+    """_routed_candidates, then by tree similarity when `shape` (tree_features) is
+    known. The table's first pick goes first: when it is right, the similarity
+    index is never read."""
+    routed = _routed_candidates(n_args, patterns)
+    if not shape or not routed or n_args is None:
+        yield from routed
+        return
+
+    first = routed[:1] if patterns else []
+    yield from first
+    scores = spec_scores(shape, n_args)
+    # stable: specs of equal similarity keep the routed order
+    yield from sorted(routed[len(first) :], key=lambda spec: -scores.get(spec.name, 0.0))
+
+
 @cache_result()
 def identify(
-    fn: Callable, budget: int, patterns: list[str] | None = None
+    fn: Callable,
+    budget: int,
+    patterns: list[str] | None = None,
+    shape: dict[str, int] | None = None,
 ) -> tuple[str | None, int, str]:
     """Which built-in specification does fn compute? Checked by running it on the
     spec's full bounded-exhaustive + random case set (line-budgeted). `patterns`
     (the function's static AIR tags) probes specs whose measured mechanism
-    matches first; only the order changes, never the result (specs are pairwise
+    matches first, `shape` (its tree_features) those with a similar library impl; only the order changes, never the result (specs are pairwise
     distinct, see test_regression_no_two_specs_compute_the_same_function).
     With --cache, the answer is kept by function hash: the same function and
     budget is not run again (the miss note quotes the probe order, so patterns
@@ -122,7 +142,7 @@ def identify(
     # line-budgeted.
     n_args = required_arity(fn)
     notes = []
-    for spec in _routed_candidates(n_args, patterns):
+    for spec in _probe_order(n_args, patterns, shape):
         checked = 0
         for args, expected in spec.iter_cases():
             got, _ = trace_run(fn, args, budget)
@@ -799,7 +819,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 "library corpus)"
             )
             continue
-        spec_name, checked, note = identify(fn, opts.budget // 10, air.tags)
+        spec_name, checked, note = identify(fn, opts.budget // 10, air.tags, tree_features(t.node))
         dyn["identified_as"] = spec_name
         dyn["identification"] = (
             f"matches the `{spec_name}` oracle on {checked} inputs"
