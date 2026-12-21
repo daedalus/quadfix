@@ -258,8 +258,9 @@ def trace_run(
     args = copy_args(args)
     stdio = save_stdio()  # before the tracer: the guard's frames stay untraced
     prev = sys.gettrace()
-    sys.settrace(tracer)
     try:
+        # inside the try: an alarm handled as settrace returns still restores prev
+        sys.settrace(tracer)
         with wall_clock(seconds), memory_cap(memory):
             result = ("ok", fn(*args))
     except BudgetExceeded:
@@ -270,8 +271,11 @@ def trace_run(
         reraise_abort(exc)
         result = ("raise", type(exc).__name__)
     finally:
-        sys.settrace(prev)
-        restore_stdio(stdio)
+        try:
+            sys.settrace(prev)
+        finally:
+            # nested: an alarm handled as settrace(prev) returns still gives back stdio
+            restore_stdio(stdio)
     return result, count
 
 
