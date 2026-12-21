@@ -29,6 +29,7 @@ SYNTH_TIMEOUT_MS = 10_000  # per synthesize() call
 class Status(Enum):
     SAT = "found"
     UNSAT = "none at this rank over {-1, 0, 1}"
+    BELOW_BOUND = "none at this rank over Q (below the flattening rank)"
     UNKNOWN = "unknown (timeout)"
     UNSUPPORTED = "unsupported (z3 not installed)"
 
@@ -117,6 +118,55 @@ def block_tensor(d: Decomposition) -> Tensor | None:
         return None
     k = math.isqrt(dims.pop())
     return matmul_tensor(k, k, k) if k and k * k == len(d.u[0]) else None
+
+
+# ---------------------------------------------------------------------------
+# Flattening rank: a lower bound on the tensor rank
+# ---------------------------------------------------------------------------
+
+
+def _matrix_rank(rows: list[list[int]]) -> int:
+    """Rank over Q by integer elimination; each new row is divided by its gcd,
+    so entries stay small. _matrix_rank([[1, 2], [2, 4]]) == 1."""
+    # quadfix false positive: reports O(n^3), but the input is a tensor unfolding
+    # (9 x 81 for 3 x 3 blocks), not the user's program.
+    rows = [r[:] for r in rows if any(r)]
+    width = len(rows[0]) if rows else 0
+    rank = 0
+    for col in range(width):
+        pivot = next((i for i in range(rank, len(rows)) if rows[i][col]), None)
+        if pivot is None:
+            continue
+        rows[rank], rows[pivot] = rows[pivot], rows[rank]
+        top = rows[rank]
+
+        # clear col below the pivot: row' = top[col] * row - row[col] * top
+        for i in range(rank + 1, len(rows)):
+            lead = rows[i][col]
+            if not lead:
+                continue
+            row = [top[col] * x - lead * y for x, y in zip(rows[i], top, strict=True)]
+            g = math.gcd(*row) or 1
+            rows[i] = [x // g for x in row]
+        rank += 1
+    return rank
+
+
+def flattening_rank(tensor: Tensor) -> int:
+    """Max matrix rank of the three unfoldings: no decomposition over Q (so none
+    over Z or {-1, 0, 1}) has a lower rank. 4 for the 2 x 2 product (Strassen's 7
+    is not proven optimal), 3 for poly_tensor(2) (Karatsuba is)."""
+    # quadfix false positive: reports O(n^2), but the inner loop runs over the 3
+    # modes: each tensor cell is copied 3 times.
+    shape = (len(tensor), len(tensor[0]), len(tensor[0][0]))
+    cells = list(itertools.product(*(range(dim) for dim in shape)))
+
+    # mode m: row i holds every entry whose m-th index is i
+    unfoldings: list[list[list[int]]] = [[[] for _ in range(dim)] for dim in shape]
+    for a, b, c in cells:
+        for mode, index in enumerate((a, b, c)):
+            unfoldings[mode][index].append(tensor[a][b][c])
+    return max(_matrix_rank(m) for m in unfoldings)
 
 
 # ---------------------------------------------------------------------------
@@ -235,7 +285,11 @@ def synthesize(
     """A rank-`rank` decomposition of tensor with coefficients in {-1, 0, 1}.
     SAT results are re-checked with holds() before they are returned; UNSAT is
     Z3's proof that none exists over {-1, 0, 1} (other coefficients may do it).
+    A rank below flattening_rank() is BELOW_BOUND, decided without Z3.
     synthesize(poly_tensor(2), 3) finds Karatsuba."""
+    if rank < flattening_rank(tensor):
+        return Synthesis(Status.BELOW_BOUND)
+
     try:
         import z3
     except ImportError:
@@ -268,6 +322,7 @@ __all__ = [
     "Status",
     "Synthesis",
     "block_tensor",
+    "flattening_rank",
     "holds",
     "impl_decomposition",
     "matmul_tensor",
