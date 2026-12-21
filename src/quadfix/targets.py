@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
-from .common import CALL_ERRORS, UNKNOWN, copy_args, is_unknown
+from .common import CALL_ERRORS, UNKNOWN, HarnessAbort, copy_args, is_unknown, reraise_abort
 
 TRACKED_FILES: set[str] = set()
 
@@ -25,7 +25,7 @@ SUPPRESS_TAG = "quadfix false positive:"  # `# quadfix false positive: REASON` i
 CALL_SECONDS = 20.0  # wall-clock backstop for one call (POSIX, main thread)
 
 
-class BudgetExceeded(BaseException):
+class BudgetExceeded(HarnessAbort):
     """BaseException so that a target's own `except Exception` cannot swallow
     the abort (the tracer switches itself off after its first raise)."""
 
@@ -226,6 +226,7 @@ def trace_run(
     except MemoryError:
         result = (UNKNOWN, "MemoryError")
     except CALL_ERRORS as exc:
+        reraise_abort(exc)
         result = ("raise", type(exc).__name__)
     finally:
         sys.settrace(prev)
@@ -354,6 +355,8 @@ def _package_of(directory: str) -> tuple[str, str] | None:
 def load_target(path: str, src: str, budget: int | None = None, seconds: float | None = None):
     """Import the program as a module (not as __main__) and return its namespace.
     Its top-level code runs under trace_run: a runaway raises BudgetExceeded."""
+    # quadfix false positive: reports O(n^2) for sys.path.remove() inside a loop, but `added`
+    # holds at most two directories: the file's own and its package root.
     import os
     import types
 
@@ -398,6 +401,7 @@ def _run_module(code, namespace: dict, budget: int | None, seconds: float | None
         try:
             exec(code, namespace)  # noqa: S102 - opt-in --run
         except CALL_ERRORS as exc:  # `sys.exit()` at import too: never a half-run module
+            reraise_abort(exc)
             failure.append(exc)
             raise
 

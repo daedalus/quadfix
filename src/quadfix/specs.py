@@ -5913,7 +5913,7 @@ def chinese_remainder_cases(rng: random.Random) -> list[tuple]:
     cases = []
     for _ in range(90):
         k = rng.randint(1, 4)
-        ms = []
+        ms: list[int] = []
         while len(ms) < k:
             m = rng.randint(1, 12)
             if math.prod(ms + [m]) <= 300:
@@ -6119,7 +6119,7 @@ def bipartite_exhaustive():
     for n in range(4):
         pairs = [(u, v) for u in range(n) for v in range(u, n)]
         for edges in itertools.product((0, 1), repeat=len(pairs)):
-            adj = [[] for _ in range(n)]
+            adj: list[list[int]] = [[] for _ in range(n)]
             for (u, v), has in zip(pairs, edges, strict=True):
                 if has:
                     adj[u].append(v)
@@ -6136,7 +6136,7 @@ def bipartite_cases(rng: random.Random) -> list[tuple]:
     cases = []
     for _ in range(100):
         n = rng.randint(0, 7)
-        adj = [[] for _ in range(n)]
+        adj: list[list[int]] = [[] for _ in range(n)]
         for u in range(n):
             for v in range(u, n):
                 if rng.random() < (0.35 if u == v else 0.3):
@@ -6178,7 +6178,7 @@ def dag_cases(rng: random.Random) -> list[tuple]:
     cases = []
     for _ in range(120):
         n = rng.randint(0, 6)
-        adj = [[] for _ in range(n)]
+        adj: list[list[int]] = [[] for _ in range(n)]
         for u in range(n):
             for v in range(u + 1, n):
                 if rng.random() < 0.35:
@@ -6365,6 +6365,8 @@ def continued_fraction_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def _reachable(adj, src, dst, skip_edge=None):
     # BFS from src to dst, ignoring one undirected edge (a (u, v) pair)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     seen = {src}
     stack = [src]
     while stack:
@@ -6382,6 +6384,8 @@ def _reachable(adj, src, dst, skip_edge=None):
 
 def _component_count(adj, skip_vertex=None):
     # number of connected components, one vertex (and its edges) left out
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     n = len(adj)
     seen = {skip_vertex} if skip_vertex is not None else set()
     count = 0
@@ -6402,7 +6406,7 @@ def _component_count(adj, skip_vertex=None):
 
 def _path_graph(n):
     # the undirected path 0 - 1 - ... - (n - 1), every edge listed in both rows
-    adj = [[] for _ in range(n)]
+    adj: list[list[int]] = [[] for _ in range(n)]
     for i in range(n - 1):
         adj[i].append(i + 1)
         adj[i + 1].append(i)
@@ -6413,7 +6417,7 @@ def max_flow_worst(n: int, rng: random.Random) -> list[tuple]:
     # k disjoint two-step paths from s to t: the unit-augmenting DFS pays one
     # path per scan, Dinic clears them all in one phase
     k = max(1, n // 2)
-    adj = [[] for _ in range(2 * k + 2)]
+    adj: list[list[list[int]]] = [[] for _ in range(2 * k + 2)]
     for i in range(k):
         a, b = 2 + 2 * i, 3 + 2 * i
         adj[0].append([a, 1])
@@ -6424,6 +6428,8 @@ def max_flow_worst(n: int, rng: random.Random) -> list[tuple]:
 
 def _undirected_edges(adj):
     # every edge once, as an ascending pair (the rows list each edge twice)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     return sorted({(min(u, v), max(u, v)) for u in range(len(adj)) for v in adj[u]})
 
 
@@ -6433,7 +6439,7 @@ def oracle_strongly_connected_components(adj):
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
     n = len(adj)
-    reverse = [[] for _ in range(n)]
+    reverse: list[list[int]] = [[] for _ in range(n)]
     for u in range(n):
         for v in adj[u]:
             reverse[v].append(u)
@@ -6466,7 +6472,7 @@ def scc_exhaustive():
     for n in range(4):
         pairs = [(u, v) for u in range(n) for v in range(n)]
         for bits in itertools.product((0, 1), repeat=len(pairs)):
-            adj = [[] for _ in range(n)]
+            adj: list[list[int]] = [[] for _ in range(n)]
             for (u, v), on in zip(pairs, bits, strict=True):
                 if on:
                     adj[u].append(v)
@@ -6475,10 +6481,12 @@ def scc_exhaustive():
 
 def scc_cases(rng: random.Random) -> list[tuple]:
     # sparse and dense digraphs up to 8 nodes, cycles and chains among them
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(120):
         n = rng.randint(0, 8)
-        adj = [[] for _ in range(n)]
+        adj: list[list[int]] = [[] for _ in range(n)]
         for u in range(n):
             for v in range(n):
                 if rng.random() < 0.25:
@@ -6493,6 +6501,8 @@ def eulerian_worst(n: int, rng: random.Random) -> list[tuple]:
     # K_k with two pendant edges (k = min(5, 2 + n // 60)): four odd vertices,
     # so no trail exists and the backtracking search must explore every
     # partial trail, while the parity-and-connectivity check is one pass
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     k = min(5, 2 + n // 60)
     adj = [[v for v in range(k) if v != u] for u in range(k)]
     for at in (0, 1):
@@ -6524,7 +6534,7 @@ def undirected_exhaustive():
     for n in range(5):
         pairs = [(u, v) for u in range(n) for v in range(u, n)]
         for bits in itertools.product((0, 1), repeat=len(pairs)):
-            adj = [[] for _ in range(n)]
+            adj: list[list[int]] = [[] for _ in range(n)]
             for (u, v), on in zip(pairs, bits, strict=True):
                 if on:
                     adj[u].append(v)
@@ -6535,10 +6545,12 @@ def undirected_exhaustive():
 
 def undirected_cases(rng: random.Random) -> list[tuple]:
     # sparse and dense undirected graphs up to 8 nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(120):
         n = rng.randint(0, 8)
-        adj = [[] for _ in range(n)]
+        adj: list[list[int]] = [[] for _ in range(n)]
         for u in range(n):
             for v in range(u, n):
                 if rng.random() < (0.3 if u == v else 0.25):
@@ -6554,10 +6566,12 @@ def undirected_cases(rng: random.Random) -> list[tuple]:
 def eulerian_cases(rng: random.Random) -> list[tuple]:
     # sparse undirected graphs up to 6 nodes: the backtracking search stays
     # inside identify's line budget on them (dense ones explode)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(80):
         n = rng.randint(0, 6)
-        adj = [[] for _ in range(n)]
+        adj: list[list[int]] = [[] for _ in range(n)]
         for u in range(n):
             for v in range(u, n):
                 if rng.random() < 0.2:
@@ -6587,6 +6601,8 @@ def oracle_eulerian_trail(adj):
     edges = _undirected_edges(adj)
 
     def search(at, left):
+        # quadfix false positive: an oracle is the brute-force reference definition
+        # by design: it is the slow side everything else is checked against.
         if not left:
             return True
         for i, (u, v) in enumerate(left):
@@ -6639,6 +6655,8 @@ def mst_exhaustive():
 
 def mst_cases(rng: random.Random) -> list[tuple]:
     # up to 7 nodes and 10 edges, negative weights included
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(120):
         n = rng.randint(0, 7)
@@ -6686,7 +6704,7 @@ def max_flow_exhaustive():
     n = 3
     pairs = [(u, v) for u in range(n) for v in range(n)]
     for bits in itertools.product((0, 1), repeat=len(pairs)):
-        adj = [[] for _ in range(n)]
+        adj: list[list[list[int]]] = [[] for _ in range(n)]
         for (u, v), on in zip(pairs, bits, strict=True):
             if on and u != v:
                 adj[u].append([v, 1])
@@ -6698,10 +6716,12 @@ def max_flow_exhaustive():
 
 def max_flow_cases(rng: random.Random) -> list[tuple]:
     # 2..6 nodes, capacities 0..3, parallel edges, s and t drawn apart
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(100):
         n = rng.randint(2, 6)
-        adj = [[] for _ in range(n)]
+        adj: list[list[list[int]]] = [[] for _ in range(n)]
         for u in range(n):
             for v in range(n):
                 if u != v and rng.random() < 0.3:
@@ -6723,6 +6743,8 @@ def from_chunks_exhaustive():
 def from_chunks_cases(rng: random.Random) -> list[tuple]:
     # mostly digits, some chunks above the base and negative ones: the value is
     # the polynomial for any integer chunks
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
     for _ in range(300):
         chunks = [
