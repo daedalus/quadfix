@@ -71,6 +71,7 @@ class Spec:
         timed=False,
         guarded=False,
         items=ItemOrder.EXACT_INT,
+        min_len=0,
     ):
         self.name = name
         self.arity = arity_
@@ -93,6 +94,10 @@ class Spec:
         # which items an int guard may also admit (ItemOrder.TOTAL: NaN-free
         # floats and str, for problems defined by `<` alone, such as sorting)
         self.items = items
+        # shortest flat list an int guard sends to the replacement: below it the
+        # guard costs more than it saves. Some case must reach it, or a rewrite
+        # is verified on the original body alone
+        self.min_len = min_len
         self._cases = None
         # cases computed so far, before all are: ([ex args, rd args], [ex done, rd done])
         self._partial = None
@@ -394,6 +399,102 @@ def scalar_floors(spec) -> dict[int, int]:
         if low >= 0:
             floors[i] = low
     return floors
+
+
+def _flat_lists(spec) -> dict[int, list[list]]:
+    """Argument position -> every flat int list the spec's cases hold there."""
+    ex, rd = spec.cases()
+    out: dict[int, list[list]] = {}
+    for args, _expected in ex + rd:
+        for i, x in enumerate(args):
+            if type(x) is list and _int_items(x):
+                out.setdefault(i, []).append(x)
+    return out
+
+
+def sorted_args(spec) -> set[int]:
+    """Argument positions whose flat int lists are non-decreasing in every case:
+    merge_two_sorted_lists -> {0, 1}. A user's insertion merge or linear search is
+    defined on unsorted lists too, where the replacement was never compared."""
+    return {
+        i
+        for i, lists in _flat_lists(spec).items()
+        if any(len(xs) > 1 for xs in lists) and all(xs == sorted(xs) for xs in lists)
+    }
+
+
+def item_floors(spec) -> dict[int, int]:
+    """Argument position -> the smallest item its flat int lists hold in any case,
+    when that is >= 0: trapping_rain_water -> {0: 0}. Like scalar_floors, but many
+    rewrites agree below it (duplicate): analysis.below_floor_differs decides."""
+    lows = {
+        i: min((x for xs in lists for x in xs), default=-1)
+        for i, lists in _flat_lists(spec).items()
+    }
+    return {i: low for i, low in lows.items() if low >= 0}
+
+
+def distinct_args(spec) -> set[int]:
+    """Argument positions whose flat int lists never repeat an item in any case:
+    missing_number -> {0}. analysis._list_facts guards it if a rewrite needs it."""
+    return {
+        i
+        for i, lists in _flat_lists(spec).items()
+        if any(len(xs) > 1 for xs in lists) and all(len(set(xs)) == len(xs) for xs in lists)
+    }
+
+
+def item_margins(spec) -> dict[int, int]:
+    """Argument position -> the largest `max(xs) - len(xs)` in any case, when that
+    is <= 0: missing_number -> {0: 0} (items 0..n), a permutation -> {0: -1}."""
+    margins = {
+        i: max((max(xs) - len(xs) for xs in lists if xs), default=1)
+        for i, lists in _flat_lists(spec).items()
+        if any(len(xs) > 1 for xs in lists)
+    }
+    return {i: margin for i, margin in margins.items() if margin <= 0}
+
+
+def _edited_cases(spec, i: int, edits) -> list[tuple]:
+    """The widen base with argument i, a non-empty flat int list, replaced by each
+    of edits(list). One fact at a time: a sorted argument stays sorted."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    is_sorted = i in sorted_args(spec)
+    out = []
+    for args in _widen_base(spec):
+        xs = args[i] if i < len(args) else None
+        if type(xs) is not list or not xs or not _int_items(xs):
+            continue
+        out += [(*args[:i], sorted(new) if is_sorted else new, *args[i + 1 :]) for new in edits(xs)]
+    return out
+
+
+def _with_item(xs: list, value: int) -> list[list]:
+    """xs with its first, middle and last item set to value: [0, 2] -> [9, 2], [0, 9]."""
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    spots = sorted({0, len(xs) // 2, len(xs) - 1})
+    return [[*xs[:j], value, *xs[j + 1 :]] for j in spots]
+
+
+def below_floor_cases(spec, i: int, floor: int) -> list[tuple]:
+    """Items of argument i moved below `floor`, all or one of them:
+    [0, 2] -> [-1, -3], [-1, 2], [0, -1]."""
+    return _edited_cases(
+        spec, i, lambda xs: [[2 * floor - 1 - x for x in xs], *_with_item(xs, floor - 1)]
+    )
+
+
+def repeated_cases(spec, i: int) -> list[tuple]:
+    """An item of argument i repeated, in place of another or after the last:
+    [0, 2] -> [2, 2], [0, 0], [0, 2, 0]."""
+    return _edited_cases(spec, i, lambda xs: [[xs[-1], *xs[1:]], [*xs[:-1], xs[0]], [*xs, xs[0]]])
+
+
+def above_margin_cases(spec, i: int, margin: int) -> list[tuple]:
+    """One item of argument i just above len + margin: [0, 2] -> [3, 2], [0, 3]."""
+    return _edited_cases(spec, i, lambda xs: _with_item(xs, len(xs) + margin + 1))
 
 
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
@@ -3133,12 +3234,17 @@ def weighted_interval_scheduling_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+MISSING_NUMBER_MIN = 96  # shortest list the guarded xor fold is worth (Spec.min_len)
+
+
 def missing_number_cases(rng: random.Random) -> list[tuple]:
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
-    for _ in range(300):
-        n = rng.randint(0, 12)
+    # short lists, then some long enough to pass the guard's length check
+    sizes = [rng.randint(0, 12) for _ in range(300)]
+    sizes += [MISSING_NUMBER_MIN + k for k in range(20)]
+    for n in sizes:
         missing = rng.randint(0, n)
         a = [x for x in range(n + 1) if x != missing]
         rng.shuffle(a)
@@ -8764,6 +8870,8 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)),)],
         ProofDomain(),
         timed=True,
+        # a random missing value, guarded vs scan: 5.3 vs 5.1 us at 64, 7.9 vs 10.5 at 96
+        min_len=MISSING_NUMBER_MIN,
     ),
     "binary_search": Spec(
         "binary_search",

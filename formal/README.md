@@ -231,6 +231,7 @@ two ways:
 | `Prover` | `proof.py`'s path exploration (`_PathContext.branch` / `_explore`), abstracted / unknown treated as infeasible (`Prover_prune_decoy.cfg`), unknown trusted at the final check (`Prover_final_decoy.cfg`) | a proof (`status = "proved"`) means no input differs, termination; the solver is honest (unsat only for an unreachable side, and at the final check only when no followed input differs), every other answer free |
 | `StdioGuard` | `save_stdio` / `restore_stdio` (`targets.py`) around each user call / no guard (`StdioGuard_decoy.cfg`), copies at the lowest free fds (`StdioGuard_lowcopy_decoy.cfg`), copy never renewed (`StdioGuard_norenew_decoy.cfg`) | between calls every fd the harness set names its file and every stream object is the harness's, restore never `dup2`s from a closed copy, during a call each copy names the file saved for its fd, termination; the harness may move fds between calls (pytest capture), the call may close, repoint or rebind any of fds 0-2 |
 | `FloorGuard` | the scalar floor guard (`specs.scalar_floors`, `analysis.guarded_edits`) on `window_sum` / no floor guard (`FloorGuard_decoy.cfg`) | the floor is the smallest verified k, the spliced function equals the original on every k (below the floor the original may raise or return anything), the replacement runs on every verified k |
+| `ListFacts` | the list guards (`specs.sorted_args`, `specs.item_floors`, `specs.distinct_args`, `specs.item_margins`, `analysis._list_facts`) on `merge_two_sorted_lists`, `trapping_rain_water` and `missing_number` / no sorted check (`ListFacts_decoy.cfg`), no item floor (`ListFacts_floor_decoy.cfg`), no check for repeats or items above the length (`ListFacts_repeat_decoy.cfg`) | the spliced merge equals the insertion merge on every list, sorted or not, the spliced water equals the per-bar scan on every list, negative items included, the spliced xor fold equals the membership scan on every list, the replacements run on every verified list |
 | `CallOutcome` | how a user call's end becomes a behaviour (`trace_run`, `run_safe`, `_run_module`, `analyze_program`) / `except Exception` (`CallOutcome_decoy.cfg`), import not recording `SystemExit` (`CallOutcome_halfrun_decoy.cfg`), `except BaseException` (`CallOutcome_baseexception_decoy.cfg`) | no call ends quadfix but Ctrl-C, a module loads only if its top level returned, the k-th behaviour classifies the k-th call's end, Ctrl-C is never a behaviour, termination |
 | `TraceGuard` | the tracer and stdio save and restore of `trace_run` (`line_cost`, `_fastest_call` the same shape), with an outer alarm handled at any check point / `settrace(tracer)` before the `try` (`TraceGuard_decoy.cfg`) and `restore_stdio` in a flat `finally` (`TraceGuard_flat_decoy.cfg`) | the caller's tracer and streams are back however the call ends, the harness tracer runs only around the call, termination |
 | `PowerSwap` | `power_swap_pairs_rolling`, `power_swap_ordered_rolling` / `power_swap_pairs_stale_decoy` (`PowerSwap_decoy.cfg`), `power_swap_ordered_no_diagonal_decoy` (`PowerSwap_diagonal_decoy.cfg`), `power_swap_ordered_once_decoy` (`PowerSwap_once_decoy.cfg`) | the list holds `k ** x` for every `k` above `x` while a row is walked, the running product = `x ** y`, count = the swapping pairs visited so far, count = the pair oracle and `n + 2 * count` = the ordered oracle at the end, termination; one step per list advance, per row entry and per `x`; the diagonal decoy of `power_swap_pairs` (`y` from `x`) is a plain scan, checked in Python |
@@ -329,6 +330,11 @@ verified on its spec's cases only, so below a scalar's smallest verified value
 (`rolling_peak` / `rolling_total` rewritten for every k); regression tests are in
 `tests/test_floor_guard.py`.
 
+`ListFacts` does the same for list arguments. The merge and water models started
+from the specification's inputs, so they could not see an original that is also
+called on unsorted lists or negative items; this one ranges over all lists.
+Regression tests are in `tests/test_list_facts.py`.
+
 `StdioGuard`, `CallOutcome` and `TraceGuard` model the `--run` harness, not a replacement: what
 a call into user code may do to the process (close or repoint fds 0-2, rebind
 `sys.stdout`, `sys.exit()`, Ctrl-C, an outer alarm) and what the harness must still hold after it.
@@ -357,6 +363,7 @@ java -cp tla2tools.jar tlc2.TLC -config InverseBurrowsWheeler_decoy.cfg InverseB
 java -cp tla2tools.jar tlc2.TLC -config RunLength_decoy.cfg RunLength.tla # PrefixRuns, the final run dropped
 java -cp tla2tools.jar tlc2.TLC -workers auto -config StdioGuard.cfg StdioGuard.tla
 java -cp tla2tools.jar tlc2.TLC -config FloorGuard.cfg FloorGuard.tla
+java -cp tla2tools.jar tlc2.TLC -config ListFacts.cfg ListFacts.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config CallOutcome.cfg CallOutcome.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TwoSum.cfg TwoSum.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Unique.cfg Unique.tla
@@ -488,6 +495,9 @@ java -cp tla2tools.jar tlc2.TLC -config FilterNotin_decoy.cfg FilterNotin.tla # 
 java -cp tla2tools.jar tlc2.TLC -config Drain_decoy.cfg Drain.tla             # e.g. a = <<0, 1>>
 java -cp tla2tools.jar tlc2.TLC -config WindowSum_decoy.cfg WindowSum.tla     # e.g. a = <<0, 1>>, k = 1
 java -cp tla2tools.jar tlc2.TLC -config FloorGuard_decoy.cfg FloorGuard.tla   # AgreesWithOriginal, e.g. k = -2
+java -cp tla2tools.jar tlc2.TLC -config ListFacts_decoy.cfg ListFacts.tla   # MergeAgrees, e.g. b = <<-1, -2>>
+java -cp tla2tools.jar tlc2.TLC -config ListFacts_floor_decoy.cfg ListFacts.tla   # WaterAgrees, e.g. a = <<-2, -2>>
+java -cp tla2tools.jar tlc2.TLC -config ListFacts_repeat_decoy.cfg ListFacts.tla   # MissingAgrees, e.g. a = <<2>>
 java -cp tla2tools.jar tlc2.TLC -config Interleave_decoy.cfg Interleave.tla   # a = <<0, 1, 0, 1>>
 java -cp tla2tools.jar tlc2.TLC -config WindowMinDeque_decoy.cfg WindowMinDeque.tla # e.g. a = <<0, 1>>, k = 1
 java -cp tla2tools.jar tlc2.TLC -config NextGreater_decoy.cfg NextGreater.tla  # e.g. a = <<0, 1>>

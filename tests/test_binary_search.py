@@ -152,17 +152,15 @@ def test_run_identifies_the_surface_form(form):
     assert report["functions"][-1]["dynamic"]["identified_as"] == SPEC
 
 
-def test_run_rewrites_the_linear_scan_to_the_binary_search(tmp_path):
+def test_regression_linear_scan_is_not_rewritten(tmp_path):
+    # the scan also finds items in unsorted lists, the binary search does not
     out = tmp_path / "fast.py"
     report = acl.analyze_program("t.py", SOURCE_LINEAR, opts(rewrite=str(out)))
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
     assert dyn["replacement"]["origin"] == "library binary_search_log"
-    namespace = namespace_of(out.read_text())
-    assert namespace["find_first"]([1, 1, 2], 1) == 0
-    assert namespace["find_first"]([], 1) == -1
-    assert namespace["find_first"]([0, 5, 7, 10, 15], 6) == -1
-    assert namespace["find_first"]([0, 5, 7, 10, 15], 15) == 4
+    assert "sorted" in dyn["rewrite_refused"]
+    assert not out.exists()
 
 
 # -- growth: linear scan is linear, binary search is logarithmic ------------------
