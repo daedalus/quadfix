@@ -256,6 +256,14 @@ k >= 1, a count's n >= 0) is also guarded by that value: `width.__class__ in
 (raise on `max([])`, sum negative slices) was never compared; a rewrite that
 otherwise replaces the whole body goes in behind this guard alone
 (`floor-guarded`). Scalars checked at negative values (a search target) get no floor.
+Lists get the same treatment. Where the specification checks sorted lists only
+(`merge_two_sorted_lists`, `binary_search`, `median_two_sorted`) the guard adds
+`a == sorted(a)`; where it checks no item below 0 (or 1) and the rewrite differs
+from your function there, `min(h, default=0) >= 0`. In the same way, only if your function
+differs there: `len(set(a)) == len(a)` where no list repeats an item, and
+`max(a, default=0) <= len(a)` where none exceeds the length (`missing_number` needs
+all three, and 96 items: below that the checks cost more than they save). The sorted check is O(n), so an original that is already ~n is not
+rewritten to a sorted-list form, and neither is a fragment: a linear search stays a linear search, with the replacement named in the report.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over
 (`while a != b` never ends on NaN) shows no difference; it is not counted, and
@@ -616,7 +624,7 @@ the file (or the `.cache` directory) to start over.
 | `transitive_closure` | closure of a 0/1 adjacency matrix: `reach[i][j]` iff a path of >= 1 edges | Warshall on bitset rows (one big-int OR per row), plain loop below 8 nodes or on ragged input, timed (library); O(n^3 / word size) |
 | `topological_order` | lexicographically smallest topological order of a DAG, `[]` if cyclic | Kahn with a heap, exact int adjacency lists (library); O((n + m) log n) instead of O(n²) |
 | `floyd_warshall` | all-pairs shortest paths, zero diagonal, no negative weights | same recurrence a row at a time, skipping rows with no path to `k`, timed (library); still O(n^3), rewrite withheld when only that gain is measured |
-| `matrix_multiply` | `A * B` for square integer matrices | int matrices of 6 or more rows: columns of `B` once, then `sum(map(mul, row, col))` per cell, timed (library); from 256 rows Strassen's rank-7 tensor decomposition on even sizes down to 128-row leaves, O(n^2.81) (`matmul_strassen`; 0.85-0.95x at 256-512 rows); below 256 rows still O(n^3), a constant factor |
+| `matrix_multiply` | `A * B` for square integer matrices | int matrices of 6 or more rows: columns of `B` once, then `sum(map(mul, row, col))` per cell, timed (library); from 16 rows Kronecker substitution while every cell fits a 256-bit signed slot: each row of `B` packed into one int, row `i` of `C` one sum of `n` big-int products, still O(n^3) bit work but `n^2` multiplies in C (`matmul_kronecker`; 0.7x `matmul_strassen` at 16 rows, 0.1x at 256-512); wider entries take Strassen's rank-7 tensor decomposition from 256 rows on even sizes down to 128-row leaves, O(n^2.81) (`matmul_strassen`, 0.85-0.95x the zip form) |
 | `max_subarray_ninf` | largest sum of a non-empty contiguous run, `-inf` for `[]` (`max_subarray` returns 0) | Kadane on exact ints (library); O(n) |
 | `max_product` | largest product of a non-empty contiguous run, `-inf` for `[]` | best and worst product ending at each element, exact ints (library); O(n) |
 | `closest_pair` | smallest `abs(a[i] - a[j])` over `i < j`, `inf` without a pair (`min_pair_diff` returns `None`) | sort and compare neighbours, exact ints (library); O(n log n) |
@@ -1063,7 +1071,10 @@ Established for each accepted replacement:
   and strings and/or floats, lists of int tuples, int tuple trees, `bytes`, strings, scalar ints) mapped to
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
   sends every other item to your original body; a scalar below its smallest
-  checked value (when that is 0 or more) always runs your original body.
+  checked value (when that is 0 or more) always runs your original body, and so
+  does an unsorted list where only sorted ones were checked. An item below the
+  smallest checked one, a repeated item or one above the list's length does too, if
+  none was checked and a probe shows a difference there.
 
 With `--prove`, additionally:
 
@@ -1080,6 +1091,9 @@ Not established:
   checked. Lists mixing ints with `str` or `float` subclasses, bools or
   other items are not widened. Where your original does not finish on
   an item type within the widened budget, that type is not compared at all.
+- **Relations between inputs.** Beyond the list conditions above, what a
+  specification's cases have in common is not guarded:
+  `tree_distance_sums` checks valid parent lists, `max_flow` edges to existing nodes. On other inputs a rewrite may differ from your original.
 - **Calls that do not finish.** A call stopped by the line budget (`--budget`), the
   wall-clock limit (20 s) or the memory cap (256 MiB) is `unknown`: it equals no
   result, itself included, so two runs that were both stopped are not "the same
@@ -1116,6 +1130,11 @@ Not established:
   the dense form's float operations on the band in the same order: TLA+ checks
   this on operation terms for n ≤ 4 and every zero pattern, under the same
   assumptions, and the tests compare bit for bit from 16 rows.
+- **`matmul_kronecker`'s packing against the spec.** The specification's cases stop
+  below 10 rows; the packing starts at 16. TLA+ checks it on 2 x 2 matrices, Lean
+  proves the slot decoding for every slot width and `Int` row (given the width
+  bound, which TLA+ checks), and the tests compare it with the oracle at 16 to 64
+  rows and with `matmul_zip` at 512; the spec verifier itself never reaches it.
 - **`matmul_strassen`'s recursion against the spec.** The specification's cases stop
   below 10 rows; the recursion starts at 256. Its table is proved (Brent
   equations: `tensor.py`, TLA+, Lean for every `Int`), one level is model-checked
@@ -1151,7 +1170,8 @@ and of the CEGIS loop,
 for the TLC model checker, and Lean 4 proofs that `nearest_stack`,
 `dup_guarded`, `nge_stack`, `pmax_running` and `majority_boyer` match their
 specifications on all integer inputs (`Int`; `nge_stack` in index form), and that
-`matmul_strassen`'s rank-7 table multiplies 2 x 2 integer matrices. It also proves the
+`matmul_strassen`'s rank-7 table multiplies 2 x 2 integer matrices and
+`matmul_kronecker` reads every cell back from its packed row. It also proves the
 amortized bound of `nearest_stack` and that CEGIS returns exactly the correct
 candidates. See [`formal/README.md`](formal/README.md). TLC passes every model
 and reports a violation for every decoy; `lake build` checks every proof.

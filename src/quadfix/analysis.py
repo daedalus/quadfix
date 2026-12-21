@@ -64,8 +64,15 @@ from .specs import (
     Nodes,
     Spec,
     Widening,
+    above_margin_cases,
+    below_floor_cases,
+    distinct_args,
+    item_floors,
+    item_margins,
+    repeated_cases,
     scalar_floors,
     shapes,
+    sorted_args,
     widened_cases,
     widened_shapes,
 )
@@ -433,6 +440,13 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
             f"shadow names the replacement uses"
         )
     rename = dict(zip(rep_params, target_params))
+    own = ts_text(rep_fn.child_by_field_name("name"))
+    if own in used_globals:
+        # a recursive replacement calls itself by the target's name from now on
+        target = ts_text(fn_node.child_by_field_name("name"))
+        if target in {*target_params, *(set(function_locals(rep_fn)) - set(rep_params))}:
+            raise ValueError(f"a parameter or local would shadow the self-call {target}")
+        rename[own] = target
     rendered = render(replacement_src.encode(), rep_tree.root_node, rename, lambda _n: False)
     rep_body = ts_function(ts_parse(rendered)).child_by_field_name("body")
     body_text = rendered.encode()[rep_body.start_byte : rep_body.end_byte].decode()
@@ -580,10 +594,10 @@ def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, o
 
 
 def helper_source(rep_src: str, name: str) -> str:
-    """The replacement function, renamed to `name`."""
-    ident = ts_function(ts_parse(rep_src)).child_by_field_name("name")
-    data = rep_src.encode()
-    return (data[: ident.start_byte] + name.encode() + data[ident.end_byte :]).decode()
+    """The replacement function, renamed to `name`, its self-calls included."""
+    tree = ts_parse(rep_src)
+    own = ts_text(ts_function(tree).child_by_field_name("name"))
+    return render(rep_src.encode(), tree.root_node, {own: name}, lambda _n: False)
 
 
 def top_level_start(node) -> int:
@@ -601,6 +615,8 @@ def queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state) -> str:
     name = HELPER_PREFIX + spec_name
     if model is None:
         return "refused: no input model to verify the enclosing function"
+    if sorted_args(SPECS[spec_name]):
+        return "refused: the replacement needs a sorted list, which a fragment does not check"
     if spec_name not in helpers:
         helpers[spec_name] = name
         pos = top_level_start(t.node)
@@ -1086,6 +1102,10 @@ def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> 
 
 
 INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original body
+SORTED_FACT = "{p} == sorted({p})"  # guard condition for specs.sorted_args
+ITEM_FLOOR_FACT = "min({p}, default={floor}) >= {floor}"  # and for specs.item_floors
+DISTINCT_FACT = "len(set({p})) == len({p})"  # and for specs.distinct_args
+MARGIN_FACT = "max({p}, default={margin}) <= len({p}){margin_term}"  # and for specs.item_margins
 FLOOR_GUARD_NOTE = (
     "floor-guarded"  # origin suffix: scalars below the verified floor run the original
 )
@@ -1097,6 +1117,8 @@ INT_ITEMS = f"all({GUARD_ITEM}.__class__ in (int, bool) for {GUARD_ITEM} in {{}}
 # 0.46-0.76x at 11); a column rejected at its last row costs 1.45x at 11..16,
 # 1.03x at 64
 KEYED_ROWS_MIN = 11
+# ArgShape.FLAT for a spec with a min_len: its length first, then the items
+LONG_FLAT_GUARD = "{p}.__class__ is list and len({p}) >= {min_len} and " + INT_ITEMS.format("{p}")
 SHAPE_GUARDS = {
     # a -> "a.__class__ is list and all(_v.__class__ in (int, bool) for _v in a)"
     ArgShape.FLAT: "{p}.__class__ is list and " + INT_ITEMS.format("{p}"),
@@ -1305,6 +1327,14 @@ def keyed_column_source(name: str) -> str:
 """
 
 
+def _and_clauses(ordered: list, alts: list[str], only: ArgShape, clauses: list[str]) -> list[str]:
+    """The alternatives, with `clauses` joined after the one for shape `only`."""
+    return [
+        " and ".join([alt, *clauses]) if shape is only else alt
+        for shape, alt in zip(ordered, alts, strict=True)
+    ]
+
+
 def _int_guard(
     params: list[tuple[str, set]],
     items: ItemOrder = ItemOrder.EXACT_INT,
@@ -1315,6 +1345,8 @@ def _int_guard(
     key_of: dict[str, str] | None = None,
     keyed_check: str | None = None,
     floors: dict[str, int] | None = None,
+    facts: dict[str, list[str]] | None = None,
+    min_len: int = 0,
 ) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
@@ -1325,15 +1357,20 @@ def _int_guard(
     names its key argument in `key_of`; ItemOrder.TOTAL checks its key column
     with `keyed_check` (a keyed_column_source function). A SCALAR parameter in
     `floors` must also reach its floor, after the type check:
-    `k.__class__ in (int, bool) and k >= 1`."""
+    `k.__class__ in (int, bool) and k >= 1`. A FLAT parameter's `facts` (see
+    _list_facts) join its alternative the same way. With `min_len` a FLAT
+    parameter must hold that many items (Spec.min_len), checked before them."""
     # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
     # subset of the fixed ArgShape enum: linear in the parameters.
     templates = dict(SHAPE_GUARDS)
+    if min_len:
+        templates[ArgShape.FLAT] = LONG_FLAT_GUARD.replace("{min_len}", str(min_len))
     if items is ItemOrder.TOTAL:
         templates[ArgShape.FLAT] = TOTAL_ORDER_GUARD
         templates[ArgShape.KEYED_ROWS] = KEYED_ROWS_TOTAL_GUARD
     key_of = key_of or {}
     floors = floors or {}
+    facts = facts or {}
 
     parts = []
     for p, shapes_ in params:
@@ -1352,11 +1389,9 @@ def _int_guard(
             )
             for shape in ordered
         ]
-        if p in floors:
-            alts = [
-                f"{alt} and {p} >= {floors[p]}" if shape is ArgShape.SCALAR else alt
-                for shape, alt in zip(ordered, alts, strict=True)
-            ]
+        floor = [f"{p} >= {floors[p]}"] if p in floors else []
+        alts = _and_clauses(ordered, alts, ArgShape.SCALAR, floor)
+        alts = _and_clauses(ordered, alts, ArgShape.FLAT, facts.get(p, []))
         parts.append(alts[0] if len(alts) == 1 else "(" + " or ".join(alts) + ")")
     return " and ".join(parts)
 
@@ -1396,12 +1431,14 @@ def guarded_edits(
     rep_src: str,
     origin: str,
     items: ItemOrder = ItemOrder.EXACT_INT,
+    facts: dict[int, list[str]] | None = None,
 ) -> list[tuple]:
     """The replacement as a module-level helper, plus above the original body
     `if <every list, row list, tree, bytes or scalar argument holds exact ints>:
     return helper(...)`.
     Spec cases are ints: other items (NaN, sets, str) run the original, unchanged;
-    ItemOrder.TOTAL also admits NaN-free floats and str (TOTAL_ORDER_GUARD)."""
+    ItemOrder.TOTAL also admits NaN-free floats and str (TOTAL_ORDER_GUARD).
+    `facts` (from _list_facts) are further conditions per list argument."""
     first = _first_statement(t.node)
     params = param_names(t.node)
     args = params[: len(param_names(ts_function(ts_parse(rep_src))))]
@@ -1429,6 +1466,8 @@ def guarded_edits(
         key_of=key_of,
         keyed_check=keyed,
         floors=floors,
+        min_len=SPECS[spec_name].min_len,
+        facts={args[i]: [c.format(p=args[i]) for c in cs] for i, cs in (facts or {}).items()},
     )
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
@@ -1452,14 +1491,84 @@ def guarded_edits(
     ]
 
 
+def cases_differ(old_fn: Callable, new_fn: Callable, cases: list[tuple], budget: int) -> bool:
+    """Do the original and the rewrite differ on inputs the spec never verified?
+    One side over budget is a difference; both over budget shows none and ends the
+    probe, as in widened_difference."""
+    budget = min(budget, WIDEN_BUDGET)
+    for args in cases:
+        old, _ = trace_run(old_fn, args, budget)
+        new, _ = trace_run(new_fn, args, budget)
+        if is_unknown(old) and is_unknown(new):
+            return False
+        if not same_behaviour(new, old):
+            return True
+    return False
+
+
+def below_floor_differs(old_fn: Callable, new_fn: Callable, spec, i: int, floor: int, budget: int):
+    """cases_differ on items of argument i below the smallest one the spec verified."""
+    return cases_differ(old_fn, new_fn, below_floor_cases(spec, i, floor), budget)
+
+
+def _probed_facts(spec) -> list[tuple[int, str, list[tuple]]]:
+    """(list argument, guard condition, cases that break it) for each fact the
+    spec's cases share: missing_number has a floor, no repeats and a margin."""
+    floors = [
+        (i, ITEM_FLOOR_FACT.replace("{floor}", str(low)), below_floor_cases(spec, i, low))
+        for i, low in item_floors(spec).items()
+    ]
+    distinct = [(i, DISTINCT_FACT, repeated_cases(spec, i)) for i in sorted(distinct_args(spec))]
+    margins = [
+        (
+            i,
+            MARGIN_FACT.replace("{margin}", str(m)).replace("{margin_term}", f" - {-m}" * (m < 0)),
+            above_margin_cases(spec, i, m),
+        )
+        for i, m in item_margins(spec).items()
+    ]
+    return floors + distinct + margins
+
+
+def _list_facts(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> dict:
+    """List argument position -> guard conditions for what the spec's cases imply
+    and the rewrite needs, e.g. {0: ["{p} == sorted({p})"]} for binary_search.
+    Sorted lists are always checked, the other facts only if a probe shows a need."""
+    facts = {i: [SORTED_FACT] for i in sorted(sorted_args(spec)) if i < n_args}
+    for i, condition, cases in _probed_facts(spec):
+        if i < n_args and cases_differ(fn, rep_fn, cases, budget):
+            facts.setdefault(i, []).append(condition)
+    return facts
+
+
+def _measured_linear(dyn: dict) -> bool:
+    """Is the original at most ~n by line counts and, where taken, by the clock?"""
+    runs = [g for g in (dyn.get("growth"), dyn.get("timing")) if isinstance(g, dict)]
+    labels = [g["label"] for g in runs if g["slope"] is not None]
+    return bool(labels) and all(degree(label) <= 1 for label in labels)
+
+
 def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn) -> None:
     """Splice the replacement in; if it differs from the original on wider
-    items, guard it to int items instead (the original body keeps the rest)."""
-    cex, kind, _checked = widened_difference(fn, rep_fn, SPECS[spec_name], opts.budget)
+    items, guard it to int items instead (the original body keeps the rest).
+    A list fact the rewrite needs (sorted, items >= 0) is guarded beside them."""
+    spec = SPECS[spec_name]
+    n_args = len(param_names(ts_function(ts_parse(rep_src))))
+    if _measured_linear(dyn) and any(i < n_args for i in sorted_args(spec)):
+        raise ValueError("the replacement needs a sorted list; checking that is O(n), no gain here")
+    facts = _list_facts(fn, rep_fn, spec, n_args, opts.budget)
+    if facts:
+        edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, facts=facts))
+        params = param_names(t.node)
+        needs = [c.format(p=params[i]) for i, cs in facts.items() for c in cs]
+        if spec.min_len:
+            needs += [f"len({params[i]}) >= {spec.min_len}" for i in facts]
+        dyn["int_guard"] = f"rewritten only where {' and '.join(needs)}; the rest keep the original"
+        return
+    cex, kind, _checked = widened_difference(fn, rep_fn, spec, opts.budget)
     # a scalar the spec never verified below its floor (window's k >= 1) keeps the
     # original body there: the rewrite goes behind a floor-only guard
-    n_args = len(param_names(ts_function(ts_parse(rep_src))))
-    floored = any(i < n_args for i in scalar_floors(SPECS[spec_name]))
+    floored = any(i < n_args for i in scalar_floors(spec))
     if cex is None and floored:
         edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, ItemOrder.ANY))
         return
@@ -1471,7 +1580,6 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
         return
     # a total-order spec admits floats, str, tuples and lists too, unless str,
     # tuple or list items show a difference
-    spec = SPECS[spec_name]
     items = spec.items
     if items is ItemOrder.TOTAL and not total_order_holds(fn, rep_fn, spec, opts.budget):
         items = ItemOrder.EXACT_INT
@@ -1516,7 +1624,10 @@ def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, 
         cex, checked = SPECS[spec_name].verify(fn)
         if cex is not None and not cex.note:
             record_counterexample(spec_name, cex.args, cex.expected, "rewrite verification")
-    growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
+    # sizes below min_len run the original: a slope across the switch is neither's
+    spec = SPECS[spec_name]
+    long = [n for n in opts.sizes if n >= spec.min_len]
+    growth = measure_target(fn, spec.worst, long if len(long) > 1 else opts.sizes, opts.budget)
     entry = dict(
         function=qualname,
         spec=spec_name,

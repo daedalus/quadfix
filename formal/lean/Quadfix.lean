@@ -6,3 +6,4 @@ import Quadfix.PrefixMax
 import Quadfix.Majority
 import Quadfix.RootsOfUnity
 import Quadfix.Strassen
+import Quadfix.Kronecker

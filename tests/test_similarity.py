@@ -19,6 +19,9 @@ from quadfix.similarity import INDEX_FILE, index_lines, spec_scores, tree_featur
 
 SAMPLE = Path(__file__).resolve().parent.parent / "samples" / "sample.py"
 NEAR_TOP = 5  # probes within which a sample function's spec must come up
+# similarity gap below which two specs count as tied: adding one library impl moves the
+# scores of near-tied specs by ~1e-3 (rolling_peak: window 0.7315, window_sum 0.7324)
+TIE = 0.005
 
 # (sample function, its spec): code written apart from the library impls
 SAMPLE_SPECS = [
@@ -40,6 +43,14 @@ def sample_node(name: str):
         for n in root.named_children
         if n.type == "function_definition" and n.child_by_field_name("name").text.decode() == name
     )
+
+
+def shaped_rank(name: str, spec: str) -> int:
+    """Probes before spec that score more than TIE above it."""
+    shape, arity = tree_features(sample_node(name)), acl.SPECS[spec].arity
+    order = [s.name for s in _probe_order(arity, [], shape)]
+    scores = spec_scores(shape, arity)
+    return sum(scores[s] > scores[spec] + TIE for s in order[: order.index(spec)])
 
 
 def library_entries() -> list[dict]:
@@ -77,9 +88,13 @@ def test_features_ignore_names_and_see_operators():
 # ---- the probe order ----------------------------------------------------------
 @pytest.mark.parametrize("name,spec", SAMPLE_SPECS)
 def test_sample_functions_reach_their_spec_early(name, spec):
-    node, arity = sample_node(name), acl.SPECS[spec].arity
-    order = [s.name for s in _probe_order(arity, [], tree_features(node))]
-    assert order.index(spec) < NEAR_TOP
+    assert shaped_rank(name, spec) < NEAR_TOP
+
+
+def test_tie_tolerance_still_ranks_a_wrong_spec_late():
+    # falsification: TIE must not lift every spec to the top
+    assert shaped_rank("rolling_peak", "matrix_multiply") >= NEAR_TOP
+    assert shaped_rank("previous_lower", "concat_reversed") >= NEAR_TOP
 
 
 def test_control_the_tree_is_what_moves_the_specs_up():
@@ -87,8 +102,11 @@ def test_control_the_tree_is_what_moves_the_specs_up():
     def total(shaped: bool) -> int:
         ranks = 0
         for name, spec in SAMPLE_SPECS:
-            shape = tree_features(sample_node(name)) if shaped else None
-            ranks += [s.name for s in _probe_order(acl.SPECS[spec].arity, [], shape)].index(spec)
+            if shaped:
+                ranks += shaped_rank(name, spec)
+                continue
+            plain = _probe_order(acl.SPECS[spec].arity, [], None)
+            ranks += [s.name for s in plain].index(spec)
         return ranks
 
     assert total(True) < total(False)

@@ -21,6 +21,48 @@ def test_splice_function_basic():
     assert "return a" in new_src
 
 
+RECURSIVE = "def synth(a):\n    # synth halves\n    return a if len(a) < 2 else synth(a[1:])\n"
+
+
+def test_regression_recursive_replacement_calls_its_new_name():
+    # renamed without its self-calls, the helper raised NameError on every deep input
+    helper = acl.helper_source(RECURSIVE, "_quadfix_f")
+    fn = acl.ts_function(acl.ts_parse("def f(xs):\n    return xs[-1:]\n"))
+    spliced = acl.splice_function("def f(xs):\n    return xs[-1:]\n", fn, RECURSIVE)
+    for src, name in ((RECURSIVE, "synth"), (helper, "_quadfix_f"), (spliced, "f")):
+        namespace = {}
+        exec(src, namespace)
+        # control first: the replacement under its own name
+        assert namespace[name]([1, 2, 3]) == [3], name
+
+
+def test_helper_rename_leaves_everything_else():
+    """Falsification: attributes, strings, comments and nested defs keep their names."""
+    src = (
+        "def synth(a):\n"
+        "    # synth\n"
+        "    def inner(b):\n"
+        "        return b.synth\n"
+        '    return inner(a), "synth"\n'
+    )
+    assert acl.helper_source(src, "g") == src.replace("def synth", "def g")
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["def f(f):\n    return f\n", "def best(xs):\n    return xs\n"],
+    ids=["parameter", "replacement-local"],
+)
+def test_splice_refuses_a_shadowed_self_call(target):
+    """Adversarial: the self-call would reach a parameter or local, not the function."""
+    rep = "def synth(a):\n    best = a[1:]\n    return synth(best) if best else a\n"
+    with pytest.raises(ValueError, match="shadow"):
+        acl.splice_function(target, acl.ts_function(acl.ts_parse(target)), rep)
+    # control: the same names are fine when the replacement does not call itself
+    plain = "def synth(a):\n    best = a[1:]\n    return best\n"
+    assert "best" in acl.splice_function(target, acl.ts_function(acl.ts_parse(target)), plain)
+
+
 def test_ensure_imports_adds_missing():
     src = "def f(a):\n    return a\n"
     needed = {"deque": "from collections import deque"}
