@@ -38,7 +38,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = Path(tempfile.gettempdir()) / "quadfix-tree-pipeline"
 PRIME = 2**31 - 1  # products of two residues fit in int64
-ENERGY = 0.9  # PCA rank threshold, as in spectral.py
+ENERGY = 0.9  # PCA rank threshold
 RARE = 3  # a relation seen in at most this many impls may hold by chance
 RANK_THRESHOLDS = (2, 3, 4)  # `layer rank >= t` -> slow
 SHOW = 5  # relations printed per encoding

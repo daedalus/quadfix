@@ -93,6 +93,17 @@ with syntax errors, because tree-sitter recovers and the report says where.
   iteration, where that container is only pushed outside the loop, can run at
   most as many times as there are pushes. It adds nothing to the bound. This is
   why a monotonic stack is `O(n)` even though its loops are nested.
+- **Nested helpers.** The loops of a function defined inside another count once
+  per call, in the caller's names; the report carries a caveat naming the helper.
+  Not counted: a helper's non-counting `while` (often a short walk, as in
+  union-find), loops over constants or over a part of the caller's loop variable,
+  and decorated helpers (they may be cached). A recursive helper only adds the
+  recursion caveat to the caller. Helpers that call a sibling helper are not
+  followed.
+- **Products and enumerators.** `range(n * n)` and `range(n**2)` count two
+  factors. `combinations(a, 2)` and `product(a, a)` count `n^2`; an enumerator
+  with no literal width (`permutations(a)`) counts as `n^2` with a caveat that
+  this is a lower bound.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,
   `insert`, `index`/`count`/`remove`, `sum`/`max`/`min`/`sorted` over a
   sequence, and slices. Membership on sets and dicts is not flagged.

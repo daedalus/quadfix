@@ -18,6 +18,7 @@ Writes <out>/features.json:
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -212,6 +213,9 @@ def features(src: str) -> dict:
     }
 
 
+QUADRATIC, CUBIC = 2, 3  # powers of n; CUBIC and up share one class
+
+
 def classify_bound(bound: str) -> str:
     """Factor-parse an AIR bound string; no substring matching.
 
@@ -226,9 +230,11 @@ def classify_bound(bound: str) -> str:
     if inner == "nlogn":
         return "linearithmic"
     factors = inner.split("*")
-    if any(f in ("n^3", "n^4") for f in factors):
+    # the log rides on the last factor: O(n^2 log n) -> "n^2logn"
+    power = max((int(p) for p in re.findall(r"\bn\^(\d+)", inner)), default=1)
+    if power >= CUBIC:
         return "cubic+"
-    if any(f == "n^2" for f in factors):
+    if power == QUADRATIC:
         return "quadratic"
     if "n" in factors:
         return "linear" if factors == ["n"] else "n-param"
