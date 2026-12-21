@@ -13,6 +13,7 @@ import random
 import sys
 import time
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from enum import StrEnum
 from typing import Any
 
@@ -76,6 +77,7 @@ from .targets import (
     required_arity,
     restore_stdio,
     save_stdio,
+    stdout_to_stderr,
     suppression_reason,
     trace_run,
     wall_clock,
@@ -1953,7 +1955,9 @@ def run_analyze(argv: list[str]) -> int:
         print(f"acl: {usage_error}", file=sys.stderr)
         return 2
     with cache_session(opts.cache):
-        reports, unreadable = _analyze_files(expansion.paths, opts)
+        # user code runs in here; the report is printed after it, on the real stdout
+        with stdout_to_stderr() if opts.run else nullcontext():
+            reports, unreadable = _analyze_files(expansion.paths, opts)
         many = len(opts.files) > 1 or expansion.paths != opts.files
         if opts.sarif and reports and not _write_sarif(opts.sarif, reports):
             return 2
