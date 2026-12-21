@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 279 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 280 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 321 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 322 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -312,6 +312,7 @@ two ways:
 | `ContinuedFraction` | `cf_append` / the final quotient dropped (`ContinuedFraction_decoy.cfg`) | the quotients written so far followed by the rest of the expansion are exactly the expansion of the input, output = oracle, termination; x0 in 0..5, y0 in 1..5 (TLA's `\div` is the positive one; negatives are checked in Python) |
 | `MinimumSpanningTree` | `mst_kruskal` / the component decoy without a disconnection check (`MinimumSpanningTree_decoy.cfg`) | roots are component minima and the chosen edges connect exactly the nodes sharing a root, total = the chosen weights, output = the every-tree oracle, termination; <= 3 nodes, <= 2 edges of weight 0..1 |
 | `MaxFlow` | the residual reachable-set augmenting machine / no reverse residual capacity (`MaxFlow_decoy.cfg`) | residual pairs conserved and non-negative, flow conserved and equal to S's net outflow, flow <= every cut, the final residual cut is tight, output = the min cut, termination; <= 3 nodes, capacities 0..1 |
+| `FromChunks` | `chunks_divide` / the high half's length as exponent (`FromChunks_decoy.cfg`) | every finished value is the oracle of some segment, output = oracle, work stack <= 2n + 1 tokens, value stack <= n + 1, steps <= 3n, termination; chunk lists of length <= 4 over 0..2 |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of

@@ -23680,3 +23680,74 @@ def flow_overwrite_decoy(adj, s, t):
             v = u
         total += 1
 '''
+
+# ---- chunks to integer (little-endian base-10 chunks) ----------------------
+# Horner from the last chunk: each step multiplies the whole accumulator, so
+# the big-int work is quadratic in the number of chunks (timed).
+[[impl]]
+name = "chunks_fold"
+spec = "from_chunks"
+decoy = false
+src = '''
+def chunks_fold(chunks):
+    result = 0
+    for digit in reversed(chunks):
+        result = result * 10 + digit
+    return result
+'''
+
+# Split in half, convert each half, recombine with one 10**mid multiplication:
+# the operands stay small, so the big-int work is subquadratic. At the ranking
+# sizes the clock cannot separate the two (0.85 against 1.02): prefer keeps the
+# split, which wins as the accumulator grows.
+[[impl]]
+name = "chunks_divide"
+spec = "from_chunks"
+decoy = false
+prefer = true
+src = '''
+def chunks_divide(chunks):
+    def build(part):
+        if not part:
+            return 0
+        if len(part) == 1:
+            return part[0]
+        mid = len(part) // 2
+        low = build(part[:mid])
+        high = build(part[mid:])
+        return high * 10**mid + low
+    return build(chunks)
+'''
+
+# Most significant chunk first: [0, 1] gives 1, not 10.
+[[impl]]
+name = "chunks_msb_decoy"
+spec = "from_chunks"
+decoy = true
+src = '''
+def chunks_msb_decoy(chunks):
+    result = 0
+    for digit in chunks:
+        result = result * 10 + digit
+    return result
+'''
+
+# The exponent is the high half's length, so odd lengths shift one place too
+# far: [0, 0, 1] gives 1000, not 100.
+[[impl]]
+name = "chunks_shift_decoy"
+spec = "from_chunks"
+decoy = true
+src = '''
+def chunks_shift_decoy(chunks):
+    def build(part):
+        if not part:
+            return 0
+        if len(part) == 1:
+            return part[0]
+        mid = len(part) // 2
+        low = build(part[:mid])
+        high = build(part[mid:])
+        return high * 10 ** (len(part) - mid) + low
+    return build(chunks)
+'''

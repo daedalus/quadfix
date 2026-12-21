@@ -718,6 +718,7 @@ the file (or the `.cache` directory) to start over.
 | `articulation_points` | vertices whose removal leaves more connected components, ascending | the same low-link pass with the root rule, O(n + e) instead of recounting components per vertex |
 | `eulerian_trail` | True if one trail uses every edge exactly once | degree parity plus one connectivity pass, O(n + e) instead of a backtracking search |
 | `minimum_spanning_tree` | total weight of the lightest spanning tree of `n` nodes, `None` when disconnected | Kruskal: one sort and union-find, O(e log e) instead of rescanning every edge per Prim step |
+| `from_chunks` | integer from little-endian base-10 chunks (`sum chunks[i] · 10^i`) | split in half, convert each half, recombine with one `10**mid` multiplication (library); subquadratic big-int work instead of the Horner fold's quadratic accumulator, timed |
 | `max_flow` | maximum flow value from `s` to `t` | Dinic's level graph with blocking-flow paths, O(V²E) instead of one unit per augmenting path |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
@@ -987,6 +988,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `eulerian_trail`: parity only, no connectivity (a triangle plus a lone edge has two odd vertices but no trail); connectivity only, parity ignored (a star with 3 leaves has four odd vertices).
 - `minimum_spanning_tree`: the `n - 1` lightest edges without a cycle check (a triangle of weight 1 plus a pendant of weight 2 gives 3, not 4); no disconnection check (a graph of two separate edges gives 1, not `None`).
 - `max_flow`: capacity forgotten, one use per edge (one edge of capacity 5 gives 1); parallel edges overwritten (edges 1 and 2 from the same pair give 2, not 3).
+- `from_chunks`: the most-significant-first fold reads `[0, 1]` as 1, not 10; the high half's length as exponent shifts odd lengths one place too far (`[0, 0, 1]` gives 1000, not 100).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

@@ -532,6 +532,8 @@ HAND = [
     ("minimum_spanning_tree", (4, [[0, 1, 1], [2, 3, 1]]), None),  # disconnected
     ("max_flow", ([[[1, 1], [2, 1]], [[2, 1]], []], 0, 2), 2),
     ("max_flow", ([[[1, 5]], []], 0, 1), 5),
+    ("from_chunks", ([1, 2, 3],), 321),  # 1 + 20 + 300
+    ("from_chunks", ([0, 0, 1],), 100),  # leading zeros cost nothing
 ]
 
 

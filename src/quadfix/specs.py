@@ -6672,6 +6672,13 @@ def oracle_max_flow(adj, s, t):
     return best
 
 
+def oracle_from_chunks(chunks):
+    # sum(chunks[i] * 10**i): chunks least significant first
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(c * 10**i for i, c in enumerate(chunks))
+
+
 def max_flow_exhaustive():
     # every 3-node digraph with capacities 0/1, every ordered (s, t)
     # quadfix false positive: a spec input generator or oracle helper: it builds the
@@ -6704,6 +6711,32 @@ def max_flow_cases(rng: random.Random) -> list[tuple]:
         s, t = rng.sample(range(n), 2)
         cases.append((adj, s, t))
     return cases
+
+
+def from_chunks_exhaustive():
+    # digits 0, 1, 9, a chunk above the base (12) and True (1 == True)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return ((c,) for c in lists((0, 1, 9, 12, True), 0, 4))
+
+
+def from_chunks_cases(rng: random.Random) -> list[tuple]:
+    # mostly digits, some chunks above the base and negative ones: the value is
+    # the polynomial for any integer chunks
+    cases = []
+    for _ in range(300):
+        chunks = [
+            rng.randrange(10) if rng.random() < 0.7 else rng.choice((12, 99, -1, -(10**6)))
+            for _ in range(rng.randint(0, 30))
+        ]
+        cases.append((chunks,))
+    return cases
+
+
+def from_chunks_worst(n, rng):
+    # all nines: the accumulator is as large as it can get, the fold's per-step
+    # big-int work at its peak; a random list is the same shape
+    return [([9] * n,), ([rng.randrange(10) for _ in range(n)],)]
 
 
 SPECS: dict[str, Spec] = {
@@ -11113,5 +11146,17 @@ SPECS: dict[str, Spec] = {
         max_flow_cases,
         max_flow_worst,
         ProofDomain(nested=True),
+    ),
+    "from_chunks": Spec(
+        "from_chunks",
+        1,
+        "integer from little-endian base-10 chunks: sum chunks[i] * 10**i",
+        oracle_from_chunks,
+        from_chunks_exhaustive,
+        from_chunks_cases,
+        from_chunks_worst,
+        # the work hides in big-int arithmetic inside C: the clock sees the
+        # growing accumulator that line counts cannot
+        timed=True,
     ),
 }

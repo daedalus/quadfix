@@ -1816,3 +1816,15 @@ def test_graph_specs_proof_reports_unsupported_not_vacuous():
                 spec,
                 other,
             )
+
+
+def test_from_chunks_proof_is_not_vacuous():
+    # the list domain fills the one argument: the fold is proved equal to the
+    # divide-and-conquer over every integer list up to the bound, and both
+    # decoys are refuted
+    domain = acl.SPECS["from_chunks"].proof_domain
+    fold = lib("chunks_fold")
+    p = acl.prove_equivalent(fold, lib("chunks_divide"), domain, 4)
+    assert p.status == "proved" and p.proved_up_to == 4
+    for decoy in ("chunks_msb_decoy", "chunks_shift_decoy"):
+        assert acl.prove_equivalent(fold, lib(decoy), domain, 4).status == "counterexample"
