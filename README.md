@@ -261,7 +261,7 @@ Lists get the same treatment. Where the specification checks sorted lists only
 from your function there, `min(h, default=0) >= 0`. In the same way, only if your function
 differs there: `len(set(a)) == len(a)` where no list repeats an item, and
 `max(a, default=0) <= len(a)` where none exceeds the length (`missing_number` needs
-all three). The sorted check is O(n), so an original that is already ~n is not
+all three, and 96 items: below that the checks cost more than they save). The sorted check is O(n), so an original that is already ~n is not
 rewritten to a sorted-list form, and neither is a fragment: a linear search stays a linear search, with the replacement named in the report.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over

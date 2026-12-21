@@ -1117,6 +1117,8 @@ INT_ITEMS = f"all({GUARD_ITEM}.__class__ in (int, bool) for {GUARD_ITEM} in {{}}
 # 0.46-0.76x at 11); a column rejected at its last row costs 1.45x at 11..16,
 # 1.03x at 64
 KEYED_ROWS_MIN = 11
+# ArgShape.FLAT for a spec with a min_len: its length first, then the items
+LONG_FLAT_GUARD = "{p}.__class__ is list and len({p}) >= {min_len} and " + INT_ITEMS.format("{p}")
 SHAPE_GUARDS = {
     # a -> "a.__class__ is list and all(_v.__class__ in (int, bool) for _v in a)"
     ArgShape.FLAT: "{p}.__class__ is list and " + INT_ITEMS.format("{p}"),
@@ -1343,6 +1345,7 @@ def _int_guard(
     keyed_check: str | None = None,
     floors: dict[str, int] | None = None,
     facts: dict[str, list[str]] | None = None,
+    min_len: int = 0,
 ) -> str:
     """Condition that every (parameter, shapes) holds exact ints in one of the
     shapes the spec's cases verified; several shapes join with `or`. A TREE
@@ -1354,10 +1357,13 @@ def _int_guard(
     with `keyed_check` (a keyed_column_source function). A SCALAR parameter in
     `floors` must also reach its floor, after the type check:
     `k.__class__ in (int, bool) and k >= 1`. A FLAT parameter's `facts` (see
-    _list_facts) join its alternative the same way."""
+    _list_facts) join its alternative the same way. With `min_len` a FLAT
+    parameter must hold that many items (Spec.min_len), checked before them."""
     # quadfix false positive: reports O(n^2) for the nested loops, but each parameter's shapes are a
     # subset of the fixed ArgShape enum: linear in the parameters.
     templates = dict(SHAPE_GUARDS)
+    if min_len:
+        templates[ArgShape.FLAT] = LONG_FLAT_GUARD.replace("{min_len}", str(min_len))
     if items is ItemOrder.TOTAL:
         templates[ArgShape.FLAT] = TOTAL_ORDER_GUARD
         templates[ArgShape.KEYED_ROWS] = KEYED_ROWS_TOTAL_GUARD
@@ -1459,6 +1465,7 @@ def guarded_edits(
         key_of=key_of,
         keyed_check=keyed,
         floors=floors,
+        min_len=SPECS[spec_name].min_len,
         facts={args[i]: [c.format(p=args[i]) for c in cs] for i, cs in (facts or {}).items()},
     )
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
@@ -1551,8 +1558,11 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     facts = _list_facts(fn, rep_fn, spec, n_args, opts.budget)
     if facts:
         edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, facts=facts))
-        needs = [c.format(p=param_names(t.node)[i]) for i, cs in facts.items() for c in cs]
-        dyn["int_guard"] = f"verified only where {' and '.join(needs)}; the rest keep the original"
+        params = param_names(t.node)
+        needs = [c.format(p=params[i]) for i, cs in facts.items() for c in cs]
+        if spec.min_len:
+            needs += [f"len({params[i]}) >= {spec.min_len}" for i in facts]
+        dyn["int_guard"] = f"rewritten only where {' and '.join(needs)}; the rest keep the original"
         return
     cex, kind, _checked = widened_difference(fn, rep_fn, spec, opts.budget)
     # a scalar the spec never verified below its floor (window's k >= 1) keeps the
@@ -1613,7 +1623,10 @@ def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, 
         cex, checked = SPECS[spec_name].verify(fn)
         if cex is not None and not cex.note:
             record_counterexample(spec_name, cex.args, cex.expected, "rewrite verification")
-    growth = measure_target(fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
+    # sizes below min_len run the original: a slope across the switch is neither's
+    spec = SPECS[spec_name]
+    long = [n for n in opts.sizes if n >= spec.min_len]
+    growth = measure_target(fn, spec.worst, long if len(long) > 1 else opts.sizes, opts.budget)
     entry = dict(
         function=qualname,
         spec=spec_name,

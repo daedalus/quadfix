@@ -96,13 +96,24 @@ def rewritten(tmp_path_factory):
     return report, load(out, "lists_fast"), load(src, "lists_orig"), out.read_text()
 
 
+def long_ids():
+    # around the guard's shortest list: one value missing, then one item broken
+    shortest = SPECS["missing_number"].min_len
+    out = []
+    for n in (shortest - 1, shortest, shortest + 1):
+        valid = [x for x in range(n + 1) if x != 5]
+        out += [valid, *([*valid[:7], bad, *valid[8:]] for bad in (-1, 0, n, n + 1))]
+    return out
+
+
 def calls(name):
     if name == "merged":
         return [(a, b) for a in LISTS for b in LISTS]
     if name == "water":
         return [(a,) for a in LISTS]
     if name == "absent":  # repeats, items below 0 and items above len(ids)
-        return [(list(p),) for n in range(4) for p in itertools.product(range(-1, 6), repeat=n)]
+        short = [list(p) for n in range(4) for p in itertools.product(range(-1, 6), repeat=n)]
+        return [(xs,) for xs in short + long_ids()]
     return [(a, t) for a in LISTS for t in (-2, 0, 1, 5)]
 
 
@@ -165,6 +176,31 @@ def test_unsorted_specs_and_negative_items_carry_no_fact():
     assert item_floors(SPECS["max_subarray"]) == {}
 
 
+def test_short_lists_keep_the_original(rewritten):
+    _report, fast, _orig, text = rewritten
+    shortest = SPECS["missing_number"].min_len
+    assert f"ids.__class__ is list and len(ids) >= {shortest} and all(" in text
+    ran = []
+    xor = fast._quadfix_absent
+    fast._quadfix_absent = lambda ids: ran.append(len(ids)) or xor(ids)
+    try:
+        for n in (0, 1, shortest - 1, shortest, shortest + 1):
+            assert fast.absent(list(range(n))) == n
+    finally:
+        fast._quadfix_absent = xor
+    assert ran == [shortest, shortest + 1]
+
+
+def test_min_len_specs_verify_the_replacement():
+    """Adversarial: with short cases only, a rewrite would be verified on the
+    original body alone."""
+    floored = [s for s in SPECS.values() if s.min_len]
+    assert floored
+    for spec in floored:
+        ex, rd = spec.cases()
+        assert any(isinstance(x, list) and len(x) >= spec.min_len for a, _ in ex + rd for x in a)
+
+
 def test_distinct_and_margin_facts_follow_the_cases():
     assert distinct_args(SPECS["missing_number"]) == {0}
     assert item_margins(SPECS["missing_number"]) == {0: 0}  # 0..len(a)
@@ -196,3 +232,7 @@ def test_int_guard_renders_facts_after_the_type_check():
     flat = _int_guard([("a", {ArgShape.FLAT})])
     cond = _int_guard([("a", {ArgShape.FLAT})], facts={"a": ["a == sorted(a)"]})
     assert cond == flat + " and a == sorted(a)"
+    # the length before the scan over the items: a short list pays one comparison
+    assert _int_guard([("a", {ArgShape.FLAT})], min_len=9) == flat.replace(
+        "is list and ", "is list and len(a) >= 9 and "
+    )

@@ -11,6 +11,7 @@
 (*   if <ints> and min(h, default=0) >= 0: return water(h)                 *)
 (*   if <ints> and min(m, default=0) >= 0 and len(set(m)) == len(m)        *)
 (*      and max(m, default=0) <= len(m): return xor_fold(m)                *)
+(*      (and len(m) >= MinLen, Spec.min_len: shorter lists do not pay)     *)
 (*   <original body>                                                       *)
 (*                                                                         *)
 (* Guarded = FALSE is quadfix before the fix (items checked for type only) *)
@@ -18,7 +19,7 @@
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
-CONSTANTS Vals, MaxLen, Depth, Guarded
+CONSTANTS Vals, MaxLen, Depth, Guarded, MinLen
 
 \* items reach Depth below 0, the smallest item trapping_rain_water verifies
 Items == { v - Depth : v \in Vals }
@@ -97,7 +98,7 @@ OneMissing(m) == NonNegative(m) /\ Distinct(m) /\ WithinLength(m)
 
 \* Guarded = FALSE keeps the floor: the state before repeats were guarded
 SplicedMissing(m) ==
-    IF ~NonNegative(m) \/ (Guarded /\ ~OneMissing(m)) THEN Scan(m) ELSE Fold(m, 1)
+    IF Len(m) < MinLen \/ ~NonNegative(m) \/ (Guarded /\ ~OneMissing(m)) THEN Scan(m) ELSE Fold(m, 1)
 
 -----------------------------------------------------------------------------
 VARIABLES a, b
@@ -118,5 +119,5 @@ MissingAgrees == SplicedMissing(a) = Scan(a)
 FastOnVerified ==
     /\ Sorted(a) /\ Sorted(b) => SplicedMerge(a, b) = Merge(a, b)
     /\ NonNegative(a) => SplicedWater(a) = Walk(a, 1, Len(a), 0, 0, 0)
-    /\ OneMissing(a) => SplicedMissing(a) = Fold(a, 1)
+    /\ OneMissing(a) /\ Len(a) >= MinLen => SplicedMissing(a) = Fold(a, 1)
 =============================================================================

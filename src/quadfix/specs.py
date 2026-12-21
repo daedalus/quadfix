@@ -71,6 +71,7 @@ class Spec:
         timed=False,
         guarded=False,
         items=ItemOrder.EXACT_INT,
+        min_len=0,
     ):
         self.name = name
         self.arity = arity_
@@ -93,6 +94,10 @@ class Spec:
         # which items an int guard may also admit (ItemOrder.TOTAL: NaN-free
         # floats and str, for problems defined by `<` alone, such as sorting)
         self.items = items
+        # shortest flat list an int guard sends to the replacement: below it the
+        # guard costs more than it saves. Some case must reach it, or a rewrite
+        # is verified on the original body alone
+        self.min_len = min_len
         self._cases = None
         # cases computed so far, before all are: ([ex args, rd args], [ex done, rd done])
         self._partial = None
@@ -3229,12 +3234,17 @@ def weighted_interval_scheduling_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+MISSING_NUMBER_MIN = 96  # shortest list the guarded xor fold is worth (Spec.min_len)
+
+
 def missing_number_cases(rng: random.Random) -> list[tuple]:
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
     cases = []
-    for _ in range(300):
-        n = rng.randint(0, 12)
+    # short lists, then some long enough to pass the guard's length check
+    sizes = [rng.randint(0, 12) for _ in range(300)]
+    sizes += [MISSING_NUMBER_MIN + k for k in range(20)]
+    for n in sizes:
         missing = rng.randint(0, n)
         a = [x for x in range(n + 1) if x != missing]
         rng.shuffle(a)
@@ -8860,6 +8870,8 @@ SPECS: dict[str, Spec] = {
         lambda n, rng: [(list(range(n)),)],
         ProofDomain(),
         timed=True,
+        # a random missing value, guarded vs scan: 5.3 vs 5.1 us at 64, 7.9 vs 10.5 at 96
+        min_len=MISSING_NUMBER_MIN,
     ),
     "binary_search": Spec(
         "binary_search",
