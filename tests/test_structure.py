@@ -36,6 +36,7 @@ LAYER = {
     "fragments": 3,
     "sarif": 3,
     "tensor": 3,
+    "similarity": 3,
     "proof": 4,
     "analysis": 5,
     "demo": 5,
