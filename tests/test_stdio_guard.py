@@ -109,7 +109,7 @@ def test_run_control_plain_target_reports(tmp_path):
 
 
 def test_user_output_still_reaches_stdout(tmp_path):
-    """Falsification: the guard moves sys.stdout only; a write to fd 1 itself still lands there."""
+    """Falsification: the per-call guard moves sys.stdout only; --run moves fd 1 around them all."""
     got = _survives("targets.trace_run(hurt, ())", "os.write(1, b'from user\\n')", tmp_path)
     assert got.stdout.splitlines()[:2] == ["from user", "stdout alive"]
 
@@ -201,3 +201,99 @@ def test_guard_follows_harness_redirect(tmp_path):
     )
     assert got.returncode == 0, got.stderr
     assert (tmp_path / "moved.txt").read_text() == "to moved\n"
+
+
+# -- fd 1 itself: --run points it at stderr around the whole analysis ---------
+
+RAW_WRITES = """
+import os
+import subprocess
+import sys
+
+
+def has_dup(xs):
+    os.write(1, b"raw\\n")
+    sys.__stdout__.write("buffered\\n")
+    print("printed")
+    for i in range(len(xs)):
+        for j in range(i + 1, len(xs)):
+            if xs[i] == xs[j]:
+                return True
+    return False
+
+
+subprocess.run([sys.executable, "-c", "print('child')"], check=True)
+"""
+
+
+def _run_raw(tmp_path: Path, *flags: str) -> subprocess.CompletedProcess:
+    target = tmp_path / "target.py"
+    target.write_text(RAW_WRITES)
+    return subprocess.run(
+        [sys.executable, "-m", "quadfix", str(target), "--json", *flags],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env=ENV,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_regression_fd1_writes_keep_json_parseable(tmp_path):
+    got = _run_raw(tmp_path, "--run")
+    assert got.returncode == 0, got.stderr
+    assert "has_dup" in {fn["name"] for fn in json.loads(got.stdout)["functions"]}
+    # moved, never silenced
+    assert {"raw", "buffered", "printed", "child"} <= set(got.stderr.splitlines())
+
+
+def test_regression_rewrite_proof_keeps_json_parseable(tmp_path):
+    """Adversarial: --prove runs the original outside the per-call guard."""
+    pytest.importorskip("z3")
+    got = _run_raw(tmp_path, "--rewrite", "out.py", "--prove", "2")
+    report = json.loads(got.stdout)
+    assert report["rewrites"][0]["proof"] is not None
+
+
+def test_stdout_to_stderr_keeps_order_and_descriptors(tmp_path):
+    """Adversarial: text buffered before the block stays on stdout, fd 1 comes back
+    after a raise and a close, and no descriptor leaks."""
+    got = _python(
+        """
+        import os, sys
+        from quadfix import targets
+        def fds():
+            return len(os.listdir("/proc/self/fd"))
+        print("before")
+        start = fds()
+        for hurt in (lambda: os.write(1, b"raw\\n"), lambda: os.close(1), lambda: 1 / 0):
+            try:
+                with targets.stdout_to_stderr():
+                    hurt()
+            except ZeroDivisionError:
+                pass
+        print("leaked", fds() - start)
+        """,
+        tmp_path,
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.splitlines() == ["before", "leaked 0"]
+    assert got.stderr.splitlines() == ["raw"]
+
+
+@pytest.mark.parametrize("fd", [1, 2])
+def test_stdout_to_stderr_with_a_closed_stream(fd, tmp_path):
+    """Adversarial: `quadfix ... 2>&-` has nowhere to redirect to and must still run."""
+    got = _python(
+        f"""
+        import os
+        from quadfix import targets
+        os.close({fd})
+        with targets.stdout_to_stderr():
+            ran = True
+        os._exit(0 if ran else 1)
+        """,
+        tmp_path,
+    )
+    assert got.returncode == 0, got.stderr

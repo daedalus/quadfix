@@ -154,8 +154,9 @@ with syntax errors, because tree-sitter recovers and the report says where.
    runaway there is reported as an import error.
    After each call the harness takes back stdin, stdout and stderr: a function
    handed an int path (`open(1)` closes fd 1) or one that rebinds `sys.stdout`
-   no longer kills the report. While the program runs, its prints go to stderr:
-   stdout carries only the report, so `--json` stays parseable. `sys.exit()` or any other
+   no longer kills the report. While the program runs, its output goes to stderr,
+   writes to fd 1 and child processes included: stdout carries only the report,
+   so `--json` stays parseable. `sys.exit()` or any other
    `BaseException` in a call is its behaviour (`raise SystemExit`), under `prove` too; at import
    it is an import error. `os._exit()` and
    signals still end quadfix: they never reach Python's exception handling.
