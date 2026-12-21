@@ -163,7 +163,7 @@ OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 1
 # Spec cases hold ints; a rewrite verified on them may still differ from the
 # original on other items (a stack assumes a total order, NaN has none). Each
 # kind maps the ints of a flat list, a list of int rows, a deeper list tree, a
-# list of tuples, bytes or a scalar int item by item, so a case keeps its shape.
+# list of tuples, bytes, text or a scalar int item by item, so a case keeps its shape.
 STR_SHIFT = 10**20  # ints in (-STR_SHIFT, STR_SHIFT) map to zero-padded digits
 STR_DIGITS = 21  # digits of 2 * STR_SHIFT - 1: equal width keeps the order
 WIDEN_CASES = 300  # exhaustive cases widened per kind: small, cheap, varied
@@ -190,6 +190,7 @@ class ArgShape(Enum):
     INT_STR_FLOAT = "int_str_float"  # [1, "a", 0.5]: ints beside both
     TUPLE_ROWS = "tuple_rows"  # [(0, 1), 2]: ints and flat int tuples (points, spans)
     TUPLE_TREE = "tuple_tree"  # [(0, 1), (2, [3])]: a list of tuples/lists, int leaves
+    TEXT = "text"  # "ab": str -> its characters, others -> a list of the code points
     KEYED_ROWS = "keyed_rows"  # [{"a": 1, "b": 0}]: dict rows of ints, keyed by the next argument
 
 
@@ -295,9 +296,15 @@ def _widen_tree(x: list, kind: Widening) -> list:
     return out
 
 
+# what a widened string may stand beside: other strings, sizes, unmapped arguments
+BESIDE_TEXT = (None, ArgShape.TEXT, ArgShape.SCALAR)
+
+
 def _arg_shape(x) -> ArgShape | None:
-    """Shape of an argument widen_args maps, None for anything else (bools,
-    floats, strings, empty containers, mixed nesting)."""
+    """Shape of an argument on its own, None for anything widen_args leaves
+    (bools, floats, empty containers, mixed nesting)."""
+    if type(x) is str:
+        return ArgShape.TEXT
     if type(x) is int:
         return ArgShape.SCALAR if -STR_SHIFT < x < STR_SHIFT else None
     if type(x) is bytes:
@@ -305,6 +312,31 @@ def _arg_shape(x) -> ArgShape | None:
     if type(x) is not list or not x:
         return None
     return _list_shape(x)
+
+
+def _arg_shapes(args: tuple) -> list[ArgShape | None]:
+    """Shape per argument; a label (_has_label) stays as it is."""
+    found = [_arg_shape(x) for x in args]
+    return _without_text(found) if _has_label(found) else found
+
+
+def _has_label(found: list) -> bool:
+    """A string beside a mapped container is no sequence of its own but a field
+    name (sort_by_key) or an item (remove_all)."""
+    return ArgShape.TEXT in found and any(shape not in BESIDE_TEXT for shape in found)
+
+
+def _without_text(found: list) -> list[ArgShape | None]:
+    return [None if shape is ArgShape.TEXT else shape for shape in found]
+
+
+def _shaped_base(spec) -> list[tuple[tuple, list]]:
+    """(args, shape per argument) for the widen base. A string that is a label in
+    one case is one in all: sort_by_key([], "a") has no rows to show it."""
+    shaped = [(args, [_arg_shape(x) for x in args]) for args in _widen_base(spec)]
+    if any(_has_label(found) for _args, found in shaped):
+        return [(args, _without_text(found)) for args, found in shaped]
+    return shaped
 
 
 def _list_shape(x: list) -> ArgShape | None:
@@ -331,10 +363,17 @@ def _widen_keyed(x: list, kind: Widening) -> list:
     return [{f: _widen_item(v, kind) for f, v in r.items()} for r in x]
 
 
-def _widen_arg(x, kind: Widening):
-    shape = _arg_shape(x)
+def _widen_text(x: str, kind: Widening) -> list:
+    if kind is Widening.STR:
+        return list(x)
+    return [_widen_item(ord(c), kind) for c in x]
+
+
+def _widen_arg(x, shape: ArgShape | None, kind: Widening):
     if shape is None:
         return x
+    if shape is ArgShape.TEXT:
+        return _widen_text(x, kind)
     if shape is ArgShape.SCALAR:
         return _widen_item(x, kind)
     if shape is ArgShape.NESTED:
@@ -352,11 +391,15 @@ def _widen_arg(x, kind: Widening):
 
 
 def widen_args(args: tuple, kind: Widening) -> tuple | None:
-    """args with every flat int list, list of int rows and bytes mapped to
+    """args with every flat int list, list of int rows, bytes and text mapped to
     `kind` items; None when no argument has such a shape."""
-    if all(_arg_shape(x) is None for x in args):
+    return _widen_shaped(args, _arg_shapes(args), kind)
+
+
+def _widen_shaped(args: tuple, found: list, kind: Widening) -> tuple | None:
+    if all(shape is None for shape in found):
         return None
-    return tuple(_widen_arg(x, kind) for x in args)
+    return tuple(_widen_arg(x, shape, kind) for x, shape in zip(args, found, strict=True))
 
 
 def _widen_base(spec) -> list[tuple]:
@@ -373,9 +416,8 @@ def widened_positions(spec) -> list[int]:
 def widened_shapes(spec) -> dict[int, set[ArgShape]]:
     """Argument position -> the shapes widened_cases maps there."""
     out: dict[int, set[ArgShape]] = {}
-    for args in _widen_base(spec):
-        for i, x in enumerate(args):
-            shape = _arg_shape(x)
+    for _args, found in _shaped_base(spec):
+        for i, shape in enumerate(found):
             if shape is not None:
                 out.setdefault(i, set()).add(shape)
     return out
@@ -501,11 +543,11 @@ def widened_cases(spec) -> list[tuple[Widening, tuple]]:
     """(kind, args) for the spec's widen base (exhaustive, then random), per kind."""
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
-    base = _widen_base(spec)
+    base = _shaped_base(spec)
     out = []
     for kind in Widening:
-        for args in base:
-            wide = widen_args(args, kind)
+        for args, found in base:
+            wide = _widen_shaped(args, found, kind)
             if wide is not None:
                 out.append((kind, wide))
     return out

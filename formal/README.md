@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 284 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 286 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 329 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 333 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -231,6 +231,7 @@ two ways:
 | `Prover` | `proof.py`'s path exploration (`_PathContext.branch` / `_explore`), abstracted / unknown treated as infeasible (`Prover_prune_decoy.cfg`), unknown trusted at the final check (`Prover_final_decoy.cfg`) | a proof (`status = "proved"`) means no input differs, termination; the solver is honest (unsat only for an unreachable side, and at the final check only when no followed input differs), every other answer free |
 | `StdioGuard` | `save_stdio` / `restore_stdio` (`targets.py`) around each user call / no guard (`StdioGuard_decoy.cfg`), copies at the lowest free fds (`StdioGuard_lowcopy_decoy.cfg`), copy never renewed (`StdioGuard_norenew_decoy.cfg`) | between calls every fd the harness set names its file and every stream object is the harness's, restore never `dup2`s from a closed copy, during a call each copy names the file saved for its fd, termination; the harness may move fds between calls (pytest capture), the call may close, repoint or rebind any of fds 0-2 |
 | `FloorGuard` | the scalar floor guard (`specs.scalar_floors`, `analysis.guarded_edits`) on `window_sum` / no floor guard (`FloorGuard_decoy.cfg`) | the floor is the smallest verified k, the spliced function equals the original on every k (below the floor the original may raise or return anything), the replacement runs on every verified k |
+| `TextGuard` | the string guard (`specs.widened_cases`, `analysis.queue_whole_edit`) on `suffix_array` / strings never widened (`TextGuard_decoy.cfg`) | the spliced function equals the original on every string and every list, whatever either side does on a list of each length, the replacement runs on every string; length <= 3 over 0..1 |
 | `ListFacts` | the list guards (`specs.sorted_args`, `specs.item_floors`, `specs.distinct_args`, `specs.item_margins`, `analysis._list_facts`) on `merge_two_sorted_lists`, `trapping_rain_water` and `missing_number` / no sorted check (`ListFacts_decoy.cfg`), no item floor (`ListFacts_floor_decoy.cfg`), no check for repeats or items above the length (`ListFacts_repeat_decoy.cfg`) | the spliced merge equals the insertion merge on every list, sorted or not, the spliced water equals the per-bar scan on every list, negative items included, the spliced xor fold equals the membership scan on every list, the replacements run on every verified list |
 | `CallOutcome` | how a user call's end becomes a behaviour (`trace_run`, `run_safe`, `_run_module`, `analyze_program`) / `except Exception` (`CallOutcome_decoy.cfg`), import not recording `SystemExit` (`CallOutcome_halfrun_decoy.cfg`), `except BaseException` (`CallOutcome_baseexception_decoy.cfg`) | no call ends quadfix but Ctrl-C, a module loads only if its top level returned, the k-th behaviour classifies the k-th call's end, Ctrl-C is never a behaviour, termination |
 | `TraceGuard` | the tracer and stdio save and restore of `trace_run` (`line_cost`, `_fastest_call` the same shape), with an outer alarm handled at any check point / `settrace(tracer)` before the `try` (`TraceGuard_decoy.cfg`) and `restore_stdio` in a flat `finally` (`TraceGuard_flat_decoy.cfg`) | the caller's tracer and streams are back however the call ends, the harness tracer runs only around the call, termination |
@@ -363,6 +364,7 @@ java -cp tla2tools.jar tlc2.TLC -config InverseBurrowsWheeler_decoy.cfg InverseB
 java -cp tla2tools.jar tlc2.TLC -config RunLength_decoy.cfg RunLength.tla # PrefixRuns, the final run dropped
 java -cp tla2tools.jar tlc2.TLC -workers auto -config StdioGuard.cfg StdioGuard.tla
 java -cp tla2tools.jar tlc2.TLC -config FloorGuard.cfg FloorGuard.tla
+java -cp tla2tools.jar tlc2.TLC -config TextGuard.cfg TextGuard.tla
 java -cp tla2tools.jar tlc2.TLC -config ListFacts.cfg ListFacts.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config CallOutcome.cfg CallOutcome.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config TwoSum.cfg TwoSum.tla
@@ -495,6 +497,7 @@ java -cp tla2tools.jar tlc2.TLC -config FilterNotin_decoy.cfg FilterNotin.tla # 
 java -cp tla2tools.jar tlc2.TLC -config Drain_decoy.cfg Drain.tla             # e.g. a = <<0, 1>>
 java -cp tla2tools.jar tlc2.TLC -config WindowSum_decoy.cfg WindowSum.tla     # e.g. a = <<0, 1>>, k = 1
 java -cp tla2tools.jar tlc2.TLC -config FloorGuard_decoy.cfg FloorGuard.tla   # AgreesWithOriginal, e.g. k = -2
+java -cp tla2tools.jar tlc2.TLC -config TextGuard_decoy.cfg TextGuard.tla   # AgreesWithOriginal, a list
 java -cp tla2tools.jar tlc2.TLC -config ListFacts_decoy.cfg ListFacts.tla   # MergeAgrees, e.g. b = <<-1, -2>>
 java -cp tla2tools.jar tlc2.TLC -config ListFacts_floor_decoy.cfg ListFacts.tla   # WaterAgrees, e.g. a = <<-2, -2>>
 java -cp tla2tools.jar tlc2.TLC -config ListFacts_repeat_decoy.cfg ListFacts.tla   # MissingAgrees, e.g. a = <<2>>

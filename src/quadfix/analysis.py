@@ -1149,6 +1149,7 @@ SHAPE_GUARDS = {
         f"and {INT_ITEMS.format(GUARD_ROW)} for {GUARD_ROW} in {{p}})"
     ),
     ArgShape.BYTES: "{p}.__class__ is bytes",
+    ArgShape.TEXT: "{p}.__class__ is str",
     ArgShape.SCALAR: "{p}.__class__ in (int, bool)",
     # any depth: a module-level checker (int_tree_source) walks it
     ArgShape.TREE: "{p}.__class__ is list and {tree}({p})",
