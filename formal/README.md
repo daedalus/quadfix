@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 281 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 282 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 324 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 326 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
@@ -231,6 +231,7 @@ two ways:
 | `FloorGuard` | the scalar floor guard (`specs.scalar_floors`, `analysis.guarded_edits`) on `window_sum` / no floor guard (`FloorGuard_decoy.cfg`) | the floor is the smallest verified k, the spliced function equals the original on every k (below the floor the original may raise or return anything), the replacement runs on every verified k |
 | `ListFacts` | the list guards (`specs.sorted_args`, `specs.item_floors`, `analysis._list_facts`) on `merge_two_sorted_lists` and `trapping_rain_water` / no sorted check (`ListFacts_decoy.cfg`), no item floor (`ListFacts_floor_decoy.cfg`) | the spliced merge equals the insertion merge on every list, sorted or not, the spliced water equals the per-bar scan on every list, negative items included, the replacements run on every verified list |
 | `CallOutcome` | how a user call's end becomes a behaviour (`trace_run`, `run_safe`, `_run_module`, `analyze_program`) / `except Exception` (`CallOutcome_decoy.cfg`), import not recording `SystemExit` (`CallOutcome_halfrun_decoy.cfg`), `except BaseException` (`CallOutcome_baseexception_decoy.cfg`) | no call ends quadfix but Ctrl-C, a module loads only if its top level returned, the k-th behaviour classifies the k-th call's end, Ctrl-C is never a behaviour, termination |
+| `TraceGuard` | the tracer and stdio save and restore of `trace_run` (`line_cost`, `_fastest_call` the same shape), with an outer alarm handled at any check point / `settrace(tracer)` before the `try` (`TraceGuard_decoy.cfg`) and `restore_stdio` in a flat `finally` (`TraceGuard_flat_decoy.cfg`) | the caller's tracer and streams are back however the call ends, the harness tracer runs only around the call, termination |
 | `PowerSwap` | `power_swap_pairs_rolling`, `power_swap_ordered_rolling` / `power_swap_pairs_stale_decoy` (`PowerSwap_decoy.cfg`), `power_swap_ordered_no_diagonal_decoy` (`PowerSwap_diagonal_decoy.cfg`), `power_swap_ordered_once_decoy` (`PowerSwap_once_decoy.cfg`) | the list holds `k ** x` for every `k` above `x` while a row is walked, the running product = `x ** y`, count = the swapping pairs visited so far, count = the pair oracle and `n + 2 * count` = the ordered oracle at the end, termination; one step per list advance, per row entry and per `x`; the diagonal decoy of `power_swap_pairs` (`y` from `x`) is a plain scan, checked in Python |
 | `FallingPathSum` | `falling_deque` / `falling_deque_decoy` (`FallingPathSum_decoy.cfg`) | the deque holds earlier columns in increasing order with strictly increasing `dp` values, its front is the minimum of the last three columns above, `ndp` holds the best sums ending in the current row, output = oracle, termination |
 | `ZArray` | `z_function` / `z_nocap_decoy` (`ZArray_decoy.cfg`) | every stored z = longest common prefix with the prefix, successful comparisons ≤ n, output = oracle, termination |
@@ -332,9 +333,9 @@ from the specification's inputs, so they could not see an original that is also
 called on unsorted lists or negative items; this one ranges over all lists.
 Regression tests are in `tests/test_list_facts.py`.
 
-`StdioGuard` and `CallOutcome` model the `--run` harness, not a replacement: what
+`StdioGuard`, `CallOutcome` and `TraceGuard` model the `--run` harness, not a replacement: what
 a call into user code may do to the process (close or repoint fds 0-2, rebind
-`sys.stdout`, `sys.exit()`, Ctrl-C) and what the harness must still hold after it.
+`sys.stdout`, `sys.exit()`, Ctrl-C, an outer alarm) and what the harness must still hold after it.
 Each decoy is a bug that shipped or a near miss; its regression tests are in
 `tests/test_stdio_guard.py` and `tests/test_user_exit.py`. Not modelled:
 `os._exit()`, signals, a call reaching the guard's own copies near the fd limit.

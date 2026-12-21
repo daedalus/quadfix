@@ -30,8 +30,9 @@ def line_cost(fn: Callable, args: tuple) -> int:
 
     args = copy_args(args)
     prev = sys.gettrace()
-    sys.settrace(tracer)
     try:
+        # inside the try: an alarm handled as settrace returns still restores prev
+        sys.settrace(tracer)
         with contextlib.suppress(Exception):  # decoys may raise; cost so far still counts
             fn(*args)
     finally:

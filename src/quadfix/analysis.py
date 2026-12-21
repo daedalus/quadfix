@@ -213,12 +213,15 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
     for _ in range(TIME_REPEATS):
         args_copy = copy_args(args)
         collecting = gc.isenabled()
-        gc.disable()
         tracer = sys.gettrace()
-        sys.settrace(None)
         stdio = save_stdio()  # outside the timed window
-        start = time.perf_counter()
+        start = time.perf_counter()  # took stays defined if an alarm lands first
         try:
+            # inside the try: an alarm handled as settrace returns (from 3.12 it
+            # re-instruments loaded code) still gives back the tracer and gc
+            gc.disable()
+            sys.settrace(None)
+            start = time.perf_counter()
             with wall_clock(), memory_cap():
                 fn(*args_copy)
         except BudgetExceeded:
@@ -229,10 +232,14 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
             reraise_abort(exc)
         finally:
             took = time.perf_counter() - start
-            restore_stdio(stdio)
-            sys.settrace(tracer)
-            if collecting:
-                gc.enable()
+            try:
+                restore_stdio(stdio)
+            finally:
+                # nested: an alarm after restore_stdio still gives back gc and the
+                # tracer; the slow settrace goes last
+                if collecting:
+                    gc.enable()
+                sys.settrace(tracer)
         best, spent = min(best, took), spent + took
         if spent > limit:
             break
