@@ -8,6 +8,7 @@ cap (what a C call allocates before returning).
 
 from __future__ import annotations
 
+import gc
 import os
 import signal
 import sys
@@ -18,7 +19,7 @@ import types
 import pytest
 
 import quadfix.acl as acl
-from quadfix import targets
+from quadfix import analysis, targets
 
 try:
     import resource
@@ -274,6 +275,87 @@ def test_regression_trace_run_tracer_leak_control(run):
     prev = sys.gettrace()
     run(untracked(LENGTH, "f"), ([1],))
     assert sys.gettrace() is prev
+
+
+def alarm_after_call(monkeypatch, owner, name, when):
+    """Wrap owner.name so SIGALRM is delivered right after a call `when` accepts
+    returns: an alarm due during a slow call is handled as it returns."""
+    real = getattr(owner, name)
+
+    def wrapped(*args):
+        result = real(*args)
+        if when(*args):
+            signal.raise_signal(signal.SIGALRM)
+        return result
+
+    monkeypatch.setattr(owner, name, wrapped)
+
+
+def outer_tracer(_frame, _event, _arg):
+    return None  # a caller's global tracer (coverage): sees calls, traces no lines
+
+
+def test_regression_trace_run_restore_stdio_skipped(monkeypatch):
+    """An alarm as settrace(prev) returns in the finally still restores sys.stdout:
+    a flat finally left the call's prints, and the report, on stderr."""
+    stdout, prev = sys.stdout, sys.gettrace()
+    restoring = lambda fn: fn is prev  # noqa: E731 - the second settrace call
+    old_handler = signal.signal(signal.SIGALRM, on_alarm)
+    alarm_after_call(monkeypatch, sys, "settrace", restoring)
+    try:
+        with pytest.raises(AlarmAfterSettrace):
+            acl.trace_run(untracked(LENGTH, "f"), ([1],))
+        assert sys.gettrace() is prev
+        assert sys.stdout is stdout
+    finally:
+        monkeypatch.undo()
+        sys.settrace(prev)
+        sys.stdout = stdout
+        signal.signal(signal.SIGALRM, old_handler)
+
+
+@pytest.mark.parametrize(
+    "owner, name, when",
+    [
+        (sys, "settrace", lambda fn: fn is None),  # the outer tracer switched off
+        (analysis, "restore_stdio", lambda _saved: True),  # the streams given back
+    ],
+)
+def test_regression_fastest_call_alarm_restores_state(monkeypatch, owner, name, when):
+    """_fastest_call: an alarm after either slow step gives back the outer tracer,
+    the cycle collector and sys.stdout (it left coverage off and gc disabled)."""
+    stdout, prev, collecting = sys.stdout, sys.gettrace(), gc.isenabled()
+    old_handler = signal.signal(signal.SIGALRM, on_alarm)
+    gc.enable()
+    sys.settrace(outer_tracer)
+    alarm_after_call(monkeypatch, owner, name, when)
+    try:
+        with pytest.raises(AlarmAfterSettrace):
+            analysis._fastest_call(untracked(LENGTH, "f"), ([1],), 0.5)
+        assert sys.gettrace() is outer_tracer
+        assert gc.isenabled()
+        assert sys.stdout is stdout
+    finally:
+        monkeypatch.undo()
+        sys.settrace(prev)
+        sys.stdout = stdout
+        (gc.enable if collecting else gc.disable)()
+        signal.signal(signal.SIGALRM, old_handler)
+
+
+def test_regression_fastest_call_alarm_control_normal_call():
+    """Control: a normal timed call gives back the same tracer, gc and stdout."""
+    stdout, prev, collecting = sys.stdout, sys.gettrace(), gc.isenabled()
+    gc.enable()
+    sys.settrace(outer_tracer)
+    try:
+        assert analysis._fastest_call(untracked(LENGTH, "f"), ([1],), 0.5) is not None
+        assert sys.gettrace() is outer_tracer
+        assert gc.isenabled()
+        assert sys.stdout is stdout
+    finally:
+        sys.settrace(prev)
+        (gc.enable if collecting else gc.disable)()
 
 
 def test_wall_clock_off_the_main_thread_runs_normally():

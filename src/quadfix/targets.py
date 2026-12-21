@@ -230,8 +230,11 @@ def trace_run(
         reraise_abort(exc)
         result = ("raise", type(exc).__name__)
     finally:
-        sys.settrace(prev)
-        restore_stdio(stdio)
+        try:
+            sys.settrace(prev)
+        finally:
+            # nested: an alarm handled as settrace(prev) returns still gives back stdio
+            restore_stdio(stdio)
     return result, count
 
 
