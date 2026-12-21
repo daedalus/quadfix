@@ -1,13 +1,16 @@
 ------------------------------ MODULE ListFacts ------------------------------
 (***************************************************************************)
 (* quadfix's list facts (specs.sorted_args, specs.item_floors, analysis.   *)
-(* _list_facts) on merge_two_sorted_lists and trapping_rain_water. The     *)
-(* spec's cases hold sorted lists only, or items >= 0 only; an insertion   *)
-(* merge or a per-bar scan is defined on every list, and the spliced       *)
-(* function must still agree with it there:                                *)
+(* _list_facts) on merge_two_sorted_lists, trapping_rain_water and         *)
+(* missing_number. The spec's cases hold sorted lists only, items >= 0     *)
+(* only, or distinct items 0..n only; an insertion merge, a per-bar scan   *)
+(* or a membership scan is defined on every list, and the spliced function *)
+(* must still agree with it there:                                         *)
 (*                                                                         *)
 (*   if <ints> and a == sorted(a) and b == sorted(b): return merge(a, b)   *)
 (*   if <ints> and min(h, default=0) >= 0: return water(h)                 *)
+(*   if <ints> and min(m, default=0) >= 0 and len(set(m)) == len(m)        *)
+(*      and max(m, default=0) <= len(m): return xor_fold(m)                *)
 (*   <original body>                                                       *)
 (*                                                                         *)
 (* Guarded = FALSE is quadfix before the fix (items checked for type only) *)
@@ -71,6 +74,32 @@ SplicedWater(h) ==
     IF Guarded /\ ~NonNegative(h) THEN PerBar(h, 1) ELSE Walk(h, 1, Len(h), 0, 0, 0)
 
 -----------------------------------------------------------------------------
+\* missing_number_scan: the first of 0..n absent from m
+Scan(m) ==
+    CHOOSE x \in 0..Len(m) :
+        /\ \A i \in 1..Len(m) : m[i] # x
+        /\ \A y \in 0..(x - 1) : \E i \in 1..Len(m) : m[i] = y
+
+\* bitwise xor of naturals, as in MissingNumber.tla
+RECURSIVE Xor(_, _)
+Xor(x, y) ==
+    IF x = 0 THEN y
+    ELSE IF y = 0 THEN x
+    ELSE (IF x % 2 # y % 2 THEN 1 ELSE 0) + 2 * Xor(x \div 2, y \div 2)
+
+\* missing_number_xor: n ^ (0 ^ m[1]) ^ ... ^ (n - 1 ^ m[n])
+RECURSIVE Fold(_, _)
+Fold(m, i) == IF i > Len(m) THEN Len(m) ELSE Xor(Xor(i - 1, m[i]), Fold(m, i + 1))
+
+Distinct(m) == \A i, j \in 1..Len(m) : i < j => m[i] # m[j]
+WithinLength(m) == \A i \in 1..Len(m) : m[i] <= Len(m)
+OneMissing(m) == NonNegative(m) /\ Distinct(m) /\ WithinLength(m)
+
+\* Guarded = FALSE keeps the floor: the state before repeats were guarded
+SplicedMissing(m) ==
+    IF ~NonNegative(m) \/ (Guarded /\ ~OneMissing(m)) THEN Scan(m) ELSE Fold(m, 1)
+
+-----------------------------------------------------------------------------
 VARIABLES a, b
 vars == <<a, b>>
 
@@ -83,9 +112,11 @@ TypeOK == a \in Lists /\ b \in Lists
 \* the rewritten functions behave as the originals on every list
 MergeAgrees == SplicedMerge(a, b) = InsertAll(a, b)
 WaterAgrees == SplicedWater(a) = PerBar(a, 1)
+MissingAgrees == SplicedMissing(a) = Scan(a)
 
 \* on the verified lists the replacement runs: the guard costs none of them
 FastOnVerified ==
     /\ Sorted(a) /\ Sorted(b) => SplicedMerge(a, b) = Merge(a, b)
     /\ NonNegative(a) => SplicedWater(a) = Walk(a, 1, Len(a), 0, 0, 0)
+    /\ OneMissing(a) => SplicedMissing(a) = Fold(a, 1)
 =============================================================================

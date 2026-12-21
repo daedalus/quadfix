@@ -256,9 +256,11 @@ otherwise replaces the whole body goes in behind this guard alone
 Lists get the same treatment. Where the specification checks sorted lists only
 (`merge_two_sorted_lists`, `binary_search`, `median_two_sorted`) the guard adds
 `a == sorted(a)`; where it checks no item below 0 (or 1) and the rewrite differs
-from your function there, `min(h, default=0) >= 0`. The check is O(n), so an
-original that is already ~n is not rewritten to a sorted-list form, and neither is a
-fragment: a linear search stays a linear search, with the replacement named in the report.
+from your function there, `min(h, default=0) >= 0`. In the same way, only if your function
+differs there: `len(set(a)) == len(a)` where no list repeats an item, and
+`max(a, default=0) <= len(a)` where none exceeds the length (`missing_number` needs
+all three). The sorted check is O(n), so an original that is already ~n is not
+rewritten to a sorted-list form, and neither is a fragment: a linear search stays a linear search, with the replacement named in the report.
 The report says `int guard:` with the first difference. Widened runs get at most
 200,000 lines each. A case where both the original and the replacement run over
 (`while a != b` never ends on NaN) shows no difference; it is not counted, and
@@ -1067,8 +1069,9 @@ Established for each accepted replacement:
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
   sends every other item to your original body; a scalar below its smallest
   checked value (when that is 0 or more) always runs your original body, and so
-  does an unsorted list where only sorted ones were checked, or an item below the
-  smallest checked one if a probe shows a difference there.
+  does an unsorted list where only sorted ones were checked. An item below the
+  smallest checked one, a repeated item or one above the list's length does too, if
+  none was checked and a probe shows a difference there.
 
 With `--prove`, additionally:
 
@@ -1085,10 +1088,9 @@ Not established:
   checked. Lists mixing ints with `str` or `float` subclasses, bools or
   other items are not widened. Where your original does not finish on
   an item type within the widened budget, that type is not compared at all.
-- **Relations between inputs.** Beyond sorted lists and lower bounds, what a
-  specification's cases have in common is not guarded: `missing_number` checks
-  distinct items only, `tree_distance_sums` valid parent lists, `max_flow` edges to
-  existing nodes. On other inputs a rewrite may differ from your original.
+- **Relations between inputs.** Beyond the list conditions above, what a
+  specification's cases have in common is not guarded:
+  `tree_distance_sums` checks valid parent lists, `max_flow` edges to existing nodes. On other inputs a rewrite may differ from your original.
 - **Calls that do not finish.** A call stopped by the line budget (`--budget`), the
   wall-clock limit (20 s) or the memory cap (256 MiB) is `unknown`: it equals no
   result, itself included, so two runs that were both stopped are not "the same

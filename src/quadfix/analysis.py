@@ -63,8 +63,12 @@ from .specs import (
     ItemOrder,
     Nodes,
     Widening,
+    above_margin_cases,
     below_floor_cases,
+    distinct_args,
     item_floors,
+    item_margins,
+    repeated_cases,
     scalar_floors,
     shapes,
     sorted_args,
@@ -1053,6 +1057,8 @@ def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> 
 INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original body
 SORTED_FACT = "{p} == sorted({p})"  # guard condition for specs.sorted_args
 ITEM_FLOOR_FACT = "min({p}, default={floor}) >= {floor}"  # and for specs.item_floors
+DISTINCT_FACT = "len(set({p})) == len({p})"  # and for specs.distinct_args
+MARGIN_FACT = "max({p}, default={margin}) <= len({p}){margin_term}"  # and for specs.item_margins
 FLOOR_GUARD_NOTE = (
     "floor-guarded"  # origin suffix: scalars below the verified floor run the original
 )
@@ -1430,12 +1436,12 @@ def guarded_edits(
     ]
 
 
-def below_floor_differs(old_fn: Callable, new_fn: Callable, spec, i: int, floor: int, budget: int):
-    """Do the original and the rewrite differ once items of argument i fall below
-    the smallest one the spec verified? One side over budget is a difference; both
-    over budget shows none and ends the probe, as in widened_difference."""
+def cases_differ(old_fn: Callable, new_fn: Callable, cases: list[tuple], budget: int) -> bool:
+    """Do the original and the rewrite differ on inputs the spec never verified?
+    One side over budget is a difference; both over budget shows none and ends the
+    probe, as in widened_difference."""
     budget = min(budget, WIDEN_BUDGET)
-    for args in below_floor_cases(spec, i, floor):
+    for args in cases:
         old, _ = trace_run(old_fn, args, budget)
         new, _ = trace_run(new_fn, args, budget)
         if is_unknown(old) and is_unknown(new):
@@ -1445,13 +1451,38 @@ def below_floor_differs(old_fn: Callable, new_fn: Callable, spec, i: int, floor:
     return False
 
 
+def below_floor_differs(old_fn: Callable, new_fn: Callable, spec, i: int, floor: int, budget: int):
+    """cases_differ on items of argument i below the smallest one the spec verified."""
+    return cases_differ(old_fn, new_fn, below_floor_cases(spec, i, floor), budget)
+
+
+def _probed_facts(spec) -> list[tuple[int, str, list[tuple]]]:
+    """(list argument, guard condition, cases that break it) for each fact the
+    spec's cases share: missing_number has a floor, no repeats and a margin."""
+    floors = [
+        (i, ITEM_FLOOR_FACT.replace("{floor}", str(low)), below_floor_cases(spec, i, low))
+        for i, low in item_floors(spec).items()
+    ]
+    distinct = [(i, DISTINCT_FACT, repeated_cases(spec, i)) for i in sorted(distinct_args(spec))]
+    margins = [
+        (
+            i,
+            MARGIN_FACT.replace("{margin}", str(m)).replace("{margin_term}", f" - {-m}" * (m < 0)),
+            above_margin_cases(spec, i, m),
+        )
+        for i, m in item_margins(spec).items()
+    ]
+    return floors + distinct + margins
+
+
 def _list_facts(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> dict:
     """List argument position -> guard conditions for what the spec's cases imply
-    and the rewrite needs, e.g. {0: ["{p} == sorted({p})"]} for binary_search."""
+    and the rewrite needs, e.g. {0: ["{p} == sorted({p})"]} for binary_search.
+    Sorted lists are always checked, the other facts only if a probe shows a need."""
     facts = {i: [SORTED_FACT] for i in sorted(sorted_args(spec)) if i < n_args}
-    for i, floor in item_floors(spec).items():
-        if i < n_args and below_floor_differs(fn, rep_fn, spec, i, floor, budget):
-            facts.setdefault(i, []).append(ITEM_FLOOR_FACT.replace("{floor}", str(floor)))
+    for i, condition, cases in _probed_facts(spec):
+        if i < n_args and cases_differ(fn, rep_fn, cases, budget):
+            facts.setdefault(i, []).append(condition)
     return facts
 
 

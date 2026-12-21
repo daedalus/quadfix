@@ -13,7 +13,14 @@ import pytest
 
 import quadfix.acl as acl
 from quadfix.analysis import _int_guard
-from quadfix.specs import SPECS, ArgShape, item_floors, sorted_args
+from quadfix.specs import (
+    SPECS,
+    ArgShape,
+    distinct_args,
+    item_floors,
+    item_margins,
+    sorted_args,
+)
 
 SOURCE = """\
 def merged(first, second):
@@ -33,6 +40,12 @@ def water(bars):
     return total
 
 
+def absent(ids):
+    for x in range(len(ids) + 1):
+        if x not in ids:
+            return x
+
+
 def find_first(items, wanted):
     for i in range(len(items)):
         if items[i] == wanted:
@@ -49,7 +62,7 @@ def locate(items, wanted):
             break
     return label, pos
 """
-REWRITTEN = ("merged", "water")
+REWRITTEN = ("merged", "water", "absent")
 LISTS = [list(p) for n in range(4) for p in itertools.product((-2, 0, 1), repeat=n)]
 
 
@@ -88,10 +101,12 @@ def calls(name):
         return [(a, b) for a in LISTS for b in LISTS]
     if name == "water":
         return [(a,) for a in LISTS]
+    if name == "absent":  # repeats, items below 0 and items above len(ids)
+        return [(list(p),) for n in range(4) for p in itertools.product(range(-1, 6), repeat=n)]
     return [(a, t) for a in LISTS for t in (-2, 0, 1, 5)]
 
 
-@pytest.mark.parametrize("name", ["merged", "water", "find_first", "locate"])
+@pytest.mark.parametrize("name", ["merged", "water", "absent", "find_first", "locate"])
 def test_regression_rewrite_keeps_unverified_lists(rewritten, name):
     _report, fast, orig, _text = rewritten
     for args in calls(name):
@@ -114,6 +129,9 @@ def test_list_facts_keep_the_linear_form_on_verified_lists(rewritten):
         assert rows[name]["growth"]["label"] == "~n", name
     assert "first == sorted(first)" in text and "second == sorted(second)" in text
     assert "min(bars, default=0) >= 0" in text
+    assert "len(set(ids)) == len(ids)" in text and "max(ids, default=0) <= len(ids)" in text
+    # falsification: water verifies repeated and tall bars, so neither is checked there
+    assert "set(bars)" not in text and "max(bars, default" not in text
 
 
 def test_linear_original_refuses_a_sorted_check(rewritten):
@@ -145,6 +163,15 @@ def test_unsorted_specs_and_negative_items_carry_no_fact():
     inputs to the slow original."""
     assert sorted_args(SPECS["nearest"]) == set()
     assert item_floors(SPECS["max_subarray"]) == {}
+
+
+def test_distinct_and_margin_facts_follow_the_cases():
+    assert distinct_args(SPECS["missing_number"]) == {0}
+    assert item_margins(SPECS["missing_number"]) == {0: 0}  # 0..len(a)
+    assert item_margins(SPECS["inverse_permutation"]) == {0: -1}  # 0..len(a) - 1
+    # adversarial: repeats and items above the length are real inputs here
+    assert distinct_args(SPECS["unique"]) == set()
+    assert item_margins(SPECS["trapping_rain_water"]) == {}
 
 
 def test_agreeing_rewrite_gets_no_item_floor(tmp_path):
