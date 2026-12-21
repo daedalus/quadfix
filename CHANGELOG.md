@@ -312,6 +312,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- `--run` probes specs in order of tree similarity to the library impls (`similarity.py`, index `similarity.json`, rewritten by `tools/similarity_index.py`; a test fails on a stale one), after the mechanism table's first pick. Held-out library impls, verbatim copies removed (383): the true spec's median probe rank drops from 56 to 4 (mean 69 to 32; 83 of them rank later). Identification alone, fresh process: `linked_groups` 541 -> 211 ms, `skyline_area` 636 -> 289 ms, `previous_lower` 193 -> 85 ms; no loss for a function the table already routes right or one that matches nothing. Only the order changes, never the answer
 - `test_write_rewrite` runs two sample functions (3.6 s); the whole sample moves to `test_write_rewrite_whole_sample` (`slow`). Documented test timeout 15 s to 60 s, as CI
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 

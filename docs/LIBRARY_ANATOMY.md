@@ -104,6 +104,8 @@ assumes:
    A decoy whose defect needs a newer interpreter takes `min_python = "3.12"`:
    older ones do not load it. A fast impl the timings can't tell apart from a
    slow one (its cost hides in C) takes `prefer = true`: it wins ranking ties.
+   Then run `python tools/similarity_index.py` (probe-order index; a test fails
+   on a stale one).
 4. `signatures.py`: a `PROBES[arity]` set if the arity is new.
 5. `proof.py`: a `ProofDomain` flag (and its wiring) if the args are a new
    shape.

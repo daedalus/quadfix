@@ -137,7 +137,9 @@ with syntax errors, because tree-sitter recovers and the report says where.
    specification with the same number of arguments. A match means equal output
    on every input, whatever the function is called. The probes are ordered by
    the function's static patterns and the measured rewrite-mechanism table
-   (`mechanisms.py`): plausible specifications are probed first. Only the cost
+   (`mechanisms.py`), then by how much the function's syntax tree resembles
+   each library implementation (`similarity.py`): plausible specifications are
+   probed first. Only the cost
    changes, never the result (specifications are pairwise distinct). A function
    whose loops are amortized container state over an auxiliary container, with
    no hidden-cost pattern — never a slow form in the library corpus — skips
@@ -1163,6 +1165,7 @@ src/quadfix/        the tool, split by concern
   growth.py         cost growth
   cegis.py          sketch synthesis
   signatures.py     behavioural signatures
+  similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function (partial matches)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
@@ -1177,6 +1180,7 @@ src/quadfix/        the tool, split by concern
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
+tools/similarity_index.py  rewrite `similarity.json` after editing `library.toml`
 tools/sketcher.py  draft a Sketch from a library impl: operators and small literals become holes; reports the specs it solves (`--emit` prints the template)
 tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
 tools/fuzz.py, tools/fuzzkit/  robustness fuzzer: `python tools/fuzz.py [analyze paths mutate] [--seed N] [--replay FILE]`
