@@ -4,12 +4,14 @@ function decide which specs identify() probes first, never what it answers."""
 from __future__ import annotations
 
 import json
+import math
 import tomllib
 from pathlib import Path
 
 import pytest
 
 import quadfix.acl as acl
+from quadfix import similarity
 from quadfix.air import ts_function, ts_parse
 from quadfix.analysis import _probe_order
 from quadfix.library import LIBRARY_FILE
@@ -126,3 +128,55 @@ def test_scores_are_bounded_and_highest_for_the_same_tree():
     scores = spec_scores(features_of(src), 1)
     assert scores["prefix_max"] == pytest.approx(max(scores.values()))
     assert all(0 <= x <= 1 + 1e-9 for x in scores.values())
+
+
+def _dense_centred_scores(counts, arity):
+    # reference: textbook centred cosine on full vectors, no postings
+    impls = [
+        (spec, c)
+        for spec, c in json.loads(INDEX_FILE.read_text(encoding="utf-8")).values()
+        if spec in acl.SPECS and acl.SPECS[spec].arity == arity
+    ]
+    feats = sorted({f for _s, c in impls for f in c})
+    idf = [math.log(1 + len(impls) / sum(f in c for _s, c in impls)) for f in feats]
+
+    def unit(v):
+        norm = math.hypot(*v)
+        return [x / norm for x in v]
+
+    def weigh(c):
+        return unit([math.log1p(c.get(f, 0)) * w for f, w in zip(feats, idf, strict=True)])
+
+    rows = [weigh(c) for _s, c in impls]
+    mean = [sum(col) / len(rows) for col in zip(*rows, strict=True)]
+    query = unit([a - b for a, b in zip(weigh(counts), mean, strict=True)])
+    best = {}
+    for (spec, _c), row in zip(impls, rows, strict=True):
+        centred = unit([a - b for a, b in zip(row, mean, strict=True)])
+        cos = sum(a * b for a, b in zip(query, centred, strict=True))
+        best[spec] = max((1 + cos) / 2, best.get(spec, 0.0))
+    return best
+
+
+@pytest.mark.parametrize("name,spec", SAMPLE_SPECS)
+def test_scores_match_the_dense_centred_cosine(name, spec):
+    shape, arity = tree_features(sample_node(name)), acl.SPECS[spec].arity
+    want = _dense_centred_scores(shape, arity)
+    assert _dense_centred_scores(shape, arity) == want  # control: the reference is deterministic
+    assert spec_scores(shape, arity) == pytest.approx(want)
+
+
+def test_unknown_features_score_every_spec_zero():
+    # falsification: centring must not rank specs for a tree that shares nothing
+    assert set(spec_scores({"no such feature": 3}, 1).values()) == {0.0}
+
+
+def test_a_lone_impl_equal_to_the_mean_scores_finite(monkeypatch):
+    # adversarial: with one impl the mean is the impl: zero-length vectors, no division
+    monkeypatch.setattr(similarity, "_impl_counts", lambda: [("prefix_max", {"a": 1, "b": 2})])
+    similarity._arity_index.cache_clear()
+    try:
+        assert all(math.isfinite(x) for x in spec_scores({"a": 1, "b": 2}, 1).values())
+        assert all(math.isfinite(x) for x in spec_scores({"a": 5}, 1).values())
+    finally:
+        similarity._arity_index.cache_clear()
