@@ -140,7 +140,9 @@ with syntax errors, because tree-sitter recovers and the report says where.
    (`mechanisms.py`), then by how much the function's syntax tree resembles
    each library implementation (`similarity.py`): plausible specifications are
    probed first. Only the cost
-   changes, never the result (specifications are pairwise distinct). A function
+   changes. A function can match two specifications when one contains the other
+   (a suffix array of a permutation is its inverse permutation): the wider one is
+   reported, whichever is probed first. A function
    whose loops are amortized container state over an auxiliary container, with
    no hidden-cost pattern — never a slow form in the library corpus — skips
    this stage and growth measurement with a visible `run: skipped` reason; a
