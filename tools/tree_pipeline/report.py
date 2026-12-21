@@ -29,6 +29,8 @@ RRPATH = OUT / "rref.json"
 RR = json.loads(RRPATH.read_text()) if RRPATH.exists() else None
 TNPATH = OUT / "tensor.json"
 TN = json.loads(TNPATH.read_text()) if TNPATH.exists() else None
+CVPATH = OUT / "coverage.json"
+CV = json.loads(CVPATH.read_text()) if CVPATH.exists() else None
 SHOW_VIOLATORS = 5  # violating impls named per broken law
 
 meta = FEAT["meta"]
@@ -470,8 +472,34 @@ else:
             w(f"| {name} | {i} | {types} | {axis2} | {f3(c['corr_slow'])} | {f3(c['corr_size'])} |")
     w("")
 
+# ---- spec coverage (coverage.json) -------------------------------------------------------
+w("## 12. Spec coverage")
+w("")
+if CV is None:
+    w("`coverage.json` missing: spec coverage not run (run `coverage.py` before `report.py`).")
+    w("")
+else:
+    w(
+        f"Lines of the {CV['n_impls']} non-decoy impls that no case of their spec runs "
+        f"(`coverage.py`): {CV['n_missed']} of {CV['n_lines']} "
+        f"({pct(CV['n_missed'], CV['n_lines'])}), in {CV['n_with_missed']} impls (mostly "
+        "fallbacks for other input types). Hot lines run on "
+        f"the spec's worst-case inputs (sizes {CV['sizes']}, {CV['line_budget']} traced lines "
+        "per call) but on no case: code the verifier never checks."
+    )
+    w("")
+    hot = [r for r in CV["impls"] if r["hot"]]
+    if not hot:
+        w("No impl has hot lines.")
+    else:
+        w("| impl | spec | hot lines | first hot line |")
+        w("|---|---|---:|---|")
+        for r in hot:
+            w(f"| {r['name']} | {r['spec']} | {len(r['hot'])} | `{r['hot'][0][1]}` |")
+    w("")
+
 # ---- method/limits --------------------------------------------------------------------
-w("## 12. Scope and limitations")
+w("## 13. Scope and limitations")
 w("")
 w(
     "Ground-truth labels come from quadfix's *static* AIR bound and the library's own decoy "

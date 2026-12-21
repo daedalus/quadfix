@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 import random
 
 import pytest
@@ -118,6 +119,32 @@ def test_decoys_fail_on_their_counterexample():
     # smaller items anywhere, not only later: the value's rank
     assert lib("prank_anywhere_decoy")([0, 1]) == 1
     assert reference([0, 1]) == 0
+
+
+# -- the oracle's counted branch (LEHMER_FROM items and up) ------------------
+def listed_rank(perm):
+    """Position among the listed orderings: the definition, written here (Rule 27)."""
+    return sorted(itertools.permutations(perm)).index(tuple(perm))
+
+
+def test_control_listed_rank_against_itself():
+    # Rule 19: the definition agrees with itself and with a hand value
+    assert listed_rank([1, 2, 0]) == listed_rank([1, 2, 0]) == 3
+
+
+@pytest.mark.parametrize("items", [[0, 1, 2, 3, 4, 5], [-2, True, 0.5, 7, -9, 3]])
+def test_lehmer_rank_counts_the_listed_position(items):
+    # every ordering of 6 items, mixed bool/float/negative ones too
+    for perm in itertools.permutations(items):
+        assert acl.lehmer_rank(list(perm)) == listed_rank(perm)
+
+
+def test_oracle_switches_branch_at_lehmer_from():
+    # falsification: either side of the switch gives the listed position
+    rng = random.Random(3)
+    for n in (acl.LEHMER_FROM - 1, acl.LEHMER_FROM):
+        perm = rng.sample(range(-20, 20), n)
+        assert acl.SPECS[SPEC].oracle(perm) == listed_rank(perm)
 
 
 # -- adversarial: every permutation of 5, a shuffled long one ---------------

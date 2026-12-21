@@ -180,6 +180,22 @@ if tnpath.exists():
 else:
     warn(False, "tensor.json missing: tensor decomposition not checked")
 
+# ---- coverage.json: spec coverage (coverage stage; optional) ------------------------
+cvpath = OUT / "coverage.json"
+if cvpath.exists():
+    CV = json.loads(cvpath.read_text())
+    check(CV["n_impls"] == len(CV["impls"]) > 0, "coverage.json: impl count mismatch")
+    for r in CV["impls"]:
+        missed = {n for n, _text in r["missed"]}
+        check(len(missed) <= r["lines"], f"coverage.json: {r['name']} misses more than its lines")
+        check(
+            {n for n, _text in r["hot"]} <= missed,
+            f"coverage.json: {r['name']} has a hot line a spec case runs",
+        )
+    check("## 12. Spec coverage" in R, "report.md: §12 spec coverage missing")
+else:
+    warn(False, "coverage.json missing: spec coverage not checked")
+
 # ---- verdict -----------------------------------------------------------------------
 print(f"features: {C['n_impls']} impls, {C['n_specs']} specs, {C['n_decoys']} decoys")
 print("strata: " + ", ".join(f"{k}={len(v)}" for k, v in AN["strata"].items()))
