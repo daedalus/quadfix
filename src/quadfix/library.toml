@@ -23897,3 +23897,128 @@ def chunks_shift_decoy(chunks):
         return high * 10 ** (len(part) - mid) + low
     return build(chunks)
 '''
+
+# Euler 407's M(n): square every residue downward from n - 1, O(n).
+[[impl]]
+name = "idem_scan"
+spec = "largest_idempotent"
+decoy = false
+src = '''
+def idem_scan(n):
+    for a in range(n - 1, 0, -1):
+        if pow(a, 2, n) == a:
+            return a
+    return 0
+'''
+
+# a = n - d is idempotent iff n | d(d + 1), so d >= isqrt(n): (isqrt(n) - 1) *
+# isqrt(n) < n. Scan d from isqrt(n) for a budget of isqrt(n) // 3 (the steps
+# 6k +- 1 trial division needs), then factor n into prime powers q: by CRT the
+# idempotents are the sums of e_q == 1 (mod q), 0 (mod n / q) over subsets of
+# the q; the answer is the largest. O(sqrt n). The scan always pays isqrt(n)
+# steps, so this is never slower past 2048; below, and for non-int n, the scan
+# (its fixed cost wins there: 6 returns at d = 2).
+[[impl]]
+name = "idem_crt"
+spec = "largest_idempotent"
+decoy = false
+src = '''
+def idem_crt(n):
+    if type(n) is not int or n < 2048:
+        for a in range(n - 1, 0, -1):
+            if pow(a, 2, n) == a:
+                return a
+        return 0
+    from math import isqrt
+    r = isqrt(n)
+    for d in range(r, r + r // 3 + 1):
+        if d * (d + 1) % n == 0:
+            return n - d
+    powers = []
+    m = n
+    for p in (2, 3):
+        if m % p == 0:
+            q = 1
+            while m % p == 0:
+                m //= p
+                q *= p
+            powers.append(q)
+    p, step = 5, 2
+    while p * p <= m:
+        if m % p == 0:
+            q = 1
+            while m % p == 0:
+                m //= p
+                q *= p
+            powers.append(q)
+        p += step
+        step = 6 - step
+    if m > 1:
+        powers.append(m)
+    sums = [0]
+    for q in powers:
+        c = n // q
+        e = c * pow(c, -1, q) % n
+        sums += [(s + e) % n for s in sums]
+    return max(sums)
+'''
+
+# a = 1 ignored: a prime power has no other nonzero idempotent (2 gives 0, not 1).
+[[impl]]
+name = "idem_trivial_decoy"
+spec = "largest_idempotent"
+decoy = true
+src = '''
+def idem_trivial_decoy(n):
+    if n < 2:
+        return 0
+    powers = []
+    m = n
+    p = 2
+    while p * p <= m:
+        if m % p == 0:
+            q = 1
+            while m % p == 0:
+                m //= p
+                q *= p
+            powers.append(q)
+        p += 1
+    if m > 1:
+        powers.append(m)
+    sums = [0]
+    for q in powers:
+        c = n // q
+        e = c * pow(c, -1, q) % n
+        sums += [(s + e) % n for s in sums]
+    return max(s for s in sums if s != 1)
+'''
+
+# The CRT inverse dropped: e_q = n / q is 0 mod n / q but not 1 mod q (6 gives 5,
+# not 4: 2 is not 1 mod 3).
+[[impl]]
+name = "idem_noinverse_decoy"
+spec = "largest_idempotent"
+decoy = true
+src = '''
+def idem_noinverse_decoy(n):
+    if n < 2:
+        return 0
+    powers = []
+    m = n
+    p = 2
+    while p * p <= m:
+        if m % p == 0:
+            q = 1
+            while m % p == 0:
+                m //= p
+                q *= p
+            powers.append(q)
+        p += 1
+    if m > 1:
+        powers.append(m)
+    sums = [0]
+    for q in powers:
+        e = n // q
+        sums += [(s + e) % n for s in sums]
+    return max(sums)
+'''

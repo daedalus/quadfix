@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
-from .common import CALL_ERRORS, UNKNOWN, copy_args, is_unknown
+from .common import CALL_ERRORS, UNKNOWN, HarnessAbort, copy_args, is_unknown, reraise_abort
 
 TRACKED_FILES: set[str] = set()
 
@@ -25,7 +25,7 @@ SUPPRESS_TAG = "quadfix false positive:"  # `# quadfix false positive: REASON` i
 CALL_SECONDS = 20.0  # wall-clock backstop for one call (POSIX, main thread)
 
 
-class BudgetExceeded(BaseException):
+class BudgetExceeded(HarnessAbort):
     """BaseException so that a target's own `except Exception` cannot swallow
     the abort (the tracer switches itself off after its first raise)."""
 
@@ -189,6 +189,47 @@ def _names_file(fd: int, dev: int, ino: int) -> bool:
     return (st.st_dev, st.st_ino) == (dev, ino)
 
 
+def _is_open(fd: int) -> bool:
+    try:
+        os.fstat(fd)
+    except OSError:
+        return False
+    return True
+
+
+def _flush_stdout() -> None:
+    """Push out text buffered for fd 1 while fd 1 still names the file it was meant for."""
+    for stream in (sys.stdout, sys.__stdout__):
+        if stream is not None and not stream.closed:
+            stream.flush()
+
+
+@contextmanager
+def stdout_to_stderr() -> Iterator[None]:
+    """Point fd 1 and sys.stdout at stderr for the block, which runs user code: a raw
+    `os.write(1, ...)`, `sys.__stdout__`, a child process or a C extension wrote into the
+    report. Once around the whole analysis, so a call pays nothing for it. Text still in
+    C's own stdio buffer afterwards (an extension's unflushed `printf`) escapes it."""
+    stdout_fd, stderr_fd = STDIO_FDS[1:]
+    if not (_is_open(stdout_fd) and _is_open(stderr_fd)):
+        yield  # `2>&-`: nowhere to redirect to
+        return
+
+    _flush_stdout()
+    stream, keep = sys.stdout, _private_dup(stdout_fd)
+    os.dup2(stderr_fd, stdout_fd)
+    sys.stdout = sys.stderr
+    try:
+        yield
+    finally:
+        sys.stdout = stream
+        try:
+            _flush_stdout()
+        finally:
+            os.dup2(keep, stdout_fd)
+            os.close(keep)
+
+
 def trace_run(
     fn: Callable,
     args: tuple,
@@ -226,6 +267,7 @@ def trace_run(
     except MemoryError:
         result = (UNKNOWN, "MemoryError")
     except CALL_ERRORS as exc:
+        reraise_abort(exc)
         result = ("raise", type(exc).__name__)
     finally:
         sys.settrace(prev)
@@ -400,6 +442,7 @@ def _run_module(code, namespace: dict, budget: int | None, seconds: float | None
         try:
             exec(code, namespace)  # noqa: S102 - opt-in --run
         except CALL_ERRORS as exc:  # `sys.exit()` at import too: never a half-run module
+            reraise_abort(exc)
             failure.append(exc)
             raise
 
