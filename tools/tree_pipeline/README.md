@@ -3,8 +3,8 @@
 Static analysis of the `[[impl]]` parse trees in `src/quadfix/library.toml`:
 complexity classes, spec strata, the slow→fast playbook, decoy near-miss diffs,
 clone groups, how well tree shape predicts class or decoy-ness, and the
-pattern→rewrite-mechanism matrix (the `quadfix.mechanisms` join). Impl code is
-never executed. Parse trees and bounds come from `quadfix.air`.
+pattern→rewrite-mechanism matrix (the `quadfix.mechanisms` join). Only the
+coverage stage executes impl code. Parse trees and bounds come from `quadfix.air`.
 
 ```bash
 tools/tree_pipeline/run.sh [OUT_DIR]   # default: $TMPDIR/quadfix-tree-pipeline
@@ -18,14 +18,22 @@ tools/tree_pipeline/run.sh [OUT_DIR]   # default: $TMPDIR/quadfix-tree-pipeline
 | spectral | `spectral.py` | `spectral.json`: PCA/HOSVD of the per-impl matrix cube (type→type and type × loop depth), slow-vs-fast accuracy vs `loop_nest >= 2`, parallel analysis (PCs above column-permuted noise), LDA with whole specs held out (`spec_out`), transposed (types as samples: type PCs, similar type pairs, depth-level cosine, type-axis reduction); needs numpy (`test` extra) |
 | rref | `rref.py` | `rref.json`: exact Gaussian elimination on the same cube (`cube.py`): exact vs 90%-energy rank per unfolding, identical-matrix impls, exact feature relations (laws vs coincidences), per-impl rank, grammar laws every impl must satisfy; needs numpy |
 | tensor | `tensor.py` (+ `cp.py`) | `tensor.json`: nonnegative CP rank sweep (fit, core consistency, slow-vs-fast accuracy), chosen rank, seed stability, Tucker fit, components, per-impl loadings/dominant component/residual; needs numpy |
-| report | `report.py` | `report.md`, rendered from the JSONs only; §10 lists the grammar laws from `rref.json`, §11 the CP/Tucker summary from `tensor.json` |
+| coverage | `coverage.py` | `coverage.json`: per non-decoy impl, the lines its spec's cases never run (`missed`) and those its spec's worst-case inputs run but no case does (`hot`: code on large input the verifier never checks); runs the impls, worst-case calls capped at 20k traced lines |
+| report | `report.py` | `report.md`, rendered from the JSONs only; §10 lists the grammar laws from `rref.json`, §11 the CP/Tucker summary from `tensor.json`, §12 the spec coverage from `coverage.json` |
 | check | `selfcheck.py` | exit code: outputs exist, strata partition the specs, census sums match, grammar laws hold (`rref.json`, when present) |
 
 Each script takes `--repo` (default: this checkout) and `--out`. Output stays
 outside the repo (AGENTS.md rule 6). `report.md` flags a dirty working tree.
-Labels are static estimates; see §12 of the report for caveats.
-`fingerprint.py --coverage` is the one stage that executes code: CEGIS runs
-oracles and sketch candidates, never the impls. Spectral result: the cube
+Labels are static estimates; see §13 of the report for caveats.
+`fingerprint.py --coverage` executes code (CEGIS runs oracles and sketch
+candidates), and `coverage.py` runs the impls on their spec's cases and
+worst-case inputs; the other stages are static. Coverage result: 9 impls ran
+lines on worst-case input that no spec case ran (fast paths behind gates such
+as `n >= 40` or `n >= 512`); their specs now carry cases past each gate, and
+`tests/test_spec_coverage.py` fails on any new hot line. Mutating one operator
+or constant per impl (3792 mutants) left 21% alive, mostly on unrun lines or in
+behaviour-preserving cutoffs (`n < 6` to `n < 7`): no stage. Decoys no exhaustive case catches die under
+all 20 alternative random seeds (`tests/test_decoy_seeds.py` keeps it so). Spectral result: the cube
 recovers one bit (anything nested two loops deep) and no more than
 `loop_nest >= 2`; use fingerprints for clustering, not complexity. That holds for nearest centroid;
 LDA on 60 depth PCs, specs held out, reaches 0.90 vs 0.86 (30 impls won, 8 lost;

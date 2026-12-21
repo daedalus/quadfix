@@ -1914,6 +1914,13 @@ def random_matrix(n, rng):
     return [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
 
 
+def wide_matrix(n, rng):
+    # entries up to 2^130: products past 256-bit Kronecker slots
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [[rng.randint(-(2**130), 2**130) for _ in range(n)] for _ in range(n)]
+
+
 def rect_matrices(alphabet: tuple, rows: int, cols: int) -> list[list]:
     """Every rows x cols matrix over the alphabet."""
     # quadfix false positive: a spec input generator or oracle helper: it builds the
@@ -5822,12 +5829,29 @@ def oracle_prime_partition_count(n):
     return parts(n, n) if n >= 0 else 0
 
 
+LEHMER_FROM = 8  # items from which oracle_permutation_rank counts instead of listing n!
+
+
 def oracle_permutation_rank(perm):
     # the 0-based position of perm among every ordering of its (distinct)
-    # items in lexicographic order; ([1, 2, 0],) gives 3
+    # items in lexicographic order; ([1, 2, 0],) gives 3. From LEHMER_FROM items the
+    # n! orderings are not listed: lehmer_rank counts the same position
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
+    if len(perm) >= LEHMER_FROM:
+        return lehmer_rank(perm)
     return sorted(itertools.permutations(perm)).index(tuple(perm))
+
+
+def lehmer_rank(perm):
+    # orderings before perm, counted per position: (later items below perm[i]) * (n - 1 - i)!,
+    # the factorial number system; ([1, 2, 0],) gives 1 * 2! + 1 * 1! + 0 = 3
+    # quadfix false positive: an oracle helper: the brute-force count of smaller later items.
+    n = len(perm)
+    return sum(
+        sum(perm[j] < perm[i] for j in range(i + 1, n)) * math.factorial(n - 1 - i)
+        for i in range(n)
+    )
 
 
 def distinct_orderings(alphabet: tuple, hi: int):
@@ -5888,6 +5912,13 @@ def is_permutation_cases(rng: random.Random) -> list[tuple]:
         elif t % 4 == 3 and b:
             b.pop()  # one item dropped
         cases.append((a, b))
+
+    # past isperm_counter's 32-item gate: a shuffle, then the same pair with one item changed
+    a = [rng.choice(pool) for _ in range(rng.randint(32, 40))]
+    b = list(a)
+    rng.shuffle(b)
+    cases.append((a, b))
+    cases.append((a, b[:-1] + ["b"]))
     return cases
 
 
@@ -7931,7 +7962,8 @@ SPECS: dict[str, Spec] = {
         "factorial n! for integers n >= 0",
         oracle_factorial,
         lambda: ((n,) for n in range(12)),
-        lambda rng: [(rng.randint(0, 200),) for _ in range(300)],
+        # past factorial_tree's 512-factor gate, so the verifier runs its pairwise products
+        lambda rng: [(rng.randint(0, 200),) for _ in range(300)] + [(rng.randint(513, 600),)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
@@ -7984,9 +8016,12 @@ SPECS: dict[str, Spec] = {
             ),
             ((a, b) for a in square_matrices((0, 1), 2) for b in square_matrices((0, 1), 2)),
         ),
-        lambda rng: [
-            (random_matrix(n, rng), random_matrix(n, rng)) for n in range(10) for _ in range(20)
-        ],
+        lambda rng: (
+            [(random_matrix(n, rng), random_matrix(n, rng)) for n in range(10) for _ in range(20)]
+            # matmul_kronecker packs from 16 rows (odd 17 too); 2^130 entries take its wide branch
+            + [(random_matrix(n, rng), random_matrix(n, rng)) for n in (16, 17)]
+            + [(wide_matrix(16, rng), wide_matrix(16, rng))]
+        ),
         # n cells per matrix
         lambda n, rng: [(random_matrix(math.isqrt(n), rng), random_matrix(math.isqrt(n), rng))],
         ProofDomain(nested=True),
@@ -8071,7 +8106,8 @@ SPECS: dict[str, Spec] = {
         "Pascal's triangle as an (n + 1) x (n + 1) table, zeros above the diagonal",
         oracle_pascal_table,
         lambda: ((n,) for n in range(13)),
-        lambda rng: [(rng.randint(0, 40),) for _ in range(100)],
+        # one past pascal_rows' 256 gate, so the verifier runs its row additions
+        lambda rng: [(rng.randint(0, 40),) for _ in range(100)] + [(rng.randint(256, 260),)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         timed=True,
@@ -8083,7 +8119,8 @@ SPECS: dict[str, Spec] = {
         "every pair 1 <= i < j <= n with no common divisor above 1, by i then j",
         oracle_coprime_pairs,
         lambda: ((n,) for n in range(25)),
-        lambda rng: [(rng.randint(0, 60),) for _ in range(60)],
+        # one past coprime_sieve's 128 gate, so the verifier runs the sieve
+        lambda rng: [(rng.randint(0, 60),) for _ in range(60)] + [(rng.randint(128, 140),)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
         guarded=True,
@@ -8143,15 +8180,27 @@ SPECS: dict[str, Spec] = {
             for k in range(4)
             for ps in itertools.product(itertools.product((-1, 0, 2), repeat=2), repeat=k)
         ),
-        lambda rng: [
-            (
-                [
-                    (rng.choice((-3, 0, 1, 4, 0.5, True)), rng.choice((-2, 0, 2, 3, 1.5)))
-                    for _ in range(rng.randint(0, 10))
-                ],
-            )
-            for _ in range(200)
-        ],
+        lambda rng: (
+            [
+                (
+                    [
+                        (rng.choice((-3, 0, 1, 4, 0.5, True)), rng.choice((-2, 0, 2, 3, 1.5)))
+                        for _ in range(rng.randint(0, 10))
+                    ],
+                )
+                for _ in range(200)
+            ]
+            # past dist_symmetric's 16-point gate, so the verifier runs its symmetric fill
+            + [
+                (
+                    [
+                        (rng.choice((-3, 0, 1, 4, 0.5, True)), rng.choice((-2, 0, 2, 3, 1.5)))
+                        for _ in range(rng.randint(16, 20))
+                    ],
+                )
+                for _ in range(2)
+            ]
+        ),
         lambda n, rng: [([(i, 2 * i) for i in range(n)],)],
         ProofDomain(nested=True),
         guarded=True,
@@ -9438,7 +9487,11 @@ SPECS: dict[str, Spec] = {
         "sum of the prime factors of C(n, r), with multiplicity (0 <= r <= n)",
         oracle_binom_prime_factor_sum,
         lambda: ((n, r) for n in range(0, 31) for r in range(0, n + 1)),
-        lambda rng: [(n, rng.randint(0, n)) for n in (rng.randint(0, 300) for _ in range(150))],
+        lambda rng: (
+            [(n, rng.randint(0, n)) for n in (rng.randint(0, 300) for _ in range(150))]
+            # min(r, n - r) >= 64 and min(r, n - r) * n >= 2^16: the Legendre form's gate
+            + [(n, rng.randint(64, n - 64)) for n in (rng.randint(1024, 1100) for _ in range(2))]
+        ),
         # the central coefficient: a prime factor near n, so the trial division walks to n
         # dividing a number of about n bits
         lambda n, rng: [(n, n // 2)],
@@ -10920,7 +10973,11 @@ SPECS: dict[str, Spec] = {
         "the 0-based lexicographic rank of perm among the orderings of its distinct items",
         oracle_permutation_rank,
         lambda: distinct_orderings((-1, 0, True, 2, 5), 5),
-        lambda rng: [(rng.sample(range(-20, 20), rng.randint(0, 7)),) for _ in range(200)],
+        lambda rng: (
+            [(rng.sample(range(-20, 20), rng.randint(0, 7)),) for _ in range(200)]
+            # past prank_fenwick's 40-item gate, so the verifier runs its Fenwick path
+            + [(rng.sample(range(-60, 60), k),) for k in (40, 41, 57)]
+        ),
         # descending (every later item smaller) and shuffled: the scan rereads
         # each suffix
         lambda n, rng: [(list(range(n, 0, -1)),), (shuffled(n, rng),)],
@@ -10933,7 +10990,11 @@ SPECS: dict[str, Spec] = {
         "q with q[perm[i]] == i, for perm a permutation of 0..n-1",
         oracle_inverse_permutation,
         lambda: ((list(p),) for k in range(6) for p in itertools.permutations(range(k))),
-        lambda rng: [(shuffled(rng.randint(0, 30), rng),) for _ in range(100)],
+        lambda rng: (
+            [(shuffled(rng.randint(0, 30), rng),) for _ in range(100)]
+            # past invperm_scatter's 32-item gate
+            + [(shuffled(rng.randint(32, 40), rng),) for _ in range(3)]
+        ),
         # descending and shuffled: each index() walks half the list on average
         lambda n, rng: [(list(range(n - 1, -1, -1)),), (shuffled(n, rng),)],
         ProofDomain(),

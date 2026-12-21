@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the tree-analysis stages: extract -> analyze -> fingerprint -> spectral -> rref -> tensor -> report -> check.
+# Run the tree-analysis stages: extract -> analyze -> fingerprint -> spectral -> rref -> tensor -> coverage -> report -> check.
 # Output goes outside the repo (default: $TMPDIR/quadfix-tree-pipeline).
 #   tools/tree_pipeline/run.sh [OUT_DIR]
 set -euo pipefail
@@ -22,6 +22,7 @@ python3 "$HERE/fingerprint.py" --out "$OUT" --coverage
 python3 "$HERE/spectral.py" --features "$OUT/features.json" --out "$OUT"
 python3 "$HERE/rref.py" --features "$OUT/features.json" --out "$OUT"
 python3 "$HERE/tensor.py" --features "$OUT/features.json" --out "$OUT"
+python3 "$HERE/coverage.py" --out "$OUT"
 python3 "$HERE/report.py" --out "$OUT"
 python3 "$HERE/selfcheck.py" --out "$OUT"
 echo "report: $OUT/report.md"

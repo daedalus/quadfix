@@ -1130,8 +1130,14 @@ Not established:
   the dense form's float operations on the band in the same order: TLA+ checks
   this on operation terms for n ≤ 4 and every zero pattern, under the same
   assumptions, and the tests compare bit for bit from 16 rows.
+- **Spec cases and large inputs.** In every non-decoy library impl, the spec's
+  cases run every line that the spec's worst-case inputs of size 64, 256 and 1024
+  run (`tests/test_spec_coverage.py`; `tools/tree_pipeline/coverage.py` lists the
+  lines no case runs, mostly fallbacks for other input types). Gates above those
+  sizes, such as Strassen's 256 rows, are listed below.
 - **`matmul_kronecker`'s packing against the spec.** The specification's cases stop
-  below 10 rows; the packing starts at 16. TLA+ checks it on 2 x 2 matrices, Lean
+  below 10 rows, plus random 16- and 17-row pairs and one 16-row pair of 2^130
+  entries (the wide branch); the packing starts at 16. TLA+ checks it on 2 x 2 matrices, Lean
   proves the slot decoding for every slot width and `Int` row (given the width
   bound, which TLA+ checks), and the tests compare it with the oracle at 16 to 64
   rows and with `matmul_zip` at 512; the spec verifier itself never reaches it.
