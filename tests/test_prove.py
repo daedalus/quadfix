@@ -1411,7 +1411,12 @@ def test_multiplicative_order_proof_reports_unsupported_not_vacuous():
         ("continued_fraction", "cf_prepend", "cf_append", "cf_drop_last_decoy"),
         ("strongly_connected_components", "scc_reach", "scc_kosaraju", "scc_forward_decoy"),
         ("bridges", "bridges_rescan", "bridges_tarjan", "bridges_noback_decoy"),
-        ("articulation_points", "articulation_rescan", "articulation_tarjan", "articulation_degree_decoy"),
+        (
+            "articulation_points",
+            "articulation_rescan",
+            "articulation_tarjan",
+            "articulation_degree_decoy",
+        ),
         ("eulerian_trail", "euler_search", "euler_parity_connected", "euler_parity_decoy"),
         ("minimum_spanning_tree", "mst_prim_rescan", "mst_kruskal", "mst_lightest_decoy"),
         ("max_flow", "flow_dfs_unit", "flow_dinic", "flow_paths_decoy"),
