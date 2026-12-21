@@ -5948,6 +5948,28 @@ def banded_solve_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(a, [rng.uniform(-1, 1) for _ in range(m)])]
 
 
+def oracle_largest_idempotent(n):
+    # the largest a < n with a^2 == a (mod n) (Euler 407's M(n)); 0 for n < 2.
+    # (6,) gives 4: the idempotents mod 6 are 0, 1, 3, 4
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return max((a for a in range(n) if (a * a - a) % n == 0), default=0)
+
+
+IDEMPOTENT_WORST_SCALE = 64  # growth sizes past the replacement's 2048 cutover
+
+
+def largest_idempotent_worst(n: int, rng: random.Random) -> list[tuple]:
+    # the largest prime below 64 n: only 0 and 1 are idempotent, so the scan
+    # pays every residue (~64 n steps), the replacement ~sqrt(64 n)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    v = IDEMPOTENT_WORST_SCALE * n - 1
+    while v > 2 and any(v % d == 0 for d in range(2, math.isqrt(v) + 1)):
+        v -= 1
+    return [(v,)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -10097,5 +10119,17 @@ SPECS: dict[str, Spec] = {
         # a list of rows: integer lists cannot reach it, --prove reports unsupported
         ProofDomain(nested=True),
         guarded=True,
+    ),
+    "largest_idempotent": Spec(
+        "largest_idempotent",
+        1,
+        "the largest a < n with a^2 == a (mod n) (Euler 407's M(n)); 0 for n < 2",
+        oracle_largest_idempotent,
+        # small n, then the replacement's factored path past its 2048 cutover
+        lambda: ((n,) for n in itertools.chain(range(-3, 300), range(2040, 2120), (4290, 6006))),
+        lambda rng: [(rng.randint(0, 6000),) for _ in range(60)],
+        largest_idempotent_worst,
+        ProofDomain(with_int=True),
+        guarded=True,  # the factorization assumes an exact int n
     ),
 }

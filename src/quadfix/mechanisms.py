@@ -254,6 +254,7 @@ SPEC_MECHANISM = {
     "next_poly_terms": INDEXED_STATE,
     "cube_roots_of_unity_count": ALGEBRAIC_IDENTITY,
     "farey_count_between": ALGEBRAIC_IDENTITY,
+    "largest_idempotent": ALGEBRAIC_IDENTITY,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

@@ -701,6 +701,7 @@ the file (or the `.cache` directory) to start over.
 | `next_poly_terms` | for each prefix of `ys` (the values at x = 1..k), the value at k + 1 of the lowest-degree polynomial through it (Euler 101's OP(k, k + 1)) | one difference table along `ys`: a new value shifts down its diagonal in O(k), the next term is the diagonal's sum; exact ints (library); O(n²) instead of a Lagrange fit per prefix, O(n³) |
 | `cube_roots_of_unity_count` | how many residues x mod n have x³ ≡ 1 (mod n) (Euler 272's C(n), plus x = 1) | by CRT a product over n's prime powers: 3 per prime ≡ 1 (mod 3), 3 for 9 ∣ n, else 1; trial division, exact ints (library); O(√n) instead of O(n) |
 | `farey_count_between` | how many reduced fractions lie strictly between 1/3 and 1/2 with denominator ≤ `limit` (Euler 73) | Möbius inversion of a closed-form count of the unreduced pairs: Σ μ(d)·C(limit // d), a μ sieve; exact ints of 40 or more, a table below (library); O(limit log log limit) instead of O(limit²) gcds |
+| `largest_idempotent` | the largest a < n with a² ≡ a (mod n) (Euler 407's M(n)) | a = n − d is idempotent iff n ∣ d(d + 1), so d ≥ ⌊√n⌋: scan d from ⌊√n⌋ for ⌊√n⌋/3 steps, then by CRT the largest sum of the e_q ≡ 1 (mod q), 0 (mod n/q) over n's prime powers q; exact ints of 2048 or more, below the scan's fixed cost wins (library); O(√n) instead of O(n) |
 | `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 | `banded_solve` | `x` of `A x = d` as dense float Gaussian elimination without pivoting computes it | elimination inside the band (`p` bands below, `q` above the diagonal: no pivoting keeps the fill inside them) in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); from 16 rows, plain int/float cells within ±2^53, while the band work stays under a ninth of the dense; a wide band, a zero pivot or a non-finite step keeps the dense form (library); O(d·p·q) after an O(d²) scan instead of O(d³) |
 
@@ -955,6 +956,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `next_poly_terms`: Lagrange with float division (`[0, 2^53 + 1]` gives 2^54, not 2^54 + 2); drops the top difference (`[0, 1]` gives `[0, 1]`, not `[0, 2]`).
 - `cube_roots_of_unity_count`: forgets the 9 case (9 gives 1, not 3); counts 3 like a prime ≡ 1 (mod 3) (3 gives 3, not 1).
 - `farey_count_between`: counts the endpoints 1/3 and 1/2 (2 gives 1, not 0); counts unreduced pairs (10 gives 5: 4/10 beside 2/5).
+- `largest_idempotent`: ignores the trivial idempotent 1 (2 gives 0, not 1); drops the CRT inverse, e_q = n/q (6 gives 5, not 4).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
