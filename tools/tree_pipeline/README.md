@@ -32,7 +32,8 @@ lines on worst-case input that no spec case ran (fast paths behind gates such
 as `n >= 40` or `n >= 512`); their specs now carry cases past each gate, and
 `tests/test_spec_coverage.py` fails on any new hot line. Mutating one operator
 or constant per impl (3792 mutants) left 21% alive, mostly on unrun lines or in
-behaviour-preserving cutoffs (`n < 6` to `n < 7`): no stage. Spectral result: the cube
+behaviour-preserving cutoffs (`n < 6` to `n < 7`): no stage. Decoys no exhaustive case catches die under
+all 20 alternative random seeds (`tests/test_decoy_seeds.py` keeps it so). Spectral result: the cube
 recovers one bit (anything nested two loops deep) and no more than
 `loop_nest >= 2`; use fingerprints for clustering, not complexity. That holds for nearest centroid;
 LDA on 60 depth PCs, specs held out, reaches 0.90 vs 0.86 (30 impls won, 8 lost;
