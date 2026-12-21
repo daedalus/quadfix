@@ -263,6 +263,7 @@ SPEC_MECHANISM = {
     "is_bipartite": INDEXED_STATE,
     "longest_dag_path": INDEXED_STATE,
     "stable_matching": INDEXED_STATE,
+    "largest_idempotent": ALGEBRAIC_IDENTITY,
     "window": MONOTONIC,
     "window_sum": RUNNING_STATE,
     "weighted_window_sum": RUNNING_STATE,

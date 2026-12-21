@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .cache import cache_result, cache_session
-from .common import run_safe, same_behaviour
+from .common import CALL_ERRORS, HarnessAbort, reraise_abort, run_safe, same_behaviour
 from .paths import expand_paths
 from .specs import SPECS, ProofDomain
 from .targets import BudgetExceeded, load_target, required_arity
@@ -55,7 +55,7 @@ class SymbolicUnsupported(BaseException):
     own `except Exception` cannot swallow it."""
 
 
-class ProofTimeout(BaseException):
+class ProofTimeout(HarnessAbort):
     pass
 
 
@@ -302,7 +302,8 @@ def _observe(fn, args):
         raise
     except RecursionError:
         raise SymbolicUnsupported("recursion too deep under symbolic execution")
-    except Exception as exc:  # noqa: BLE001 - exceptions are behaviour
+    except CALL_ERRORS as exc:  # exceptions are behaviour, `sys.exit()` included
+        reraise_abort(exc)
         if _expired(_PATH.deadline):
             raise ProofTimeout() from exc
         return ("raise", type(exc).__name__)
@@ -662,7 +663,9 @@ def _prove_file(path: str, opts, many: bool) -> tuple[int | None, dict | None]:
         # sys.exit() at import is neither proved nor a counterexample
         print(f"acl: loading {path} exited ({exc.code})", file=sys.stderr)
         return EXIT_USAGE, None
-    except (BudgetExceeded, Exception) as exc:
+    except CALL_ERRORS as exc:
+        if not isinstance(exc, BudgetExceeded):
+            reraise_abort(exc)
         print(f"acl: cannot load {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_USAGE, None
     fns = []

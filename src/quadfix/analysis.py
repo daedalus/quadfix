@@ -40,6 +40,7 @@ from .common import (
     is_unknown,
     load,
     record_counterexample,
+    reraise_abort,
     run_safe,
     same_behaviour,
     short_hash,
@@ -222,8 +223,8 @@ def _fastest_call(fn: Callable, args: tuple, limit: float) -> float | None:
             return None
         except MemoryError:  # an allocation abort is no duration, like a timeout
             return None
-        except CALL_ERRORS:  # a raise or `sys.exit()` is timed like a return
-            pass
+        except CALL_ERRORS as exc:  # a raise or `sys.exit()` is timed like a return
+            reraise_abort(exc)
         finally:
             took = time.perf_counter() - start
             restore_stdio(stdio)
