@@ -1672,6 +1672,16 @@ def test_cube_roots_of_unity_count_proof_reports_unsupported_not_vacuous():
         assert p.status == "unsupported", other
 
 
+def test_largest_idempotent_proof_reports_unsupported_not_vacuous():
+    # the scan's range(n - 1, 0, -1) needs a concrete n: the replacement and the
+    # decoys report unsupported, never proved
+    domain = acl.SPECS["largest_idempotent"].proof_domain
+    assert domain.with_int
+    for other in ("idem_crt", "idem_trivial_decoy", "idem_noinverse_decoy"):
+        p = acl.prove_equivalent(lib("idem_scan"), lib(other), domain, 4)
+        assert p.status == "unsupported", other
+
+
 def test_farey_count_between_proof_reports_unsupported_not_vacuous():
     # the scan's range(limit) needs a concrete limit: the replacement and the
     # decoys report unsupported, never proved
