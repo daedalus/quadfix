@@ -184,6 +184,17 @@ REFUSED = {
     "index bound twice": (
         "    for i in range(len(a)):\n        n = n + sum(a[:i])\n    for i in b:\n        pass\n"
     ),
+    "named ends a fixed width apart": (
+        "    for i in range(1, len(a)):\n        lo = i - 1\n        hi = i + 1\n"
+        "        n = n + sum(a[lo:hi])\n"
+    ),
+    "named end that may be negative": (
+        "    for i in range(len(a)):\n        lo = i - b\n        n = n + sum(a[lo:i])\n"
+    ),
+    "named end bound to something else too": (
+        "    for i in range(len(a)):\n        lo = max(0, i - b)\n        n = n + sum(a[lo:i])\n"
+        "        lo = b\n        lo = len(b)\n"
+    ),
     "window with an early exit": (
         "    for i in range(len(a) - b + 1):\n        if sum(a[i : i + b]) > 9:\n            return i\n"
     ),
@@ -451,6 +462,114 @@ def test_mixed_width_in_a_local():
             want = [total(a, i - k // 2, i - k // 2 + k) for i in range(len(a))]
             assert old(a, k) == want  # control
         assert outcome(new, a, k) == outcome(old, a, k), k
+
+
+NAMED = "def f(a, k):\n    out = []\n    n = len(a)\n    for i in {loop}:\n{body}    return out\n"
+APPEND = "        out.append(sum(a[lo:hi]))\n"
+# (loop, body, ends of the window at i by definition)
+NAMED_WINDOWS = {
+    "cut by hand": (
+        "range(n)",
+        "        lo = max(0, i - k)\n        hi = min(n, i + k + 1)\n" + APPEND,
+        lambda i, k: (i - k, i + k + 1),
+    ),
+    "one statement": (
+        "range(n)",
+        "        lo, hi = max(0, i - k), min(n, i + k + 1)\n" + APPEND,
+        lambda i, k: (i - k, i + k + 1),
+    ),
+    "cut by the slice": (
+        "range(n)",
+        "        hi = i + k\n        out.append(sum(a[i:hi]))\n",
+        lambda i, k: (i, i + k),
+    ),
+    "end from the start": (
+        "range(n - k + 1)",
+        "        lo = i\n        hi = lo + k\n" + APPEND,
+        lambda i, k: (i, i + k),
+    ),
+    "half width": (
+        "range(n)",
+        "        half = k // 2\n        lo = max(0, i - half)\n        hi = i - half + k\n"
+        + APPEND,
+        lambda i, k: (i - k // 2, i - k // 2 + k),
+    ),
+    "below a condition": (
+        "range(n)",
+        "        lo = max(0, i - k)\n        if sum(a[lo:i]) > -(10**9):\n"
+        "            out.append(sum(a[lo:i]))\n",
+        lambda i, k: (i - k, i),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", NAMED_WINDOWS)
+def test_windows_with_named_ends(name):
+    loop, body, ends = NAMED_WINDOWS[name]
+    src = NAMED.format(loop=loop, body=body)
+    old, new = compiled(src), rewritten(src)
+    long = [(-3) ** (i % 9) + i for i in range(5 * SET_MIN)]
+    for a in [*INTS, long, [0.1] * len(long)]:
+        for k in [*WIDTHS, 16.0, None]:
+            if type(k) is int and k >= SET_MIN and a is long:
+                steps = eval(loop, {"n": len(a), "k": k})
+                assert old(a, k) == [total(a, *ends(i, k)) for i in steps]  # control
+            assert outcome(new, a, k) == outcome(old, a, k), (len(a), k)
+
+
+def test_named_end_in_a_loop_over_widths():
+    src = (
+        "def f(a):\n    n = len(a)\n    out = []\n    for k in range(1, n + 1):\n"
+        "        for i in range(n - k + 1):\n            j = i + k\n"
+        "            out.append(sum(a[i:j]))\n    return out\n"
+    )
+    old, new = compiled(src), rewritten(src)
+    for a in INTS:
+        n = len(a)
+        want = [total(a, i, i + k) for k in range(1, n + 1) for i in range(n - k + 1)]
+        assert old(a) == want  # control
+        assert new(a) == want
+
+
+# ends that lag a step behind the loop
+STALE = {
+    "both after the sum": "    lo = 0\n    hi = 0\n"
+    "    for i in range(n - 1, -1, -1):\n"
+    + APPEND
+    + "        lo = max(0, i - k)\n        hi = i\n",
+    "start after the sum": "    lo = 0\n    for i in range(n - 1, -1, -1):\n        hi = i\n"
+    + APPEND
+    + "        lo = max(0, i - k)\n",
+    "start under a condition": "    lo = 0\n    for i in range(n - 1, -1, -1):\n        hi = i\n"
+    "        if i % 7 == 6:\n            lo = max(0, i - k)\n" + APPEND,
+}
+
+
+@pytest.mark.parametrize("name", STALE)
+def test_adversarial_stale_ends(name):
+    src = f"def f(a, k):\n    out = []\n    n = len(a)\n{STALE[name]}    return out\n"
+    old, new = compiled(src), rewritten(src)
+    a = list(range(1, 5 * SET_MIN))
+    for k in WIDTHS:
+        assert outcome(new, a, k) == outcome(old, a, k), k
+
+
+def test_falsification_stale_ends_taken_as_current(monkeypatch):
+    # decoy: any single assignment counts, wherever it stands
+    import quadfix.mechanical as mechanical
+
+    # the inner loop is empty at w = n: lo is still 1, and lo + w is n + 1
+    src = (
+        "def f(a):\n    n = len(a)\n    out = []\n    for w in range(1, n + 1):\n"
+        "        for j in range(1, n - w + 1):\n            lo = j\n"
+        "        out.append(sum(a[lo : lo + w]))\n    return out\n"
+    )
+    a = list(range(1, 2 * SET_MIN))
+    assert edits_of(src) == []
+    monkeypatch.setattr(
+        mechanical._MembershipScan, "_just_bound", lambda self, node: self._only_value(node)
+    )
+    assert outcome(rewritten(src), a) != outcome(compiled(src), a)
 
 
 def test_falsification_odd_widths_unchecked(monkeypatch):

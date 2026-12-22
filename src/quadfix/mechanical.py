@@ -320,6 +320,7 @@ FRESH_NODES = {
     "not_operator",
     "unary_operator",
 } | (COMPREHENSIONS - {"generator_expression"})
+STARRED = {"list_splat", "list_splat_pattern"}
 FLOOR_OPS = {"//", ">>"}  # by a positive literal: a window's half width
 MAX_DIVISOR = 8  # bounds that mix k and k // 8 are checked once per remainder
 INT_OPS = {"+", "-", "*", "//", "%"}  # int op int is an int (`/` and `**` may not be)
@@ -534,7 +535,14 @@ class _MembershipScan:
         if node.type == "augmented_assignment":
             int_op = ts_text(node.child_by_field_name("operator"))[:-1] in INT_OPS
             kind = _Bound.AUGMENT if int_op else _Bound.UNKNOWN
-        self._bind(node.child_by_field_name("left"), kind if right else _Bound.UNKNOWN, right)
+        left = node.child_by_field_name("left")
+        if right is not None and (left.type, right.type) == ("pattern_list", "expression_list"):
+            targets, values = left.named_children, right.named_children
+            if len(targets) == len(values) and not STARRED & {c.type for c in (*targets, *values)}:
+                for target, value in zip(targets, values, strict=True):  # `lo, hi = i - k, i + k`
+                    self._bind(target, kind, value)
+                return
+        self._bind(left, kind if right else _Bound.UNKNOWN, right)
 
     def _bind(self, target, kind: _Bound, node=None) -> None:
         single = target is not None and target.type == "identifier"
@@ -877,13 +885,53 @@ class _MembershipScan:
 
     def _bound_value(self, node) -> Any:
         """The value of a local bound once, without its parentheses, or the node."""
-        name = ts_text(node) if node.type == "identifier" else ""
-        bound = self.bindings.get(name, [])
-        if len(bound) == 1 and bound[0][0] == _Bound.VALUE and name not in self.params:
-            node = bound[0][1]
+        value = self._only_value(node)
+        node = node if value is None else value
         while node.type == "parenthesized_expression" and len(node.named_children) == 1:
             node = node.named_children[0]
         return node
+
+    def _only_value(self, node) -> Any:
+        """The value of a local with a single binding, an assignment, or None."""
+        name = ts_text(node) if node.type == "identifier" else ""
+        bound = self.bindings.get(name, [])
+        single = len(bound) == 1 and bound[0][0] == _Bound.VALUE and name not in self.params
+        return bound[0][1] if single else None
+
+    def _just_bound(self, reader) -> Any:
+        """_only_value when it was assigned earlier in a block around this read:
+        on this step of every loop around the assignment, not on a past one."""
+        value = statement = self._only_value(reader)
+        while statement is not None and statement.type != "expression_statement":
+            statement = statement.parent
+        if statement is None or statement.parent.type != "block":
+            return None
+        after = statement.end_byte <= reader.start_byte < statement.parent.end_byte
+        return value if after else None
+
+    def _in_place(self, node) -> Any:
+        """The value of a local that could stand where it is read, or the node:
+        nothing that value reads has changed since."""
+        value = self._just_bound(node)
+        if value is None:
+            return node
+        reads = [n for n in own_walk(value) if n.type == "identifier"]
+        return value if all(self._is_steady(n) for n in reads) else node
+
+    def _is_steady(self, reader) -> bool:
+        """A name with one value for as long as the loops around it do not step."""
+        name = ts_text(reader)
+        if name not in self.bindings:  # a parameter or a builtin
+            return True
+        steady = self._length_of(reader) is not None or self._floored(reader) is not None
+        return steady or self._loops_over(reader)
+
+    def _is_current(self, reader, width: _Width) -> bool:
+        """Does the local hold a value of this step? A width that is a loop index
+        changes, so a value from a past step was in range for another width."""
+        if not width.name or width.param:
+            return True
+        return self._loops_over(reader) or self._just_bound(reader) is not None
 
     def _loops_over(self, reader) -> bool:
         """Is the name only the index of one loop around this read? After that
@@ -928,8 +976,7 @@ class _MembershipScan:
     ) -> tuple[_Form, _Form] | None:
         """_range_of a local: it must hold for every binding."""
         local = ts_text(reader)
-        # a width that is a loop index changes: the local must be read under it
-        if width.name and not width.param and not self._loops_over(reader):
+        if not self._is_current(reader, width):
             return None
         key = (local, name, width)
         if key in self.ranges:
@@ -995,6 +1042,7 @@ class _MembershipScan:
 
     def _arms(self, node, callee: str, width: _Width) -> list[tuple[Any, _Form]] | None:
         """_linear of a bound, or of each argument when it is a call of callee."""
+        node = self._in_place(node)
         called, args = self._call(node)
         parts = args if called == callee and self._plain_args(node, args) else [node]
         found = [self._linear(part, width) for part in parts]
@@ -1008,7 +1056,7 @@ class _MembershipScan:
         yield [NO_WIDTH]
         if low is None or high is None:
             return
-        nodes = [*own_walk(low), *own_walk(high)]
+        nodes = self._reads(low, high)
         floored = {f.text: f for f in map(self._floored, nodes) if f is not None}
         for f in floored.values():
             yield [_Width(f.text, SET_MIN, param=f.param)]
@@ -1020,6 +1068,20 @@ class _MembershipScan:
         for param, divisor in dict.fromkeys((f.param, f.divisor) for f in floored.values()):
             if divisor <= MAX_DIVISOR:
                 yield _remainders(param, divisor)
+
+    def _reads(self, low, high) -> list:
+        """The nodes of both bounds, and of the values of the locals they read."""
+        # quadfix false positive: a worklist: the value of each local is walked once.
+        nodes, stack, seen = [], [low, high], set()
+        while stack:
+            for node in own_walk(stack.pop()):
+                nodes.append(node)
+                name = ts_text(node) if node.type == "identifier" else ""
+                if name and name not in seen:
+                    seen.add(name)
+                    bound = self.bindings.get(name, [])
+                    stack += [value for kind, value in bound if kind == _Bound.VALUE]
+        return nodes
 
     def _name_width(self, node, name: str) -> _Width | None:
         """The width that is a parameter, or the index of a loop around node."""
