@@ -1950,6 +1950,16 @@ def test_pairwise_xor_sum_proof_reports_unsupported_not_vacuous():
         assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other
 
 
+def test_repeated_item_proof_reports_unsupported_not_vacuous():
+    # short lists take the replacement's list scan, so they are proved; the decoys
+    # hash every item, which the prover cannot model: never "proved"
+    domain = acl.SPECS["repeated_item"].proof_domain
+    slow = lib("repeated_item_seen")
+    assert acl.prove_equivalent(slow, lib("repeated_item_hashed"), domain, 4).status == "proved"
+    for decoy in ("repeated_item_nan_decoy", "repeated_item_set_decoy"):
+        assert acl.prove_equivalent(slow, lib(decoy), domain, 4).status == "unsupported", decoy
+
+
 def test_connected_components_proof_reports_unsupported_not_vacuous():
     # a size and a list of pairs: no prover domain fills both, so never a
     # vacuous equivalence

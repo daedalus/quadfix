@@ -549,6 +549,8 @@ When a program needs a concrete value instead (hashing into a set or dict,
 indexing with a value, `//`, `%`, `str()`, float arithmetic), the result is
 reported as **not provable here**, never as proved. This is why `has_repeat`
 → `dup_guarded` is not proved: the replacement hashes its elements.
+`repeated_item` is proved only on the short-list scan its replacement keeps
+below 24 items; the hashed path is tested, not proved.
 
 Cost grows with the number of paths, which grows exponentially with N. As
 measured:
@@ -876,9 +878,10 @@ the file (or the `.cache` directory) to start over.
 | `max_flow` | maximum flow value from `s` to `t` | Dinic's level graph with blocking-flow paths, O(V²E) instead of one unit per augmenting path |
 | `pslq` | shortest primitive integer relation of a list of ints (squared norm, then lexicographic), `None` if none | PSLQ's reduction loop in exact integers retires a spanning set of kernel rows, then Fincke–Pohst enumeration certifies the shortest (library); exponential box scan replaced, exact int/bool only |
 | `connected_components` | component label per node (the smallest node of its component) after linking the edges | union-find: path halving, union by rank, then each component labelled by its smallest node (library); `O(α(n))` per union instead of `O(n)` |
+| `repeated_item` | is some item in the list of the items before it (`if x in seen: return True; seen.append(x)`)? | hash set, from 24 items; a list again from the first unhashable item on (library) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
-random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
+random inputs. The `duplicate`, `unique` and `repeated_item` inputs include `1 == True`, a
 shared NaN object, strings and unhashable lists. The usual rewrite
 `len(set(a)) != len(a)` fails on those inputs. The guarded version skips
 NaN-like values and falls back to the exact pairwise scan when an element is
@@ -1177,6 +1180,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `min_swaps`: the inversion count, swaps of adjacent items (`[2, 1, 0]` gives 3, not 1); the cycle count itself (`[0, 1, 2]` gives 3, not 0).
 - `pslq`: the first relation the reduction retires, not the shortest (`[1, 2, 3]` gives `[0, 3, -2]`, norm 13, not `[1, 1, -1]`); no sign normalization (`[-1, -1]` gives `[-1, 1]`, not `[1, -1]`); only the first two entries (`[1, 2, 3]` gives `[2, -1, 0]`, norm 5, not `[1, 1, -1]`).
 - `connected_components`: b takes a's label with no union, so the rest of b's set keeps theirs (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`); each component labelled by its last node, not its smallest (`(2, [[0, 1]])` gives `[1, 1]`); raw union-find roots as labels (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`).
+- `repeated_item`: NaN skipped as for `duplicate` (`[nan, nan]`, one object, gives `False`, not `True`); `len(set(a)) != len(a)` raises on an unhashable item (`[[0]]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
@@ -1286,7 +1290,7 @@ Not established:
 - **Exact static bounds.** The static analysis is a heuristic: `while` trip
   counts are assumed to be about `n`, recursion is not modelled, and only
   module-level functions and methods that ignore their receiver are executed.
-- **The guarded hash rewrites in every case** (`duplicate`, `unique`,
+- **The guarded hash rewrites in every case** (`duplicate`, `unique`, `repeated_item`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
   unguarded and need hashable edges and labels; `distinct_in_windows` counts in a
   dict where the original builds sets). They assume hash agrees with `==`, `==` is

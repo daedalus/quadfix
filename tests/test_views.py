@@ -195,12 +195,10 @@ def test_attribute_rewrite_takes_the_fast_path(tmp_path):
     ids=["for", "enumerate_slice", "alias"],
 )
 def test_ways_to_read_an_item(tmp_path, src):
-    # `in seen` finds a NaN by identity: not quite `duplicate`, and withheld. The
-    # output must agree either way
     report = analyzed(tmp_path, src, rewrite=True)
     assert report["functions"][0]["dynamic"]["columns"] == {"rows": "id"}
     (row,) = report["rewrites"]
-    assert row["applied"] or "in seen" in src, row["counterexample"]
+    assert row["applied"], row["counterexample"]
     old, new = module(src)["f"], module((tmp_path / "out.py").read_text())["f"]
     Id = type("Id", (Item,), {"id": property(lambda self: self.price)})
     for n in range(4):

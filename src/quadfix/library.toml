@@ -26006,3 +26006,82 @@ def components_rawroot_decoy(n, edges):
         out.append(x)
     return out
 '''
+
+# ---- repeated item (list membership) ----
+# Every item is searched in the list of the items before it: O(n^2), in C.
+[[impl]]
+name = "repeated_item_seen"
+spec = "repeated_item"
+decoy = false
+src = '''
+def repeated_item_seen(a):
+    seen = []
+    for x in a:
+        if x in seen:
+            return True
+        seen.append(x)
+    return False
+'''
+
+# A set finds an item as a list does (identity, then ==), so NaN needs no
+# guard. Below 24 items the list scan is faster; from the first unhashable
+# item on, the set becomes a list, with no restart (a may be an iterator).
+[[impl]]
+name = "repeated_item_hashed"
+spec = "repeated_item"
+decoy = false
+src = '''
+def repeated_item_hashed(a):
+    if isinstance(a, (list, tuple, str)) and len(a) < 24:
+        seen = []
+        for x in a:
+            if x in seen:
+                return True
+            seen.append(x)
+        return False
+    seen = set()
+    add = seen.add
+    for x in a:
+        try:
+            if x in seen:
+                return True
+            add(x)
+        except TypeError:
+            seen = list(seen)
+            add = seen.append
+            if x in seen:
+                return True
+            add(x)
+    return False
+'''
+
+# Skips NaN as `duplicate` must, but `in` finds a shared NaN object by
+# identity: [nan, nan] (one object) gives False, not True.
+[[impl]]
+name = "repeated_item_nan_decoy"
+spec = "repeated_item"
+decoy = true
+src = '''
+def repeated_item_nan_decoy(a):
+    seen = set()
+    try:
+        for x in a:
+            if x != x:
+                continue
+            if x in seen:
+                return True
+            seen.add(x)
+        return False
+    except TypeError:
+        return any(x in a[:i] for i, x in enumerate(a))
+'''
+
+# No fallback for unhashable items: [[0]] raises TypeError, not False.
+[[impl]]
+name = "repeated_item_set_decoy"
+spec = "repeated_item"
+decoy = true
+src = '''
+def repeated_item_set_decoy(a):
+    return len(set(a)) != len(a)
+'''

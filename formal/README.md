@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 300 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 301 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 349 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 351 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -331,6 +331,7 @@ two ways:
 | `PairwiseXorSum` | `xor_bits` / equal-bit pairs counted (`PairwiseXorSum_decoy.cfg`) | after b bits the total is those bits' pair contributions, output = oracle, termination; lists of length <= 4 over 0..3 (negatives checked in Python) |
 | `MinSwaps` | `swaps_cycles` / the cycle count returned (`MinSwaps_decoy.cfg`) | `seen` is closed under p except for the edge into the open end, output = n − cycles, termination; every permutation of <= 4 items |
 | `ConnectedComponents` | `components_unionfind` / raw roots as labels (`ConnectedComponents_decoy.cfg`) | every node's root is in its reachable component at every step, output = oracle (the smallest node of each component), termination; <= 2 edges between 3 nodes |
+| `RepeatedItem` | `repeated_item_hashed` / `repeated_item_nan_decoy` (`RepeatedItem_decoy.cfg`), `repeated_item_set_decoy` (`RepeatedItem_set_decoy.cfg`) | while looping, seen = the items read and none repeats; a set never holds an unhashable item; output = oracle, with two NaN objects found by identity, `True` = 1 and an unhashable item; termination; length <= 5, list scan below 3 (24 in the code) |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
