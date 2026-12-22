@@ -1209,7 +1209,7 @@ Not established:
 ## Formal models
 
 `formal/` contains TLA+ models of the linear replacements (with their decoys)
-and of the CEGIS loop,
+and of quadfix's own machinery (the CEGIS loop, the cache, the call-graph walk),
 for the TLC model checker, and Lean 4 proofs that `nearest_stack`,
 `dup_guarded`, `nge_stack`, `pmax_running` and `majority_boyer` match their
 specifications on all integer inputs (`Int`; `nge_stack` in index form), and that

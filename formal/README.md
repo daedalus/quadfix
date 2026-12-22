@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 290 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 291 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 337 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 340 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -136,6 +136,7 @@ two ways:
 | `LongestPalindromicSubsequenceLength` | `longest_palindromic_subsequence_dp` / `longest_palindromic_subsequence_substring_decoy` (`LongestPalindromicSubsequenceLength_decoy.cfg`) | output = LPS length (interval recurrence = subsequence-subset oracle), termination |
 | `DiscreteLog` | `discrete_log_bsgs` (unit `g`, reduced `h`) / `discrete_log_overwrite_decoy` (`DiscreteLog_decoy.cfg`) | value = g^j, each table entry the smallest exponent of its residue, gamma = h · g^(-i m) with no exponent below i · m hitting h, m · m > p − 1, output = oracle, termination; the scan fallback is the reference loop and is not modelled |
 | `Cache` | `ResultCache` (`--cache`) / a get answered from the first entry without checking its key, a hash collision (`Cache_collide_decoy.cfg`), and a put that keeps the old entry (`Cache_noremove_decoy.cfg`) | no stale answer: every hit is the latest put of its key (a miss is always allowed), one answer per get, keys distinct, values are the latest puts, least recently used first, bounded by `MaxEntries`, termination; scripts of ≤ 3 get/put operations over 3 keys and 2 values |
+| `CallGraph` | `CallGraph.resolve` and `_groups` (`air.py`), the callees-first walk over the call graph / resolved callees walked again (`CallGraph_again_decoy.cfg`), `low` not passed on to the caller (`CallGraph_nolow_decoy.cfg`), costs counted callers first (`CallGraph_early_decoy.cfg`) | each group is one call cycle, each cost is the most loops on a path of calls that leaves a cycle at every step (free callees cost nothing), the recursion caveat reaches exactly the functions that reach a cycle, callees resolved before callers, every function counted once and every call followed at most once, termination; every graph of 3 functions (no call, a call, a call in a loop; self-calls; at most one free function), targets and callees in any order. How a call is resolved by name and how arguments vary are not modelled |
 | `Identify` | `identify` (which of several matching specs is reported) / the first match returned (`Identify_first_decoy.cfg`) and one step up from it (`Identify_once_decoy.cfg`) | the answer matches, no answer only when nothing matches, no matching spec contains the answer, termination; every probe order, 3 specs over 3 inputs with 2 outputs, containment without cycles |
 | `RemoveAll` | `remove_all_filter` / `remove_all_once_decoy` (`RemoveAll_decoy.cfg`) | removing copies keeps the filtered list, while hopping nothing before `pos` is `x` and the sentinel is last, output = oracle, termination |
 | `FirstPositions` | `first_positions_dict` (int/str path) / `first_positions_last_decoy` (`FirstPositions_decoy.cfg`) | table filled from the end = first position of every item in the walked suffix, output = oracle, termination; the scan fallback is the reference loop and is not modelled |
