@@ -2,16 +2,17 @@
 identification. `counting_while` -> the for-range form quadfix already hints,
 a list used as a queue (`.pop(0)` / `.insert(0, ...)`) -> collections.deque, and,
 behind an int guard, `expr in a` in a loop -> a set of a's items and `sum(a[:i])`
-in a loop -> prefix sums.
+in a loop -> prefix sums, windows `sum(a[i : i + k])` included.
 All are behaviour-preserving by construction; analysis.py still verifies the
 rewritten function against the original on the input model before applying.
 """
 
 from __future__ import annotations
 
+import itertools
 from bisect import bisect_left
-from collections.abc import Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import accumulate
 from typing import Any
@@ -357,6 +358,13 @@ class _Bound(StrEnum):
     UNKNOWN = "unknown"
 
 
+class _PastEnd(StrEnum):
+    """What a window that may end past len(a) becomes."""
+
+    REFUSED = "refused"
+    CUT = "cut"  # `min(i + k, len(a))`, as the slice does
+
+
 @dataclass
 class _IntFacts:
     """What must hold at run time for a needle to be an int."""
@@ -373,6 +381,49 @@ class _IntFacts:
         return len(self.lists) + len(self.scalars) > before
 
 
+_Slice = tuple[Any, Any, Any]  # (a, low, high) of `a[low:high]`, None for no bound
+# c + d * k, for the width k of a window: (c, d)
+_Form = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class _Width:
+    """The name that index bounds may count in, k in `a[i : i + k]`, and what
+    holds for it: k >= least and len(a) >= spent * k + room."""
+
+    name: str
+    least: int
+    spent: int = 0
+    room: int = SET_MIN
+
+    def length(self, slope: int) -> _Form:
+        """The least len(a), to set against a form of that slope."""
+        return (self.room, self.spent) if slope else (SET_MIN, 0)
+
+    def lowest(self, form: _Form) -> int:
+        return form[0] + form[1] * self.least
+
+    def holds(self, form: _Form) -> bool:
+        """Is c + d * k >= 0 for every k?"""
+        return form[1] >= 0 and self.lowest(form) >= 0
+
+    def loosest(self, forms: list[_Form], pick: Callable) -> _Form:
+        """One form below (pick=min) or above (pick=max) all of them."""
+        slope = pick(d for _c, d in forms)
+        return pick(map(self.lowest, forms)) - slope * self.least, slope
+
+
+NO_WIDTH = _Width("", 0)  # matches no name: every form is a constant
+
+
+def _negated(form: _Form) -> _Form:
+    return -form[0], -form[1]
+
+
+def _shift(form: _Form, by: _Form) -> _Form:
+    return form[0] + by[0], form[1] + by[1]
+
+
 class _MembershipScan:
     """The loops of a function whose tests or sums over a list parameter can
     read something built once.
@@ -387,6 +438,7 @@ class _MembershipScan:
     `sum(a[:i])` -> `(_a_sums[i] if _a_sums else sum(a[:i]))` in the same way,
     `_a_sums` being None when the guard fails: a running float sum rounds
     differently. Only for bounds within 0..len(a): `a[:-1]` counts from the end.
+    In a window `a[i : i + k]` the bounds are known in terms of k (_Width).
 
     Refused unless
     nothing in the function can mutate the list (through an alias neither) and
@@ -399,8 +451,8 @@ class _MembershipScan:
         self.params = set(param_names(fn_node))
         self.names: set[str] = set()
         self.tests: list[Any] = []
-        self.sums: list[Any] = []  # `sum(a[...])` calls
-        self.ranges: dict[tuple[str, str], tuple[int, int] | None] = {}  # _name_range's
+        self.sums: list[tuple[Any, _Slice]] = []  # `sum(a[...])` calls
+        self.ranges: dict[tuple[str, str, _Width], tuple[_Form, _Form] | None] = {}  # _name_range's
         self.bindings: dict[str, list[tuple[_Bound, Any]]] = {}
         self.fresh: dict[str, bool] = {}  # _fresh's answers
         self.exits: dict[int, list | None] = {}  # exits_of's, by loop start
@@ -426,8 +478,8 @@ class _MembershipScan:
                 self.names.add(ts_text(node))
             elif node.type == "comparison_operator" and self._is_test(node):
                 self.tests.append(node)
-            elif node.type == "call" and self._slice_of(node) is not None:
-                self.sums.append(node)
+            elif node.type == "call" and (part := self._slice_of(node)) is not None:
+                self.sums.append((node, part))
             elif node.type in ("assignment", "augmented_assignment"):
                 self._bind_assignment(node)
             elif node.type in ("for_statement", "for_in_clause"):
@@ -661,8 +713,9 @@ class _MembershipScan:
 
     # -- does the loop pay for the set? ---------------------------------------
 
-    def _driver(self, loop) -> str | None:
-        """The parameter whose items the loop runs over, one step each."""
+    def _driver(self, loop, width: _Width = NO_WIDTH) -> tuple[str, int] | None:
+        """(the parameter whose items the loop runs over, one step each, and
+        how many times the width is taken off its steps)."""
         clause = loop
         if loop.type in COMPREHENSIONS:
             clause = next(c for c in loop.named_children if c.type == "for_in_clause")
@@ -671,14 +724,15 @@ class _MembershipScan:
         if callee == "enumerate" and args:
             right = args[0]
         elif callee == "range":
-            return self._ranged_list(args)
+            return self._ranged_list(args, width)
         if right is None or not self._is_list_param(right):
             return None
-        return ts_text(right)
+        return ts_text(right), 0
 
-    def _ranged_list(self, args) -> str | None:
-        """The list a range() counts through, give or take an item at each end:
-        `range(len(a))`, `range(1, n)`, `range(len(a) - 1, -1, -1)`."""
+    def _ranged_list(self, args, width: _Width) -> tuple[str, int] | None:
+        """_driver of a range() that counts through a list, give or take an item
+        at each end: `range(len(a))`, `range(1, n)`, `range(len(a) - 1, -1, -1)`,
+        and for a window `range(len(a) - k + 1)`."""
         if not args or len(args) > 3:
             return None
         start, stop = (None, args[0]) if len(args) == 1 else args[:2]
@@ -687,10 +741,14 @@ class _MembershipScan:
             start, stop = stop, start
         elif step != 1:
             return None
-        near = 0 if start is None else self._literal(start)
-        root, shift = self._shifted(stop)
-        name = self._length_of(root)
-        return name if near in (-1, 0, 1) and shift in (-1, 0, 1) else None
+        near = (None, (0, 0)) if start is None else self._linear(start, width)
+        far = self._linear(stop, width)
+        if near is None or far is None or near[0] is not None or far[0] is None:
+            return None
+        name, spent = self._length_of(far[0]), near[1][1] - far[1][1]
+        if name is None or spent < 0 or not {near[1][0], far[1][0]} <= {-1, 0, 1}:
+            return None
+        return name, spent
 
     def _length_of(self, node) -> str | None:
         """a, for `len(a)` or a local only ever bound to it."""
@@ -705,7 +763,7 @@ class _MembershipScan:
 
     # -- does a slice stay inside the list? -----------------------------------
 
-    def _slice_of(self, call) -> tuple[Any, Any, Any] | None:
+    def _slice_of(self, call) -> _Slice | None:
         """(a, low, high) of `sum(a[low:high])`; a missing bound is None."""
         callee, args = self._call(call)
         if callee != "sum" or len(args) != 1 or args[0].type != "subscript":
@@ -734,83 +792,206 @@ class _MembershipScan:
             return None
         return -value if negative else value
 
-    def _shifted(self, node) -> tuple[Any, int]:
-        """`(i + 1) - 3` as (i, -2): the expression under its literal offsets."""
-        shift = 0
-        while True:
-            if node.type == "parenthesized_expression" and len(node.named_children) == 1:
-                node = node.named_children[0]
-                continue
-            if node.type != "binary_operator":
-                return node, shift
-            left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
-            op = ts_text(node.child_by_field_name("operator"))
-            if op == "+" and self._literal(left) is not None:
-                left, right = right, left
-            value = self._literal(right)
-            if op not in ("+", "-") or value is None:
-                return node, shift
-            node, shift = left, shift + (value if op == "+" else -value)
+    def _linear(self, node, width: _Width = NO_WIDTH) -> tuple[Any, _Form] | None:
+        """`(i + 1) - (k - 3)` as (i, (4, -1)): the one term that is neither a
+        literal nor the width (None without one), and the sum of the others."""
+        root, form = None, (0, 0)
+        stack = [(node, 1)]
+        while stack:  # no recursion on long sums
+            node, sign = stack.pop()
+            value = self._literal(node)
+            if value is not None:
+                form = _shift(form, (sign * value, 0))
+            elif node.type == "parenthesized_expression" and len(node.named_children) == 1:
+                stack.append((node.named_children[0], sign))
+            elif node.type == "binary_operator" and node.children[1].type in ("+", "-"):
+                right = node.child_by_field_name("right")
+                stack.append((right, sign if node.children[1].type == "+" else -sign))
+                stack.append((node.child_by_field_name("left"), sign))
+            elif self._is_width(node, width):
+                form = _shift(form, (0, sign))
+            elif root is None and sign == 1:
+                root = node
+            else:
+                return None
+        return root, form
 
-    def _range_of(self, node, name: str, chain: int = 0) -> tuple[int, int] | None:
+    def _is_width(self, node, width: _Width) -> bool:
+        if node.type != "identifier" or ts_text(node) != width.name:
+            return False
+        return width.name in self.params or self._loops_over(node)
+
+    def _loops_over(self, reader) -> bool:
+        """Is the name only the index of one loop around this read? After that
+        loop, or ahead of it in an outer one, it holds an old value."""
+        bound = self.bindings.get(ts_text(reader), [])
+        if len(bound) != 1 or bound[0][0] != _Bound.INDEX or ts_text(reader) in self.params:
+            return False
+        loop = bound[0][1].parent
+        if loop.type == "for_statement":
+            around = loop.child_by_field_name("body")
+            return around.start_byte <= reader.start_byte < around.end_byte
+        # a comprehension: its element, or a clause further right
+        around = loop.parent
+        first = next(c for c in around.named_children if c.type == "for_in_clause")
+        return (
+            around.start_byte <= reader.start_byte < first.start_byte
+            or loop.end_byte <= reader.start_byte < around.end_byte
+        )
+
+    def _range_of(
+        self, node, name: str, width: _Width = NO_WIDTH, chain: int = 0
+    ) -> tuple[_Form, _Form] | None:
         """(low, high) with low <= value <= len(name) + high, or None. Holds
         when the guard does: the list then has SET_MIN items or more."""
-        root, shift = self._shifted(node)
-        value = self._literal(root)
-        if value is not None:
-            found: tuple[int, int] | None = (value, value - SET_MIN)
+        linear = self._linear(node, width)
+        if linear is None or chain > MAX_INDEX_CHAIN:
+            return None
+        root, by = linear
+        found: tuple[_Form, _Form] | None
+        if root is None:
+            found = (0, 0), _negated(width.length(by[1]))
+        elif self._length_of(root) == name:
+            found = width.length(by[1]), (0, 0)
         elif root.type == "identifier":
-            found = self._name_range(ts_text(root), name, chain + 1)
+            found = self._name_range(root, name, width, chain + 1)
         else:
-            found = (SET_MIN, 0) if self._length_of(root) == name else None
-        return None if found is None else (found[0] + shift, found[1] + shift)
+            found = self._extreme_range(root, name, width, chain + 1)
+        return None if found is None else (_shift(found[0], by), _shift(found[1], by))
 
-    def _name_range(self, local: str, name: str, chain: int) -> tuple[int, int] | None:
+    def _name_range(
+        self, reader, name: str, width: _Width, chain: int
+    ) -> tuple[_Form, _Form] | None:
         """_range_of a local: it must hold for every binding."""
-        key = (local, name)
+        local = ts_text(reader)
+        # a width that is a loop index changes: the local must be read under it
+        if width.name and width.name not in self.params and not self._loops_over(reader):
+            return None
+        key = (local, name, width)
         if key in self.ranges:
             return self.ranges[key]
         self.ranges[key] = None  # `i = i + 1` reads itself: no bound
-        if local in self.params or chain > MAX_INDEX_CHAIN:
+        if local in self.params:
             return None
         found = []
         for kind, node in self.bindings.get(local, []):
             if kind == _Bound.INDEX:
-                found.append(self._index_range(node, name, chain))
+                found.append(self._index_range(node, name, width, chain))
             elif kind == _Bound.VALUE:
-                found.append(self._range_of(node, name, chain))
+                found.append(self._range_of(node, name, width, chain))
             else:
                 return None
         known = [f for f in found if f is not None]
         if known and len(known) == len(found):
-            self.ranges[key] = min(low for low, _ in known), max(high for _, high in known)
+            lows, highs = [low for low, _ in known], [high for _, high in known]
+            self.ranges[key] = width.loosest(lows, min), width.loosest(highs, max)
         return self.ranges[key]
 
-    def _index_range(self, call, name: str, chain: int) -> tuple[int, int] | None:
+    def _index_range(
+        self, call, name: str, width: _Width, chain: int
+    ) -> tuple[_Form, _Form] | None:
         """_range_of the index of `range(...)` or `enumerate(a)`."""
         callee, args = self._call(call)
         if callee == "enumerate":
-            return (0, -1) if ts_text(args[0]) == name else None
+            return ((0, 0), (-1, 0)) if ts_text(args[0]) == name else None
         if not args or len(args) > 3:
             return None
-        found = [self._range_of(arg, name, chain) for arg in args[:2]]
-        first, last = ((0, 0), found[0]) if len(args) == 1 else found
+        found = [self._range_of(arg, name, width, chain) for arg in args[:2]]
+        first, last = (((0, 0), (0, 0)), found[0]) if len(args) == 1 else found
         step = self._literal(args[2]) if len(args) == 3 else 1
         if first is None or last is None or not step:
             return None
-        return (first[0], last[1] - 1) if step > 0 else (last[0] + 1, first[1])
+        if step > 0:
+            return first[0], _shift(last[1], (-1, 0))
+        return _shift(last[0], (1, 0)), first[1]
 
-    def prefix_sum(self, call) -> tuple[str, str] | None:
+    def _extreme_range(
+        self, call, name: str, width: _Width, chain: int
+    ) -> tuple[_Form, _Form] | None:
+        """_range_of `max(0, i - k)` or `min(i + k, len(a))`."""
+        callee, args = self._call(call)
+        if callee not in ("max", "min") or not self._plain_args(call, args):
+            return None
+        found = [self._range_of(arg, name, width, chain) for arg in args]
+        known = [f for f in found if f is not None]
+        if len(known) < len(found):
+            return None
+        lows, highs = [low for low, _ in known], [high for _, high in known]
+        if callee == "max":  # each argument is a lower bound: take one that is never negative
+            best = max(lows, key=lambda f: (width.holds(f), width.lowest(f)))
+            return best, width.loosest(highs, max)
+        best = max(map(_negated, highs), key=lambda f: (width.holds(f), width.lowest(f)))
+        return width.loosest(lows, min), _negated(best)
+
+    @staticmethod
+    def _plain_args(call, args) -> bool:
+        """Two arguments or more, none of them `key=`."""
+        given = call.child_by_field_name("arguments").named_children
+        return len(args) > 1 and all(c.type != "keyword_argument" for c in given)
+
+    def _arms(self, node, callee: str, width: _Width) -> list[tuple[Any, _Form]] | None:
+        """_linear of a bound, or of each argument when it is a call of callee."""
+        called, args = self._call(node)
+        parts = args if called == callee and self._plain_args(node, args) else [node]
+        found = [self._linear(part, width) for part in parts]
+        known = [f for f in found if f is not None]
+        return known if len(known) == len(found) else None
+
+    def _widths(self, part: _Slice, name: str) -> Iterator[_Width]:
+        """The names the bounds of `sum(a[low:high])` may count in."""
+        _obj, low, high = part
+        yield NO_WIDTH
+        if low is None or high is None:
+            return
+        seen = {name}
+        for node in (*own_walk(low), *own_walk(high)):
+            local = ts_text(node) if node.type == "identifier" else name
+            if local in seen:
+                continue
+            seen.add(local)
+            if local in self.params and local not in self.bindings:
+                yield _Width(local, SET_MIN)
+            elif self._loops_over(node):
+                found = self._name_range(node, name, NO_WIDTH, 0)
+                if found is not None:
+                    (least, _), (most, _) = found  # k <= len(a) + most
+                    yield _Width(local, least, spent=1, room=-most)
+
+    def slice_sum(self, call, part: _Slice) -> tuple[Any, str, str, _Width] | None:
+        """(loop, its driver, replacement, width) for a `sum(a[low:high])` in a
+        loop, or None. A replacement that cuts the window at len(a) comes last."""
+        # quadfix false positive: reports O(n*call), but it tries the few names in one slice.
+        loop, obj = self._stepped_loop(call), part[0]
+        if loop is None or not self._is_list_param(obj):
+            return None
+        name, cut = ts_text(obj), None
+        for width in self._widths(part, name):
+            driver = self._driver(loop, width)
+            if driver is None or (driver[1] and driver[0] != name):
+                continue  # steps taken off another list say nothing about this one
+            if width.name in self.params:  # the guard will say so
+                width = replace(width, spent=driver[1])
+            for past_end in (_PastEnd.REFUSED, _PastEnd.CUT) if width.name else (_PastEnd.REFUSED,):
+                found = self.prefix_sum(call, width, past_end)
+                if found is None:
+                    continue
+                if past_end == _PastEnd.REFUSED:
+                    return loop, driver[0], found[1], width
+                cut = cut or (loop, driver[0], found[1], width)
+        return cut
+
+    def prefix_sum(
+        self, call, width: _Width = NO_WIDTH, past_end: _PastEnd = _PastEnd.REFUSED
+    ) -> tuple[str, str] | None:
         """(a, replacement) for a `sum(a[low:high])` inside the list, or None."""
         obj, low, high = self._slice_of(call) or (None, None, None)
         if obj is None or not self._is_list_param(obj):
             return None
         name = ts_text(obj)
-        for bound in (low, high):
-            found = (0, 0) if bound is None else self._range_of(bound, name)
-            if found is None or found[0] < 0 or found[1] > 0:
-                return None
-        if self._fixed_width(low, high):
+        inside = self._stays_inside(low, name, width, _PastEnd.REFUSED)
+        if not inside or not self._stays_inside(high, name, width, past_end):
+            return None
+        if self._fixed_width(low, high, width):
             return None
 
         sums, original = f"_{name}_sums", ts_text(call)
@@ -820,19 +1001,59 @@ class _MembershipScan:
             return name, f"({sums}[-1] - {sums}[{ts_text(low)}] if {sums} else {original})"
         lo, hi = ts_text(low), ts_text(high)
         # an empty slice (low past high) sums to 0, not to a difference
-        test = f"{sums} and ({lo}) <= ({hi})"
-        return name, f"({sums}[{hi}] - {sums}[{lo}] if {test} else {original})"
+        test = sums if self._ordered(low, high, name, width) else f"{sums} and ({lo}) <= ({hi})"
+        end = hi if past_end == _PastEnd.REFUSED else f"min({hi}, len({name}))"
+        return name, f"({sums}[{end}] - {sums}[{lo}] if {test} else {original})"
 
-    def _fixed_width(self, low, high) -> bool:
-        """`a[:3]`, `a[i : i + 2]`: already O(1)."""
+    def _stays_inside(self, bound, name: str, width: _Width, past_end: _PastEnd) -> bool:
+        """Is the bound missing, or within 0..len(a), or past the end only where
+        it will be cut?"""
+        if bound is None:
+            return True
+        found = self._range_of(bound, name, width)
+        if found is None or not width.holds(found[0]):
+            return False
+        return past_end == _PastEnd.CUT or width.holds(_negated(found[1]))
+
+    def _fixed_width(self, low, high, width: _Width) -> bool:
+        """`a[:3]`, `a[i : i + 2]`, `a[max(0, i - 2) : i]`: already O(1)."""
+        # quadfix false positive: reports O(n^2) for the arguments of one max() x one min().
         if high is None:
             return False
-        root, _shift = self._shifted(high)
-        if low is None:
-            return self._literal(root) is not None
-        start, _shift = self._shifted(low)
-        both = self._literal(root) is not None and self._literal(start) is not None
-        return both or ts_text(root) == ts_text(start)
+        starts = [(None, (0, 0))] if low is None else self._arms(low, "max", width)
+        ends = self._arms(high, "min", width)
+        return any(
+            self._same_root(start, end) and end[1][1] == start[1][1]
+            for start, end in itertools.product(starts or (), ends or ())
+        )
+
+    @staticmethod
+    def _same_root(one, other) -> bool:
+        if one[0] is None or other[0] is None:
+            return one[0] is other[0]
+        return ts_text(one[0]) == ts_text(other[0])
+
+    def _ordered(self, low, high, name: str, width: _Width) -> bool:
+        """Is low <= high whenever the guard holds?"""
+        # quadfix false positive: reports O(n^2) for the arguments of one max() x one min().
+        starts, ends = self._arms(low, "max", width), self._arms(high, "min", width)
+        if not width.name or starts is None or ends is None:
+            return False
+        lowest, highest = self._range_of(high, name, width), self._range_of(low, name, width)
+        if lowest is None or highest is None:
+            return False
+        for start, end in itertools.product(starts, ends):
+            if self._same_root(start, end):
+                gap = _shift(end[1], _negated(start[1]))
+            elif start[0] is None:  # `max(0, ...)`: against the least high
+                gap = _shift(lowest[0], _negated(start[1]))
+            elif end[0] is not None and self._length_of(end[0]) == name:
+                gap = _shift(end[1], _negated(highest[1]))
+            else:
+                return False
+            if not width.holds(gap):
+                return False
+        return True
 
     def exits_of(self, loop) -> list | None:
         """The `return` and `break` statements in the loop, or None when it
@@ -872,6 +1093,12 @@ class _MembershipScan:
 
     def loop_of(self, test) -> tuple[Any, str] | None:
         """(outermost loop, its driver) when each of its steps runs the test."""
+        loop = self._stepped_loop(test)
+        driver = None if loop is None else self._driver(loop)
+        return None if driver is None else (loop, driver[0])
+
+    def _stepped_loop(self, test) -> Any:
+        """The outermost loop, when each of its steps runs the test, or None."""
         # quadfix false positive: the walk up one test's ancestors, not a scan of the tree.
         loop, node = None, test
         while node.parent is not None and node.type != "block":
@@ -889,8 +1116,7 @@ class _MembershipScan:
         # the climb must end at the statement level, outside every loop
         if loop is None or self._inside_loop(loop) or not self._runs_each_step(loop, test):
             return None
-        driver = self._driver(loop)
-        return None if driver is None else (loop, driver)
+        return loop
 
     @staticmethod
     def _always_runs(node, parent) -> bool:
@@ -950,7 +1176,21 @@ class _MembershipScan:
         return node.start_byte, indent.decode()
 
 
-def _int_guard(container: str, driver: str, facts: _IntFacts, steps: int) -> str:
+def _width_check(name: str, driver: str, spent: int) -> str:
+    """Narrower windows are cheap to sum; so are the few steps of wide ones."""
+    if spent == 1:
+        return f"{SET_MIN} <= {name} <= len({driver}) - {SET_MIN}"
+    check = f"{SET_MIN} <= {name}"
+    return f"{check} and {spent} * {name} <= len({driver}) - {SET_MIN}" if spent else check
+
+
+def _int_guard(
+    container: str,
+    driver: str,
+    facts: _IntFacts,
+    steps: int,
+    widths: dict[str, int] | None = None,
+) -> str:
     """The run-time condition of a rewrite: cheap checks first, item scans last.
     The driver must hold `steps` items: fewer do not repay the set."""
     # dict.fromkeys: ordered, and the driver is often the container itself
@@ -959,6 +1199,7 @@ def _int_guard(container: str, driver: str, facts: _IntFacts, steps: int) -> str
     checks = [f"type({p}) is list" for p in lists]
     checks += [f"len({p}) >= {steps if p == driver else SET_MIN}" for p in long]
     checks += [f"type({p}) in (int, bool)" for p in sorted(facts.scalars)]
+    checks += [_width_check(k, driver, spent) for k, spent in (widths or {}).items()]
     # map() runs in C, about twice as fast as `all(... for ...)`
     items = dict.fromkeys((container, *sorted(facts.lists)))
     checks += [f"{{int, bool}}.issuperset(map(type, {p}))" for p in items]
@@ -1059,25 +1300,29 @@ def _prefix_sum_edits(scan) -> Iterator[list[MechanicalEdit]]:
     # quadfix false positive: reports O(n^2) for groups x uses, but each use is in one group.
     if ACCUMULATE in scan.names | scan.params:
         return
-    groups: dict[tuple[int, str], tuple[Any, str, list]] = {}
-    for call in scan.sums:
-        found, replaced = scan.loop_of(call), scan.prefix_sum(call)
+    groups: dict[tuple[int, str], tuple[Any, str, list, dict[str, int]]] = {}
+    for call, part in scan.sums:
+        found = scan.slice_sum(call, part)
         # a loop that stops early summed short slices only: nothing to repay
         # the pass over the whole list with
-        if found is None or replaced is None or scan.exits_of(found[0]):
+        if found is None or scan.exits_of(found[0]):
             continue
-        name, text = replaced
-        loop, driver = found
-        groups.setdefault((loop.start_byte, name), (loop, driver, []))[2].append((call, text))
+        loop, driver, text, width = found
+        name = ts_text(part[0])
+        group = groups.setdefault((loop.start_byte, name), (loop, driver, [], {}))
+        group[2].append((call, text))
+        if width.name in scan.params:
+            group[3][width.name] = max(width.spent, group[3].get(width.name, 0))
 
-    for (_start, name), (loop, driver, uses) in groups.items():
-        anchor, facts = scan.anchor(loop), scan.required
+    for (_start, name), (loop, driver, uses, widths) in groups.items():
+        anchor, facts = scan.anchor(loop), _IntFacts(scalars=set(widths))
+        facts.add(scan.required)
         if anchor is None or f"_{name}_sums" in scan.names | scan.params:
             continue
         if facts.scalars & (facts.lists | {name, driver}):
             continue  # no argument is both a list and an int: the guard never holds
         pos, indent = anchor
-        guard = _int_guard(name, driver, facts, SET_MIN)
+        guard = _int_guard(name, driver, facts, SET_MIN, widths)
         sums = f"list(accumulate({name}, initial=0))"
         binding = f"_{name}_sums = {sums} if {guard} else None\n{indent}"
         note = f"`sum({name}[...])` in a loop -> prefix sums, int-guarded"
