@@ -318,6 +318,15 @@ WINDOW_SHAPES = (
 )
 WINDOW_HALVES = ("k", "k // 2", "(k // 2)", "half", "((k - 1) >> 1)", "(k - k // 2)")
 WINDOW_MIXED_SHARE = 0.5  # cases with several of them
+# the ends in variables: `{p}` is the indentation; the last one lags a step behind
+WINDOW_NAMED = (
+    "{p}lo = {lo}\n{p}hi = {hi}\n{p}out.append(sum(a[lo:hi]))",
+    "{p}lo, hi = {lo}, {hi}\n{p}out.append(sum(a[lo:hi]))",
+    "{p}hi = {hi}\n{p}out.append(sum(a[{lo}:hi]))",
+    "{p}lo = {lo}\n{p}out.append(sum(a[lo:{hi}]))",
+    "{p}hi = {hi}\n{p}out.append(sum(a[lo:hi]))\n{p}lo = {lo}",
+)
+WINDOW_NAMED_SHARE = 0.4
 WINDOW_ITEMS = (lambda i: (-7) ** (i % 9), lambda i: 0.1 * i)
 WINDOW_LENGTHS = (0, 1, 15, 17, 33, 50)
 WINDOW_WIDTHS = (-1, 0, 1, 15, 16, 17, 32, 35, 40, 16.0)
@@ -336,6 +345,13 @@ def _window_sums_source(rng: random.Random) -> str:
         mixed = rng.random() < WINDOW_MIXED_SHARE
         body = "    half = k // 2\n" + re.sub(
             r"\bk\b", lambda _m: rng.choice(WINDOW_HALVES) if mixed else width, body
+        )
+    if rng.random() < WINDOW_NAMED_SHARE:
+        named = rng.choice(WINDOW_NAMED)
+        body = "    lo = 0\n" * (named is WINDOW_NAMED[-1]) + re.sub(
+            r"( *)out\.append\(sum\(a\[(.*):(.*)\]\)\)",
+            lambda m: named.format(p=m[1], lo=m[2], hi=m[3]),
+            body,
         )
     return f"def f(a, b, k):\n    out = []\n    n = len(a)\n{body}    return str(out)\n"
 
