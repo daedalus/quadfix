@@ -10,7 +10,7 @@ import pytest
 from quadfix.cli import main
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "quadfix"
-OLD_PREFIX = re.compile(r"""["']acl: """)  # not the "<acl:tag>" file names of compiled code
+OLD_PREFIX = re.compile(r"""["'](acl: |ACL )""")  # not the "<acl:tag>" file names of compiled code
 
 
 def test_control_old_prefix_is_matched():
@@ -33,3 +33,10 @@ def test_regression_messages_name_quadfix(argv, tmp_path, monkeypatch, capsys):
 
 def test_regression_no_message_keeps_old_prefix():
     assert [p.name for p in SRC.glob("*.py") if OLD_PREFIX.search(p.read_text())] == []
+
+
+def test_regression_help_names_quadfix(capsys):
+    assert main(["--help"]) == 0
+    out = capsys.readouterr().out
+    assert out.lstrip().startswith("quadfix - ")
+    assert not re.search(r"\bACL\b", out)
