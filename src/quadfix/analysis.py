@@ -25,6 +25,7 @@ from .air import (
     function_locals,
     is_variable,
     line_of,
+    module_recursion,
     param_names,
     render,
     ts_function,
@@ -778,9 +779,10 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     return [_queue_mechanical(t, fn, groups[p], model, state) for p in sorted(groups)]
 
 
-def _air_of(target: Any) -> AIR:
-    """Static AIR of one target, cached by its text, start line and name."""
-    return AIRExtractor(target.node, target.qualname).run()
+def _air_of(target: Any, recursion: frozenset[str]) -> AIR:
+    """Static AIR of one target, cached by its text, start line and name, and by the
+    module's recursive functions."""
+    return AIRExtractor(target.node, target.qualname, recursion).run()
 
 
 def analyze_program(path: str, src: str, opts) -> dict:
@@ -792,6 +794,8 @@ def analyze_program(path: str, src: str, opts) -> dict:
         file=path, parse_errors=parse_errors(tree), functions=[], rewrites=[], import_error=None
     )
     targets = discover_functions(tree)
+    recursion = module_recursion(tree)
+    recursion_key = " ".join(sorted(recursion))
     if opts.function:
         wanted = set(opts.function)
         targets = [
@@ -840,10 +844,11 @@ def analyze_program(path: str, src: str, opts) -> dict:
         # absolute line numbers, so the same function elsewhere is a new entry
         air = cached(
             "air",
-            functools.partial(_air_of, t),
+            functools.partial(_air_of, t, recursion),
             ts_text(t.node),
             t.node.start_point[0],
             t.qualname,
+            recursion_key,
         )
         entry = dict(
             name=t.qualname,
