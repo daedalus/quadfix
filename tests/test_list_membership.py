@@ -9,7 +9,13 @@ import argparse
 import pytest
 
 import quadfix.acl as acl
-from quadfix.mechanical import SCAN_STEPS, SET_MIN, mechanical_edits
+from quadfix.mechanical import (
+    SCAN_STEPS,
+    SET_MIN,
+    MechanicalEdit,
+    edits_overlap,
+    mechanical_edits,
+)
 
 PATTERN = "list_membership"
 LOOP = (
@@ -376,3 +382,28 @@ def test_end_to_end_early_exit_applies(tmp_path):
 def test_module_level_code_is_skipped():
     # the CLI also passes the module itself, which has no parameter list
     assert mechanical_edits(acl.ts_parse("for x in a:\n    y = x + 1 in a\n").root_node) == []
+
+
+@pytest.mark.parametrize("loop", ["range(n)", "range(1, n)", "range(n - 1, -1, -1)"])
+def test_loop_over_a_length_in_a_local(loop):
+    src = (
+        "def f(a):\n    n = len(a)\n    out = []\n"
+        f"    for i in {loop}:\n        out.append(a[i] * 2 in a)\n    return out\n"
+    )
+    assert edits_of(src)
+    new = compiled(apply_edits(src, edits_of(src)))
+    for a in INTS:
+        steps = eval(loop, {"n": len(a)})
+        assert new(a) == [any(y == 2 * a[i] for y in a) for i in steps]
+
+
+def test_regression_edits_overlap_matches_pairwise():
+    # it compared every edit with every span; edit and span ends may touch
+    spans = [(2, 2), (4, 9), (5, 6), (12, 14)]
+    for start in range(16):
+        for end in range(start, 17):
+            edit = MechanicalEdit(start, end, "", 1, PATTERN, "", "")
+            want = any(start < e and s < max(end, start + 1) for s, e in spans)
+            assert edits_overlap([edit], spans) == want, (start, end)
+    assert not edits_overlap([], spans)
+    assert not edits_overlap([edit], [])

@@ -154,7 +154,7 @@ src/quadfix/        the tool, split by concern
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json, case_counts.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function, as callable wrappers
-  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership)
+  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership, prefix sums)
   sarif.py          SARIF 2.1.0 export of the report
   tensor.py         bilinear maps as 3-tensors: Brent check, Z3 low-rank synthesis
   config.py         [tool.quadfix] defaults from pyproject.toml

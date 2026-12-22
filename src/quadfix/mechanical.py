@@ -1,16 +1,19 @@
 """Mechanical rewrites: source edits for patterns whose fix needs no problem
 identification. `counting_while` -> the for-range form quadfix already hints,
-a list used as a queue (`.pop(0)` / `.insert(0, ...)`) -> collections.deque, and
-`expr in a` in a loop -> a set of a's items, behind an int guard.
+a list used as a queue (`.pop(0)` / `.insert(0, ...)`) -> collections.deque, and,
+behind an int guard, `expr in a` in a loop -> a set of a's items and `sum(a[:i])`
+in a loop -> prefix sums.
 All are behaviour-preserving by construction; analysis.py still verifies the
 rewritten function against the original on the input model before applying.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
+from itertools import accumulate
 from typing import Any
 
 from .air import (
@@ -272,10 +275,16 @@ def _queue_edits(fn_node) -> list[MechanicalEdit]:
     return edits
 
 
-# ---- `expr in a` in a loop -> a set ------------------------------------------
+# ---- `expr in a` in a loop -> a set, `sum(a[:i])` -> prefix sums --------------
 
 LIST_MEMBERSHIP = "list_membership"
-SET_MIN = 16  # below it, building the set costs more than the scans it saves
+PREFIX_SUMS = "prefix_sums"
+GUARDED_PATTERNS = {LIST_MEMBERSHIP, PREFIX_SUMS}  # they add work, so they must pay for it
+SET_MIN = 16  # below it, building the set (or the sums) costs more than it saves
+ACCUMULATE = "accumulate"
+# import marker, and a runnable binding of the name
+ACCUMULATE_SRC = "from itertools import accumulate\nsums = accumulate(())"
+MAX_INDEX_CHAIN = 20  # names followed from a slice bound to the range() behind it
 # calls that neither mutate an argument nor (without keywords) run user code
 # (consume an iterable argument at once, so nothing of it outlives the call)
 EAGER_BUILTINS = {"all", "any", "dict", "list", "max", "min", "set", "sorted", "sum", "tuple"}
@@ -344,7 +353,7 @@ class _Bound(StrEnum):
     VALUE = "value"  # x = node
     AUGMENT = "augment"  # x += node, an int when both are
     ITEM = "item"  # for x in node
-    INDEX = "index"  # for x in range(...): always an int
+    INDEX = "index"  # for x in range(...), x of enumerate(...): always an int
     UNKNOWN = "unknown"
 
 
@@ -365,12 +374,21 @@ class _IntFacts:
 
 
 class _MembershipScan:
-    """`for x in a: if x + 1 in a:` -> `_a_set = set(a) if <a is a list of
+    """The loops of a function whose tests or sums over a list parameter can
+    read something built once.
+
+    `for x in a: if x + 1 in a:` -> `_a_set = set(a) if <a is a list of
     ints, SET_MIN or longer> else a` before the loop, and `x + 1 in _a_set`.
 
     When the guard fails the name holds `a` itself, so floats, NaN, unhashable
     items and a set or dict argument run the original test. A loop that may
-    `return` or `break` builds the set at step SCAN_STEPS instead. Refused unless
+    `return` or `break` builds the set at step SCAN_STEPS instead.
+
+    `sum(a[:i])` -> `(_a_sums[i] if _a_sums else sum(a[:i]))` in the same way,
+    `_a_sums` being None when the guard fails: a running float sum rounds
+    differently. Only for bounds within 0..len(a): `a[:-1]` counts from the end.
+
+    Refused unless
     nothing in the function can mutate the list (through an alias neither) and
     the needle is an int whenever the guard holds: `[1] in a` is False where
     `[1] in set(a)` raises. Operators and iteration are assumed not to mutate
@@ -381,9 +399,12 @@ class _MembershipScan:
         self.params = set(param_names(fn_node))
         self.names: set[str] = set()
         self.tests: list[Any] = []
+        self.sums: list[Any] = []  # `sum(a[...])` calls
+        self.ranges: dict[tuple[str, str], tuple[int, int] | None] = {}  # _name_range's
         self.bindings: dict[str, list[tuple[_Bound, Any]]] = {}
         self.fresh: dict[str, bool] = {}  # _fresh's answers
         self.exits: dict[int, list | None] = {}  # exits_of's, by loop start
+        self.first_break: dict[int, int] = {}  # loop start -> its first break
         self.text = fn_node.text  # one copy: Node.text copies on every read
         self.opaque = False
         # facts the mutation check relies on: `total += x` changes no list when
@@ -391,7 +412,7 @@ class _MembershipScan:
         # runs the original tests, whatever it mutates
         self.required = _IntFacts()
         self._collect()
-        self.int_locals = self._resolve_ints() if self.tests else {}
+        self.int_locals = self._resolve_ints() if self.tests or self.sums else {}
 
     def _collect(self) -> None:
         body = self.fn.child_by_field_name("body")
@@ -405,6 +426,8 @@ class _MembershipScan:
                 self.names.add(ts_text(node))
             elif node.type == "comparison_operator" and self._is_test(node):
                 self.tests.append(node)
+            elif node.type == "call" and self._slice_of(node) is not None:
+                self.sums.append(node)
             elif node.type in ("assignment", "augmented_assignment"):
                 self._bind_assignment(node)
             elif node.type in ("for_statement", "for_in_clause"):
@@ -447,10 +470,10 @@ class _MembershipScan:
         left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
         callee, args = self._call(right)
         if callee == "range":
-            return self._bind(left, _Bound.INDEX)
+            return self._bind(left, _Bound.INDEX, right)
         if callee == "enumerate" and len(args) == 1 and len(left.named_children) == 2:
             index, item = left.named_children
-            self._bind(index, _Bound.INDEX)
+            self._bind(index, _Bound.INDEX, right)
             return self._bind(item, _Bound.ITEM, args[0])
         return self._bind(left, _Bound.ITEM, right)
 
@@ -647,12 +670,169 @@ class _MembershipScan:
         callee, args = self._call(right)
         if callee == "enumerate" and args:
             right = args[0]
-        elif callee == "range" and len(args) == 1:  # range(len(a))
-            callee, args = self._call(args[0])
-            right = args[0] if callee == "len" and len(args) == 1 else None
+        elif callee == "range":
+            return self._ranged_list(args)
         if right is None or not self._is_list_param(right):
             return None
         return ts_text(right)
+
+    def _ranged_list(self, args) -> str | None:
+        """The list a range() counts through, give or take an item at each end:
+        `range(len(a))`, `range(1, n)`, `range(len(a) - 1, -1, -1)`."""
+        if not args or len(args) > 3:
+            return None
+        start, stop = (None, args[0]) if len(args) == 1 else args[:2]
+        step = self._literal(args[2]) if len(args) == 3 else 1
+        if step == -1:
+            start, stop = stop, start
+        elif step != 1:
+            return None
+        near = 0 if start is None else self._literal(start)
+        root, shift = self._shifted(stop)
+        name = self._length_of(root)
+        return name if near in (-1, 0, 1) and shift in (-1, 0, 1) else None
+
+    def _length_of(self, node) -> str | None:
+        """a, for `len(a)` or a local only ever bound to it."""
+        if node.type == "identifier":
+            bound = self.bindings.get(ts_text(node), [])
+            if ts_text(node) in self.params or len(bound) != 1 or bound[0][0] != _Bound.VALUE:
+                return None
+            node = bound[0][1]
+        callee, args = self._call(node)
+        known = callee == "len" and len(args) == 1 and self._is_list_param(args[0])
+        return ts_text(args[0]) if known else None
+
+    # -- does a slice stay inside the list? -----------------------------------
+
+    def _slice_of(self, call) -> tuple[Any, Any, Any] | None:
+        """(a, low, high) of `sum(a[low:high])`; a missing bound is None."""
+        callee, args = self._call(call)
+        if callee != "sum" or len(args) != 1 or args[0].type != "subscript":
+            return None
+        obj = args[0].child_by_field_name("value")
+        index = args[0].children_by_field_name("subscript")
+        if len(index) != 1 or index[0].type != "slice" or ts_text(obj) not in self.params:
+            return None
+        parts = [c for c in index[0].children if c.type != "comment"]
+        colons = [i for i, c in enumerate(parts) if c.type == ":"]
+        if len(colons) != 1 or len(parts) == 1:  # a step, or `a[:]`
+            return None
+        (at,) = colons
+        return obj, parts[0] if at else None, parts[-1] if at < len(parts) - 1 else None
+
+    @staticmethod
+    def _literal(node) -> int | None:
+        """The value of `3` or `-3`."""
+        negative = node.type == "unary_operator" and ts_text(node.children[0]) == "-"
+        digits = node.child_by_field_name("argument") if negative else node
+        if digits.type != "integer":
+            return None
+        try:
+            value = int(ts_text(digits), 0)
+        except ValueError:  # `2j`
+            return None
+        return -value if negative else value
+
+    def _shifted(self, node) -> tuple[Any, int]:
+        """`(i + 1) - 3` as (i, -2): the expression under its literal offsets."""
+        shift = 0
+        while True:
+            if node.type == "parenthesized_expression" and len(node.named_children) == 1:
+                node = node.named_children[0]
+                continue
+            if node.type != "binary_operator":
+                return node, shift
+            left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+            op = ts_text(node.child_by_field_name("operator"))
+            if op == "+" and self._literal(left) is not None:
+                left, right = right, left
+            value = self._literal(right)
+            if op not in ("+", "-") or value is None:
+                return node, shift
+            node, shift = left, shift + (value if op == "+" else -value)
+
+    def _range_of(self, node, name: str, chain: int = 0) -> tuple[int, int] | None:
+        """(low, high) with low <= value <= len(name) + high, or None. Holds
+        when the guard does: the list then has SET_MIN items or more."""
+        root, shift = self._shifted(node)
+        value = self._literal(root)
+        if value is not None:
+            found: tuple[int, int] | None = (value, value - SET_MIN)
+        elif root.type == "identifier":
+            found = self._name_range(ts_text(root), name, chain + 1)
+        else:
+            found = (SET_MIN, 0) if self._length_of(root) == name else None
+        return None if found is None else (found[0] + shift, found[1] + shift)
+
+    def _name_range(self, local: str, name: str, chain: int) -> tuple[int, int] | None:
+        """_range_of a local: it must hold for every binding."""
+        key = (local, name)
+        if key in self.ranges:
+            return self.ranges[key]
+        self.ranges[key] = None  # `i = i + 1` reads itself: no bound
+        if local in self.params or chain > MAX_INDEX_CHAIN:
+            return None
+        found = []
+        for kind, node in self.bindings.get(local, []):
+            if kind == _Bound.INDEX:
+                found.append(self._index_range(node, name, chain))
+            elif kind == _Bound.VALUE:
+                found.append(self._range_of(node, name, chain))
+            else:
+                return None
+        known = [f for f in found if f is not None]
+        if known and len(known) == len(found):
+            self.ranges[key] = min(low for low, _ in known), max(high for _, high in known)
+        return self.ranges[key]
+
+    def _index_range(self, call, name: str, chain: int) -> tuple[int, int] | None:
+        """_range_of the index of `range(...)` or `enumerate(a)`."""
+        callee, args = self._call(call)
+        if callee == "enumerate":
+            return (0, -1) if ts_text(args[0]) == name else None
+        if not args or len(args) > 3:
+            return None
+        found = [self._range_of(arg, name, chain) for arg in args[:2]]
+        first, last = ((0, 0), found[0]) if len(args) == 1 else found
+        step = self._literal(args[2]) if len(args) == 3 else 1
+        if first is None or last is None or not step:
+            return None
+        return (first[0], last[1] - 1) if step > 0 else (last[0] + 1, first[1])
+
+    def prefix_sum(self, call) -> tuple[str, str] | None:
+        """(a, replacement) for a `sum(a[low:high])` inside the list, or None."""
+        obj, low, high = self._slice_of(call) or (None, None, None)
+        if obj is None or not self._is_list_param(obj):
+            return None
+        name = ts_text(obj)
+        for bound in (low, high):
+            found = (0, 0) if bound is None else self._range_of(bound, name)
+            if found is None or found[0] < 0 or found[1] > 0:
+                return None
+        if self._fixed_width(low, high):
+            return None
+
+        sums, original = f"_{name}_sums", ts_text(call)
+        if low is None:
+            return name, f"({sums}[{ts_text(high)}] if {sums} else {original})"
+        if high is None:
+            return name, f"({sums}[-1] - {sums}[{ts_text(low)}] if {sums} else {original})"
+        lo, hi = ts_text(low), ts_text(high)
+        # an empty slice (low past high) sums to 0, not to a difference
+        test = f"{sums} and ({lo}) <= ({hi})"
+        return name, f"({sums}[{hi}] - {sums}[{lo}] if {test} else {original})"
+
+    def _fixed_width(self, low, high) -> bool:
+        """`a[:3]`, `a[i : i + 2]`: already O(1)."""
+        if high is None:
+            return False
+        root, _shift = self._shifted(high)
+        if low is None:
+            return self._literal(root) is not None
+        start, _shift = self._shifted(low)
+        both = self._literal(root) is not None and self._literal(start) is not None
+        return both or ts_text(root) == ts_text(start)
 
     def exits_of(self, loop) -> list | None:
         """The `return` and `break` statements in the loop, or None when it
@@ -663,24 +843,31 @@ class _MembershipScan:
             jumps = [n for n in own_walk(loop) if n.type in EARLY_EXITS | STEP_SKIPS]
             skips = any(n.type in STEP_SKIPS for n in jumps)
             self.exits[loop.start_byte] = None if skips else jumps
+            self._index_breaks(jumps)
         return self.exits[loop.start_byte]
+
+    def _index_breaks(self, jumps) -> None:
+        """Record where each loop is first broken."""
+        # quadfix false positive: reports O(n^2) for the climb from each break to its loop, but
+        # Python allows at most 20 nested blocks.
+        for jump in jumps:  # in source order: the first one stays
+            if jump.type != "break_statement":
+                continue
+            loop = jump.parent
+            while loop.type not in ("for_statement", "while_statement"):
+                loop = loop.parent
+            self.first_break.setdefault(loop.start_byte, jump.start_byte)
 
     def _runs_each_step(self, loop, test) -> bool:
         """No step of the loop goes on without having run the test: a `break`
         ahead of it must leave the outermost loop, not one nested around it."""
-        # quadfix false positive: reports O(n^2), but the inner loop climbs from a break to
-        # its own loop: the nesting depth, not the size of the function.
-        exits = self.exits_of(loop)
-        if exits is None:
+        if self.exits_of(loop) is None:
             return False
-        for jump in exits:
-            if jump.type != "break_statement" or jump.start_byte > test.start_byte:
-                continue
-            inner = jump.parent
-            while inner.type not in ("for_statement", "while_statement"):
-                inner = inner.parent
-            if inner != loop and inner.end_byte > test.start_byte:
+        node = test.parent
+        while node != loop:
+            if self.first_break.get(node.start_byte, test.start_byte) < test.start_byte:
                 return False
+            node = node.parent
         return True
 
     def loop_of(self, test) -> tuple[Any, str] | None:
@@ -763,8 +950,8 @@ class _MembershipScan:
         return node.start_byte, indent.decode()
 
 
-def _set_binding(name: str, container: str, driver: str, facts: _IntFacts, steps: int) -> str:
-    """`_a_set = set(a) if <guard> else a`: cheap checks first, item scans last.
+def _int_guard(container: str, driver: str, facts: _IntFacts, steps: int) -> str:
+    """The run-time condition of a rewrite: cheap checks first, item scans last.
     The driver must hold `steps` items: fewer do not repay the set."""
     # dict.fromkeys: ordered, and the driver is often the container itself
     long = dict.fromkeys((container, driver))
@@ -775,7 +962,12 @@ def _set_binding(name: str, container: str, driver: str, facts: _IntFacts, steps
     # map() runs in C, about twice as fast as `all(... for ...)`
     items = dict.fromkeys((container, *sorted(facts.lists)))
     checks += [f"{{int, bool}}.issuperset(map(type, {p}))" for p in items]
-    return f"{name} = set({container}) if {' and '.join(checks)} else {container}"
+    return " and ".join(checks)
+
+
+def _set_binding(name: str, driver: str, facts: _IntFacts, steps: int) -> str:
+    """`_a_set = set(a) if <guard> else a`."""
+    return f"_{name}_set = set({name}) if {_int_guard(name, driver, facts, steps)} else {name}"
 
 
 def _late_binding(scan, loop, name: str, driver: str, facts: _IntFacts) -> list[tuple[int, str]]:
@@ -796,7 +988,7 @@ def _late_binding(scan, loop, name: str, driver: str, facts: _IntFacts) -> list[
     lines = [
         f"{steps} += 1",
         f"{body_indent}if {steps} == {SCAN_STEPS}:",
-        f"{deeper}{_set_binding(set_name, name, driver, facts, 2 * SCAN_STEPS)}",
+        f"{deeper}{_set_binding(name, driver, facts, 2 * SCAN_STEPS)}",
         body_indent,
     ]
     return [(pos, f"{set_name}, {steps} = {name}, 0\n{indent}"), (body_pos, "\n".join(lines))]
@@ -808,19 +1000,13 @@ def _early_binding(scan, loop, name: str, driver: str, facts: _IntFacts) -> list
     if anchor is None:
         return []
     pos, indent = anchor
-    return [(pos, f"{_set_binding(f'_{name}_set', name, driver, facts, SET_MIN)}\n{indent}")]
+    return [(pos, f"{_set_binding(name, driver, facts, SET_MIN)}\n{indent}")]
 
 
-def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
+def _membership_edits(scan) -> Iterator[list[MechanicalEdit]]:
     """One edit group per (loop, container): the set before the loop, and the
     tests that read it."""
-    # quadfix false positive: reports O(n^2), but each test joins one group and each group is
-    # emitted once: linear in the tests, times the nesting depth loop_of climbs.
-    if fn_node.type != "function_definition":  # module-level code has no parameters
-        return
-    scan = _MembershipScan(fn_node)
-    if not scan.tests or not scan.immutable():
-        return
+    # quadfix false positive: reports O(n^2) for groups x uses, but each use is in one group.
     groups: dict[tuple[int, str], tuple[Any, str, _IntFacts, list]] = {}
     for test in scan.tests:
         needle, _op, container = test.children
@@ -867,22 +1053,81 @@ def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
         ]
 
 
+def _prefix_sum_edits(scan) -> Iterator[list[MechanicalEdit]]:
+    """One edit group per (loop, list): the prefix sums before the loop, and the
+    `sum(a[...])` calls that read them."""
+    # quadfix false positive: reports O(n^2) for groups x uses, but each use is in one group.
+    if ACCUMULATE in scan.names | scan.params:
+        return
+    groups: dict[tuple[int, str], tuple[Any, str, list]] = {}
+    for call in scan.sums:
+        found, replaced = scan.loop_of(call), scan.prefix_sum(call)
+        # a loop that stops early summed short slices only: nothing to repay
+        # the pass over the whole list with
+        if found is None or replaced is None or scan.exits_of(found[0]):
+            continue
+        name, text = replaced
+        loop, driver = found
+        groups.setdefault((loop.start_byte, name), (loop, driver, []))[2].append((call, text))
+
+    for (_start, name), (loop, driver, uses) in groups.items():
+        anchor, facts = scan.anchor(loop), scan.required
+        if anchor is None or f"_{name}_sums" in scan.names | scan.params:
+            continue
+        if facts.scalars & (facts.lists | {name, driver}):
+            continue  # no argument is both a list and an int: the guard never holds
+        pos, indent = anchor
+        guard = _int_guard(name, driver, facts, SET_MIN)
+        sums = f"list(accumulate({name}, initial=0))"
+        binding = f"_{name}_sums = {sums} if {guard} else None\n{indent}"
+        note = f"`sum({name}[...])` in a loop -> prefix sums, int-guarded"
+        spans = [(pos, pos, binding, uses[0][0])]
+        spans += [(call.start_byte, call.end_byte, text, call) for call, text in uses]
+        yield [
+            MechanicalEdit(
+                start, end, text, at.start_point[0] + 1, PREFIX_SUMS, note, ACCUMULATE_SRC
+            )
+            for start, end, text, at in spans
+        ]
+
+
+def _guarded_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
+    if fn_node.type != "function_definition":  # module-level code has no parameters
+        return
+    scan = _MembershipScan(fn_node)
+    if (scan.tests or scan.sums) and scan.immutable():
+        yield from _membership_edits(scan)
+        yield from _prefix_sum_edits(scan)
+
+
+def span_index(spans: list[tuple[int, int]]) -> tuple[list[int], list[int]]:
+    """(sorted starts, furthest end up to each): touches_span's lookup table."""
+    ordered = sorted(spans)
+    return [start for start, _ in ordered], list(accumulate((end for _, end in ordered), max))
+
+
+def touches_span(group: list[MechanicalEdit], index: tuple[list[int], list[int]]) -> bool:
+    """Does an edit of the group touch bytes that an indexed span replaces?"""
+    starts, reach = index
+    for e in group:
+        before = bisect_left(starts, max(e.end, e.start + 1))  # spans starting ahead of e's end
+        if before and reach[before - 1] > e.start:
+            return True
+    return False
+
+
 def edits_overlap(group: list[MechanicalEdit], spans: list[tuple[int, int]]) -> bool:
-    """Does an edit of the group touch bytes that a queued edit replaces?"""
-    # quadfix false positive: O(group * queued) as reported, over the few edits of one file.
-    return any(
-        e.start < end and start < max(e.end, e.start + 1) for e in group for start, end in spans
-    )
+    """touches_span for one group: no table to keep."""
+    return touches_span(group, span_index(spans))
 
 
 def mechanical_edits(fn_node) -> list[MechanicalEdit]:
     """All mechanical pattern edits for one function, in source order."""
-    # quadfix false positive: O(edits^2) as reported (edits_overlap), over the few edits of
-    # one function.
     edits = _counting_edits(fn_node) + _queue_edits(fn_node)
-    spans = [(e.start, e.end) for e in edits]
-    for group in _membership_edits(fn_node):
-        # `q.insert(0, x in a)` is replaced whole by the queue edit
-        if not edits_overlap(group, spans):
+    index = span_index([(e.start, e.end) for e in edits])
+    for group in _guarded_edits(fn_node):
+        # `q.insert(0, x in a)` is replaced whole by the queue edit. The guarded
+        # groups never overlap each other: a slice bound they accept holds no test
+        if not touches_span(group, index):
             edits += group
     return sorted(edits, key=lambda e: e.start)

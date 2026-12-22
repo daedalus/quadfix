@@ -418,6 +418,24 @@ Stopping before step 32 costs only the counter (a few percent, up to 15% on
 When most tests hit one of the first items, the scan was already short and the
 set makes the call up to about 2x slower.
 
+`sum(a[:i])`, `sum(a[i:])` and `sum(a[i:j])` in a loop read prefix sums under the
+same guard, refusals and speed check, with `itertools.accumulate` imported:
+
+```python
+    _a_sums = list(accumulate(a, initial=0)) if type(a) is list and ... else None
+    for i in range(len(a)):
+        out.append((_a_sums[i] if _a_sums else sum(a[:i])) * 2 - a[i])
+```
+
+Floats keep the original sum: a running total rounds differently. Also refused:
+
+- a bound not known to stay within `0..len(a)`. Known are literals, `len(a)`,
+  and indices of `range(...)` over those or of `enumerate(a)`, plus or minus a
+  literal. `a[: i - 1]` at `i = 0` counts from the end, and a window
+  `a[i : i + k]` depends on `k`;
+- a fixed-width slice (`a[i : i + 3]`), a slice with a step, a loop that may
+  `return` or `break`.
+
 Exit status: 0 on success, 1 if a rewrite fails re-verification or a
 `--fail-on` finding remains, 2 if the file cannot be read.
 
@@ -1329,7 +1347,7 @@ Not established:
   the enclosing function is compared with its rewrite only on the input model.
   Output variables are found by name, so aliasing (`b = a; b.append(x)`) and
   side effects outside the run are not seen.
-- **List membership rewrite.** Rests on a syntactic check that nothing changes the
+- **List membership and prefix sums rewrites.** Rest on a syntactic check that nothing changes the
   list and on the run-time int guard; tested and fuzzed, with no formal model.
   Another thread changing the list during the loop is not seen.
 - **Argument mutation.** Specs compare return values only. `drain_iter`
@@ -1387,7 +1405,7 @@ src/quadfix/        the tool, split by concern
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json, case_counts.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function (partial matches)
-  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership)
+  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership, prefix sums)
   sarif.py          SARIF 2.1.0 export of the report
   tensor.py         bilinear maps as tensors: Brent check, Z3 synthesis of low-rank decompositions
   config.py         [tool.quadfix] defaults from pyproject.toml
