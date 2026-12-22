@@ -30,6 +30,7 @@ import random
 import sys
 import tempfile
 import tokenize
+import tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -52,30 +53,14 @@ LOOP_TYPES = {
 SKIP_TOKENS = {tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT}
 UNSOLVED = "-"
 
-ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-ap.add_argument("--repo", default=str(REPO_ROOT))
-ap.add_argument("--out", default=str(DEFAULT_OUT))
-ap.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
-ap.add_argument("--coverage", action="store_true", help="run CEGIS on clustered specs")
-A = ap.parse_args()
-
-REPO = Path(A.repo).resolve()
-OUT = Path(A.out)
-OUT.mkdir(parents=True, exist_ok=True)
-sys.path.insert(0, str(REPO / "src"))
-import tomllib  # noqa: E402
-
-from quadfix.air import ts_function, ts_parse  # noqa: E402
-
-with open(REPO / "src" / "quadfix" / "library.toml", "rb") as fh:
-    IMPLS = tomllib.load(fh)["impl"]
-
 
 # --- fingerprint: {(type, depth): log1p(count)}, unit norm --------------------
 def fingerprint(src: str) -> dict:
     """e.g. a `subscript` inside two loops counts at ("subscript", 2)."""
     # quadfix false positive: reports O(n^2) for the child extend inside the stack loop, but each
     # node is pushed once: one pass over the tree.
+    from quadfix.air import ts_function, ts_parse
+
     counts = Counter()
     stack = [(ts_function(ts_parse(src)), 0)]
     while stack:
@@ -172,7 +157,7 @@ def coverage_tag(cluster: dict, solved: dict) -> str:
     return "none" if hits == 0 else "partial"
 
 
-def near_pairs(rows: list) -> tuple[list, int]:
+def near_pairs(rows: list, threshold: float = DEFAULT_THRESHOLD) -> tuple[list, int]:
     """Every pair once; keep only the near ones (memory stays O(near pairs))."""
     # quadfix false positive: reports O(n^2), and it is all pairs, but over the library's
     # ~900 impls it runs once in ~1 s; a cutoff this tight has no exact sub-quadratic index.
@@ -181,7 +166,7 @@ def near_pairs(rows: list) -> tuple[list, int]:
         for y in rows[i + 1 :]:
             n_pairs += 1
             d = distance(x["fp"], y["fp"])
-            if d < A.threshold:
+            if d < threshold:
                 near.append({"a": x["name"], "b": y["name"], "d": d, "kind": kind(x, y)})
     near.sort(key=lambda p: (p["d"], p["a"], p["b"]))
     return near, n_pairs
@@ -208,12 +193,27 @@ def add_coverage(cross: list) -> None:
         c["covered"] = coverage_tag(c, solved)
 
 
-def main():
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--repo", default=str(REPO_ROOT))
+    ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
+    ap.add_argument("--coverage", action="store_true", help="run CEGIS on clustered specs")
+    A = ap.parse_args()
+
+    REPO = Path(A.repo).resolve()
+    OUT = Path(A.out)
+    OUT.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(REPO / "src"))
+
+    with open(REPO / "src" / "quadfix" / "library.toml", "rb") as fh:
+        IMPLS = tomllib.load(fh)["impl"]
+
     rows = [
         {"name": e["name"], "spec": e["spec"], "decoy": e["decoy"], "fp": fingerprint(e["src"])}
         for e in IMPLS
     ]
-    near, n_pairs = near_pairs(rows)
+    near, n_pairs = near_pairs(rows, A.threshold)
     groups = clusters(rows, near)
     cross = [c for c in groups if len(c["specs"]) > 1]
     if A.coverage:
@@ -243,4 +243,5 @@ def main():
     print(f"wrote {OUT / 'fingerprints.json'}")
 
 
-main()
+if __name__ == "__main__":
+    main()

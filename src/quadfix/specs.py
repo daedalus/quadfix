@@ -6080,7 +6080,7 @@ def oracle_van_eck(n):
     # is new; [] for n <= 0. (10,) gives [0, 0, 1, 0, 2, 0, 2, 2, 1, 6]
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
-    seq = []
+    seq: list[int] = []
     while len(seq) < n:
         if not seq:
             seq.append(0)
@@ -7291,7 +7291,7 @@ def oracle_connected_components(n, edges):
     # 0..n-1 (i itself when isolated); an edge with an end outside is ignored
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
-    adj = [[] for _ in range(n)]
+    adj: list[list[int]] = [[] for _ in range(n)]
     for a, b in edges:
         if 0 <= a < n and 0 <= b < n:
             adj[a].append(b)
@@ -11963,6 +11963,7 @@ SPECS: dict[str, Spec] = {
         # a = m - 1: its inverse is m - 1, the scan's last residue, while the gcd loop takes log m
         lambda n, rng: [(max(n, 2) - 1, max(n, 2))],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "pairwise_xor_sum": Spec(
         "pairwise_xor_sum",
@@ -11981,6 +11982,7 @@ SPECS: dict[str, Spec] = {
             ([rng.randrange(4) for _ in range(n)],),
         ],
         ProofDomain(with_list=True),
+        guarded=True,
     ),
     "min_swaps": Spec(
         "min_swaps",
@@ -11992,6 +11994,7 @@ SPECS: dict[str, Spec] = {
         # reversed: selection sort scans the whole tail for every position
         lambda n, rng: [(list(range(n - 1, -1, -1)),)],
         ProofDomain(),
+        guarded=True,
     ),
     "milp": Spec(
         "milp",

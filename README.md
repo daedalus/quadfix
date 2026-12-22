@@ -30,7 +30,7 @@ proofs (`--prove`, `quadfix prove`).
 pip install -r requirements.txt     # tree-sitter, tree-sitter-python
 pip install -r requirements-smt.txt # optional: z3-solver, for --prove
 python -m quadfix samples/sample.py    # analyze a program
-python -m quadfix demo                 # run the built-in laboratory (~3 s)
+python -m quadfix demo                 # run the built-in laboratory (~3 min; --quick: ~2 min)
 ```
 
 ## Analyzing a program
@@ -160,7 +160,7 @@ with syntax errors, because tree-sitter recovers and the report says where.
 
 ### `--run`: behaviour, growth, replacements
 
-`--run` imports the file as a module, not as `__main__`, so `if __name__ == "__main__"` blocks do not run. A file inside a package (`__init__.py` beside it) imports as part of that package, so relative imports resolve. Then, for each module-level function:
+`--run` imports the file as a module, not as `__main__`, so `if __name__ == "__main__"` blocks do not run. A file inside a package (`__init__.py` beside it) imports as part of that package, so relative imports resolve; `--rewrite` checks its copy with the original's package, wherever `OUT` is. The program sees only its own path in `sys.argv`, never quadfix's arguments. Then, for each module-level function:
 
 1. **Identification.** The function runs on the full test set of each built-in
    specification with the same number of arguments. A match means equal output

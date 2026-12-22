@@ -397,9 +397,16 @@ def _package_of(directory: str) -> tuple[str, str] | None:
     return ".".join(reversed(parts)), directory
 
 
-def load_target(path: str, src: str, budget: int | None = None, seconds: float | None = None):
+def load_target(
+    path: str,
+    src: str,
+    budget: int | None = None,
+    seconds: float | None = None,
+    origin: str | None = None,
+):
     """Import the program as a module (not as __main__) and return its namespace.
-    Its top-level code runs under trace_run: a runaway raises BudgetExceeded."""
+    Its top-level code runs under trace_run: a runaway raises BudgetExceeded.
+    `origin` is the file whose imports resolve, when `path` is a rewritten copy of it."""
     # quadfix false positive: reports O(n^2) for the sys.path.remove loop, but `added` holds
     # at most two directories.
     import os
@@ -417,19 +424,24 @@ def load_target(path: str, src: str, budget: int | None = None, seconds: float |
     # up in sys.modules; without this `@dataclass` under `from __future__
     # import annotations` fails to import.
     sys.modules[name] = module
-    directory = os.path.dirname(os.path.abspath(path)) if not path.startswith("<") else "."
+    home = origin or path  # /out/air.py rewritten from src/quadfix/air.py -> the latter
+    directory = os.path.dirname(os.path.abspath(home)) if not home.startswith("<") else "."
     # A file inside a package imports relative to it: set __package__ and put
     # the package root on sys.path (src/quadfix/air.py -> "quadfix", "src").
-    package = None if path.startswith("<") else _package_of(directory)
+    package = None if home.startswith("<") else _package_of(directory)
     if package:
         module.__package__ = package[0]
     added = [
         d for d in dict.fromkeys([directory, package and package[1]]) if d and d not in sys.path
     ]
     sys.path[:0] = added
+    # Its own argv, kept for the later calls: with quadfix's, a script that writes to
+    # sys.argv[1] overwrites the file under analysis.
+    argv, sys.argv = sys.argv, [path]
     try:
         _run_module(compile(src, path, "exec"), module.__dict__, budget, seconds)
     except BaseException:
+        sys.argv = argv
         del sys.modules[name]
         for d in added:
             sys.path.remove(d)

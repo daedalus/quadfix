@@ -340,6 +340,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- `--rewrite` withheld every rewrite of a file with relative imports: its copy was re-imported without the original's package (`attempted relative import with no known parent package`)
+- `--run` and `prove` showed the program quadfix's own `sys.argv`: a script that writes to `sys.argv[1]` at top level overwrote the file under analysis. It now sees `[its path]`
+- `modular_inverse`, `pairwise_xor_sum` and `min_swaps` were not flagged `guarded`: an unguarded synthesized form could have replaced their type-guarded library one
 - `lake build` fails no more: the three instances in `RootsOfUnity.lean` hit the recursion limit and now use `decide +kernel` (no axioms). `clean_subfield_program_p5` checked 200 of its stated 500 cases (`tau` was read from the wrong digit of `i`) and now checks all 500
 - AIR bounds that were too low without a caveat: loops of nested helpers now count per call and a recursive helper's caveat reaches its caller (`subset_sum_rec` reported `O(1)`), `range(n * n)` counts two factors, and itertools enumerators count their tuples (`permutations(a)` as `n^2`, a lower bound). `--fail-on quadratic` and SARIF can report functions they missed before
 - `O(n^5)` and higher bounds were classed as not quadratic in `tools/tree_pipeline`

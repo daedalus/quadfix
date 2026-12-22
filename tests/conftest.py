@@ -41,10 +41,11 @@ def rng():
 @pytest.fixture(autouse=True)
 def _restore_process_state():
     """load_target leaves the target's directory on sys.path and its module in
-    sys.modules (deliberate, for dataclass lookups): restore both per test so
+    sys.modules (deliberate, for dataclass lookups), and sys.argv set: restore all per test so
     one --run test cannot leak into the next. Installed modules stay loaded."""
-    path, modules = list(sys.path), set(sys.modules)
+    path, modules, argv = list(sys.path), set(sys.modules), sys.argv
     yield
+    sys.argv = argv
     sys.path[:] = path
     for name in stale_modules(modules):
         del sys.modules[name]
