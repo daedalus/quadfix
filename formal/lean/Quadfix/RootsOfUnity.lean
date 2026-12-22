@@ -50,7 +50,7 @@ theorem clean_product_roots_p5 :
     (List.range 625).all (fun i =>
       rootSum2 (i % 5) ((i / 5) % 5) ((i / 25) % 5) ((i / 125) % 5)
         == mul5 (i % 5) ((i / 5) % 5)) = true := by
-  decide
+  decide +kernel
 
 /-- `c0 + c1·y + c2·y²` mod 5. -/
 def poly5 (c0 c1 c2 y : Nat) : Nat :=
@@ -67,7 +67,7 @@ theorem clean_interpolation_sum_p5 :
     (List.range 3125).all (fun i =>
       rootSumP (i % 5) ((i / 5) % 5) ((i / 25) % 5) ((i / 125) % 5) ((i / 625) % 5)
         == poly5 (i % 5) ((i / 5) % 5) ((i / 25) % 5) ((i / 125) % 5)) = true := by
-  decide
+  decide +kernel
 
 /-- GF(25) = GF(5)(t) with `t² = 2`; an element `a + b·t` is encoded `a + 5·b`. -/
 def addK (u v : Nat) : Nat :=
@@ -88,7 +88,7 @@ def omegaK : Nat := 7
 /-- `1 - ω = 4 + 4t`. -/
 def oneMinusOmegaK : Nat := 24
 
-/-- `A = ω / (1 - ω) = 2 + 4t`, so `A · (1 - ω) = ω`. -/
+/-- `A = ω / (1 - ω) = 4t`, so `A · (1 - ω) = ω`. -/
 def rescaleAK : Nat := 20
 
 /-- One iteration of the Lemma 10 program on the register: rescale by `A`,
@@ -110,7 +110,7 @@ def subfieldProgram (c0 c1 x tau : Nat) : Bool :=
 /-- Lemma 10's program over GF(25), kernel-checked: junk restored, `p(x)` out. -/
 theorem clean_subfield_program_p5 :
     (List.range 500).all (fun i =>
-      subfieldProgram (i % 2) ((i / 2) % 2) ((i / 4) % 5) ((i / 8) % 25)) = true := by
-  decide
+      subfieldProgram (i % 2) ((i / 2) % 2) ((i / 4) % 5) ((i / 20) % 25)) = true := by
+  decide +kernel
 
 end Quadfix.RootsOfUnity
