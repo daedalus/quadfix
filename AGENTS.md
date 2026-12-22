@@ -150,7 +150,7 @@ src/quadfix/        the tool, split by concern
   adapters.py       known specs under another parameter order or result format
   oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
-  similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
+  similarity.py     tree similarity to the library impls, for probe order (index: similarity.json, case_counts.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function, as callable wrappers
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
@@ -164,7 +164,7 @@ src/quadfix/        the tool, split by concern
   cli.py            argparse entry point
   paths.py          file/glob expansion for the FILE arguments
   acl.py            compatibility facade (re-exports the public API)
-tools/              release.sh; fuzz.py + fuzzkit/ (robustness fuzzer; `regress` mutators in fuzzkit/regress.py); lint_ratchet.sh (mypy/lizard baselines); scan_use_before_def.py (import-time loads of later-bound names); tree_pipeline/ (static analysis of library impl trees; coverage.py: lines spec cases never run; crosscheck.py: AIR bound vs counted lines); cegis_bench.py (CEGIS synthesis benchmark); sketcher.py (draft a Sketch from an impl); similarity_index.py (rewrite similarity.json from library.toml); tla_coverage.py (modeled vs unmodeled problems); impactguard_staged.py (pre-commit ImpactGuard on the files pre-commit passes, so its `exclude` applies)
+tools/              release.sh; fuzz.py + fuzzkit/ (robustness fuzzer; `regress` mutators in fuzzkit/regress.py); lint_ratchet.sh (mypy/lizard baselines); scan_use_before_def.py (import-time loads of later-bound names); tree_pipeline/ (static analysis of library impl trees; coverage.py: lines spec cases never run; crosscheck.py: AIR bound vs counted lines); cegis_bench.py (CEGIS synthesis benchmark); sketcher.py (draft a Sketch from an impl); similarity_index.py (rewrite similarity.json from library.toml, case_counts.json from SPECS); tla_coverage.py (modeled vs unmodeled problems); impactguard_staged.py (pre-commit ImpactGuard on the files pre-commit passes, so its `exclude` applies)
 samples/            fixtures: sample.py, broken.py (syntax error), sentinel.py, tchoukaillon*.py
 tests/              test_acl.py, test_prove.py, concern tests (needs z3)
 formal/tla/         TLA+ models + decoy cfgs (TLC)

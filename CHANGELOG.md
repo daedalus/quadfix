@@ -335,6 +335,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- Specs are probed by similarity against cost (`probe_values`): building a spec's cases is 72% of a wrong probe, so each score is weighed against its number of cases (`case_counts.json`, rewritten by `tools/similarity_index.py`; a test fails on a stale one). `identify` total CPU time -9.9% (95% CI -14.9% to -5.1%) on 154 library impls held out of the index and of the rate's fit, cold caches; `identify_adapted` -3.5% (-6.7% to -0.8%) on 100 with rotated parameters; same answers. Not uniform: in a replay of 391 impls, 57 are over 7.5% faster, 21 over 7.5% slower
 - `similarity.py` counts each node's type with its children's in order (depth 1 Weisfeiler-Lehman subtree kernel) instead of parent>child pairs, and skips comments. Held-out library impls (627): the true spec's mean probe rank drops from 19.1 to 14.9 (median 3 to 2; 279 rank earlier, 88 later); `identify` total CPU time -3.5% (95% CI -6.5% to -0.4%, 195 impls, cold index), same answers; 47 of them over 7.5% faster, 56 over 7.5% slower. Index 285 to 358 KB. Depth 2 ranks no better on average and its index made `identify` 4.8% slower
 - Error messages start with `quadfix:`, not the old name `acl:`
 - `tools/tree_pipeline/spectral.py` removed: its labels were AIR bounds, so it could not find AIR's errors (result kept in the pipeline README)

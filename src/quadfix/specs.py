@@ -141,6 +141,11 @@ class Spec:
         """fn as proof_domain calls it; an adapted spec reorders the arguments."""
         return fn
 
+    def case_count(self) -> int:
+        """How many cases there are, without running the oracle."""
+        rng = random.Random(1234)
+        return sum(1 for _args in itertools.chain(self._exhaustive(), self._random(rng)))
+
     def verify(self, fn) -> tuple[Counterexample | None, int]:
         """First counterexample in (exhaustive, then random) order, or None."""
         checked = 0

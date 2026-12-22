@@ -16,7 +16,15 @@ from quadfix import similarity
 from quadfix.air import ts_function, ts_parse
 from quadfix.analysis import _probe_order
 from quadfix.library import LIBRARY_FILE
-from quadfix.similarity import INDEX_FILE, index_lines, spec_scores, tree_features
+from quadfix.similarity import (
+    CASES_FILE,
+    INDEX_FILE,
+    case_lines,
+    index_lines,
+    probe_values,
+    spec_scores,
+    tree_features,
+)
 
 SAMPLE = Path(__file__).resolve().parent.parent / "samples" / "sample.py"
 NEAR_TOP = 5  # probes within which a sample function's spec must come up
@@ -77,6 +85,23 @@ def test_control_index_sees_a_changed_impl():
 def test_index_holds_no_decoy():
     decoys = {e["name"] for e in library_entries() if e["decoy"]}
     assert decoys and not decoys & set(json.loads(INDEX_FILE.read_text(encoding="utf-8")))
+
+
+def test_case_counts_match_the_specs():
+    assert CASES_FILE.read_text(encoding="utf-8") == case_lines(acl.SPECS), (
+        "stale case counts: run `python tools/similarity_index.py`"
+    )
+
+
+def test_control_case_counts_see_a_changed_spec():
+    # rule 19: the comparison above must be able to fail
+    fewer = dict(list(acl.SPECS.items())[1:])
+    assert case_lines(fewer) != case_lines(acl.SPECS)
+
+
+def test_case_count_is_what_iter_cases_yields():
+    spec = acl.SPECS["prefix_max"]
+    assert spec.case_count() == sum(1 for _case in spec.iter_cases())
 
 
 # ---- features -----------------------------------------------------------------
@@ -152,6 +177,29 @@ def test_the_first_routed_spec_stays_first():
     shape = tree_features(sample_node("skyline_area"))
     routed = next(iter(_probe_order(2, ["membership"], None)))
     assert next(iter(_probe_order(2, ["membership"], shape))) is routed
+
+
+def test_equally_likely_specs_go_cheapest_first(monkeypatch):
+    monkeypatch.setattr(similarity, "spec_scores", lambda _c, _a: {"dear": 0.5, "cheap": 0.5})
+    monkeypatch.setattr(similarity, "_case_counts", lambda: {"dear": 50_000, "cheap": 300})
+    values = probe_values({}, 1)
+    assert values["cheap"] > values["dear"]
+
+
+def test_a_likelier_spec_beats_a_cheaper_one(monkeypatch):
+    # falsification: cost must not override clear evidence
+    monkeypatch.setattr(similarity, "spec_scores", lambda _c, _a: {"dear": 0.9, "cheap": 0.5})
+    monkeypatch.setattr(similarity, "_case_counts", lambda: {"dear": 50_000, "cheap": 300})
+    values = probe_values({}, 1)
+    assert values["dear"] > values["cheap"]
+
+
+@pytest.mark.parametrize("counts", [{}, {"bare": 0}])
+def test_a_spec_without_a_case_count_has_a_finite_value(monkeypatch, counts):
+    # adversarial: a spec registered after the file was written, or with no case: no log(0)
+    monkeypatch.setattr(similarity, "spec_scores", lambda _c, _a: {"bare": 0.5})
+    monkeypatch.setattr(similarity, "_case_counts", lambda: counts)
+    assert math.isfinite(probe_values({}, 1)["bare"])
 
 
 def test_a_misleading_shape_never_changes_the_answer():
