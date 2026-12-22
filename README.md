@@ -176,6 +176,18 @@ with syntax errors, because tree-sitter recovers and the report says where.
    no hidden-cost pattern — never a slow form in the library corpus — skips
    this stage and growth measurement with a visible `run: skipped` reason; a
    static finding is never suppressed by it.
+   What no specification matches is tried again through an **adapter**: its
+   parameters in another order (up to three), its result in another format. The
+   name says which: `two_sum[args 1,0; found]` is `two_sum` called as `f(t, a)`
+   and answering `True`/`False`. Formats: list for tuple and back (also of the
+   items), one-based indices, `-1`, `False`, an empty or a `-1`-filled pair for
+   `None`, whether something was found, negation, nonzero, length. The match must
+   hold on every case with equal types (`1` is not `True`), and a function with one
+   answer for everything matches nothing. Replacement, guards, re-verification and
+   `--prove` (up to two arguments) work as for a direct match; a proof's
+   counterexample lists the arguments in the specification's order. A function
+   whose static bound is linear is tried only against the specifications whose cost
+   that bound cannot see (`x in b`).
 1. **Growth.** It counts executed lines on five adversarial input shapes and fits
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
    under a line budget (`--budget`), a wall-clock backstop (20 s per call) and a
@@ -1295,6 +1307,7 @@ src/quadfix/        the tool, split by concern
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth
   cegis.py          sketch synthesis
+  adapters.py       known specs under another parameter order or result format
   oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)

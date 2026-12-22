@@ -137,6 +137,10 @@ class Spec:
         """What fn does on args; TargetSpec budgets the call."""
         return run_safe(fn, args)
 
+    def proof_view(self, fn):
+        """fn as proof_domain calls it; an adapted spec reorders the arguments."""
+        return fn
+
     def verify(self, fn) -> tuple[Counterexample | None, int]:
         """First counterexample in (exhaustive, then random) order, or None."""
         checked = 0

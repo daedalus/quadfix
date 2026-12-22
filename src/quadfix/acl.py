@@ -6,6 +6,7 @@ working after the split.
 
 from __future__ import annotations
 
+from .adapters import *  # noqa: F401, F403
 from .air import *  # noqa: F401, F403
 from .air import _make_parser  # noqa: F401
 from .analysis import *  # noqa: F401, F403
