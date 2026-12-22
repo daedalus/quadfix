@@ -175,6 +175,26 @@ def test_near_miss_is_not_adapted(tmp_path, src):
     assert dynamic_of(tmp_path, src)["identified_as"] is None
 
 
+def test_regression_adapted_match_on_inputs_it_is_fast_on(tmp_path):
+    # "has a repeated character" fits longest_repeating_substring[nonzero], whose
+    # long inputs repeat at once: reported ~1, and the quadratic scan was missed
+    src = (
+        "def f(a):\n    seen = []\n    for x in a:\n        if x in seen:\n"
+        "            return True\n        seen.append(x)\n    return False\n"
+    )
+    report = analyzed(tmp_path, src, rewrite=True)
+    dynamic = report["functions"][0]["dynamic"]
+    assert dynamic["timing"]["label"] == "~n^2"
+    # closest_pair[negated] fits instead, but not on [nan, nan] (`in` goes by identity)
+    # and its guard admits floats: applied or withheld, the output must agree
+    assert report["rewrites"]
+    old, new = loaded(src), loaded((tmp_path / "out.py").read_text())
+    nan = float("nan")
+    for n in range(4):
+        for a in itertools.product((0, 1, 2, 1.5, True, "x", nan, None, (1,)), repeat=n):
+            assert outcome(new, [list(a)]) == outcome(old, [list(a)]), a
+
+
 # ------------------------------------------------------------------ adversarial
 
 
