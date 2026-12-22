@@ -68,7 +68,7 @@ Standalone tool - analyze ANY Python program:
   reported as not provable, never as proved.
 
 Laboratory experiment:
-    python -m quadfix demo                 # full run (~3 s); also `python -m quadfix`
+    python -m quadfix demo                 # full run (~3 min); also `python -m quadfix`
     python -m quadfix demo --quick         # smaller cost sizes and fewer mutants
     python -m quadfix demo --show-source   # also print synthesized programs in full
     python -m quadfix demo --mutants 25 --seed 7

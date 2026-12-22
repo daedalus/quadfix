@@ -1023,7 +1023,7 @@ def write_rewrite(
         fh.write(new_src)
     results = []
     try:
-        namespace = load_target(opts.rewrite, new_src, opts.budget)
+        namespace = load_target(opts.rewrite, new_src, opts.budget, None, path)
     except KeyboardInterrupt:
         raise
     except BaseException as exc:  # noqa: BLE001 - withhold every rewrite, don't crash

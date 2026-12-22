@@ -9,12 +9,15 @@ cap (what a C call allocates before returning).
 from __future__ import annotations
 
 import gc
+import json
 import os
 import signal
+import subprocess
 import sys
 import threading
 import time
 import types
+from pathlib import Path
 
 import pytest
 
@@ -467,6 +470,73 @@ def test_regression_run_module_outside_package_has_no_package(isolated_import):
     """Control: a file with no __init__.py beside it keeps an empty __package__."""
     namespace = acl.load_target(isolated_import, TOP_PLAIN, 1000)
     assert not namespace.get("__package__")
+
+
+DUP = (
+    "def dup(a):\n    for i in range(len(a)):\n        for j in range(i + 1, len(a)):\n"
+    "            if a[i] == a[j]:\n                return True\n    return False\n"
+)
+
+
+def _rewrite_cli(src: str, source: Path, out: Path) -> dict:
+    """The one rewrite of `source`, through the command line."""
+    source.write_text(src)
+    env = {**os.environ, "PYTHONPATH": str(Path(targets.__file__).parents[1])}
+    command = [sys.executable, "-m", "quadfix", str(source), "--rewrite", str(out), "--json"]
+    got = subprocess.run(command, capture_output=True, text=True, env=env, timeout=50, check=False)
+    [row] = json.loads(got.stdout)["rewrites"]
+    return row
+
+
+@pytest.mark.parametrize("header", ["", "from .sib import X\n\n"], ids=["control", "relative"])
+def test_regression_rewrite_keeps_package(relative_package, tmp_path, header):
+    """The copy lands outside the package; its relative imports still resolve."""
+    (relative_package / "sib.py").write_text("X = 7\n")
+    out = tmp_path / "out" / "mod.py"
+    row = _rewrite_cli(header + DUP, relative_package / "mod.py", out)
+    assert row["applied"], row["counterexample"]
+    assert out.read_text().startswith(header)
+    assert out.read_text() != header + DUP
+
+
+def test_rewrite_into_other_package_uses_source(relative_package, tmp_path):
+    """Adversarial: the copy lands in a package with its own, different `sib`."""
+    (relative_package / "sib.py").write_text("X = 7\n")
+    other = tmp_path / "qf_other"
+    other.mkdir()
+    (other / "__init__.py").write_text("")
+    (other / "sib.py").write_text("X = 8\n")
+    src = "from .sib import X\n\nassert X == 7\n\n" + DUP
+    row = _rewrite_cli(src, relative_package / "mod.py", other / "mod.py")
+    assert row["applied"], row["counterexample"]
+
+
+def test_rewrite_missing_sibling_is_an_error(relative_package):
+    """Falsification: a sibling that does not exist still fails the import."""
+    path = str(relative_package / "mod.py")
+    with pytest.raises(ImportError):
+        acl.load_target("elsewhere.py", "from .absent import X\n", 1000, None, path)
+
+
+ARGV_AT_TOP = "import sys\n\nSEEN = list(sys.argv)\n\ndef late(xs):\n    return list(sys.argv)\n"
+
+
+def test_regression_target_argv_is_its_own(isolated_import, monkeypatch):
+    """quadfix's own arguments never reach the program, at import or in a call:
+    a script writing to sys.argv[1] overwrote the file under analysis."""
+    monkeypatch.setattr(sys, "argv", ["quadfix", "precious.py", "--run"])
+    namespace = acl.load_target(isolated_import, ARGV_AT_TOP, 1000)
+    assert namespace["SEEN"] == [isolated_import]
+    assert targets.trace_run(namespace["late"], ([],))[0] == ("ok", [isolated_import])
+
+
+def test_target_argv_restored_on_error(isolated_import, monkeypatch):
+    """Adversarial: a program that rebinds sys.argv and then fails to import."""
+    argv = ["quadfix", "precious.py"]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(ZeroDivisionError):
+        acl.load_target(isolated_import, "import sys\nsys.argv = []\n1 / 0\n", 1000)
+    assert sys.argv is argv
 
 
 def test_regression_analyze_reports_import_over_budget(isolated_import):

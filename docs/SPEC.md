@@ -16,7 +16,7 @@ The tool runs as `python -m quadfix` (or the `quadfix` console script). It suppo
 
 - `quadfix analyze FILE` — static loop-structure complexity analysis.
 - `quadfix prove FILE F G` — bounded equivalence proof between two functions using Z3.
-- `quadfix demo` — built-in laboratory experiment (~3 s self-checks).
+- `quadfix demo` — built-in laboratory experiment (~3 min of self-checks; `--quick` ~2 min).
 
 ## Scope
 

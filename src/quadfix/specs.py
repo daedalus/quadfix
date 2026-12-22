@@ -6080,7 +6080,7 @@ def oracle_van_eck(n):
     # is new; [] for n <= 0. (10,) gives [0, 0, 1, 0, 2, 0, 2, 2, 1, 6]
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
-    seq = []
+    seq: list[int] = []
     while len(seq) < n:
         if not seq:
             seq.append(0)
@@ -7291,7 +7291,7 @@ def oracle_connected_components(n, edges):
     # 0..n-1 (i itself when isolated); an edge with an end outside is ignored
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
-    adj = [[] for _ in range(n)]
+    adj: list[list[int]] = [[] for _ in range(n)]
     for a, b in edges:
         if 0 <= a < n and 0 <= b < n:
             adj[a].append(b)
