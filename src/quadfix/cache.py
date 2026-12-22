@@ -203,7 +203,7 @@ def _load_entries(path: str) -> dict[str, object]:
     except FileNotFoundError:
         return {}
     except Exception as exc:  # noqa: BLE001 - a cache is never worth crashing the run
-        print(f"acl: ignoring unreadable cache {path}: {exc}", file=sys.stderr)
+        print(f"quadfix: ignoring unreadable cache {path}: {exc}", file=sys.stderr)
         return {}
     if not isinstance(payload, dict) or payload.get("version") != CACHE_VERSION:
         return {}  # an older layout: its entries mean something else now
@@ -269,7 +269,7 @@ class ResultCache:
                 os.unlink(tmp)
                 raise
         except OSError as exc:
-            print(f"acl: cannot write cache {self.path}: {exc}", file=sys.stderr)
+            print(f"quadfix: cannot write cache {self.path}: {exc}", file=sys.stderr)
             return
         self.dirty = False
 

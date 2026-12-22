@@ -1829,13 +1829,13 @@ def _read_source(path: str) -> tuple[str, str] | None:
     if path == STDIN_ARG:
         return "<stdin>", sys.stdin.read()
     if not is_python_name(path):  # Java, JS, Rust... parse as junk Python: refuse, exit 2
-        print(f"acl: not a Python file: {path}", file=sys.stderr)
+        print(f"quadfix: not a Python file: {path}", file=sys.stderr)
         return None
     try:
         with open(path, encoding="utf-8") as fh:
             return path, fh.read()
     except (OSError, UnicodeDecodeError) as exc:
-        print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
+        print(f"quadfix: cannot read {path}: {exc}", file=sys.stderr)
         return None
 
 
@@ -1872,7 +1872,7 @@ def _write_sarif(out: str, reports: list[dict]) -> bool:
             json.dump(to_sarif_many(reports), fh, indent=2)
             fh.write("\n")
     except OSError as exc:
-        print(f"acl: cannot write {out}: {exc}", file=sys.stderr)
+        print(f"quadfix: cannot write {out}: {exc}", file=sys.stderr)
         return False
     return True
 
@@ -1974,7 +1974,7 @@ def _config_defaults(argv: list[str]) -> dict | None:
         defaults = config_defaults(load_table(path))
         defaults["fail_on"] = [FailOn(v) for v in defaults.get("fail_on", [])]
     except (ConfigError, ValueError) as exc:
-        print(f"acl: {path}: {exc}", file=sys.stderr)
+        print(f"quadfix: {path}: {exc}", file=sys.stderr)
         return None
     return defaults
 
@@ -2122,10 +2122,10 @@ def run_analyze(argv: list[str]) -> int:
         parser.error(str(exc))
     expansion = expand_paths(opts.files)
     for pattern in expansion.unmatched:
-        print(f"acl: no files match {pattern}", file=sys.stderr)
+        print(f"quadfix: no files match {pattern}", file=sys.stderr)
     usage_error = _input_error(expansion.paths, opts.rewrite)
     if usage_error:
-        print(f"acl: {usage_error}", file=sys.stderr)
+        print(f"quadfix: {usage_error}", file=sys.stderr)
         return 2
     with cache_session(opts.cache):
         # user code runs in here; the report is printed after it, on the real stdout
