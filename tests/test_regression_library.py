@@ -548,6 +548,7 @@ HAND = [
     ("self_numbers", (100,), [1, 3, 5, 7, 9, 20, 31, 42, 53, 64, 75, 86, 97]),
     ("modular_inverse", (3, 10), 7),  # 3 * 7 = 21 = 1 (mod 10)
     ("modular_inverse", (2, 4), None),  # gcd 2: no inverse
+    ("pairwise_xor_sum", ([1, 2, 3],), 6),  # 3 + 2 + 1
 ]
 
 

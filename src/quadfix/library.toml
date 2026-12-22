@@ -24693,3 +24693,79 @@ def modinv_nogcd_decoy(a, m):
         old_s, s = s, old_s - q * s
     return old_s % m
 '''
+
+# ---- pairwise XOR sum -------------------------------------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "xor_pairs"
+spec = "pairwise_xor_sum"
+decoy = false
+src = '''
+def xor_pairs(a):
+    total = 0
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            total += a[i] ^ a[j]
+    return total
+'''
+
+# Per bit, a pair differs when one is 1 and the other 0: ones * zeros, times
+# 2^b. O(n * bits). Exact non-negative int/bool only: a subclass may redefine
+# ^ or >>, and a negative has infinitely many leading ones; anything else
+# keeps the pair scan.
+[[impl]]
+name = "xor_bits"
+spec = "pairwise_xor_sum"
+decoy = false
+src = '''
+def xor_bits(a):
+    if not all(x.__class__ in (int, bool) and x >= 0 for x in a):
+        total = 0
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                total += a[i] ^ a[j]
+        return total
+    total = 0
+    for b in range(max(a).bit_length() if a else 0):
+        ones = 0
+        for x in a:
+            ones += (x >> b) & 1
+        total += (ones * (len(a) - ones)) << b
+    return total
+'''
+
+# OR instead of XOR: [1, 3] gives 3, not 2.
+[[impl]]
+name = "xor_or_decoy"
+spec = "pairwise_xor_sum"
+decoy = true
+src = '''
+def xor_or_decoy(a):
+    total = 0
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            total += a[i] | a[j]
+    return total
+'''
+
+# Counts equal-bit pairs (ones * ones): [3, 3] gives 12, not 0.
+[[impl]]
+name = "xor_same_decoy"
+spec = "pairwise_xor_sum"
+decoy = true
+src = '''
+def xor_same_decoy(a):
+    if not all(x.__class__ in (int, bool) and x >= 0 for x in a):
+        total = 0
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                total += a[i] ^ a[j]
+        return total
+    total = 0
+    for b in range(max(a).bit_length() if a else 0):
+        ones = 0
+        for x in a:
+            ones += (x >> b) & 1
+        total += (ones * ones) << b
+    return total
+'''

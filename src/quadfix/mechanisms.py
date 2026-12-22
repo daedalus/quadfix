@@ -280,6 +280,7 @@ SPEC_MECHANISM = {
     "van_eck": INDEXED_STATE,
     "self_numbers": INDEXED_STATE,
     "modular_inverse": ALGEBRAIC_IDENTITY,
+    "pairwise_xor_sum": ALGEBRAIC_IDENTITY,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
@@ -314,7 +315,7 @@ PATTERN_AFFINITY = {
     "pair_generic": {
         INDEXED_STATE: 14,
         RUNNING_STATE: 12,
-        ALGEBRAIC_IDENTITY: 10,
+        ALGEBRAIC_IDENTITY: 11,
         MONOTONIC: 5,
         REORDER: 6,
         OUTPUT_BOUND: 1,

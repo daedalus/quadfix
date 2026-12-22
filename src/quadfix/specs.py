@@ -6084,6 +6084,14 @@ def oracle_self_numbers(n):
     return out
 
 
+def oracle_pairwise_xor_sum(a):
+    # sum of a[i] ^ a[j] over i < j; XOR on ints (1 ^ True = 0), other items
+    # raise as ^ does. [1, 2, 3] gives 3 + 2 + 1 = 6
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(a[i] ^ a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
+
+
 def oracle_modular_inverse(a, m):
     # smallest x in 0..m-1 with (a * x - 1) % m == 0, or None; m <= 0 has an
     # empty range, so None. (3, 10) gives 7; (2, 4) gives None (gcd 2)
@@ -11715,5 +11723,23 @@ SPECS: dict[str, Spec] = {
         # a = m - 1: its inverse is m - 1, the scan's last residue, while the gcd loop takes log m
         lambda n, rng: [(max(n, 2) - 1, max(n, 2))],
         ProofDomain(nested=True),
+    ),
+    "pairwise_xor_sum": Spec(
+        "pairwise_xor_sum",
+        1,
+        "sum of a[i] ^ a[j] over i < j",
+        oracle_pairwise_xor_sum,
+        lambda: ((a,) for a in lists((-1, 0, 1, 2), 0, 4)),
+        lambda rng: [
+            ([rng.choice((-3, -1, 0, 1, 2, 5, True)) for _ in range(rng.randint(0, 12))],)
+            for _ in range(300)
+        ],
+        # values below n: about log n bits, so the per-bit pass is n log n against
+        # the pair scan's n^2
+        lambda n, rng: [
+            ([rng.randrange(n) for _ in range(n)],),
+            ([rng.randrange(4) for _ in range(n)],),
+        ],
+        ProofDomain(with_list=True),
     ),
 }

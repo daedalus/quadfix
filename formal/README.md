@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 295 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 296 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 344 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 345 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -326,6 +326,7 @@ two ways:
 | `VanEck` | `vaneck_last` / the first occurrence kept (`VanEck_decoy.cfg`) | `last` holds each value's latest index below the last term, the terms so far are the oracle's, output = oracle, termination; every n <= 8 |
 | `SelfNumbers` | `self_sieve` / only the last digit added (`SelfNumbers_decoy.cfg`) | `marked` is exactly the generated numbers of the generators processed, output = oracle, termination; every n <= 12 |
 | `ModularInverse` | `modinv_egcd` / the gcd check skipped (`ModularInverse_decoy.cfg`) | both rows keep their Bezout identity, the pairs keep the input's gcd, output = oracle, termination; a <= 5, m <= 6 (negative a checked in Python) |
+| `PairwiseXorSum` | `xor_bits` / equal-bit pairs counted (`PairwiseXorSum_decoy.cfg`) | after b bits the total is those bits' pair contributions, output = oracle, termination; lists of length <= 4 over 0..3 (negatives checked in Python) |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of

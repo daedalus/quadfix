@@ -1906,3 +1906,12 @@ def test_modular_inverse_proof_reports_unsupported_not_vacuous():
     slow = lib("modinv_scan")
     for other in ("modinv_egcd", "modinv_fermat_decoy", "modinv_nogcd_decoy"):
         assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other
+
+
+def test_pairwise_xor_sum_proof_reports_unsupported_not_vacuous():
+    # XOR on symbolic items is outside the prover: never a vacuous proof
+    domain = acl.SPECS["pairwise_xor_sum"].proof_domain
+    assert domain.with_list
+    slow = lib("xor_pairs")
+    for other in ("xor_bits", "xor_or_decoy", "xor_same_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other
