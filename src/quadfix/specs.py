@@ -6062,6 +6062,39 @@ def oracle_van_eck(n):
     return seq
 
 
+def oracle_self_numbers(n):
+    # the self numbers (A003052) in 1..n: k is generated when j + digit sum(j)
+    # == k for some j >= 1, so the self ones have no such j; [] for n <= 0.
+    # (20,) gives [1, 3, 5, 7, 9, 20]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = []
+    for k in range(1, n + 1):
+        generated = False
+        for j in range(1, k):
+            x, total = j, 0
+            while x:
+                total += x % 10
+                x //= 10
+            if j + total == k:
+                generated = True
+                break
+        if not generated:
+            out.append(k)
+    return out
+
+
+def oracle_modular_inverse(a, m):
+    # smallest x in 0..m-1 with (a * x - 1) % m == 0, or None; m <= 0 has an
+    # empty range, so None. (3, 10) gives 7; (2, 4) gives None (gcd 2)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    for x in range(m):
+        if (a * x - 1) % m == 0:
+            return x
+    return None
+
+
 def oracle_digit_count_upto(n, d):
     # how many times the digit d (0..9) is written in 1, 2, ..., n, no leading
     # zeros; 0 when n < 1. Euler 156's f(n, d): (13, 1) gives 6 (1, 10, 11
@@ -11660,5 +11693,27 @@ SPECS: dict[str, Spec] = {
         lambda rng: [(rng.randint(-5, 150),) for _ in range(120)],
         lambda n, rng: [(n,)],
         ProofDomain(with_int=True),
+    ),
+    "self_numbers": Spec(
+        "self_numbers",
+        1,
+        "the self numbers (A003052) in 1..n: k with no j >= 1 such that j + digit sum(j) == k",
+        oracle_self_numbers,
+        lambda: ((n,) for n in range(-3, 80)),
+        lambda rng: [(rng.randint(-5, 600),) for _ in range(80)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
+        guarded=True,  # the sieve assumes an exact int n (%, // on its digits)
+    ),
+    "modular_inverse": Spec(
+        "modular_inverse",
+        2,
+        "smallest x in 0..m-1 with a*x == 1 (mod m), or None",
+        oracle_modular_inverse,
+        lambda: ((a, m) for a in range(-4, 5) for m in range(-2, 7)),
+        lambda rng: [(rng.randint(-50, 50), rng.randint(1, 200)) for _ in range(150)],
+        # a = m - 1: its inverse is m - 1, the scan's last residue, while the gcd loop takes log m
+        lambda n, rng: [(max(n, 2) - 1, max(n, 2))],
+        ProofDomain(nested=True),
     ),
 }

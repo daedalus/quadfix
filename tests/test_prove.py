@@ -1888,3 +1888,21 @@ def test_van_eck_proof_times_out_not_vacuous():
     for other in ("vaneck_last", "vaneck_first_decoy", "vaneck_shift_decoy"):
         p = acl.prove_equivalent(slow, lib(other), domain, 5, timeout=2.0)
         assert p.status == "timeout", (other, p.summary())
+
+
+def test_self_numbers_proof_reports_unsupported_not_vacuous():
+    # range(n) needs a concrete n: never a vacuous equivalence that hides the decoys
+    domain = acl.SPECS["self_numbers"].proof_domain
+    assert domain.with_int
+    slow = lib("self_scan")
+    for other in ("self_sieve", "self_lastdigit_decoy", "self_inverse_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other
+
+
+def test_modular_inverse_proof_reports_unsupported_not_vacuous():
+    # two integer arguments: no prover domain fills the arity, never vacuous
+    domain = acl.SPECS["modular_inverse"].proof_domain
+    assert domain.nested
+    slow = lib("modinv_scan")
+    for other in ("modinv_egcd", "modinv_fermat_decoy", "modinv_nogcd_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other

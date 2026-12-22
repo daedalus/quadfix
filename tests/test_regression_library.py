@@ -544,6 +544,10 @@ HAND = [
     ("affine_prefix", ([], []), -1),
     # A181391: each term is the distance to the previous occurrence of the last one
     ("van_eck", (10,), [0, 0, 1, 0, 2, 0, 2, 2, 1, 6]),
+    # A003052 below 100: no j + digitsum(j) among them
+    ("self_numbers", (100,), [1, 3, 5, 7, 9, 20, 31, 42, 53, 64, 75, 86, 97]),
+    ("modular_inverse", (3, 10), 7),  # 3 * 7 = 21 = 1 (mod 10)
+    ("modular_inverse", (2, 4), None),  # gcd 2: no inverse
 ]
 
 

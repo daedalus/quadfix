@@ -24526,3 +24526,170 @@ def vaneck_shift_decoy(n):
         seq.append(i - j if j >= 0 else 0)
     return seq
 '''
+
+# ---- self numbers -----------------------------------------------------
+# The straightforward definition: for every k, test every j < k as a generator.
+# The generator of a generated k is close to k, so the scan runs nearly k
+# steps: O(n^2).
+[[impl]]
+name = "self_scan"
+spec = "self_numbers"
+decoy = false
+src = '''
+def self_scan(n):
+    out = []
+    for k in range(1, n + 1):
+        for j in range(1, k):
+            x, total = j, 0
+            while x:
+                total += x % 10
+                x //= 10
+            if j + total == k:
+                break
+        else:
+            out.append(k)
+    return out
+'''
+
+# Mark j + digit sum(j) for every j once, then read the unmarked ones:
+# O(n log n). Exact int/bool only (a float has no range, a subclass may
+# redefine %, //); anything else keeps the scan.
+[[impl]]
+name = "self_sieve"
+spec = "self_numbers"
+decoy = false
+src = '''
+def self_sieve(n):
+    if n.__class__ not in (int, bool):
+        out = []
+        for k in range(1, n + 1):
+            for j in range(1, k):
+                x, total = j, 0
+                while x:
+                    total += x % 10
+                    x //= 10
+                if j + total == k:
+                    break
+            else:
+                out.append(k)
+        return out
+    if n < 1:
+        return []
+    marked = bytearray(n + 1)
+    for j in range(1, n + 1):
+        x, total = j, 0
+        while x:
+            total += x % 10
+            x //= 10
+        if j + total <= n:
+            marked[j + total] = 1
+    return [k for k in range(1, n + 1) if not marked[k]]
+'''
+
+# Only the last digit added: 10 marks 10, not 11, so 11 comes out self.
+[[impl]]
+name = "self_lastdigit_decoy"
+spec = "self_numbers"
+decoy = true
+src = '''
+def self_lastdigit_decoy(n):
+    if n < 1:
+        return []
+    marked = bytearray(n + 1)
+    for j in range(1, n + 1):
+        if j + j % 10 <= n:
+            marked[j + j % 10] = 1
+    return [k for k in range(1, n + 1) if not marked[k]]
+'''
+
+# A generator assumed to sit at k - digit sum(k): 2 (1 + 1) is called self.
+[[impl]]
+name = "self_inverse_decoy"
+spec = "self_numbers"
+decoy = true
+src = '''
+def self_inverse_decoy(n):
+    out = []
+    for k in range(1, n + 1):
+        x, total = k, 0
+        while x:
+            total += x % 10
+            x //= 10
+        m = k - total
+        x, mtotal = m, 0
+        while x > 0:
+            mtotal += x % 10
+            x //= 10
+        if m < 1 or m + mtotal != k:
+            out.append(k)
+    return out
+'''
+
+# ---- modular inverse --------------------------------------------------
+# Try every residue: O(m).
+[[impl]]
+name = "modinv_scan"
+spec = "modular_inverse"
+decoy = false
+src = '''
+def modinv_scan(a, m):
+    for x in range(m):
+        if (a * x - 1) % m == 0:
+            return x
+    return None
+'''
+
+# Extended Euclid: the Bezout coefficient of a is the inverse, one pass of
+# O(log m) divisions. Exact int/bool with m >= 1 only; anything else keeps
+# the scan.
+[[impl]]
+name = "modinv_egcd"
+spec = "modular_inverse"
+decoy = false
+src = '''
+def modinv_egcd(a, m):
+    if a.__class__ not in (int, bool) or m.__class__ not in (int, bool) or m < 1:
+        for x in range(m):
+            if (a * x - 1) % m == 0:
+                return x
+        return None
+    old_r, r = a, m
+    old_s, s = 1, 0
+    while r:
+        q = old_r // r
+        old_r, r = r, old_r - q * r
+        old_s, s = s, old_s - q * s
+    if old_r != 1:
+        return None
+    return old_s % m
+'''
+
+# Fermat: a^(m-2) is the inverse only for prime m: (3, 10) gives 1, not 7.
+[[impl]]
+name = "modinv_fermat_decoy"
+spec = "modular_inverse"
+decoy = true
+src = '''
+def modinv_fermat_decoy(a, m):
+    if m < 1:
+        return None
+    return pow(a, m - 2, m)
+'''
+
+# The Bezout coefficient without the gcd check: (2, 4) gives 1, not None.
+[[impl]]
+name = "modinv_nogcd_decoy"
+spec = "modular_inverse"
+decoy = true
+src = '''
+def modinv_nogcd_decoy(a, m):
+    if m < 1:
+        return None
+    old_r, r = a, m
+    old_s, s = 1, 0
+    while r:
+        q = old_r // r
+        old_r, r = r, old_r - q * r
+        old_s, s = s, old_s - q * s
+    return old_s % m
+'''

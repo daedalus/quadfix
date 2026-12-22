@@ -278,6 +278,8 @@ SPEC_MECHANISM = {
     "sort_by_key": RUNNING_STATE,
     "banded_solve": RUNNING_STATE,
     "van_eck": INDEXED_STATE,
+    "self_numbers": INDEXED_STATE,
+    "modular_inverse": ALGEBRAIC_IDENTITY,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
