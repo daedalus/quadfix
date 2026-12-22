@@ -11,7 +11,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .air import COMPREHENSIONS, DEF_TYPES, line_of, own_walk, ts_text, ts_walk
@@ -285,6 +285,8 @@ class TargetFunction:
     node: Any  # tree-sitter Node: the bindings ship no type stubs
     in_class: bool
     module_level: bool
+    receivers: int = 0  # leading self/cls parameters its body ignores
+    columns: dict[int, str] = field(default_factory=dict)  # views.item_columns
 
 
 def _comment_text(node) -> str:

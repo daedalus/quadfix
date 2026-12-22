@@ -182,12 +182,35 @@ with syntax errors, because tree-sitter recovers and the report says where.
    and answering `True`/`False`. Formats: list for tuple and back (also of the
    items), one-based indices, `-1`, `False`, an empty or a `-1`-filled pair for
    `None`, whether something was found, negation, nonzero, length. The match must
-   hold on every case with equal types (`1` is not `True`), and a function with one
-   answer for everything matches nothing. Replacement, guards, re-verification and
+   hold on every case with equal types (`1` is not `True`), the function must be
+   superlinear on that specification's worst inputs, and one with a single answer
+   for everything matches nothing. Replacement, guards, re-verification and
    `--prove` (up to two arguments) work as for a direct match; a proof's
    counterexample lists the arguments in the specification's order. A function
    whose static bound is linear is tried only against the specifications whose cost
    that bound cannot see (`x in b`).
+   **Methods** run without their receiver when the body never mentions it (`self`,
+   `cls`, `super()`); static methods always do. Others, properties and closures are
+   skipped, and the report says why. Fragments and mechanical rewrites stay with
+   module-level functions.
+
+   **Attributes.** A function that uses a list parameter only to read one attribute
+   of its items (`items[i].price`, `for x in items: x.price`, slices, `enumerate`,
+   `reversed`, `y = items[i]`) is run on the list of those values. The rewrite reads
+   them once and calls the replacement:
+
+   ```python
+   _quadfix_f_column0 = _quadfix_f_column_of0(items)
+   if _quadfix_f_column0 is not None and <int guard on it>:
+       return _quadfix_f(_quadfix_f_column0, t)
+   ...  # your original body, unchanged
+   ```
+
+   The reader gives `None`, and your body runs, for anything but a list whose items
+   all store the attribute plainly (instance attribute, slot, named tuple field): a
+   property or `__getattr__` could run your code early. Two attributes, a method call,
+   a write, or an item used whole (returned, compared) are not covered, nor are
+   dict rows (`items[i]["price"]`).
 1. **Growth.** It counts executed lines on five adversarial input shapes and fits
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
    under a line budget (`--budget`), a wall-clock backstop (20 s per call) and a
@@ -1220,7 +1243,7 @@ Not established:
   written by hand; CEGIS fills holes in them but does not invent new skeletons.
 - **Exact static bounds.** The static analysis is a heuristic: `while` trip
   counts are assumed to be about `n`, recursion is not modelled, and only
-  module-level functions are executed.
+  module-level functions and methods that ignore their receiver are executed.
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
   unguarded and need hashable edges and labels; `distinct_in_windows` counts in a
@@ -1307,6 +1330,7 @@ src/quadfix/        the tool, split by concern
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth
   cegis.py          sketch synthesis
+  views.py          methods without self, items[i].price as a list of prices
   adapters.py       known specs under another parameter order or result format
   oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
