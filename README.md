@@ -176,6 +176,18 @@ with syntax errors, because tree-sitter recovers and the report says where.
    no hidden-cost pattern — never a slow form in the library corpus — skips
    this stage and growth measurement with a visible `run: skipped` reason; a
    static finding is never suppressed by it.
+   What no specification matches is tried again through an **adapter**: its
+   parameters in another order (up to three), its result in another format. The
+   name says which: `two_sum[args 1,0; found]` is `two_sum` called as `f(t, a)`
+   and answering `True`/`False`. Formats: list for tuple and back (also of the
+   items), one-based indices, `-1`, `False`, an empty or a `-1`-filled pair for
+   `None`, whether something was found, negation, nonzero, length. The match must
+   hold on every case with equal types (`1` is not `True`), and a function with one
+   answer for everything matches nothing. Replacement, guards, re-verification and
+   `--prove` (up to two arguments) work as for a direct match; a proof's
+   counterexample lists the arguments in the specification's order. A function
+   whose static bound is linear is tried only against the specifications whose cost
+   that bound cannot see (`x in b`).
 1. **Growth.** It counts executed lines on five adversarial input shapes and fits
    a log-log slope: about 1 is linear, about 2 is quadratic. Every call runs
    under a line budget (`--budget`), a wall-clock backstop (20 s per call) and a
@@ -218,6 +230,27 @@ your own:
 ```bash
 python -m quadfix prog.py --run -f two_sum --input-gen 'lambda n, rng: [(list(range(n)), -1)]'
 ```
+
+**Candidates for unmatched functions (report only).** When such a function is
+superlinear, it becomes its own oracle: CEGIS looks for a sketch filling that
+agrees with it on every input tried, and the report prints the first one that is
+measurably faster.
+
+```text
+   candidate: `frontier` sketch agrees with this function on 1575 inputs (lists of ints); static O(n), measured ~n (slope 1.0); not proven, not applied:
+      from collections import deque
+      def synth(a):
+          ...
+```
+
+The inputs are a guess at what your function accepts: lists of ints, plus an int
+`k >= 1` for a second argument, or your `--input-gen` (asked for sizes 0 to 40).
+Check the candidate on your own domain. `--rewrite` never applies it and `--prove`
+does not cover it. Inputs your function raises on are counted, not compared. There
+is no candidate if the function changes its arguments, differs between two runs on
+the same input, gives one answer for everything, has under 100 distinct inputs, or
+if running it on all of them passes `--budget` lines or 10 s. Results are compared
+by `repr`, so `1` and `True` differ. In `--json` it is `dynamic.synthesis`.
 
 > `--run` executes the file's top-level code. Use it on code you trust.
 
@@ -1319,6 +1352,8 @@ src/quadfix/        the tool, split by concern
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth
   cegis.py          sketch synthesis
+  adapters.py       known specs under another parameter order or result format
+  oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing

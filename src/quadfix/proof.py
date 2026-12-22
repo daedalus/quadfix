@@ -44,7 +44,7 @@ def require_z3():
         try:
             import z3 as _z3
         except ImportError:
-            print("acl: --prove needs Z3: pip install z3-solver", file=sys.stderr)
+            print("quadfix: --prove needs Z3: pip install z3-solver", file=sys.stderr)
             raise SystemExit(2)
         z3 = _z3
     return z3
@@ -656,19 +656,19 @@ def _prove_file(path: str, opts, many: bool) -> tuple[int | None, dict | None]:
         with open(path, encoding="utf-8") as fh:
             src = fh.read()
     except (OSError, UnicodeDecodeError) as exc:
-        print(f"acl: cannot read {path}: {exc}", file=sys.stderr)
+        print(f"quadfix: cannot read {path}: {exc}", file=sys.stderr)
         return EXIT_USAGE, None
     try:
         # the target's top-level code is user code: keep it line- and time-budgeted
         namespace = load_target(path, src, None, opts.timeout)
     except SystemExit as exc:
         # sys.exit() at import is neither proved nor a counterexample
-        print(f"acl: loading {path} exited ({exc.code})", file=sys.stderr)
+        print(f"quadfix: loading {path} exited ({exc.code})", file=sys.stderr)
         return EXIT_USAGE, None
     except CALL_ERRORS as exc:
         if not isinstance(exc, BudgetExceeded):
             reraise_abort(exc)
-        print(f"acl: cannot load {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"quadfix: cannot load {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_USAGE, None
     fns = []
     for name in (opts.first, opts.second):
@@ -679,12 +679,12 @@ def _prove_file(path: str, opts, many: bool) -> tuple[int | None, dict | None]:
         if many:
             print(f"{path}: skipped ({name} is not a module-level function)", file=sys.stderr)
             return None, None
-        print(f"acl: {name} is not a module-level function in {path}", file=sys.stderr)
+        print(f"quadfix: {name} is not a module-level function in {path}", file=sys.stderr)
         return EXIT_USAGE, None
     arities = [required_arity(f) for f in fns]
     if arities[0] != arities[1] or arities[0] not in (1, 2):
         print(
-            f"acl: both functions must take (list) or (list, k) as required "
+            f"quadfix: both functions must take (list) or (list, k) as required "
             f"parameters; found {arities[0]} and {arities[1]}",
             file=sys.stderr,
         )
@@ -743,7 +743,7 @@ def run_prove(argv: list[str]) -> int:
     require_z3()
     expansion = expand_paths(opts.files)
     for pattern in expansion.unmatched:
-        print(f"acl: no files match {pattern}", file=sys.stderr)
+        print(f"quadfix: no files match {pattern}", file=sys.stderr)
     many = len(opts.files) > 1 or expansion.paths != opts.files
     statuses = [EXIT_USAGE] if expansion.unmatched or not expansion.paths else []
     reports = []
@@ -755,7 +755,7 @@ def run_prove(argv: list[str]) -> int:
             if report:
                 reports.append(report)
     if not statuses:  # every file was skipped: nothing was proved
-        print("acl: no file defines both functions", file=sys.stderr)
+        print("quadfix: no file defines both functions", file=sys.stderr)
         return EXIT_USAGE
     if opts.json and reports:
         import json

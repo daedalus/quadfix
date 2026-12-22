@@ -133,18 +133,26 @@ class Spec:
         self._cases = (done[0], done[1])
         self._partial = None
 
+    def behaviour(self, fn, args: tuple):
+        """What fn does on args; TargetSpec budgets the call."""
+        return run_safe(fn, args)
+
+    def proof_view(self, fn):
+        """fn as proof_domain calls it; an adapted spec reorders the arguments."""
+        return fn
+
     def verify(self, fn) -> tuple[Counterexample | None, int]:
         """First counterexample in (exhaustive, then random) order, or None."""
         checked = 0
         for args, expected in self.iter_cases():
-            got = run_safe(fn, args)
+            got = self.behaviour(fn, args)
             if not same_behaviour(got, ("ok", expected)):
                 return Counterexample(args, expected, got), 0
             checked += 1
         return None, checked
 
     def agrees(self, fn, cex: Counterexample) -> bool:
-        return same_behaviour(run_safe(fn, cex.args), ("ok", cex.expected))
+        return same_behaviour(self.behaviour(fn, cex.args), ("ok", cex.expected))
 
 
 COARSE_BLOCK = 64  # block size of the coarse diff
