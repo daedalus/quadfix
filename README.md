@@ -100,6 +100,13 @@ with syntax errors, because tree-sitter recovers and the report says where.
   and decorated helpers (they may be cached). A recursive helper only adds the
   recursion caveat to the caller. Helpers that call a sibling helper are not
   followed.
+- **Recursion.** The bound ignores it, and a caveat says so: on the recursive
+  function and on every function that calls it, directly or through other
+  module-level functions. Methods are not followed. Copies are counted, once per
+  level, when the recursion shrinks its input by a constant: `f(a[1:])`,
+  `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
+  `f(n - 1, acc + [x])`. Each is `n^2` in all. Recursions that halve their input
+  or call themselves twice for one result (merge sort, a tree walk) are not flagged.
 - **Products and enumerators.** `range(n * n)` and `range(n**2)` count two
   factors. `combinations(a, 2)` and `product(a, a)` count `n^2`; an enumerator
   with no literal width (`permutations(a)`) counts as `n^2` with a caveat that

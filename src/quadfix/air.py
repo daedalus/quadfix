@@ -382,6 +382,20 @@ def comparison_parts(node):
 # ---- AIR ---------------------------------------------------------------------
 
 DEF_TYPES = {"function_definition", "class_definition", "lambda", "decorated_definition"}
+# module-level statements whose bodies still define module-level functions
+MODULE_BLOCKS = {
+    "module",
+    "block",
+    "if_statement",
+    "elif_clause",
+    "else_clause",
+    "try_statement",
+    "except_clause",
+    "finally_clause",
+    "with_statement",
+}
+CALL_RE = re.compile(r"(\w+)\s*\(")
+MAX_BINDINGS = 20  # binding sites kept per name: enough for a report
 COMPREHENSIONS = {
     "list_comprehension",
     "set_comprehension",
@@ -995,6 +1009,14 @@ HIDDEN_FIXES = {
 }
 HIDDEN_FALLBACK_FIX = "avoid repeating it inside the loop"
 
+# a list copied at every level of a recursion that shrinks its input by a constant
+REST_COPY_WHY = "copies the rest of the sequence at every recursive call"
+GROWN_COPY_WHY = "copies everything built so far at every recursive call"
+RECURSION_FIXES = {
+    REST_COPY_WHY: "pass an index instead of a shorter copy, or use a loop",
+    GROWN_COPY_WHY: "append to one list passed along, or use a loop",
+}
+
 # itertools enumerators: walking every arrangement is what a counting identity
 # replaces (det_leibniz, nthperm_scan). `product` alone is too common a name to
 # trust bare: it counts only as `itertools.product` or imported from itertools.
@@ -1077,8 +1099,10 @@ def hidden_pattern(h: dict) -> str | None:
         return "membership"
     if "shifts" in h["why"]:
         return "shift"
-    if h["why"] == CONCAT_WHY:
+    if h["why"] in (CONCAT_WHY, GROWN_COPY_WHY):
         return "concat"
+    if h["why"] == REST_COPY_WHY:
+        return "copy"
     if AGGREGATE_RE.match(h["code"]):
         return "aggregate"
     if "slice" in h["why"] or "walks" in h["why"]:
@@ -1185,6 +1209,106 @@ def _pads_only(cond, name: str) -> bool:
     """`while len(s) % k:` and `while len(s) < 8:` stop after a bounded pad."""
     reads = identifiers_in(cond)
     return name in reads and (reads <= {name, "len"} or b"%" in cond.text)
+
+
+# ---- copies at every level of a recursion: `f(a[1:])`, `[x] + f(rest)` ----------
+
+REST_SLICE_RE = re.compile(r"[1-9]\d*\s*:|:\s*-\s*[1-9]\d*")  # `1:`, `:-1`
+POSITIVE_INT_RE = re.compile(r"[1-9]\d*")
+STEP, REST, CAPTURE, OTHER = "step", "rest", "capture", "other"  # what a name is bound to
+
+
+def _is_rest_slice(node) -> bool:
+    """`a[1:]`, `a[:-1]`: a copy of all but a constant number of elements."""
+    if node.type != "subscript":
+        return False
+    subs = node.children_by_field_name("subscript")
+    return (
+        len(subs) == 1
+        and subs[0].type == "slice"
+        and REST_SLICE_RE.fullmatch(ts_text(subs[0])) is not None
+    )
+
+
+def _constant_step(node) -> str | None:
+    """ "-" for `n - 1`, "+" for `i + 1`, else None."""
+    if node.type != "binary_operator":
+        return None
+    op = ts_text(node.child_by_field_name("operator"))
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    constant = POSITIVE_INT_RE.fullmatch(ts_text(right)) is not None
+    return op if op in ("-", "+") and left.type == "identifier" and constant else None
+
+
+def _pattern_bindings(pattern, node):
+    """(name, kind, node) for each name a target or `case` pattern binds: the starred
+    one of `x, *rest` is a copy of the rest."""
+    for n in ts_walk(pattern):
+        if n.type != "identifier":
+            continue
+        star = n.parent.type in ("list_splat_pattern", "splat_pattern")
+        yield ts_text(n), REST if star else CAPTURE, node
+
+
+def _recursion_bindings(node):
+    """(name, kind, node) for each name the node binds, see _constant_step and REST."""
+    if node.type == "case_pattern" and node.parent.type == "case_clause":
+        return list(_pattern_bindings(node, node))
+    if node.type == "assignment" and node.child_by_field_name("right") is not None:
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        if left.type in ("pattern_list", "tuple_pattern", "list_pattern"):
+            return [
+                (name, kind if kind == REST else OTHER, n)
+                for name, kind, n in _pattern_bindings(left, node)
+            ]
+        right = _strip_parens(right)
+        kind = REST if _is_rest_slice(right) else STEP if _constant_step(right) == "-" else OTHER
+        return [(name, kind, node) for name in target_identifiers(left)]
+    return [(name, OTHER, node) for name in _bound_names(node)]
+
+
+def _self_argument(node):
+    """A call argument's value: `a[1:]` for both `f(a[1:])` and `f(a=a[1:])`."""
+    return _strip_parens(
+        node.child_by_field_name("value") if node.type == "keyword_argument" else node
+    )
+
+
+def _built_from(node) -> list | None:
+    """What a visible list, tuple, bytes or str is built from by copying: `[x] + acc` and
+    `[x, *acc]` -> [.., acc]; None for any other expression."""
+    if node.type in ("list", "tuple"):
+        return [c.named_children[0] for c in node.named_children if c.type == "list_splat"]
+    operands = _plus_operands(node)
+    return operands if any(_concat_kind(n) for n in operands) else None
+
+
+def _grows(arg, names: dict) -> bool:
+    """`[x] + acc`: an argument longer than the parameter or pattern name it is built from."""
+    parts = _built_from(arg) or ()
+    return any(
+        n.type == "identifier" and names.get(ts_text(n), (OTHER,))[0] == CAPTURE for n in parts
+    )
+
+
+def _enclosing_sum(node, tops: dict):
+    """The outermost `+` chain or list display a call is a direct part of, else None.
+    `tops` remembers the chains climbed, so a long chain is climbed once."""
+    path = []
+    while node.id not in tops:
+        path.append(node.id)
+        parent = node.parent
+        is_sum = parent.type == "binary_operator" and (
+            ts_text(parent.child_by_field_name("operator")) == "+"
+        )
+        if not (is_sum or parent.type in ("parenthesized_expression", "list_splat")):
+            splat = node.type == "list_splat" and parent.type in ("list", "tuple")
+            tops[node.id] = parent if splat else node
+            break
+        node = parent
+    top = tops[node.id]
+    tops.update(dict.fromkeys(path, top))
+    return top
 
 
 def _pow2_exponent(node):
@@ -1361,8 +1485,9 @@ class AIRExtractor:
     classes and lambdas are not entered; they are analyzed on their own, and the
     loops of a nested function also count where this one calls it."""
 
-    def __init__(self, node, name: str | None = None):
+    def __init__(self, node, name: str | None = None, recursion: frozenset[str] = frozenset()):
         self.root = node
+        self.recursion = recursion  # module-level functions that recurse, see module_recursion
         if node.type == "function_definition":
             self.body = node.child_by_field_name("body")
             self.params = param_names(node)
@@ -1391,7 +1516,10 @@ class AIRExtractor:
         self.helpers: dict[str, object] = {}  # nested function name -> its definition node
         self.cached_helpers: set[str] = set()  # decorated, so a call may cost nothing
         self.helper_calls: list[HelperCall] = []
-        self.calls_recursive: list[str] = []  # nested helpers called that recurse
+        self._locals: set[str] | None = None  # built on the first call to a recursive name
+        self.self_calls: list = []
+        self.level_copies: set[tuple[int, str]] = set()  # (node id, why) already in hidden
+        self.calls_recursive: list[str] = []  # functions called that recurse
         self.helper_depth = 0
         self.called: list[tuple[list[LoopInfo], list[str]]] = []  # (loops, factors) per call
         self.caveats: list[str] = []
@@ -1821,6 +1949,9 @@ class AIRExtractor:
                 self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), inner))
             if self.root.type == "function_definition" and name == self.short_name:
                 self.recursive = True
+                self.self_calls.append(call)
+            elif name in self.recursion and name not in self.helpers and not self._shadows(name):
+                self.calls_recursive.append(name)
             if name in LINEAR_BUILTINS and len(args) == 1 and args[0].type not in COMPREHENSIONS:
                 self._hidden(call, f"{name}() walks its whole argument", args[0])
         elif func.type == "attribute":
@@ -1923,6 +2054,90 @@ class AIRExtractor:
                 return True
         return False
 
+    # -- recursion ------------------------------------------------------------
+    def _shadows(self, name: str) -> bool:
+        """Whether `name` is a local here or in an enclosing function, not the module's."""
+        if self._locals is None:
+            self._locals = set()
+            scope = self.root
+            while scope is not None:
+                if scope.type == "function_definition":
+                    self._locals |= _scope_names(scope)
+                scope = scope.parent
+        return name in self._locals
+
+    def _recursion_names(self) -> dict[str, tuple[str, list]]:
+        """Name -> (kind, binding nodes) for names always bound the same way: `xs` of
+        `case [x, *xs]` is REST, `k` of `k = n - 1` is STEP."""
+        # quadfix false positive: reports O(n^2), but the inner loop runs over the names one
+        # node binds, each visited once: linear in the function.
+        found: dict[str, tuple[str, list]] = {p: (CAPTURE, []) for p in self.params}
+        for n in self._walk():
+            for name, kind, node in _recursion_bindings(n):
+                old, nodes = found.get(name, (kind, []))
+                if old == CAPTURE and not nodes:
+                    old = kind  # a parameter rebound: `n = n - 1`
+                found[name] = (kind if kind == old else OTHER, [*nodes, node][-MAX_BINDINGS:])
+        return found
+
+    def _recursion_copies(self) -> None:
+        """Lists copied once per level of a recursion that shrinks its input by a constant:
+        n levels, each a pass over what is left or built so far."""
+        # quadfix false positive: reports O(n^2), but each self-call's arguments are visited
+        # once: linear in the function.
+        names = self._recursion_names()
+        tops: dict = {}
+        sums: dict[int, list] = {}  # top node -> [node, self-calls in it, does one step]
+        for call in self.self_calls:
+            args = [_self_argument(a) for a in call.child_by_field_name("arguments").named_children]
+            steps = self._argument_copies(args, names)
+            top = _enclosing_sum(call, tops)
+            entry = sums.setdefault(top.id, [top, 0, False])
+            entry[1] += 1
+            entry[2] |= steps
+        for top, calls, steps in sums.values():
+            # two calls branch (a tree walk, quicksort): the levels are not known to be n
+            if steps and calls == 1 and top.type != "call" and _built_from(top):
+                self._level_copy(top, GROWN_COPY_WHY)
+
+    def _argument_copies(self, args: list, names: dict) -> bool:
+        """Record the copies in one self-call's arguments; whether it steps by a constant."""
+        bound = [names.get(ts_text(a), (OTHER, [])) for a in args]
+        rests = [a for a in args if _is_rest_slice(a)]
+        rests += [n for kind, nodes in bound if kind == REST for n in nodes]
+        for node in rests:
+            self._level_copy(node, REST_COPY_WHY)
+        if not (rests or self._steps_by_constant(args, names)):
+            return False
+        for a in args:
+            if _grows(a, names):
+                self._level_copy(a, GROWN_COPY_WHY)
+        return True
+
+    def _steps_by_constant(self, args: list, names: dict) -> bool:
+        """`f(n - 1)`, or `f(a, i + 1)` with every other argument passed on as it came:
+        `f(n // 2, d + 1)` and `f(node.next, d + 1)` only count their levels."""
+        moves = [_constant_step(a) for a in args]
+        if "-" in moves or any(names.get(ts_text(a), (OTHER,))[0] == STEP for a in args):
+            return True
+        return "+" in moves and all(
+            move or _built_from(a) or self._unchanged(a, names)
+            for a, move in zip(args, moves, strict=True)
+        )
+
+    def _unchanged(self, arg, names: dict) -> bool:
+        """A parameter passed on as it came, or a literal."""
+        name = ts_text(arg)
+        return is_constant(arg) or (name in self.params and not names[name][1])
+
+    def _level_copy(self, node, why: str) -> None:
+        key = (node.id, why)
+        if key in self.level_copies:
+            return
+        self.level_copies.add(key)
+        self.hidden.append(dict(line=line_of(node), code=ts_text(node)[:60], why=why, loops=()))
+        self.called.append(([], ["n", "n"]))
+
     # -- nested helpers -----------------------------------------------------
     def _resolve_helpers(self) -> None:
         """Count each called helper's loops once per call. A recursive helper only
@@ -1934,7 +2149,7 @@ class AIRExtractor:
             if call.name in self.states:
                 continue  # rebound: not known to be the nested function
             if call.name not in measured:
-                helper = AIRExtractor(self.helpers[call.name])
+                helper = AIRExtractor(self.helpers[call.name], recursion=self.recursion)
                 helper.helper_depth = self.helper_depth + 1
                 helper.measure()
                 measured[call.name] = helper
@@ -2183,13 +2398,14 @@ class AIRExtractor:
             ):
                 continue  # max(a[i:j]): one hint covers both
             pattern = hidden_pattern(h)
-            fix = HIDDEN_FIXES.get(pattern, HIDDEN_FALLBACK_FIX)
+            level_fix = RECURSION_FIXES.get(h["why"])
+            fix = level_fix or HIDDEN_FIXES.get(pattern, HIDDEN_FALLBACK_FIX)
+            where = "at every recursive call" if level_fix else "inside a loop"
             key = (h["line"], fix)
             if key not in seen_fixes:
                 seen_fixes.add(key)
                 hints.append(
-                    f"line {h['line']}: `{h['code']}` inside a loop -> "
-                    f"{fix}{pattern_evidence(pattern)}"
+                    f"line {h['line']}: `{h['code']}` {where} -> {fix}{pattern_evidence(pattern)}"
                 )
         hints.extend(self._swap_hints())
         hints.extend(self._mask_hints())
@@ -2217,6 +2433,8 @@ class AIRExtractor:
         else:
             for child in self.body.named_children:
                 self.visit(child)
+        if self.self_calls:
+            self._recursion_copies()
         self._amortize()
         self._resolve_helpers()
 
@@ -2253,7 +2471,9 @@ class AIRExtractor:
                 "variable is linear in the data walked, not a pass per iteration"
             )
         if self.recursive:
-            uncertain.append(f"recursive: {RECURSION_CAVEAT}")
+            copies = any(h["why"] in RECURSION_FIXES for h in self.hidden)
+            counted = "only copies are counted, one per level; otherwise " if copies else ""
+            uncertain.append(f"recursive: {counted}{RECURSION_CAVEAT}")
         uncertain += [
             f"calls recursive `{name}`: {RECURSION_CAVEAT}"
             for name in dict.fromkeys(self.calls_recursive)
@@ -2290,6 +2510,79 @@ class AIRExtractor:
             uncertainties=uncertain,
             tags=self._pattern_tags(),
         )
+
+
+def _scope_names(fn) -> set[str]:
+    """Parameters, assigned names and nested functions of one function."""
+    names = set(param_names(fn))
+    work = [fn.child_by_field_name("body")]
+    while work:
+        node = work.pop()
+        definition = node.child_by_field_name("definition") or node
+        if definition.type in ("function_definition", "class_definition"):
+            names.add(ts_text(definition.child_by_field_name("name")))
+        elif node.type != "lambda":
+            names.update(_bound_names(node))
+            work += node.named_children
+    return names
+
+
+def _module_functions(tree) -> dict[str, object]:
+    """Module-level function name -> definition, `if`/`try` blocks included; the last
+    one in the source wins."""
+    found = {}
+    work = [tree.root_node]
+    while work:
+        node = work.pop()
+        node = node.child_by_field_name("definition") or node
+        if node.type == "function_definition":
+            found[ts_text(node.child_by_field_name("name"))] = node
+        elif node.type in MODULE_BLOCKS:
+            work += reversed(node.named_children)
+    return found
+
+
+def _reaches_cycle(calls: dict[str, set[str]]) -> set[str]:
+    """The functions some call chain leads from into a cycle: drop those that call
+    nothing left, until none does."""
+    # quadfix false positive: reports O(n^2), but each call edge is stored once and
+    # visited once: linear in the calls.
+    callers = defaultdict(list)
+    for name, callees in calls.items():
+        for callee in callees:
+            callers[callee].append(name)
+    left = {name: len(callees) for name, callees in calls.items()}
+    done = [name for name, count in left.items() if not count]
+    while done:
+        name = done.pop()
+        del left[name]
+        for caller in callers[name]:
+            left[caller] -= 1
+            if not left[caller]:
+                done.append(caller)
+    return set(left)
+
+
+def module_recursion(tree) -> frozenset[str]:
+    """Module-level functions that recurse or call, through any chain, one that does."""
+    # quadfix false positive: reports O(n^2), but each function's text is searched once
+    # and its nodes walked once: linear in the module.
+    functions = _module_functions(tree)
+    # the text first: `name(` anywhere in the body is a superset of the calls, and
+    # most files have no cycle in it
+    bodies = {name: ts_text(fn.child_by_field_name("body")) for name, fn in functions.items()}
+    maybe = _reaches_cycle(
+        {name: functions.keys() & set(CALL_RE.findall(body)) for name, body in bodies.items()}
+    )
+    calls = {}
+    for name in maybe:
+        body = functions[name].child_by_field_name("body")
+        called = {
+            ts_text(n.child_by_field_name("function")) for n in own_walk(body) if n.type == "call"
+        }
+        called &= maybe
+        calls[name] = called - _scope_names(functions[name]) if called else called
+    return frozenset(_reaches_cycle(calls))
 
 
 def extract_air(src: str) -> AIR:

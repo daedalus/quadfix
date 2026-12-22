@@ -22,7 +22,7 @@ RULES = [
     dict(
         id=RULE_HIDDEN,
         name="HiddenLinearWork",
-        shortDescription=dict(text="Hidden linear work inside a loop"),
+        shortDescription=dict(text="Hidden linear work inside a loop or recursion"),
         defaultConfiguration=dict(level="note"),
     ),
 ]
