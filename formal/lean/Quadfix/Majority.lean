@@ -7,7 +7,9 @@ bounded-exhaustive input set plus random inputs. Here the claim is proved for
 every list.
 
 Modelling choices: the elements are `Int` (so `==` is decidable equality);
-`None` is `Option.none`.
+`None` is `Option.none`. `x is candidate` adds nothing to `x == candidate` on
+integers, so it is left out; it only matters for values unequal to themselves
+(NaN), which are not modelled.
 
 ```python
 def majority_boyer(a):
@@ -17,11 +19,12 @@ def majority_boyer(a):
         if count == 0:
             candidate = x
             count = 1
-        elif x == candidate:
+        elif x is candidate or x == candidate:
             count += 1
         else:
             count -= 1
-    return candidate if sum(1 for x in a if x == candidate) > len(a) // 2 else None
+    hits = sum(1 for x in a if x is candidate or x == candidate)
+    return candidate if hits > len(a) // 2 else None
 ```
 -/
 
