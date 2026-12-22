@@ -496,6 +496,7 @@ the file (or the `.cache` directory) to start over.
 | `merge_two_sorted_lists` | all elements of two sorted lists, sorted | two pointers (library) |
 | `k_way_merge` | k sorted lists merged into one sorted list | heap of `(value, row, position)`, exact int/bool (library); O(N log k) instead of O(k · N) |
 | `prefix_max` | `max(a[0..i])` for every `i` | running maximum (CEGIS) |
+| `affine_prefix` | last index of the longest prefix of `(xs[i], ys[i])` on one affine line `y = a·x + b` (a vertical pair is not affine) | one carried anchor: `O(n)` instead of refitting every prefix, `O(n²)` (library) |
 | `majority_vote` | element occurring more than `n/2` times, or `None` | Boyer–Moore vote + one count (library) |
 | `cycle_detection` | first repeated node on the walk `0 → a[0] → …`, or −1 if it leaves `0..n−1` | visited set (library; Floyd also verified) |
 | `comparison_sort` | sorted copy of a list of comparable items (int, float, str, tuple) | `sorted` (library; bottom-up merge sort also verified); gnome, cocktail shaker, odd-even transposition and shifting insertion sorts are the slow references. Rewrites are guarded to ints, NaN-free floats, `str`, `bytes`, flat tuples or lists of those and set or frozenset chains: NaN and incomparable sets have no total order |
@@ -781,6 +782,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 
 - `two_sum`: the one-pass dict returns the pair with the smallest `j`
   (`[-1, -1, 0], -1` gives `(1, 2)`, not `(0, 2)`).
+- `affine_prefix`: a point with the same x but a different y is skipped instead of ending the prefix (`[0, 0, 1], [0, 1, 1]` gives 2, not 0); integer-quotiented slopes compare equal when they are not (`[0, 2, 3], [0, 1, 2]` gives 2, not 1).
 - `weighted_window_sum`: the window sum slid before it is subtracted (`[1, 0]`, `k = 1` gives `[1, 1]`, not `[1, 0]`).
 - `difference_array`: the end marker added instead of subtracted (`n = 2`, one update `[0, 1, 1]` gives `[1, 2]`, not `[1, 0]`); the prefix started at `diff[1]`, so the first position loses its increment.
 - `k_way_merge`: the scan stops when one list is exhausted (`[[0], [1, 2]]` gives `[0]`, not `[0, 1, 2]`); an empty row reaches the heap init and raises.

@@ -539,6 +539,9 @@ HAND = [
     ("pairwise_gap_sum", ([3, 0, 1],), 6),  # 3 + 2 + 1
     ("shortest_cover_length", ("ababa",), 3),  # aba at 0 and 2
     ("interval_coloring", ([(0, 4), (2, 6), (8, 12)],), [0, 1, 0]),
+    ("affine_prefix", ([0, 1, 2, 3], [1, 3, 5, 8]), 2),  # 8 leaves y = 2x + 1
+    ("affine_prefix", ([0, 0, 1], [0, 1, 2]), 0),  # same x, different y
+    ("affine_prefix", ([], []), -1),
 ]
 
 

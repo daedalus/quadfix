@@ -692,6 +692,33 @@ def oracle_prefix_max(a):
     return [max(a[: i + 1]) for i in range(len(a))]
 
 
+def _on_one_line(points):
+    """Is there a, b with y == a*x + b for every point (brute force over pairs)?"""
+    # quadfix false positive: an oracle helper: it checks the fixed, small
+    # prefix the oracle builds, never runs on the analysed program.
+    x0 = points[0][0]
+    first = next((k for k in range(len(points)) if points[k][0] != x0), None)
+    if first is None:  # all x equal: one affine line only if all y equal
+        return all(y == points[0][1] for _, y in points)
+    a = Fraction(points[first][1] - points[0][1], points[first][0] - x0)
+    b = points[0][1] - a * x0
+    return all(a * x + b == y for x, y in points)
+
+
+def oracle_affine_prefix(xs, ys):
+    # last index of the longest prefix of (xs[i], ys[i]) on one affine line,
+    # y = a*x + b (a vertical pair is not affine); -1 when empty
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    points = list(zip(xs, ys, strict=False))
+    end = -1
+    for k in range(len(points)):
+        if not _on_one_line(points[: k + 1]):
+            break
+        end = k
+    return end
+
+
 def oracle_majority_vote(a):
     # the element occurring more than n/2 times, or None
     # quadfix false positive: an oracle is the brute-force reference definition
@@ -11580,5 +11607,28 @@ SPECS: dict[str, Spec] = {
             ([(rng.randrange(n), n + rng.randrange(n)) for _ in range(n)],),
         ],
         ProofDomain(nested=True),
+    ),
+    "affine_prefix": Spec(
+        "affine_prefix",
+        2,
+        "last index of the longest prefix of (xs[i], ys[i]) on one affine line",
+        oracle_affine_prefix,
+        lambda: ((xs, ys) for xs in lists((-1, 0, 1), 0, 3) for ys in lists((-1, 0, 1), 0, 3)),
+        lambda rng: [
+            (
+                [rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],
+                [rng.randint(-10, 10) for _ in range(rng.randint(0, 30))],
+            )
+            for _ in range(300)
+        ],
+        # a long collinear prefix broken only at the very end: the per-prefix
+        # refit pays for every prefix, the carried anchor stops once
+        lambda n, rng: [
+            (list(range(n)), [2 * i + 1 for i in range(n)]),
+            (list(range(n)), [2 * i + 1 for i in range(n - 1)] + [10**9]),
+            ([0] * n, list(range(n))),  # same x, different y: stops at once
+            ([rng.randint(-50, 50) for _ in range(n)], [rng.randint(-50, 50) for _ in range(n)]),
+        ],
+        ProofDomain(with_list=True),
     ),
 }

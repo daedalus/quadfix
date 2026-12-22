@@ -32,6 +32,7 @@ MECHANISMS = (
 )
 
 SPEC_MECHANISM = {
+    "affine_prefix": RUNNING_STATE,
     "ascii_valid": ALGEBRAIC_IDENTITY,
     "binom_sum_excl": ALGEBRAIC_IDENTITY,
     "binom_sum_incl": ALGEBRAIC_IDENTITY,
@@ -297,7 +298,7 @@ PATTERN_AFFINITY = {
     },
     "concat": {RUNNING_STATE: 2},
     "copy": {
-        RUNNING_STATE: 22,
+        RUNNING_STATE: 23,
         INDEXED_STATE: 13,
         MONOTONIC: 4,
         OUTPUT_BOUND: 4,

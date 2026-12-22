@@ -24343,3 +24343,102 @@ def color_input_order_decoy(spans):
         colors.append(c)
     return colors
 '''
+
+# ---- affine prefix ------------------------------------------------
+[[impl]]
+name = "ap_refit"
+spec = "affine_prefix"
+decoy = false
+src = '''
+def ap_refit(xs, ys):
+    points = list(zip(xs, ys, strict=False))
+    end = -1
+    for k in range(len(points)):
+        x0, y0 = points[0]
+        dx = dy = None
+        ok = True
+        for x, y in points[: k + 1]:
+            if dx is None:
+                if x != x0:
+                    dx, dy = x - x0, y - y0
+                elif y != y0:
+                    ok = False
+                    break
+            elif dx * (y - y0) != dy * (x - x0):
+                ok = False
+                break
+        if not ok:
+            break
+        end = k
+    return end
+'''
+
+[[impl]]
+name = "ap_anchor"
+spec = "affine_prefix"
+decoy = false
+src = '''
+def ap_anchor(xs, ys):
+    end = -1
+    x0 = y0 = dx = dy = None
+    for k, (x, y) in enumerate(zip(xs, ys, strict=False)):
+        if k == 0:
+            x0, y0 = x, y
+        elif dx is None:
+            if x != x0:
+                dx, dy = x - x0, y - y0
+            elif y != y0:
+                break
+        elif dx * (y - y0) != dy * (x - x0):
+            break
+        end = k
+    return end
+'''
+
+# Skips a point with the same x but a different y instead of stopping:
+# [0, 0, 1], [0, 1, 1] gives 2, not 0.
+[[impl]]
+name = "ap_skipx_decoy"
+spec = "affine_prefix"
+decoy = true
+src = '''
+def ap_skipx_decoy(xs, ys):
+    end = -1
+    x0 = y0 = dx = dy = None
+    for k, (x, y) in enumerate(zip(xs, ys, strict=False)):
+        if k == 0:
+            x0, y0 = x, y
+        elif dx is None:
+            if x != x0:
+                dx, dy = x - x0, y - y0
+        elif dx * (y - y0) != dy * (x - x0):
+            break
+        end = k
+    return end
+'''
+
+# Compares integer-quotiented slopes instead of cross-multiplying:
+# [0, 2, 3], [0, 1, 2] gives 2, not 1 (1//2 == 2//3 == 0).
+[[impl]]
+name = "ap_floorslope_decoy"
+spec = "affine_prefix"
+decoy = true
+src = '''
+def ap_floorslope_decoy(xs, ys):
+    end = -1
+    x0 = y0 = None
+    slope = None
+    for k, (x, y) in enumerate(zip(xs, ys, strict=False)):
+        if k == 0:
+            x0, y0 = x, y
+        elif x != x0:
+            s = (y - y0) // (x - x0)
+            if slope is None:
+                slope = s
+            elif s != slope:
+                break
+        elif y != y0:
+            break
+        end = k
+    return end
+'''

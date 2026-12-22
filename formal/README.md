@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 291 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 292 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 340 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 341 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -68,6 +68,7 @@ two ways:
 | `WindowMinDeque` | `swmin_deque` / `swmin_noexpiry_decoy` | output = oracle for every k, indices increasing and values strictly increasing, front = window min, pops ≤ n, termination |
 | `NextGreater` | `next_greater_element` replacement, CEGIS-synthesized by the `frontier_rtl` sketch (the algorithm of `nge_stack`) / `nge_left_decoy` | output = oracle on every visited index, stack decreasing, top of stack = answer after the pops, pops + stack = pushes ≤ n, termination |
 | `PrefixMax` | `pmax_running` / `pmax_identity_decoy` | output = oracle, best = max of the prefix, termination |
+| `AffinePrefix` | `ap_anchor` / `ap_skipx_decoy` (`AffinePrefix_decoy.cfg`) | output = oracle after every point, final output = oracle, type bounds, termination; every input of length <= 3 over {0, 1, 2} x {0, 1, 2} (3,178 distinct states) |
 | `Merge` | `merge_two` / `merge_b_tail_decoy` | output sorted and a permutation of `a ++ b`, emitted prefix ≤ everything left, one element per main-loop step (the tails are appended in one `Tails` step), termination |
 | `Majority` | `majority_boyer` / `majority_first_decoy` | output = oracle, the vote invariant (pairs of distinct values + `count` copies of the candidate), a majority is the candidate after pass 1, termination |
 | `Cycle` | `cycle_visited`, `cycle_floyd` (`Cycle_floyd.cfg`) / `cycle_meeting_decoy` | output = oracle (first repeated node of the walk, values in −1..n), seen = walk prefix, Floyd: slow = node t and fast = node 2t, ≤ 3n steps, termination |
@@ -379,6 +380,7 @@ java -cp tla2tools.jar tlc2.TLC -workers auto -config Interleave.cfg Interleave.
 java -cp tla2tools.jar tlc2.TLC -workers auto -config WindowMinDeque.cfg WindowMinDeque.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config NextGreater.cfg NextGreater.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config PrefixMax.cfg PrefixMax.tla
+java -cp tla2tools.jar tlc2.TLC -workers auto -config AffinePrefix.cfg AffinePrefix.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Merge.cfg Merge.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Majority.cfg Majority.tla
 java -cp tla2tools.jar tlc2.TLC -workers auto -config Cycle.cfg Cycle.tla
@@ -508,6 +510,7 @@ java -cp tla2tools.jar tlc2.TLC -config Interleave_decoy.cfg Interleave.tla   # 
 java -cp tla2tools.jar tlc2.TLC -config WindowMinDeque_decoy.cfg WindowMinDeque.tla # e.g. a = <<0, 1>>, k = 1
 java -cp tla2tools.jar tlc2.TLC -config NextGreater_decoy.cfg NextGreater.tla  # e.g. a = <<0, 1>>
 java -cp tla2tools.jar tlc2.TLC -config PrefixMax_decoy.cfg PrefixMax.tla      # e.g. a = <<1, 0>>
+java -cp tla2tools.jar tlc2.TLC -config AffinePrefix_decoy.cfg AffinePrefix.tla # e.g. xs = <<0, 0, 1>>, ys = <<0, 1, 1>>
 java -cp tla2tools.jar tlc2.TLC -config Merge_decoy.cfg Merge.tla              # e.g. a = <<0>>, b = << >>
 java -cp tla2tools.jar tlc2.TLC -config Majority_decoy.cfg Majority.tla        # e.g. a = <<0, 1>>
 java -cp tla2tools.jar tlc2.TLC -config Cycle_decoy.cfg Cycle.tla              # e.g. a = <<1>> (IndexError)

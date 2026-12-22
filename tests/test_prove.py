@@ -1866,3 +1866,14 @@ def test_fuzzer_ports_2_proof_reports_unsupported_not_vacuous():
         for other in others:
             p = acl.prove_equivalent(lib(slow), lib(other), domain, 3)
             assert p.status == "unsupported", (spec, other)
+
+
+def test_affine_prefix_proof_proves_the_anchor_and_refutes_the_decoy():
+    # the list domain fills both arguments: one carried anchor equals the
+    # per-prefix refit, and the skipped-x decoy is refuted on a real input
+    domain = acl.SPECS["affine_prefix"].proof_domain
+    assert domain.with_list
+    proved = acl.prove_equivalent(lib("ap_refit"), lib("ap_anchor"), domain, 5, timeout=10)
+    assert proved.status == "proved"
+    refuted = acl.prove_equivalent(lib("ap_refit"), lib("ap_skipx_decoy"), domain, 5, timeout=10)
+    assert refuted.status == "counterexample"
