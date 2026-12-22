@@ -30,6 +30,23 @@ def test_copy_args_keeps_mixed_and_empty_lists():
     assert acl.copy_args(([], [[]], ["ab", "c"], (1, 2))) == ([], [[]], ["ab", "c"], (1, 2))
 
 
+def test_copy_args_skips_only_plain_values():
+    # adversarial: only exact plain types are kept as they are. A list subclass is
+    # still copied (to a list), an int subclass is the same object, and depth 5 is shared
+    class Rows(list):
+        pass
+
+    class Offset(int):
+        pass
+
+    rows, offset, deep = Rows([1]), Offset(3), [[[[[[1]]]]]]
+    got_rows, got_offset, got_deep = acl.copy_args((rows, [offset], deep))
+    assert got_rows == [1] and type(got_rows) is list and got_rows is not rows
+    assert got_offset[0] is offset
+    assert got_deep[0][0][0][0] is not deep[0][0][0][0]
+    assert got_deep[0][0][0][0][0] is deep[0][0][0][0][0]
+
+
 def test_run_safe_returns_value():
     def f(x):
         return x * 2

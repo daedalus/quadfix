@@ -333,6 +333,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- `copy_args`, run before every harness call, no longer makes a Python call per plain item: 2.4x faster over the specs' cases
 - Error messages, the text report header (`quadfix analysis of`) and `--help` say `quadfix`, not the old name `acl`
 - `tools/tree_pipeline/spectral.py` removed: its labels were AIR bounds, so it could not find AIR's errors (result kept in the pipeline README)
 - `similarity.py` takes the cosine around the mean impl. Held-out library impls, verbatim copies removed (469): the true spec's mean probe rank drops from 22.6 to 18.7 (median stays 2; 144 rank earlier, 84 later); `identify` total time -2.7% (95% CI -5.5% to +0.2%), fresh processes
