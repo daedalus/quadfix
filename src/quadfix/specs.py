@@ -7286,6 +7286,74 @@ def oracle_pslq(a):
     return best[1]
 
 
+def oracle_connected_components(n, edges):
+    # label[i] = the smallest node of i's component in the undirected graph on
+    # 0..n-1 (i itself when isolated); an edge with an end outside is ignored
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    adj = [[] for _ in range(n)]
+    for a, b in edges:
+        if 0 <= a < n and 0 <= b < n:
+            adj[a].append(b)
+            adj[b].append(a)
+    out = []
+    for start in range(n):
+        low = start
+        seen = {start}
+        stack = [start]
+        while stack:
+            v = stack.pop()
+            if v < low:
+                low = v
+            for w in adj[v]:
+                if w not in seen:
+                    seen.add(w)
+                    stack.append(w)
+        out.append(low)
+    return out
+
+
+def connected_components_exhaustive() -> Iterable[tuple]:
+    # n up to 4, every list of up to 3 edges between its nodes (self loops and
+    # repeats included)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pairs = tuple((a, b) for a in range(4) for b in range(4))
+    for n in range(5):
+        for es in lists(pairs, 0, 3):
+            if all(a < n and b < n for a, b in es):
+                yield (n, [list(e) for e in es])
+
+
+def connected_components_cases(rng: random.Random) -> list[tuple]:
+    # 1 == True as an end: a list indexes it as 1
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        n = rng.randint(0, 20)
+        edges = []
+        for _ in range(rng.randint(0, 24) if n else 0):
+            ends = [rng.randrange(n), rng.randrange(n)]
+            if n > 1:
+                ends = [True if rng.random() < 0.1 else x for x in ends]
+            edges.append(ends)
+        cases.append((n, edges))
+    return cases
+
+
+def connected_components_worst(n: int, rng: random.Random) -> list[tuple]:
+    # one long path, a star, the path reversed (each union merges into a growing
+    # set: quick-find rescans all n nodes per edge) and random edges
+    path = [[i, i + 1] for i in range(max(n - 1, 0))]
+    return [
+        (n, path),
+        (n, [[0, i] for i in range(1, n)]),
+        (n, path[::-1]),
+        (n, [[rng.randrange(n), rng.randrange(n)] for _ in range(n)] if n else []),
+    ]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -11952,5 +12020,14 @@ SPECS: dict[str, Spec] = {
         # the lattice reduction finds it in a few row operations
         lambda n, rng: [([2**i for i in range(min(6, 2 + n // 40))],)],
         guarded=True,
+    ),
+    "connected_components": Spec(
+        "connected_components",
+        2,
+        "component label per node (the smallest node of its component) after linking the edges",
+        oracle_connected_components,
+        connected_components_exhaustive,
+        connected_components_cases,
+        connected_components_worst,
     ),
 }

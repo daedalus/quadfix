@@ -1948,3 +1948,13 @@ def test_pairwise_xor_sum_proof_reports_unsupported_not_vacuous():
     slow = lib("xor_pairs")
     for other in ("xor_bits", "xor_or_decoy", "xor_same_decoy"):
         assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other
+
+
+def test_connected_components_proof_reports_unsupported_not_vacuous():
+    # a size and a list of pairs: no prover domain fills both, so never a
+    # vacuous equivalence
+    domain = acl.SPECS["connected_components"].proof_domain
+    assert domain == acl.ProofDomain()
+    slow = lib("components_quickfind")
+    for other in ("components_unionfind", "components_nofind_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other

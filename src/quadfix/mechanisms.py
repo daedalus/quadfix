@@ -283,6 +283,7 @@ SPEC_MECHANISM = {
     "pairwise_xor_sum": ALGEBRAIC_IDENTITY,
     "min_swaps": INDEXED_STATE,
     "pslq": RUNNING_STATE,
+    "connected_components": INDEXED_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.

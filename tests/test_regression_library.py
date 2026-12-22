@@ -147,6 +147,9 @@ DECOY_CEX = [
     ("lev_myers_unguarded_decoy", "levenshtein", ([NAN], [NAN])),
     ("sim_myers_unguarded_decoy", "levenshtein_similarity", ([NAN], [NAN])),
     ("lev_coarse_sentinel_decoy", "levenshtein_coarse", ([None], [])),
+    ("components_nofind_decoy", "connected_components", (2, [[1, 0]])),
+    ("components_lastlabel_decoy", "connected_components", (2, [[0, 1]])),
+    ("components_rawroot_decoy", "connected_components", (2, [[1, 0]])),
 ]
 
 
@@ -578,6 +581,8 @@ HAND = [
     ("pslq", ([2, 3],), [3, -2]),  # 3*2 - 2*3 = 0; any relation is a multiple
     ("pslq", ([1, 2, 3],), [1, 1, -1]),  # 1 + 2 - 3; norm 3 beats [2, -1, 0], norm 5
     ("pslq", ([0, 0],), [0, 1]),  # many shortest: the lexicographically smallest
+    ("connected_components", (4, [[0, 1], [2, 3]]), [0, 0, 2, 2]),  # two pairs
+    ("connected_components", (4, [[3, 2], [2, 1], [1, 0]]), [0, 0, 0, 0]),  # all linked
 ]
 
 

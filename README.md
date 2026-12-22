@@ -777,6 +777,7 @@ the file (or the `.cache` directory) to start over.
 | `from_chunks` | integer from little-endian base-10 chunks (`sum chunks[i] · 10^i`) | split in half, convert each half, recombine with one `10**mid` multiplication (library); subquadratic big-int work instead of the Horner fold's quadratic accumulator, timed |
 | `max_flow` | maximum flow value from `s` to `t` | Dinic's level graph with blocking-flow paths, O(V²E) instead of one unit per augmenting path |
 | `pslq` | shortest primitive integer relation of a list of ints (squared norm, then lexicographic), `None` if none | PSLQ's reduction loop in exact integers retires a spanning set of kernel rows, then Fincke–Pohst enumeration certifies the shortest (library); exponential box scan replaced, exact int/bool only |
+| `connected_components` | component label per node (the smallest node of its component) after linking the edges | union-find: path halving, union by rank, then each component labelled by its smallest node (library); `O(α(n))` per union instead of `O(n)` |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
@@ -1077,6 +1078,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `pairwise_xor_sum`: OR summed instead of XOR (`[1, 3]` gives 3, not 2); equal-bit pairs counted, `ones × ones` (`[3, 3]` gives 12, not 0).
 - `min_swaps`: the inversion count, swaps of adjacent items (`[2, 1, 0]` gives 3, not 1); the cycle count itself (`[0, 1, 2]` gives 3, not 0).
 - `pslq`: the first relation the reduction retires, not the shortest (`[1, 2, 3]` gives `[0, 3, -2]`, norm 13, not `[1, 1, -1]`); no sign normalization (`[-1, -1]` gives `[-1, 1]`, not `[1, -1]`); only the first two entries (`[1, 2, 3]` gives `[2, -1, 0]`, norm 5, not `[1, 1, -1]`).
+- `connected_components`: b takes a's label with no union, so the rest of b's set keeps theirs (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`); each component labelled by its last node, not its smallest (`(2, [[0, 1]])` gives `[1, 1]`); raw union-find roots as labels (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

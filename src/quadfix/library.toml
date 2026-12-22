@@ -25877,3 +25877,132 @@ def relation_pair_decoy(a):
     c = [a[1] // g, -a[0] // g] + [0] * (n - 2)
     return [-ci for ci in c] if next(ci for ci in c if ci) < 0 else c
 '''
+
+# ---- connected components (union-find) --------------------------------
+# Quick-find: one full relabel of the n nodes per edge, O(edges * n).
+[[impl]]
+name = "components_quickfind"
+spec = "connected_components"
+decoy = false
+src = '''
+def components_quickfind(n, edges):
+    parent = list(range(n))
+    for a, b in edges:
+        pa, pb = parent[a], parent[b]
+        if pa == pb:
+            continue
+        lo, hi = (pa, pb) if pa < pb else (pb, pa)
+        for i in range(n):
+            if parent[i] == hi:
+                parent[i] = lo
+    return parent
+'''
+
+# Union-find: path halving while finding, union by rank, then each component
+# labelled by its first (smallest) node: near-linear, O(alpha(n)) per operation.
+[[impl]]
+name = "components_unionfind"
+spec = "connected_components"
+decoy = false
+src = '''
+def components_unionfind(n, edges):
+    parent = list(range(n))
+    rank = [0] * n
+    for a, b in edges:
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        while parent[b] != b:
+            parent[b] = parent[parent[b]]
+            b = parent[b]
+        if a == b:
+            continue
+        if rank[a] < rank[b]:
+            a, b = b, a
+        parent[b] = a
+        if rank[a] == rank[b]:
+            rank[a] += 1
+    out = []
+    for x in range(n):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        out.append(x)
+    first = {}
+    for x, r in enumerate(out):
+        if r not in first or x < first[r]:
+            first[r] = x
+    return [first[r] for r in out]
+'''
+
+# No union at all: b takes a's current label, the rest of b's set keeps theirs:
+# (2, [[1, 0]]) gives [1, 1], not [0, 0].
+[[impl]]
+name = "components_nofind_decoy"
+spec = "connected_components"
+decoy = true
+src = '''
+def components_nofind_decoy(n, edges):
+    parent = list(range(n))
+    for a, b in edges:
+        parent[b] = parent[a]
+    return parent
+'''
+
+# Union-find that labels each component by its last node rather than its
+# smallest: (2, [[0, 1]]) gives [1, 1], not [0, 0].
+[[impl]]
+name = "components_lastlabel_decoy"
+spec = "connected_components"
+decoy = true
+src = '''
+def components_lastlabel_decoy(n, edges):
+    parent = list(range(n))
+    for a, b in edges:
+        while parent[a] != a:
+            a = parent[a]
+        while parent[b] != b:
+            b = parent[b]
+        if a != b:
+            parent[a] = b
+    roots = []
+    for x in range(n):
+        r = x
+        while parent[r] != r:
+            r = parent[r]
+        roots.append(r)
+    last = {}
+    for x, r in enumerate(roots):
+        last[r] = x
+    return [last[r] for r in roots]
+'''
+
+# Raw union-find roots as labels, not the smallest node of the component:
+# (2, [[1, 0]]) gives [1, 1], not [0, 0].
+[[impl]]
+name = "components_rawroot_decoy"
+spec = "connected_components"
+decoy = true
+src = '''
+def components_rawroot_decoy(n, edges):
+    parent = list(range(n))
+    rank = [0] * n
+    for a, b in edges:
+        while parent[a] != a:
+            a = parent[a]
+        while parent[b] != b:
+            b = parent[b]
+        if a == b:
+            continue
+        if rank[a] < rank[b]:
+            a, b = b, a
+        parent[b] = a
+        if rank[a] == rank[b]:
+            rank[a] += 1
+    out = []
+    for x in range(n):
+        while parent[x] != x:
+            x = parent[x]
+        out.append(x)
+    return out
+'''
