@@ -316,9 +316,10 @@ WINDOW_SHAPES = (
     "    for w in range({least}, n + 1):\n        out.append(k)\n"
     "    for i in {loop}:\n        out.append({s})\n",
 )
+WINDOW_HALVES = ("k", "k // 2", "(k // 2)", "half", "((k - 1) >> 1)")
 WINDOW_ITEMS = (lambda i: (-7) ** (i % 9), lambda i: 0.1 * i)
 WINDOW_LENGTHS = (0, 1, 15, 17, 33, 50)
-WINDOW_WIDTHS = (-1, 0, 1, 15, 16, 17, 40, 16.0)
+WINDOW_WIDTHS = (-1, 0, 1, 15, 16, 17, 32, 35, 40, 16.0)
 
 
 def _window_sums_source(rng: random.Random) -> str:
@@ -329,6 +330,9 @@ def _window_sums_source(rng: random.Random) -> str:
     )
     if " w in " in body:  # the width is a loop index, not the parameter
         body = re.sub(r"\bk\b", "w", body)
+    else:  # `half` is k // 2, bound ahead of the loop
+        width = rng.choices(WINDOW_HALVES, weights=(3, 1, 1, 1, 1))[0]
+        body = "    half = k // 2\n" + re.sub(r"\bk\b", width, body)
     return f"def f(a, b, k):\n    out = []\n    n = len(a)\n{body}    return str(out)\n"
 
 
