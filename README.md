@@ -668,6 +668,7 @@ the file (or the `.cache` directory) to start over.
 | `max_points_on_line` | largest number of points `(x, y)` on one line, duplicates included | slope dict per anchor, reduced by `gcd`, exact int/bool (library); O(n²) expected instead of O(n³) |
 | `digit_multiply` | product of two digit arrays (least significant digit first) in base `base` | convert to native ints, multiply with C big-int arithmetic, convert back, guarded on int digits and `base >= 2` (library); the work moves into C, rewrite withheld |
 | `knapsack` | 0/1 knapsack value, weights `>= 0` | one row rebuilt per item with a comprehension, timed (library); still O(n * capacity), a constant factor (3-4x), rewrite withheld |
+| `milp` | binary MILP optimum `max c.x` with `A.x <= b`, `None` when infeasible | branch and bound on the exact LP relaxation, two-phase rational simplex (library); exponential worst case, but the relaxation prunes the enumeration at the root when it is integral |
 | `binom_sum_incl` | sum of `C(i, j)` over `0 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - 1` (library); O(1) lines, O(n) bit work |
 | `binom_sum_excl` | sum of `C(i, j)` over `0 <= j <= i <= n - 1`, `n >= 0` | closed form `2^n - 1` (library); O(1) lines, O(n) bit work |
 | `binom_sum_pos` | sum of `C(i, j)` over `1 <= j <= i <= n`, `n >= 0` | closed form `2^(n+1) - n - 2` (library); O(1) lines, O(n) bit work |
@@ -782,7 +783,11 @@ random inputs. The `duplicate` and `unique` inputs include `1 == True`, a
 shared NaN object, strings and unhashable lists. The usual rewrite
 `len(set(a)) != len(a)` fails on those inputs. The guarded version skips
 NaN-like values and falls back to the exact pairwise scan when an element is
-unhashable.
+unhashable. The int-guarded specs (`two_sum`, `window_sum`, `range_sum_queries`,
+`four_sum_count`) also carry `OffsetInt`, an int subclass whose `+`/`-` are off
+by one; `majority_vote` carries a shared NaN; `levenshtein` and
+`levenshtein_similarity` carry NaN and unhashable tokens; `levenshtein_coarse`
+carries lists holding `None`.
 
 Every decoy is a plausible wrong rewrite, and each one fails its spec:
 
@@ -804,6 +809,20 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `two_sum`, `window_sum`: float rounding. `t - x == y` does not imply
   `x + y == t`, and a running float sum drifts from `sum()`. The replacements
   take the fast path for ints only.
+- `two_sum`, `window_sum`, `range_sum_queries`, `four_sum_count`: an
+  `isinstance(x, int)` guard admits an int subclass that redefines `+`/`-`
+  (`OffsetInt`, `1 + 1 == 3`): `[1, OffsetInt(1)]` with target 3 gives `None`,
+  not `(0, 1)`; `[OffsetInt(1), OffsetInt(1)]` with `k = 1` gives `[2, 4]`, not
+  `[2, 2]`; `[1, OffsetInt(1)]` with three `(0, 2)` queries gives 4s, not 3s;
+  `[OffsetInt(1)], [-1], [-1], [-2]` gives 0, not 1.
+- `majority_vote`: `==` alone never matches NaN, not even the same object
+  (`[NaN]` gives `None`, not NaN; `list.count` checks identity first).
+- `levenshtein`, `levenshtein_similarity`: the Myers path without its
+  fallback. The dict lookup matches NaN by identity (`[NaN]` against `[NaN]`
+  gives 0 and 1.0, not 1 and 0.0) and an unhashable token raises (`[[1]]`
+  against `[[2]]`).
+- `levenshtein_coarse`: a missing position compared as a `None` element
+  (`[None]` against `[]` gives 0, not 1).
 - `unique`: `list(dict.fromkeys(xs))` raises on unhashable elements.
 - `drain`: `pop()` from the back reorders a float sum.
 - `interleave`: the linear algorithm is Bader, Moret and Yan, "A Linear-Time
@@ -950,6 +969,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `convex_hull`: the lower hull only (a triangle loses its top vertex); clockwise order.
 - `distance_matrix`: the distance without the square (`[(0, 0), (3, 4)]` gives 5, not 25); the upper triangle only (`D[1][0]` stays 0).
 - `knapsack`: items reusable (`[1]`, `[1]`, capacity 2 gives 2, not 1); weight strictly under the capacity (`[1]`, `[1]`, capacity 1 gives 0); branch-and-bound bound stopping at the first item that does not fit instead of the fractional fill (`[1, 2]`, `[1, 3]`, capacity 1 gives 0, not 1).
+- `milp`: the feasibility scan asks whether SOME row holds instead of every row (`([], [], [])` gives `None`, not 0); the phase-1 row negation without its right-hand side (`([], [[]], [-1])` gives 0, not `None`); the bound of the remaining variables only, so it is not an upper bound (`([-2, 1]`, `[[-2, -2], [-1, 2]]`, `[-1, 1]` gives -2, not -1).
 - `binom_sum_incl`: diagonal skipped (`n = 0` gives 0, not 1); last `-1` dropped (`n = 0` gives 2, not 1).
 - `binom_sum_excl`: bounds one too long (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).
 - `binom_sum_pos`: `j` from 0 (`n = 0` gives 1, not 0); last `-1` dropped (`n = 0` gives 1, not 0).

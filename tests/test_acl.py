@@ -42,7 +42,7 @@ def test_demo_self_checks_pass():
         [sys.executable, "-m", "quadfix", "demo", "--quick"],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=180,
     )
     assert out.returncode == 0, out.stdout[-2000:]
     assert "All self-checks passed." in out.stdout

@@ -314,6 +314,29 @@ def two_sum_guarded(nums, target):
     return None
 '''
 
+# `isinstance` admits an int subclass that redefines +: [1, Off(1)] with target 3
+# returns None, not (0, 1) (Off in tests/test_regression_library.py).
+[[impl]]
+name = "two_sum_isinstance_decoy"
+spec = "two_sum"
+decoy = true
+src = '''
+def two_sum_isinstance_decoy(nums, target):
+    if not (isinstance(target, int) and all(isinstance(x, int) for x in nums)):
+        for i in range(len(nums)):
+            for j in range(i + 1, len(nums)):
+                if nums[i] + nums[j] == target:
+                    return i, j
+        return None
+    last = {}
+    for j, x in enumerate(nums):
+        last[x] = j
+    for i, x in enumerate(nums):
+        if last.get(target - x, -1) > i:
+            return i, nums.index(target - x, i + 1)
+    return None
+'''
+
 # ---- order-preserving deduplication --------------------------------
 [[impl]]
 name = "unique_scan"
@@ -598,6 +621,25 @@ def wsum_running(a, k):
     return result
 '''
 
+# `isinstance` admits an int subclass that redefines + and -: [Off(1), Off(1)]
+# with k = 1 gives [2, 4], not [2, 2].
+[[impl]]
+name = "wsum_isinstance_decoy"
+spec = "window_sum"
+decoy = true
+src = '''
+def wsum_isinstance_decoy(a, k):
+    n = len(a)
+    if k > n or not all(isinstance(x, int) for x in a):
+        return [sum(a[i : i + k]) for i in range(n - k + 1)]
+    total = sum(a[:k])
+    result = [total]
+    for i in range(k, n):
+        total += a[i] - a[i - k]
+        result.append(total)
+    return result
+'''
+
 # ---- interleaving components (Bader, Moret, Yan 2001) --------------
 # Arcs join consecutive equal elements; crossing arcs (i < k < j < l) join
 # their labels. O(n^2) arcs scan plus O(arcs^2) crossings.
@@ -870,6 +912,40 @@ def majority_boyer(a):
             count -= 1
     hits = sum(1 for x in a if x is candidate or x == candidate)
     return candidate if hits > len(a) // 2 else None
+'''
+
+# `==` alone never matches NaN, not even the same object: [NaN] gives None,
+# not NaN (list.count matches by identity first).
+[[impl]]
+name = "majority_eq_decoy"
+spec = "majority_vote"
+decoy = true
+src = '''
+def majority_eq_decoy(a):
+    for x in a:
+        if sum(1 for y in a if y == x) > len(a) // 2:
+            return x
+    return None
+'''
+
+# Same `==` in the vote and the recount: [NaN] gives None, not NaN.
+[[impl]]
+name = "majority_boyer_eq_decoy"
+spec = "majority_vote"
+decoy = true
+src = '''
+def majority_boyer_eq_decoy(a):
+    candidate = None
+    count = 0
+    for x in a:
+        if count == 0:
+            candidate = x
+            count = 1
+        elif x == candidate:
+            count += 1
+        else:
+            count -= 1
+    return candidate if sum(1 for x in a if x == candidate) > len(a) // 2 else None
 '''
 
 # Returns the first element, which is often but not always the majority.
@@ -1256,6 +1332,47 @@ def lev_myers_bitparallel(a, b):
     return score
 '''
 
+# No fallback for NaN or unhashable tokens: [NaN] against [NaN] returns 0 (the
+# dict lookup matches the NaN by identity), not 1; [[1]] against [[2]] raises
+# TypeError.
+[[impl]]
+name = "lev_myers_unguarded_decoy"
+spec = "levenshtein"
+decoy = true
+src = '''
+def lev_myers_unguarded_decoy(a, b):
+    if a == b:
+        return 0
+    if len(a) == 0:
+        return len(b)
+    if len(b) == 0:
+        return len(a)
+    if len(a) > len(b):
+        a, b = b, a
+    n, m = len(a), len(b)
+    peq = {}
+    for i, c in enumerate(a):
+        peq[c] = peq.get(c, 0) | 1 << i
+    mask = (1 << n) - 1
+    high = 1 << (n - 1)
+    pv, mv, score = mask, 0, n
+    for c in b:
+        eq = peq.get(c, 0)
+        xv = eq | mv
+        xh = (((eq & pv) + pv) ^ pv) | eq
+        ph = mv | (~(xh | pv) & mask)
+        mh = pv & xh
+        if ph & high:
+            score += 1
+        elif mh & high:
+            score -= 1
+        ph = ((ph << 1) | 1) & mask
+        mh = (mh << 1) & mask
+        pv = mh | (~(xv | ph) & mask)
+        mv = ph & xv
+    return score
+'''
+
 [[impl]]
 name = "lev_myers_wrong_sign_decoy"
 spec = "levenshtein"
@@ -1298,6 +1415,27 @@ def lev_coarse_quadratic(a, b):
         for i in range(start, start + 64):
             in_a, in_b = i < len(a), i < len(b)
             if in_a != in_b or (in_a and a[i] != b[i]):
+                same = False
+                break
+        if not same:
+            diff += 1
+    return diff
+'''
+
+# A missing position compared as a None element: [None] against [] returns 0,
+# not 1 (both sides of the last block read as None).
+[[impl]]
+name = "lev_coarse_sentinel_decoy"
+spec = "levenshtein_coarse"
+decoy = true
+src = '''
+def lev_coarse_sentinel_decoy(a, b):
+    n = max(len(a), len(b))
+    diff = 0
+    for start in range(0, n, 64):
+        same = True
+        for i in range(start, start + 64):
+            if (a[i] if i < len(a) else None) != (b[i] if i < len(b) else None):
                 same = False
                 break
         if not same:
@@ -1448,6 +1586,48 @@ def sim_myers_normalised(a, b):
                 prev, curr = curr, prev
             dist = prev[n]
         return 1.0 - dist / max(n, m) if max(n, m) else 1.0
+    if not a and not b:
+        return 1.0
+    if len(a) == 0:
+        return 0.0
+    if len(b) == 0:
+        return 0.0
+    if len(a) > len(b):
+        a, b = b, a
+    n, m = len(a), len(b)
+    peq = {}
+    for i, c in enumerate(a):
+        peq[c] = peq.get(c, 0) | 1 << i
+    mask = (1 << n) - 1
+    high = 1 << (n - 1)
+    pv, mv, score = mask, 0, n
+    for c in b:
+        eq = peq.get(c, 0)
+        xv = eq | mv
+        xh = (((eq & pv) + pv) ^ pv) | eq
+        ph = mv | (~(xh | pv) & mask)
+        mh = pv & xh
+        if ph & high:
+            score += 1
+        elif mh & high:
+            score -= 1
+        ph = ((ph << 1) | 1) & mask
+        mh = (mh << 1) & mask
+        pv = mh | (~(xv | ph) & mask)
+        mv = ph & xv
+    max_len = max(len(a), len(b))
+    return 1.0 - score / max_len if max_len > 0 else 1.0
+'''
+
+# No fallback for NaN or unhashable tokens: [NaN] against [NaN] returns 1.0
+# (the dict lookup matches the NaN by identity), not 0.0; [[1]] against [[2]]
+# raises TypeError.
+[[impl]]
+name = "sim_myers_unguarded_decoy"
+spec = "levenshtein_similarity"
+decoy = true
+src = '''
+def sim_myers_unguarded_decoy(a, b):
     if not a and not b:
         return 1.0
     if len(a) == 0:
@@ -18761,6 +18941,27 @@ def rsq_prefix(a, queries):
     return [prefix[stop] - prefix[start] if stop > start else 0 for start, stop in bounds]
 '''
 
+# `isinstance` admits an int subclass that redefines +: [1, Off(1)] with
+# [(0, 2)] * 3 gives [4, 4, 4], not [3, 3, 3].
+[[impl]]
+name = "rsq_isinstance_decoy"
+spec = "range_sum_queries"
+decoy = true
+src = '''
+def rsq_isinstance_decoy(a, queries):
+    from itertools import accumulate
+
+    n = len(a)
+    if not all(isinstance(lo, int) and isinstance(hi, int) for lo, hi in queries):
+        return [sum(a[lo:hi]) for lo, hi in queries]
+    bounds = [slice(lo, hi).indices(n)[:2] for lo, hi in queries]
+    work = sum(stop - start for start, stop in bounds if stop > start)
+    if work <= 2 * n or not all(isinstance(x, int) for x in a):
+        return [sum(a[start:stop]) for start, stop in bounds]
+    prefix = [0, *accumulate(a)]
+    return [prefix[stop] - prefix[start] if stop > start else 0 for start, stop in bounds]
+'''
+
 # Raw bounds index the prefix table, so -1 is its last entry, not len - 1:
 # [1, 2] with (-1, 2) gives [0], not [2].
 [[impl]]
@@ -19080,6 +19281,29 @@ def foursum_pairs(a, b, c, d):
 
     # exact int/bool only: floats round, a subclass may redefine +
     if not all(v.__class__ in (int, bool) for v in chain(a, b, c, d)):
+        return sum(1 for w in a for x in b for y in c for z in d if w + x + y + z == 0)
+    sums = {}
+    for w in a:
+        for x in b:
+            sums[w + x] = sums.get(w + x, 0) + 1
+    count = 0
+    for y in c:
+        for z in d:
+            count += sums.get(-(y + z), 0)
+    return count
+'''
+
+# `isinstance` admits an int subclass that redefines +: [Off(1)], [-1], [-1], [-2]
+# gives 0, not 1 (the pair-sum key is off, the complement is not).
+[[impl]]
+name = "foursum_isinstance_decoy"
+spec = "four_sum_count"
+decoy = true
+src = '''
+def foursum_isinstance_decoy(a, b, c, d):
+    from itertools import chain
+
+    if not all(isinstance(v, int) for v in chain(a, b, c, d)):
         return sum(1 for w in a for x in b for y in c for z in d if w + x + y + z == 0)
     sums = {}
     for w in a:
@@ -24857,6 +25081,539 @@ def xor_same_decoy(a):
             ones += (x >> b) & 1
         total += (ones * ones) << b
     return total
+'''
+
+# ---- milp -------------------------------------------------------------------
+# The reference solver: every binary assignment, one feasibility scan per
+# assignment. Exponential in the number of variables; the cost below counts
+# the scan too, so wide matrices hurt twice.
+[[impl]]
+name = "milp_enum"
+spec = "milp"
+decoy = false
+src = '''
+def milp_enum(c, A, b):
+    best = None
+    rows = list(zip(A, b))
+    for mask in range(1 << len(c)):
+        x = [(mask >> j) & 1 for j in range(len(c))]
+        if all(sum(a * xj for a, xj in zip(row, x)) <= bi for row, bi in rows):
+            value = sum(cj * xj for cj, xj in zip(c, x))
+            if best is None or value > best:
+                best = value
+    return best
+'''
+
+# Branch and bound over the same assignments, with the LP relaxation as the
+# bound (exact rational simplex, two phases, Bland's rule: no cycling). A node
+# fixes some variables, the relaxation maximizes over the rest in [0, 1]; an
+# integral relaxation is a feasible point and updates the incumbent, a
+# fractional one branches on its first fractional variable (include first).
+# Exact int/bool data only, anything else keeps the reference scan.
+# Example: c [2, 2], A [[2, 2]], b [2] -> 2 (the relaxation's 3 is not taken).
+[[impl]]
+name = "milp_bnb"
+spec = "milp"
+decoy = false
+src = '''
+def milp_bnb(c, A, b):
+    from fractions import Fraction
+
+    n = len(c)
+    ints = (int, bool)
+    exact = (
+        all(v.__class__ in ints for v in c)
+        and all(v.__class__ in ints for row in A for v in row)
+        and all(v.__class__ in ints for v in b)
+    )
+    if not exact:
+        best = None
+        rows = list(zip(A, b))
+        for mask in range(1 << n):
+            x = [(mask >> j) & 1 for j in range(n)]
+            if all(sum(a * xj for a, xj in zip(row, x)) <= bi for row, bi in rows):
+                value = sum(cj * xj for cj, xj in zip(c, x))
+                if best is None or value > best:
+                    best = value
+        return best
+
+    def lp(lo, hi):
+        # exact LP relaxation at a node: maximize c.x over lo <= x <= hi,
+        # A.x <= b, plus x <= 1 for every free variable. (bound, x) or
+        # (None, None) when infeasible.
+        free = [j for j in range(n) if lo[j] < hi[j]]
+        ones = [j for j in range(n) if lo[j] == hi[j] == 1]
+        rows = []
+        rhs = []
+        for row, bi in zip(A, b):
+            rows.append([row[j] if j < len(row) else 0 for j in free])
+            rhs.append(bi - sum(row[j] for j in ones if j < len(row)))
+        for t in range(len(free)):
+            rows.append([1 if u == t else 0 for u in range(len(free))])
+            rhs.append(1)
+        f = len(free)
+        m = len(rows)
+        base = sum(c[j] for j in ones)
+        if m == 0:
+            return base, []
+        # standard form rows.x + slacks = rhs; phase 1 adds an artificial to
+        # every row whose right-hand side is negative (after negating it)
+        slack0 = f
+        art0 = f + m
+        width = f + 2 * m + 1
+        T = []
+        basis = []
+        for i in range(m):
+            row = [Fraction(v) for v in rows[i]] + [Fraction(0)] * (2 * m)
+            bi = Fraction(rhs[i])
+            if bi >= 0:
+                row[slack0 + i] = Fraction(1)
+                basis.append(slack0 + i)
+            else:
+                row = [-v for v in row]
+                row[slack0 + i] = Fraction(-1)
+                row[art0 + i] = Fraction(1)
+                basis.append(art0 + i)
+                bi = -bi
+            row.append(bi)
+            T.append(row)
+
+        def reduced(obj):
+            d = list(obj)
+            for r, col in enumerate(basis):
+                cb = obj[col]
+                if cb:
+                    for j in range(width):
+                        d[j] -= cb * T[r][j]
+            return d
+
+        def pivot(r, col):
+            pr = T[r]
+            pv = pr[col]
+            pr[:] = [v / pv for v in pr]
+            for i in range(m):
+                if i != r and T[i][col]:
+                    fct = T[i][col]
+                    T[i][:] = [v - fct * w for v, w in zip(T[i], pr)]
+            basis[r] = col
+
+        def optimize(obj, allowed):
+            # Bland's rule (lowest entering column, lowest leaving index on a
+            # ratio tie) terminates: no cycling
+            while True:
+                d = reduced(obj)
+                col = next((j for j in allowed if d[j] > 0), None)
+                if col is None:
+                    return
+                cand = [r for r in range(m) if T[r][col] > 0]
+                if not cand:
+                    return
+                r = min(cand, key=lambda r: (T[r][-1] / T[r][col], basis[r]))
+                pivot(r, col)
+
+        obj1 = [Fraction(0)] * width
+        for j in range(art0, art0 + m):
+            obj1[j] = Fraction(-1)
+        optimize(obj1, range(width - 1))
+        if sum(obj1[basis[r]] * T[r][-1] for r in range(m)) < 0:
+            return None, None
+        keep = []
+        for r in range(m):
+            if basis[r] >= art0:
+                col = next((j for j in range(art0) if T[r][j]), None)
+                if col is None:
+                    continue
+                pivot(r, col)
+            keep.append(r)
+        T = [T[r] for r in keep]
+        basis = [basis[r] for r in keep]
+        m = len(T)
+        obj2 = [Fraction(v) for v in (c[j] for j in free)] + [Fraction(0)] * (width - f)
+        optimize(obj2, range(art0))
+        value = sum(obj2[basis[r]] * T[r][-1] for r in range(m))
+        x = [Fraction(0)] * f
+        for r, col in enumerate(basis):
+            if col < f:
+                x[col] = T[r][-1]
+        return value + base, x
+
+    best = None
+    stack = [((0,) * n, (1,) * n)]
+    while stack:
+        lo, hi = stack.pop()
+        bound, x = lp(lo, hi)
+        if x is None:
+            continue
+        if best is not None and bound <= best:
+            continue
+        free = [j for j in range(n) if lo[j] < hi[j]]
+        point = [1 if lo[j] == hi[j] == 1 else 0 for j in range(n)]
+        for t, j in enumerate(free):
+            if x[t] >= Fraction(1, 2):
+                point[j] = 1
+        if all(sum(a * v for a, v in zip(row, point)) <= bi for row, bi in zip(A, b)):
+            value = sum(cj * v for cj, v in zip(c, point))
+            if best is None or value > best:
+                best = value
+        cut = next((t for t, v in enumerate(x) if v.denominator != 1), None)
+        if cut is None:
+            if best is None or bound > best:
+                best = bound
+            continue
+        j = free[cut]
+        lo1 = list(lo)
+        lo1[j] = 1
+        stack.append((tuple(lo1), hi))
+        hi0 = list(hi)
+        hi0[j] = 0
+        stack.append((lo, tuple(hi0)))
+    return None if best is None else int(best)
+'''
+
+# The phase-1 sign bug the prototype had: a constraint row with a negative
+# right-hand side is negated for its artificial variable, but the right-hand
+# side is not negated with it, so the artificial starts at a negative value.
+# ([], [[]], [-1]) returns 0, not None (no assignment is feasible).
+[[impl]]
+name = "milp_sign_decoy"
+spec = "milp"
+decoy = true
+src = '''
+def milp_sign_decoy(c, A, b):
+    from fractions import Fraction
+
+    n = len(c)
+    ints = (int, bool)
+    exact = (
+        all(v.__class__ in ints for v in c)
+        and all(v.__class__ in ints for row in A for v in row)
+        and all(v.__class__ in ints for v in b)
+    )
+    if not exact:
+        best = None
+        rows = list(zip(A, b))
+        for mask in range(1 << n):
+            x = [(mask >> j) & 1 for j in range(n)]
+            if all(sum(a * xj for a, xj in zip(row, x)) <= bi for row, bi in rows):
+                value = sum(cj * xj for cj, xj in zip(c, x))
+                if best is None or value > best:
+                    best = value
+        return best
+
+    def lp(lo, hi):
+        # exact LP relaxation at a node: maximize c.x over lo <= x <= hi,
+        # A.x <= b, plus x <= 1 for every free variable. (bound, x) or
+        # (None, None) when infeasible.
+        free = [j for j in range(n) if lo[j] < hi[j]]
+        ones = [j for j in range(n) if lo[j] == hi[j] == 1]
+        rows = []
+        rhs = []
+        for row, bi in zip(A, b):
+            rows.append([row[j] if j < len(row) else 0 for j in free])
+            rhs.append(bi - sum(row[j] for j in ones if j < len(row)))
+        for t in range(len(free)):
+            rows.append([1 if u == t else 0 for u in range(len(free))])
+            rhs.append(1)
+        f = len(free)
+        m = len(rows)
+        base = sum(c[j] for j in ones)
+        if m == 0:
+            return base, []
+        # standard form rows.x + slacks = rhs; phase 1 adds an artificial to
+        # every row whose right-hand side is negative (after negating it)
+        slack0 = f
+        art0 = f + m
+        width = f + 2 * m + 1
+        T = []
+        basis = []
+        for i in range(m):
+            row = [Fraction(v) for v in rows[i]] + [Fraction(0)] * (2 * m)
+            bi = Fraction(rhs[i])
+            if bi >= 0:
+                row[slack0 + i] = Fraction(1)
+                basis.append(slack0 + i)
+            else:
+                row = [-v for v in row]
+                row[slack0 + i] = Fraction(-1)
+                row[art0 + i] = Fraction(1)
+                basis.append(art0 + i)
+            row.append(bi)
+            T.append(row)
+
+        def reduced(obj):
+            d = list(obj)
+            for r, col in enumerate(basis):
+                cb = obj[col]
+                if cb:
+                    for j in range(width):
+                        d[j] -= cb * T[r][j]
+            return d
+
+        def pivot(r, col):
+            pr = T[r]
+            pv = pr[col]
+            pr[:] = [v / pv for v in pr]
+            for i in range(m):
+                if i != r and T[i][col]:
+                    fct = T[i][col]
+                    T[i][:] = [v - fct * w for v, w in zip(T[i], pr)]
+            basis[r] = col
+
+        def optimize(obj, allowed):
+            # Bland's rule (lowest entering column, lowest leaving index on a
+            # ratio tie) terminates: no cycling
+            while True:
+                d = reduced(obj)
+                col = next((j for j in allowed if d[j] > 0), None)
+                if col is None:
+                    return
+                cand = [r for r in range(m) if T[r][col] > 0]
+                if not cand:
+                    return
+                r = min(cand, key=lambda r: (T[r][-1] / T[r][col], basis[r]))
+                pivot(r, col)
+
+        obj1 = [Fraction(0)] * width
+        for j in range(art0, art0 + m):
+            obj1[j] = Fraction(-1)
+        optimize(obj1, range(width - 1))
+        if sum(obj1[basis[r]] * T[r][-1] for r in range(m)) < 0:
+            return None, None
+        keep = []
+        for r in range(m):
+            if basis[r] >= art0:
+                col = next((j for j in range(art0) if T[r][j]), None)
+                if col is None:
+                    continue
+                pivot(r, col)
+            keep.append(r)
+        T = [T[r] for r in keep]
+        basis = [basis[r] for r in keep]
+        m = len(T)
+        obj2 = [Fraction(v) for v in (c[j] for j in free)] + [Fraction(0)] * (width - f)
+        optimize(obj2, range(art0))
+        value = sum(obj2[basis[r]] * T[r][-1] for r in range(m))
+        x = [Fraction(0)] * f
+        for r, col in enumerate(basis):
+            if col < f:
+                x[col] = T[r][-1]
+        return value + base, x
+
+    best = None
+    stack = [((0,) * n, (1,) * n)]
+    while stack:
+        lo, hi = stack.pop()
+        bound, x = lp(lo, hi)
+        if x is None:
+            continue
+        if best is not None and bound <= best:
+            continue
+        free = [j for j in range(n) if lo[j] < hi[j]]
+        point = [1 if lo[j] == hi[j] == 1 else 0 for j in range(n)]
+        for t, j in enumerate(free):
+            if x[t] >= Fraction(1, 2):
+                point[j] = 1
+        if all(sum(a * v for a, v in zip(row, point)) <= bi for row, bi in zip(A, b)):
+            value = sum(cj * v for cj, v in zip(c, point))
+            if best is None or value > best:
+                best = value
+        cut = next((t for t, v in enumerate(x) if v.denominator != 1), None)
+        if cut is None:
+            if best is None or bound > best:
+                best = bound
+            continue
+        j = free[cut]
+        lo1 = list(lo)
+        lo1[j] = 1
+        stack.append((tuple(lo1), hi))
+        hi0 = list(hi)
+        hi0[j] = 0
+        stack.append((lo, tuple(hi0)))
+    return None if best is None else int(best)
+'''
+
+# The feasibility scan asks whether SOME row holds, not every row:
+# ([], [], []) returns None, not 0 (no constraint means every assignment is
+# feasible, the empty one included).
+[[impl]]
+name = "milp_anyrow_decoy"
+spec = "milp"
+decoy = true
+src = '''
+def milp_anyrow_decoy(c, A, b):
+    best = None
+    rows = list(zip(A, b))
+    for mask in range(1 << len(c)):
+        x = [(mask >> j) & 1 for j in range(len(c))]
+        if any(sum(a * xj for a, xj in zip(row, x)) <= bi for row, bi in rows):
+            value = sum(cj * xj for cj, xj in zip(c, x))
+            if best is None or value > best:
+                best = value
+    return best
+'''
+
+# Branch and bound that compares the bound of the remaining variables only,
+# leaving out the value already fixed at the node: not an upper bound any
+# more, so it prunes the optimum. ([-2, 1], [[-2, -2], [-1, 2]], [-1, 1])
+# returns -2, not -1.
+[[impl]]
+name = "milp_nofixed_decoy"
+spec = "milp"
+decoy = true
+src = '''
+def milp_nofixed_decoy(c, A, b):
+    from fractions import Fraction
+
+    n = len(c)
+    ints = (int, bool)
+    exact = (
+        all(v.__class__ in ints for v in c)
+        and all(v.__class__ in ints for row in A for v in row)
+        and all(v.__class__ in ints for v in b)
+    )
+    if not exact:
+        best = None
+        rows = list(zip(A, b))
+        for mask in range(1 << n):
+            x = [(mask >> j) & 1 for j in range(n)]
+            if all(sum(a * xj for a, xj in zip(row, x)) <= bi for row, bi in rows):
+                value = sum(cj * xj for cj, xj in zip(c, x))
+                if best is None or value > best:
+                    best = value
+        return best
+
+    def lp(lo, hi):
+        # exact LP relaxation at a node: maximize c.x over lo <= x <= hi,
+        # A.x <= b, plus x <= 1 for every free variable. (bound, x) or
+        # (None, None) when infeasible.
+        free = [j for j in range(n) if lo[j] < hi[j]]
+        ones = [j for j in range(n) if lo[j] == hi[j] == 1]
+        rows = []
+        rhs = []
+        for row, bi in zip(A, b):
+            rows.append([row[j] if j < len(row) else 0 for j in free])
+            rhs.append(bi - sum(row[j] for j in ones if j < len(row)))
+        for t in range(len(free)):
+            rows.append([1 if u == t else 0 for u in range(len(free))])
+            rhs.append(1)
+        f = len(free)
+        m = len(rows)
+        base = sum(c[j] for j in ones)
+        if m == 0:
+            return base, []
+        # standard form rows.x + slacks = rhs; phase 1 adds an artificial to
+        # every row whose right-hand side is negative (after negating it)
+        slack0 = f
+        art0 = f + m
+        width = f + 2 * m + 1
+        T = []
+        basis = []
+        for i in range(m):
+            row = [Fraction(v) for v in rows[i]] + [Fraction(0)] * (2 * m)
+            bi = Fraction(rhs[i])
+            if bi >= 0:
+                row[slack0 + i] = Fraction(1)
+                basis.append(slack0 + i)
+            else:
+                row = [-v for v in row]
+                row[slack0 + i] = Fraction(-1)
+                row[art0 + i] = Fraction(1)
+                basis.append(art0 + i)
+                bi = -bi
+            row.append(bi)
+            T.append(row)
+
+        def reduced(obj):
+            d = list(obj)
+            for r, col in enumerate(basis):
+                cb = obj[col]
+                if cb:
+                    for j in range(width):
+                        d[j] -= cb * T[r][j]
+            return d
+
+        def pivot(r, col):
+            pr = T[r]
+            pv = pr[col]
+            pr[:] = [v / pv for v in pr]
+            for i in range(m):
+                if i != r and T[i][col]:
+                    fct = T[i][col]
+                    T[i][:] = [v - fct * w for v, w in zip(T[i], pr)]
+            basis[r] = col
+
+        def optimize(obj, allowed):
+            # Bland's rule (lowest entering column, lowest leaving index on a
+            # ratio tie) terminates: no cycling
+            while True:
+                d = reduced(obj)
+                col = next((j for j in allowed if d[j] > 0), None)
+                if col is None:
+                    return
+                cand = [r for r in range(m) if T[r][col] > 0]
+                if not cand:
+                    return
+                r = min(cand, key=lambda r: (T[r][-1] / T[r][col], basis[r]))
+                pivot(r, col)
+
+        obj1 = [Fraction(0)] * width
+        for j in range(art0, art0 + m):
+            obj1[j] = Fraction(-1)
+        optimize(obj1, range(width - 1))
+        if sum(obj1[basis[r]] * T[r][-1] for r in range(m)) < 0:
+            return None, None
+        keep = []
+        for r in range(m):
+            if basis[r] >= art0:
+                col = next((j for j in range(art0) if T[r][j]), None)
+                if col is None:
+                    continue
+                pivot(r, col)
+            keep.append(r)
+        T = [T[r] for r in keep]
+        basis = [basis[r] for r in keep]
+        m = len(T)
+        obj2 = [Fraction(v) for v in (c[j] for j in free)] + [Fraction(0)] * (width - f)
+        optimize(obj2, range(art0))
+        value = sum(obj2[basis[r]] * T[r][-1] for r in range(m))
+        x = [Fraction(0)] * f
+        for r, col in enumerate(basis):
+            if col < f:
+                x[col] = T[r][-1]
+        return value + base, x
+
+    best = None
+    stack = [((0,) * n, (1,) * n)]
+    while stack:
+        lo, hi = stack.pop()
+        bound, x = lp(lo, hi)
+        if x is None:
+            continue
+        fixed = sum(c[j] for j in range(n) if lo[j] == hi[j] == 1)
+        if best is not None and bound - fixed <= best:
+            continue
+        free = [j for j in range(n) if lo[j] < hi[j]]
+        point = [1 if lo[j] == hi[j] == 1 else 0 for j in range(n)]
+        for t, j in enumerate(free):
+            if x[t] >= Fraction(1, 2):
+                point[j] = 1
+        if all(sum(a * v for a, v in zip(row, point)) <= bi for row, bi in zip(A, b)):
+            value = sum(cj * v for cj, v in zip(c, point))
+            if best is None or value > best:
+                best = value
+        cut = next((t for t, v in enumerate(x) if v.denominator != 1), None)
+        if cut is None:
+            if best is None or bound > best:
+                best = bound
+            continue
+        j = free[cut]
+        lo1 = list(lo)
+        lo1[j] = 1
+        stack.append((tuple(lo1), hi))
+        hi0 = list(hi)
+        hi0[j] = 0
+        stack.append((lo, tuple(hi0)))
+    return None if best is None else int(best)
 '''
 
 # ---- integer relation (PSLQ) -----------------------------------------

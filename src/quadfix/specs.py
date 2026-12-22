@@ -151,6 +151,30 @@ COARSE_BLOCK = 64  # block size of the coarse diff
 ASCII_LIMIT = 0x80  # first byte value that is not ASCII
 NAN = float("nan")  # one shared object: identity matters for set()
 UNHASHABLE = [0]
+
+
+class OffsetInt(int):
+    """An int subclass whose + and - are off by one: 1 + 1 is 3.
+
+    `isinstance(x, int)` admits it; `x.__class__ in (int, bool)` does not. A
+    fast path guarded by isinstance computes wrong sums, so specs whose linear
+    form needs exact ints include one in their cases.
+    """
+
+    def __add__(self, other):
+        return OffsetInt(int(self) + int(other) + 1)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return OffsetInt(int(self) - int(other) + 1)
+
+    def __rsub__(self, other):
+        return OffsetInt(int(other) - int(self) + 1)
+
+    __hash__ = int.__hash__
+
+
 CJK_BASE = 0x4E00  # first CJK ideograph: a large run of distinct characters
 PARTITION_CUTOFF = 12288  # partition_labels_last: characters below which rindex (C) wins
 PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 > the cutoff
@@ -1978,13 +2002,19 @@ def sorted_lists(alphabet: tuple, lo: int, hi: int) -> list[list]:
 
 
 def edit_inputs(rng: random.Random) -> list[tuple]:
-    """Edit-distance inputs beyond bytes: strings, negative and large ints."""
+    """Edit-distance inputs beyond bytes: strings, negative and large ints, NaN
+    (never equal, even to itself) and unhashable items (not dict keys)."""
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
     words = ["".join(rng.choice("abc") for _ in range(rng.randint(0, 8))) for _ in range(60)]
     big = [[rng.choice((-1, 0, 300)) for _ in range(rng.randint(0, 6))] for _ in range(60)]
-    return list(zip(words[::2], words[1::2], strict=True)) + list(
-        zip(big[::2], big[1::2], strict=True)
+    nan = [([NAN], [NAN]), ([1, NAN], [2, NAN])]
+    unhashable = [([[1]], [[2]]), ([[1], 2], [[1], 3])]
+    return (
+        list(zip(words[::2], words[1::2], strict=True))
+        + list(zip(big[::2], big[1::2], strict=True))
+        + nan
+        + unhashable
     )
 
 
@@ -6050,7 +6080,7 @@ def oracle_van_eck(n):
     # is new; [] for n <= 0. (10,) gives [0, 0, 1, 0, 2, 0, 2, 2, 1, 6]
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
-    seq: list[int] = []
+    seq = []
     while len(seq) < n:
         if not seq:
             seq.append(0)
@@ -7157,6 +7187,63 @@ def oracle_interval_coloring(spans):
     return colors
 
 
+MILP_WORST_VARS = 16  # cap on the worst case's variables: the reference is 2^vars
+
+
+def oracle_milp(c, A, b):
+    # best c.x over x in {0, 1}^n with A.x <= b, None if no x is feasible
+    # (rows and columns past the shorter side are ignored, like zip)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    best = None
+    for mask in range(1 << len(c)):
+        x = [(mask >> j) & 1 for j in range(len(c))]
+        if all(
+            sum(a * xj for a, xj in zip(row, x, strict=False)) <= bi
+            for row, bi in zip(A, b, strict=False)
+        ):
+            value = sum(cj * xj for cj, xj in zip(c, x, strict=False))
+            if best is None or value > best:
+                best = value
+    return best
+
+
+def milp_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(3):
+        for c in itertools.product((-1, 2), repeat=n):
+            for m in range(3):
+                for A in itertools.product(itertools.product((-1, 0, 2), repeat=n), repeat=m):
+                    for b in itertools.product((-1, 0, 2), repeat=m):
+                        yield (list(c), [list(row) for row in A], list(b))
+
+
+def milp_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(200):
+        n = rng.randint(0, 9)
+        m = rng.randint(0, 4)
+        cases.append(
+            (
+                [rng.randint(-3, 5) for _ in range(n)],
+                [[rng.randint(-2, 3) for _ in range(n)] for _ in range(m)],
+                [rng.randint(-3, 8) for _ in range(m)],
+            )
+        )
+    return cases
+
+
+def milp_worst(n: int, rng: random.Random) -> list[tuple]:
+    # variables grow with n up to a cap: the reference enumerates 2^vars
+    # assignments, branch and bound prunes the tree at the root (LP optimum
+    # integral), so its cost stays polynomial where the reference explodes.
+    v = min(n // 10 + 1, MILP_WORST_VARS)
+    return [([1] * v, [[1] * v], [v // 2])]
+
+
 def _primitive_relation(c) -> bool:
     """c is a candidate representative: primitive, first nonzero positive."""
     g = 0
@@ -7264,7 +7351,11 @@ SPECS: dict[str, Spec] = {
         2,
         "first pair i < j (by i, then j) with a[i] + a[j] == t, or None",
         oracle_two_sum,
-        lambda: ((a, t) for a in lists((-1, 0, 1, 2), 0, 5) for t in range(-2, 5)),
+        lambda: itertools.chain(
+            ((a, t) for a in lists((-1, 0, 1, 2), 0, 5) for t in range(-2, 5)),
+            # an int subclass whose + is off by one: an isinstance guard computes wrong
+            [([1, OffsetInt(1)], 3)],
+        ),
         # floats: t - x == y does not imply x + y == t, so exactness is tested
         lambda rng: [
             (
@@ -7365,7 +7456,11 @@ SPECS: dict[str, Spec] = {
         2,
         "sum() of every window of size k (k >= 1)",
         oracle_window_sum,
-        lambda: ((a, k) for a in lists((-1, 1, 0.1, 1e16), 0, 5) for k in range(1, len(a) + 2)),
+        lambda: itertools.chain(
+            ((a, k) for a in lists((-1, 1, 0.1, 1e16), 0, 5) for k in range(1, len(a) + 2)),
+            # an int subclass whose + and - are off by one: an isinstance guard is wrong
+            [([OffsetInt(1), OffsetInt(1)], 1)],
+        ),
         lambda rng: [
             (a, rng.randint(1, len(a) + 1))
             for a in (
@@ -7448,7 +7543,11 @@ SPECS: dict[str, Spec] = {
         1,
         "element occurring more than n/2 times, or None",
         oracle_majority_vote,
-        lambda: ((a,) for a in lists((-1, 0, 1), 0, 6)),
+        lambda: itertools.chain(
+            ((a,) for a in lists((-1, 0, 1), 0, 6)),
+            # a shared NaN: list.count matches it by identity, `==` never does
+            [([NAN],), ([NAN, NAN, 1],)],
+        ),
         lambda rng: [
             ([rng.choice((-2, -1, 0, 1, 2)) for _ in range(rng.randint(0, 12))],)
             for _ in range(300)
@@ -7536,7 +7635,11 @@ SPECS: dict[str, Spec] = {
         2,
         "number of differing 64-element blocks",
         oracle_levenshtein_coarse,
-        lambda: ((a, b) for a in lists(bytes([0, 1]), 0, 4) for b in lists(bytes([0, 1]), 0, 4)),
+        lambda: itertools.chain(
+            ((a, b) for a in lists(bytes([0, 1]), 0, 4) for b in lists(bytes([0, 1]), 0, 4)),
+            # a missing position is not a None element: [None] against [] differs in one block
+            [([None], []), ([], [None]), ([None, None], [None])],
+        ),
         lambda rng: [
             (
                 bytes([rng.randint(0, 1) for _ in range(rng.randint(0, 200))]),
@@ -10921,11 +11024,16 @@ SPECS: dict[str, Spec] = {
         2,
         "sum(a[l:r]) for each (l, r) query, Python slice rules included",
         oracle_range_sum_queries,
-        lambda: (
-            (a, [(lo, hi)])
-            for a in lists((-1, 0, 2), 0, 3)
-            for lo in range(-4, 5)
-            for hi in range(-4, 5)
+        lambda: itertools.chain(
+            (
+                (a, [(lo, hi)])
+                for a in lists((-1, 0, 2), 0, 3)
+                for lo in range(-4, 5)
+                for hi in range(-4, 5)
+            ),
+            # an int subclass whose + is off by one, and enough queries that the
+            # prefix table is chosen (work > 2n): an isinstance guard sums wrongly
+            [([1, OffsetInt(1)], [(0, 2)] * 3)],
         ),
         range_sum_queries_cases,
         # n queries over the whole list: n slice sums of n items each
@@ -10988,12 +11096,16 @@ SPECS: dict[str, Spec] = {
         4,
         "number of index tuples (i, j, k, l) with a[i] + b[j] + c[k] + d[l] == 0",
         oracle_four_sum_count,
-        lambda: (
-            (a, b, c, d)
-            for a in lists((-1, 0, 1), 0, 2)
-            for b in lists((-1, 1), 0, 2)
-            for c in lists((0, 1), 0, 2)
-            for d in lists((-1, 0), 0, 1)
+        lambda: itertools.chain(
+            (
+                (a, b, c, d)
+                for a in lists((-1, 0, 1), 0, 2)
+                for b in lists((-1, 1), 0, 2)
+                for c in lists((0, 1), 0, 2)
+                for d in lists((-1, 0), 0, 1)
+            ),
+            # an int subclass whose + is off by one: an isinstance guard sums wrongly
+            [([OffsetInt(1)], [-1], [-1], [-2])],
         ),
         four_sum_count_cases,
         four_sum_count_worst,
@@ -11812,6 +11924,18 @@ SPECS: dict[str, Spec] = {
         # reversed: selection sort scans the whole tail for every position
         lambda n, rng: [(list(range(n - 1, -1, -1)),)],
         ProofDomain(),
+    ),
+    "milp": Spec(
+        "milp",
+        3,
+        "binary MILP optimum: max c.x over x in {0, 1}^n with A.x <= b (None if infeasible)",
+        oracle_milp,
+        milp_exhaustive,
+        milp_cases,
+        milp_worst,
+        ProofDomain(nested=True),
+        timed=True,
+        guarded=True,
     ),
     "pslq": Spec(
         "pslq",

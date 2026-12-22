@@ -94,6 +94,7 @@ someone else's program unguarded.
 53. Keep docs brief and current. Update `README.md` for anything user-visible.
 54. **Evidence over assumptions. Verification over confidence.**
 55. Do not run the full pytest suite only affected tests.
+56. A bug found while prototyping a new library implementation is a decoy, not just a fix: keep the buggy version as a `decoy = true` `[[impl]]` whose comment states the minimal input exposing it, and test that counterexample.
 
 
 ## Workflow: finish a task

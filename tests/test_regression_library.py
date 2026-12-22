@@ -135,6 +135,29 @@ def test_regression_majority_counts_like_list_count():
             assert got is expected or got == expected, (name, a)
 
 
+# -- a regression's buggy shape, kept as a decoy: each fails on the input that
+#    exposed the bug, stated in its library.toml comment ----------------------
+DECOY_CEX = [
+    ("two_sum_isinstance_decoy", "two_sum", ([1, Off(1)], 3)),
+    ("wsum_isinstance_decoy", "window_sum", ([Off(1), Off(1)], 1)),
+    ("rsq_isinstance_decoy", "range_sum_queries", ([1, Off(1)], [(0, 2)] * 3)),
+    ("foursum_isinstance_decoy", "four_sum_count", ([Off(1)], [-1], [-1], [-2])),
+    ("majority_eq_decoy", "majority_vote", ([NAN],)),
+    ("majority_boyer_eq_decoy", "majority_vote", ([NAN],)),
+    ("lev_myers_unguarded_decoy", "levenshtein", ([NAN], [NAN])),
+    ("sim_myers_unguarded_decoy", "levenshtein_similarity", ([NAN], [NAN])),
+    ("lev_coarse_sentinel_decoy", "levenshtein_coarse", ([None], [])),
+]
+
+
+@pytest.mark.parametrize("name, spec, args", DECOY_CEX, ids=[c[0] for c in DECOY_CEX])
+def test_regression_decoys_fail_on_their_counterexample(name, spec, args):
+    expected = oracle(spec, *args)
+    control = ("ok", expected)
+    assert acl.same_behaviour(control, control)  # the comparison can say "same"
+    assert not acl.same_behaviour(acl.run_safe(lib(name), args), control)
+
+
 # -- every oracle against values derived by hand, not by the oracle itself ----
 # (the Rule-19 self-check verifies the oracle against its own cases; a broken
 # oracle would pass it, so each spec also gets independent expectations)
@@ -377,6 +400,7 @@ HAND = [
     ("convex_hull", ([(0, 0), (4, 0), (4, 4), (0, 4), (1, 2)],), [(0, 0), (4, 0), (4, 4), (0, 4)]),
     ("distance_matrix", ([(0, 0), (3, 4)],), [[0, 25], [25, 0]]),
     ("knapsack", ([1, 3, 4, 5], [1, 4, 5, 7], 7), 9),  # the 3 and the 4
+    ("milp", ([2, 2], [[2, 2]], [3]), 2),  # the relaxation's 3 is not integral
     ("digit_multiply", ([3, 2, 1], [6, 5, 4], 10), [8, 8, 0, 6, 5, 0]),  # 123 * 456 = 56088
     ("trapping_rain_water", ([0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1],), 6),
     ("min_window", ("ADOBECODEBANC", "ABC"), "BANC"),
