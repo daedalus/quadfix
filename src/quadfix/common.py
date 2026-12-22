@@ -124,6 +124,8 @@ def short_hash(text: str, n: int = 12) -> str:
 
 
 COPY_DEPTH = 4  # tree-shaped cases nest a few levels; deeper is left shared
+# exact types with nothing to copy: most items of a case, kept without a call each
+LEAF_TYPES = frozenset({int, bool, float, str, bytes, type(None)})
 
 
 def copy_args(args: tuple) -> tuple:
@@ -134,15 +136,16 @@ def copy_args(args: tuple) -> tuple:
     def copy(x, depth):
         if depth > COPY_DEPTH:
             return x
+        below = depth + 1
         if isinstance(x, list):
-            return [copy(y, depth + 1) for y in x]
+            return [y if type(y) in LEAF_TYPES else copy(y, below) for y in x]
         if isinstance(x, tuple):
-            return tuple(copy(y, depth + 1) for y in x)
+            return tuple([y if type(y) in LEAF_TYPES else copy(y, below) for y in x])
         if isinstance(x, dict):
-            return {k: copy(v, depth + 1) for k, v in x.items()}
+            return {k: copy(v, below) for k, v in x.items()}
         return x
 
-    return tuple(copy(x, 0) for x in args)
+    return tuple([x if type(x) in LEAF_TYPES else copy(x, 0) for x in args])
 
 
 class HarnessAbort(BaseException):

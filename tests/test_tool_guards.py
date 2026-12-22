@@ -13,7 +13,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 SCRIPTS = sorted([*TOOLS.glob("*.py"), *(TOOLS / "tree_pipeline").glob("*.py")])
-NEEDS_NUMPY = {"cp.py", "cube.py", "rref.py", "tensor.py"}
+# modules outside the test environment's own dependencies: CI has no impactguard
+NEEDS = {
+    **dict.fromkeys(["cp.py", "cube.py", "rref.py", "tensor.py"], "numpy"),
+    "impactguard_staged.py": "impactguard",
+}
 ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
 UNGUARDED = "import argparse\nargparse.ArgumentParser().parse_args()\n"
 
@@ -42,8 +46,8 @@ def test_control_unguarded_script_is_caught(tmp_path):
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
 def test_regression_tool_import_runs_nothing(script, tmp_path):
-    if script.name in NEEDS_NUMPY:
-        pytest.importorskip("numpy")
+    if script.name in NEEDS:
+        pytest.importorskip(NEEDS[script.name])
     got = _import(script, tmp_path)
     assert got.returncode == 0, got.stderr
     assert got.stdout == ""
