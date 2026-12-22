@@ -189,6 +189,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
    counterexample lists the arguments in the specification's order. A function
    whose static bound is linear is tried only against the specifications whose cost
    that bound cannot see (`x in b`).
+   A direct match whose results have another number type is named the same way:
+   `duplicate[int]` returns `1`/`0`, and so does its rewrite (`float`, and lists of
+   either, as well). A rewrite that would return another type than the original
+   (`return 1` ... `return False`) is refused. Inputs that hold a bool are exempt: of
+   two equal items, `True` and `1`, either may come back.
    **Methods** run without their receiver when the body never mentions it (`self`,
    `cls`, `super()`); static methods always do. Others, properties and closures are
    skipped, and the report says why. Fragments and mechanical rewrites stay with

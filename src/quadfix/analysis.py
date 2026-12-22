@@ -25,6 +25,8 @@ from .adapters import (
     argument_orders,
     match_conversion,
     spec_named,
+    typed_spec,
+    types_agree,
 )
 from .air import (
     CallGraph,
@@ -97,6 +99,7 @@ from .targets import (
     BudgetExceeded,
     TargetFunction,
     discover_functions,
+    held_tracer,
     load_target,
     memory_cap,
     parse_errors,
@@ -159,6 +162,7 @@ def _probe_order(n_args: int | None, patterns, shape: dict[str, int] | None) -> 
     yield from sorted(routed[len(first) :], key=lambda spec: -scores.get(spec.name, 0.0))
 
 
+@held_tracer()  # outside: the cache key is the code right under it
 @cache_result()
 def identify(
     fn: Callable,
@@ -174,19 +178,19 @@ def identify(
     (_wider_specs): the wider one is the answer, whichever is probed first.
     With --cache, the answer is kept by function hash: the same function and
     budget is not run again (the miss note quotes the probe order, so patterns
-    are part of the key too)."""
+    are part of the key too). The note of a match is "" or RETYPED."""
     # quadfix false positive: reports O(n^2) for the nested loops, but they run over the fixed SPECS
     # registry, not over the analysed program's size.
     n_args = required_arity(fn)
     notes = []
     for spec in _probe_order(n_args, patterns, shape):
         checked, note = _probe(fn, spec, budget)
-        if note:
+        if not checked:
             notes.append(note)
             continue
 
         widest, checked = _widest_match(fn, spec, checked, budget)
-        return widest.name, checked, ""
+        return widest.name, checked, note
     return None, 0, "; ".join(notes[:2])
 
 
@@ -197,6 +201,7 @@ class Probed(StrEnum):
     TIMED = "timed"  # only those whose cost the static bound cannot see (`x in b`)
 
 
+@held_tracer()  # outside: the cache key is the code right under it
 @cache_result()
 def identify_adapted(
     fn: Callable,
@@ -238,6 +243,11 @@ def _slow_on(fn: Callable, spec: Spec, budget: int) -> bool:
     return degree(growth_label(_steepest(time_growth(fn, spec.worst, RANK_TIME_SIZES)))) > 1
 
 
+# identify() note: fn's results equal the spec's, but some have another type (1 for True)
+RETYPED = "results of another type"
+TYPE_NOTE = "original and rewrite return different types"
+
+
 def _identify_target(fn: Callable, air, node, budget: int) -> tuple[str | None, int, str]:
     """identify(), then identify_adapted(): all specs only for a superlinear bound,
     a linear function is not worth the probes."""
@@ -246,12 +256,23 @@ def _identify_target(fn: Callable, air, node, budget: int) -> tuple[str | None, 
     if spec_name is None:
         probed = Probed.ALL if degree(air.bound) > 1 else Probed.TIMED
         spec_name, checked = identify_adapted(fn, budget, air.tags, shape, probed)
+    elif note == RETYPED:
+        typed = _typed_name(fn, spec_name, budget)
+        note = RETYPED if typed == spec_name else ""
+        spec_name = typed
     return spec_name, checked, note
 
 
+@held_tracer()
+def _typed_name(fn: Callable, spec_name: str, budget: int) -> str:
+    """The matched spec, or its view with fn's result types: `duplicate[int]`."""
+    return typed_spec(lambda args: trace_run(fn, args, budget)[0], spec_named(spec_name)).name
+
+
 def _probe(fn: Callable, spec: Spec, budget: int) -> tuple[int, str]:
-    """(cases passed, "") if fn is right on every case of spec, else (0, why not)."""
-    checked = 0
+    """(cases passed, "" or RETYPED) if fn is right on every case of spec, else
+    (0, why not)."""
+    checked, typed = 0, ""
     for args, expected in spec.iter_cases():
         got, _ = trace_run(fn, args, budget)
         if is_unknown(got):
@@ -260,8 +281,10 @@ def _probe(fn: Callable, spec: Spec, budget: int) -> tuple[int, str]:
         if not same_behaviour(got, ("ok", expected)):
             record_counterexample(spec.name, args, expected, "identify")
             return 0, f"not {spec.name}: {Counterexample(args, expected, got)}"
+        if not typed and not types_agree(args, got[1], expected):
+            typed = RETYPED
         checked += 1
-    return checked, ""
+    return checked, typed
 
 
 def _widest_match(fn: Callable, spec: Spec, checked: int, budget: int) -> tuple[Spec, int]:
@@ -277,8 +300,8 @@ def _widest_match(fn: Callable, spec: Spec, checked: int, budget: int) -> tuple[
         for wider in _wider_specs(spec):
             if wider in seen:
                 continue
-            passed, note = _probe(fn, wider, budget)
-            if not note:
+            passed, _note = _probe(fn, wider, budget)
+            if passed:
                 spec, checked, climbing = wider, passed, True
                 seen.append(wider)
                 break
@@ -662,8 +685,10 @@ def match_fragments(src: str, t, namespace: dict, path: str, budget: int) -> lis
                 fn = fragment_function(frag, params, namespace, f"{path}:{frag.line}")
             except SyntaxError:
                 continue
-            spec_name, checked, _note = identify(fn, budget)
+            spec_name, checked, note = identify(fn, budget)
             if spec_name:
+                if note == RETYPED:
+                    spec_name = _typed_name(fn, spec_name, budget)
                 matches.append(
                     dict(frag=frag, params=params, spec=spec_name, checked=checked, fn=fn)
                 )
@@ -727,7 +752,7 @@ def queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state) -> str:
     state = (edits, originals, models, helpers). Returns the report status."""
     edits, originals, models, helpers = state
     frag, spec_name = m["frag"], m["spec"]
-    name = HELPER_PREFIX + spec_name
+    name = HELPER_PREFIX + re.sub(r"\W+", "_", spec_name).strip("_")  # duplicate[int]
     if model is None:
         return "refused: no input model to verify the enclosing function"
     if sorted_args(spec_named(spec_name)):
@@ -794,6 +819,8 @@ def fragment_difference(old_fn: Callable, new_fn: Callable, model: Callable, bud
                 note = " and ".join(over) + " exceeded the budget"
                 return Counterexample(args, old[1], new, note), checked
             if not same_behaviour(new, old):
+                return Counterexample(args, old[1], new), checked
+            if not types_agree(args, new[1], old[1]):
                 return Counterexample(args, old[1], new), checked
             checked += 1
             returned = returned or old[0] == "ok"
@@ -973,6 +1000,7 @@ def _candidate_growth(fn: Callable, src: str, model: Callable, timed: bool, opts
     return found
 
 
+@held_tracer()
 def synthesize_target(
     name: str,
     fn: Callable,
@@ -1219,6 +1247,8 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 dyn["proof"] = _prove(fn, rep_fn, spec_name, prove_n, prove_timeout).as_dict()
             if opts.rewrite and faster:
                 try:
+                    if note == RETYPED:
+                        _refuse_mixed_types(fn, rep_fn, spec_named(spec_name), opts.budget)
                     queue_whole_edit(
                         src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn
                     )
@@ -1331,6 +1361,7 @@ def _nan_marked(x):
     return x
 
 
+@held_tracer()
 def widened_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
     """(first difference, its item kind, cases compared) between the original
     and the rewrite on the spec's cases with str, NaN, tuple, set or list items.
@@ -1801,6 +1832,7 @@ def guarded_edits(
     ]
 
 
+@held_tracer()
 def cases_differ(old_fn: Callable, new_fn: Callable, cases: list[tuple], budget: int) -> bool:
     """Do the original and the rewrite differ on inputs the spec never verified?
     One side over budget is a difference; both over budget shows none and ends the
@@ -1939,6 +1971,31 @@ def _prove(old_fn: Callable, new_fn: Callable, spec_name: str, n: int, timeout: 
     return prove_equivalent(*views, spec.proof_domain, n, timeout)
 
 
+def _type_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
+    """The first spec case where the rewrite's result equals the original's but has
+    another type (True for 1: it prints differently), or None. verify() compares by
+    ==. The original runs only where the rewrite's type is not the oracle's:
+    identify() saw the original's types (RETYPED)."""
+    for args, expected in spec.iter_cases():
+        new = spec.behaviour(new_fn, args)
+        if new[0] != "ok" or types_agree(args, new[1], expected):
+            continue
+        old, _ = trace_run(old_fn, args, budget)
+        if same_behaviour(new, old) and not types_agree(args, new[1], old[1]):
+            return Counterexample(args, old[1], new)
+    return None
+
+
+@held_tracer()
+def _refuse_mixed_types(fn: Callable, rep_fn: Callable, spec, budget: int) -> None:
+    """ValueError if fn, whose types no format gives, differs from the replacement."""
+    for args, _expected in spec.iter_cases():
+        old, _ = trace_run(fn, args, budget)
+        new = spec.behaviour(rep_fn, args)
+        if same_behaviour(new, old) and not types_agree(args, new[1], old[1]):
+            raise ValueError(f"{TYPE_NOTE}: {Counterexample(args, old[1], new)}")
+
+
 def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, opts) -> dict:
     """Check one rewritten function: spec tests, growth, and with --prove
     equivalence to the ORIGINAL function (translation validation)."""
@@ -1967,7 +2024,11 @@ def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, 
 
     # beyond ints: the original is the reference (rule 16: a difference withholds)
     if cex is None and original is not None:
-        _widened_failure(entry, fn, original, spec_name, opts.budget)
+        retyped = _type_difference(original, fn, spec, opts.budget)
+        if retyped is None:
+            _widened_failure(entry, fn, original, spec_name, opts.budget)
+        else:
+            entry.update(verified=False, counterexample=f"{TYPE_NOTE}: {retyped}")
 
     # no --prove, or no original to compare against: tests and growth only
     prove_n = getattr(opts, "prove", None)
