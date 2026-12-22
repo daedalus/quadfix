@@ -762,6 +762,7 @@ the file (or the `.cache` directory) to start over.
 | `self_numbers` | the self numbers (A003052) in 1..n: k with no j ≥ 1 such that j + digit sum(j) = k | mark j + digit sum(j) once per j, then read the unmarked ones; exact int/bool (library); O(n log n) instead of the O(n²) per-number generator scan |
 | `modular_inverse` | smallest x in 0..m−1 with a·x ≡ 1 (mod m), `None` if none (m ≤ 0 included) | extended Euclid: the Bezout coefficient of a, one pass of O(log m) divisions; exact ints with m ≥ 1 (library); O(log m) instead of the O(m) residue scan |
 | `pairwise_xor_sum` | sum of `a[i] ^ a[j]` over `i < j` | per bit, `ones × zeros × 2^b`; exact non-negative int/bool (library); O(n · bits) instead of O(n²) |
+| `min_swaps` | fewest swaps of two items sorting a permutation of `0..n−1` | one walk per cycle: `n − cycles`; a permutation of `0..n−1` only, anything else keeps the selection count (library); O(n) instead of O(n²) |
 | `closest_pair_points` | the smallest squared distance between two 2D points [x, y]; inf without a pair (distinct from the 1D `closest_pair`) | a one-function divide and conquer: each level re-sorts its slice by x, recurses on the halves, then scans the y-sorted strip with the dy < d early break (≤ 7 points share a d·2d strip box); exact int coordinates (library; the TAP brute force is the slow reference); O(n log²n) instead of O(n²) |
 | `is_bipartite` | True if the undirected graph (every edge listed in both rows, self-loops allowed) has a 2-colouring | one BFS pass per component: each vertex takes the opposite colour of its discoverer, a conflict means an odd cycle (library; the all-2^n-colourings scan is the slow reference); O(n + e) instead of O(2^n·e) |
 | `longest_dag_path` | the number of edges on the longest directed path of a DAG (adj[u] lists u's successors) | Kahn's topological walk carrying the longest path to each node, dist[v] = max(dist[v], dist[u] + 1) as v's last incoming edge settles (library; the all-paths stack walk is the slow reference); O(n + e) instead of O(paths·path length) |
@@ -1053,6 +1054,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `self_numbers`: only the last digit added, so 11 comes out self (`[1, 3, 5, 7, 9, 11]` up to 11, not `[1, 3, 5, 7, 9]`); a generator assumed at k − digit sum(k), so 2 comes out self (`[1, 2]`, not `[1]`).
 - `modular_inverse`: Fermat's `a^(m−2)` used for every modulus (`(3, 10)` gives 1, not 7); the Bezout coefficient returned without the gcd check (`(2, 4)` gives 1, not `None`).
 - `pairwise_xor_sum`: OR summed instead of XOR (`[1, 3]` gives 3, not 2); equal-bit pairs counted, `ones × ones` (`[3, 3]` gives 12, not 0).
+- `min_swaps`: the inversion count, swaps of adjacent items (`[2, 1, 0]` gives 3, not 1); the cycle count itself (`[0, 1, 2]` gives 3, not 0).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

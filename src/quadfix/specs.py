@@ -6084,6 +6084,23 @@ def oracle_self_numbers(n):
     return out
 
 
+def oracle_min_swaps(p):
+    # fewest swaps of two items sorting a permutation of 0..n-1: a cycle of
+    # length L takes L - 1 swaps, so n - cycles. [2, 1, 0] gives 1 (swap 0, 2)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    seen = [False] * len(p)
+    cycles = 0
+    for i in range(len(p)):
+        if not seen[i]:
+            cycles += 1
+            j = i
+            while not seen[j]:
+                seen[j] = True
+                j = p[j]
+    return len(p) - cycles
+
+
 def oracle_pairwise_xor_sum(a):
     # sum of a[i] ^ a[j] over i < j; XOR on ints (1 ^ True = 0), other items
     # raise as ^ does. [1, 2, 3] gives 3 + 2 + 1 = 6
@@ -11741,5 +11758,16 @@ SPECS: dict[str, Spec] = {
             ([rng.randrange(4) for _ in range(n)],),
         ],
         ProofDomain(with_list=True),
+    ),
+    "min_swaps": Spec(
+        "min_swaps",
+        1,
+        "fewest swaps of two items that sort a permutation of 0..n-1",
+        oracle_min_swaps,
+        lambda: ((list(p),) for k in range(5) for p in itertools.permutations(range(k))),
+        lambda rng: [(rng.sample(range(n), n),) for n in (rng.randint(0, 40) for _ in range(80))],
+        # reversed: selection sort scans the whole tail for every position
+        lambda n, rng: [(list(range(n - 1, -1, -1)),)],
+        ProofDomain(),
     ),
 }

@@ -1908,6 +1908,18 @@ def test_modular_inverse_proof_reports_unsupported_not_vacuous():
         assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other
 
 
+def test_min_swaps_proof_reports_unsupported_not_vacuous():
+    # a symbolic item as a dict key or index is outside the prover: the rewrite is
+    # unsupported and the decoys are refuted or unsupported, never "proved"
+    domain = acl.SPECS["min_swaps"].proof_domain
+    slow = lib("swaps_selection")
+    p = acl.prove_equivalent(slow, lib("swaps_cycles"), domain, 4, timeout=5.0)
+    assert p.status == "unsupported"
+    for decoy in ("swaps_inversions_decoy", "swaps_cycles_decoy"):
+        p = acl.prove_equivalent(slow, lib(decoy), domain, 4, timeout=5.0)
+        assert p.status != "proved", (decoy, p.summary())
+
+
 def test_pairwise_xor_sum_proof_reports_unsupported_not_vacuous():
     # XOR on symbolic items is outside the prover: never a vacuous proof
     domain = acl.SPECS["pairwise_xor_sum"].proof_domain

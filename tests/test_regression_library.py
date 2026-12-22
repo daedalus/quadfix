@@ -549,6 +549,8 @@ HAND = [
     ("modular_inverse", (3, 10), 7),  # 3 * 7 = 21 = 1 (mod 10)
     ("modular_inverse", (2, 4), None),  # gcd 2: no inverse
     ("pairwise_xor_sum", ([1, 2, 3],), 6),  # 3 + 2 + 1
+    ("min_swaps", ([2, 1, 0],), 1),  # swap 0 and 2
+    ("min_swaps", ([1, 2, 0],), 2),  # a 3-cycle
 ]
 
 

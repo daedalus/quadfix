@@ -24694,6 +24694,95 @@ def modinv_nogcd_decoy(a, m):
     return old_s % m
 '''
 
+# ---- minimum swaps to sort --------------------------------------------
+# Selection sort, counting its swaps: O(n^2).
+[[impl]]
+name = "swaps_selection"
+spec = "min_swaps"
+decoy = false
+src = '''
+def swaps_selection(p):
+    a = list(p)
+    total = 0
+    for i in range(len(a)):
+        m = i
+        for j in range(i + 1, len(a)):
+            if a[j] < a[m]:
+                m = j
+        if m != i:
+            a[i], a[m] = a[m], a[i]
+            total += 1
+    return total
+'''
+
+# One walk per cycle: n - cycles. A permutation of 0..n-1 only (the walk
+# follows values as indices); another type, a repeat or an out-of-range value
+# keeps the selection count. O(n).
+[[impl]]
+name = "swaps_cycles"
+spec = "min_swaps"
+decoy = false
+src = '''
+def swaps_cycles(p):
+    n = len(p)
+    if not (all(x.__class__ in (int, bool) and 0 <= x < n for x in p) and len(set(p)) == n):
+        a = list(p)
+        total = 0
+        for i in range(len(a)):
+            m = i
+            for j in range(i + 1, len(a)):
+                if a[j] < a[m]:
+                    m = j
+            if m != i:
+                a[i], a[m] = a[m], a[i]
+                total += 1
+        return total
+    seen = [False] * n
+    cycles = 0
+    for i in range(n):
+        if not seen[i]:
+            cycles += 1
+            j = i
+            while not seen[j]:
+                seen[j] = True
+                j = p[j]
+    return n - cycles
+'''
+
+# Inversion count: the swaps of bubble sort, not the fewest: [2, 1, 0] gives 3, not 1.
+[[impl]]
+name = "swaps_inversions_decoy"
+spec = "min_swaps"
+decoy = true
+src = '''
+def swaps_inversions_decoy(p):
+    total = 0
+    for i in range(len(p)):
+        for j in range(i + 1, len(p)):
+            if p[i] > p[j]:
+                total += 1
+    return total
+'''
+
+# The cycle count itself, not n - cycles: [0, 1, 2] gives 3, not 0.
+[[impl]]
+name = "swaps_cycles_decoy"
+spec = "min_swaps"
+decoy = true
+src = '''
+def swaps_cycles_decoy(p):
+    seen = [False] * len(p)
+    cycles = 0
+    for i in range(len(p)):
+        if not seen[i]:
+            cycles += 1
+            j = i
+            while not seen[j]:
+                seen[j] = True
+                j = p[j]
+    return cycles
+'''
+
 # ---- pairwise XOR sum -------------------------------------------------
 # Every pair: O(n^2).
 [[impl]]
