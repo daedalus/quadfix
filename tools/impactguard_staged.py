@@ -1,16 +1,20 @@
-"""ImpactGuard on the staged files pre-commit passes, not on every staged file.
+"""ImpactGuard on the staged Python files outside the given directories.
 
 `impactguard-check-staged` lists the staged files itself (`git diff --cached`),
 so the hook's `exclude: ^(prototypes|samples|tests)/` never applied: a changed
 test parametrize list blocked commits as a breaking API change. This entry
-takes pre-commit's filtered filenames and runs the same pipeline on them.
+skips the directories it is given and runs the same pipeline on the rest.
 
-Usage (pre-commit passes the files): python tools/impactguard_staged.py FILE...
+It lists the files itself: pre-commit passes no deleted file, so removing a
+whole module went unchecked.
+
+Usage: python tools/impactguard_staged.py [SKIPPED_DIR/ ...]
 """
 
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 
 from impactguard.__main__ import _extract_staged_files as extract_staged
@@ -19,15 +23,31 @@ from impactguard.pipeline import run_pipeline
 
 REENTRY_ENV = "SKIP_SIGNATURE_HOOK"  # impactguard's own guard against nested hook runs
 PY_SUFFIX = ".py"
+# impactguard <= 0.1.23 checks nothing when no staged file has content left
+# (one deleted module): this file, compared with itself, is always there
+ANCHOR = "tools/impactguard_staged.py"
+# --no-renames: a rename is its old path (D) and its new one (A); -z: no quoting
+STAGED = ["git", "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=ACMD", "-z"]
+
+
+def staged_files() -> list[str]:
+    """Paths of the staged files, deleted ones included."""
+    listing = subprocess.run(STAGED, capture_output=True, text=True, check=True)
+    return listing.stdout.split("\0")[:-1]
 
 
 def main(argv: list[str]) -> int:
     """0 when the gate passes (or there is nothing to check), 1 when it blocks."""
-    files = [f for f in argv if f.endswith(PY_SUFFIX)]
-    if not files or os.environ.get(REENTRY_ENV):
+    if os.environ.get(REENTRY_ENV):
         return 0
+    skipped = tuple(argv)
+    files = [f for f in staged_files() if f.endswith(PY_SUFFIX) and not f.startswith(skipped)]
+    if not files:
+        return 0
+    if ANCHOR not in files:
+        files.append(ANCHOR)
 
-    # same steps as impactguard's check_staged, on pre-commit's file list
+    # same steps as impactguard's check_staged, on that file list
     os.environ[REENTRY_ENV] = "1"
     try:
         extracted = extract_staged(files)
