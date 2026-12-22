@@ -333,7 +333,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
-- Error messages start with `quadfix:`, not the old name `acl:`
+- Error messages start with `quadfix:` and text reports with `quadfix analysis of`, not the old name `acl`
 - `tools/tree_pipeline/spectral.py` removed: its labels were AIR bounds, so it could not find AIR's errors (result kept in the pipeline README)
 - `similarity.py` takes the cosine around the mean impl. Held-out library impls, verbatim copies removed (469): the true spec's mean probe rank drops from 22.6 to 18.7 (median stays 2; 144 rank earlier, 84 later); `identify` total time -2.7% (95% CI -5.5% to +0.2%), fresh processes
 - `--run` probes specs in order of tree similarity to the library impls (`similarity.py`, index `similarity.json`, rewritten by `tools/similarity_index.py`; a test fails on a stale one), after the mechanism table's first pick. Held-out library impls, verbatim copies removed (383): the true spec's median probe rank drops from 56 to 4 (mean 69 to 32; 83 of them rank later). Identification alone, fresh process: `linked_groups` 541 -> 211 ms, `skyline_area` 636 -> 289 ms, `previous_lower` 193 -> 85 ms; no loss for a function the table already routes right or one that matches nothing. Only the order changes, never the answer

@@ -1716,7 +1716,7 @@ def print_report(report: dict) -> None:
     # quadfix false positive: reports O(n^2) for the nested loops, but each inner loop prints one
     # function's own lists, so over the report every entry is printed once: linear in the report
     # size.
-    print(f"ACL analysis of {report['file']}")
+    print(f"quadfix analysis of {report['file']}")
     if report["parse_errors"]:
         print("  tree-sitter recovered from parse errors (analysis continues):")
         for e in report["parse_errors"]:
