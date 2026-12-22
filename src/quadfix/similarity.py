@@ -1,8 +1,10 @@
 """Structural similarity to the library: which specs have an impl whose tree
 looks like a given function's.
 
-A function is the counts of its parent>child node types and its operators; no
-names, no literals. Similarity is the cosine of the tf-idf weighted counts,
+A function is the counts of its node types, its operators and each node's type
+with its children's in order (the depth 1 Weisfeiler-Lehman subtree kernel); no
+names, no literals, no comments. Depth 2 ranks no better on average and doubles
+the index. Similarity is the cosine of the tf-idf weighted counts,
 taken around the mean impl: what every function has (a body, a return) says
 nothing about which one it is. A spec scores as its closest non-decoy impl. It
 only orders identify()'s probes: the closest spec is wrong most of the time, so
@@ -53,26 +55,35 @@ OPERATORS = frozenset(
         "not",
     ]
 )
+COMMENT = "comment"
 MIN_SPREAD = 1e-9  # below it a vector is the mean itself: no direction to compare
 FEATURE_BUCKETS = 36**3  # feature names are hashed: the index stays a third of the size
 
 
 def _feature(name: str) -> str:
-    """e.g. "for_statement>block" -> "1c9e"; stable across runs, unlike hash()."""
+    """e.g. "block(return_statement)" -> "604b"; stable across runs, unlike hash()."""
     return format(zlib.crc32(name.encode()) % FEATURE_BUCKETS, "x")
 
 
+def _is_feature(node) -> bool:
+    """Named nodes and operators: not a comment, a bracket or a keyword."""
+    return node.type in OPERATORS or (node.is_named and node.type != COMMENT)
+
+
 def tree_features(node) -> dict[str, int]:
-    """Hashed feature -> count, e.g. `a < b` counts comparison_operator>identifier twice and < once."""
+    """Hashed feature -> count, e.g. `a < 1` counts identifier, <, integer, comparison_operator
+    and comparison_operator(identifier < integer) once each."""
     # quadfix false positive: reports O(n^2) for the children inside the walk, but each node is
     # one parent's child: one pass over the tree.
     names: Counter[str] = Counter()
     for x in ts_walk(node):
-        if x.is_named:
-            parent = x.type
-            names.update([f"{parent}>{child.type}" for child in x.named_children])
-        elif x.type in OPERATORS:
-            names[x.type] += 1
+        if not _is_feature(x):
+            continue
+
+        names[x.type] += 1
+        children = [child.type for child in x.children if _is_feature(child)]
+        if children:
+            names[f"{x.type}({' '.join(children)})"] += 1
 
     counts: Counter[str] = Counter()
     for name, n in names.items():
