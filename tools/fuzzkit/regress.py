@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import itertools
 import os
 import random
 import re
@@ -174,6 +175,56 @@ def queue_list(rng: random.Random) -> RegressionCheck:
     src = _queue_source(rng)
     inputs = [functools.partial(_queue_args, m) for m in INPUT_LENGTHS]
     return lambda: _differential(src, "queue_list", "g", inputs)
+
+
+# ── list membership -> set (tests/test_list_membership.py) ───────────────────
+
+MEMBER_NEEDLES = ("x + 1", "k - x", "x * 3 % 7", "x", "-y", "k", "[x]", "a[0]", "x / 2")
+MEMBER_BODY = (
+    "out.append({t})",
+    "if {t}:\n            out.append(x)",
+    "if {t}:\n            n += x",
+    "if {t}:\n            c += [x + 1] * (len(c) < 60)",  # c may be a or b: the list grows
+    "if {t} and len(b) < 90:\n            b.append(x + 1)",  # so may b
+    "if x:\n            out.append({t})",
+    "if {t}:\n            break",
+    "if {t}:\n            return str(x)",  # str: NaN != NaN
+    "if i > 35:\n            break\n        out.append({t})",  # after the late build
+)
+MEMBER_ALIASES = ("[]", "a", "b", "k", "list(a)")
+MEMBER_ITEMS = (
+    lambda i: i,
+    lambda i: -i % 5,
+    lambda i: bool(i % 2),
+    lambda i: i / 2,
+    lambda i: [i],  # unhashable
+    lambda i: float("nan") if i % 3 else i,
+    lambda i: str(i),
+)
+MEMBER_LENGTHS = (0, 1, 15, 16, 40, 70)  # around SET_MIN and 2 * SCAN_STEPS
+
+
+def _membership_source(rng: random.Random) -> str:
+    test = f"{rng.choice(MEMBER_NEEDLES)} {rng.choice(('in', 'not in'))} a"
+    body = [stmt.format(t=test) for stmt in rng.sample(MEMBER_BODY, rng.randint(1, 2))]
+    return (
+        f"def f(a, b, k):\n    out = []\n    n = 0\n    c = {rng.choice(MEMBER_ALIASES)}\n"
+        f"    for i, x in enumerate({rng.choice('ab')}):\n        y = x * 2\n"
+        + "".join(f"        {stmt}\n" for stmt in body)
+        + "    return str((out, n, c))\n"
+    )
+
+
+def _membership_args(make: Callable, m: int, shared: bool, k: object) -> tuple:
+    a = [make(i) for i in range(m)]
+    return a, a if shared else [make(i + 1) for i in range(m + 1)], k
+
+
+def list_membership(rng: random.Random) -> RegressionCheck:
+    src = _membership_source(rng)
+    grid = itertools.product(MEMBER_ITEMS, MEMBER_LENGTHS, (True, False), (1, 0.5))
+    inputs = [functools.partial(_membership_args, *case) for case in grid]
+    return lambda: _differential(src, "list_membership", "f", inputs)
 
 
 # ── fixed-size slices (tests/test_acl.py slice_bounds_*, repeated_sign_slice) ─
@@ -641,6 +692,7 @@ def nested_defs(rng: random.Random) -> RegressionCheck:
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
+    "list_membership": list_membership,
     "slice_bounds": slice_bounds,
     "amortized_refill": amortized_refill,
     "helper_cost": helper_cost,
