@@ -38,6 +38,7 @@ LAYER = {
     "tensor": 3,
     "similarity": 3,
     "proof": 4,
+    "oracle": 4,
     "analysis": 5,
     "demo": 5,
     "cli": 6,

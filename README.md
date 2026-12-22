@@ -219,6 +219,27 @@ your own:
 python -m quadfix prog.py --run -f two_sum --input-gen 'lambda n, rng: [(list(range(n)), -1)]'
 ```
 
+**Candidates for unmatched functions (report only).** When such a function is
+superlinear, it becomes its own oracle: CEGIS looks for a sketch filling that
+agrees with it on every input tried, and the report prints the first one that is
+measurably faster.
+
+```text
+   candidate: `frontier` sketch agrees with this function on 1575 inputs (lists of ints); static O(n), measured ~n (slope 1.0); not proven, not applied:
+      from collections import deque
+      def synth(a):
+          ...
+```
+
+The inputs are a guess at what your function accepts: lists of ints, plus an int
+`k >= 1` for a second argument, or your `--input-gen` (asked for sizes 0 to 40).
+Check the candidate on your own domain. `--rewrite` never applies it and `--prove`
+does not cover it. Inputs your function raises on are counted, not compared. There
+is no candidate if the function changes its arguments, differs between two runs on
+the same input, gives one answer for everything, has under 100 distinct inputs, or
+if running it on all of them passes `--budget` lines or 10 s. Results are compared
+by `repr`, so `1` and `True` differ. In `--json` it is `dynamic.synthesis`.
+
 > `--run` executes the file's top-level code. Use it on code you trust.
 
 ### `--rewrite OUT`
@@ -1274,6 +1295,7 @@ src/quadfix/        the tool, split by concern
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth
   cegis.py          sketch synthesis
+  oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing

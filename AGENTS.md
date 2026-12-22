@@ -80,7 +80,7 @@ someone else's program unguarded.
 42. Empty lines between logical blocks.
 43. A short comment per block: *what* and *why*, with an example when possible.
 44. A big class with many members is preferable to a big procedure.
-45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif/tensor/similarity → proof → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
+45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif/tensor/similarity → proof/oracle → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
 
 ### Process and communication
 
@@ -147,6 +147,7 @@ src/quadfix/        the tool, split by concern
   air.py            AIR: tree-sitter structure and mutation
   growth.py         cost growth from executed lines
   cegis.py          sketch synthesis
+  oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing

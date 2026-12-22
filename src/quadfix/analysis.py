@@ -53,6 +53,7 @@ from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
 from .mechanical import mechanical_edits
 from .mechanisms import affinity
+from .oracle import oracle_cases, target_oracle
 from .paths import STDIN_ARG, expand_paths, is_python_name
 from .proof import prove_equivalent, require_z3
 from .sarif import RULE_HIDDEN, RULE_QUADRATIC, is_quadratic, to_sarif_many
@@ -780,6 +781,72 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     return [_queue_mechanical(t, fn, groups[p], model, state) for p in sorted(groups)]
 
 
+def _steepest(*measures: dict | None) -> float:
+    """The largest slope among growth and timing results. One stopped at its limit
+    ranks as infinitely slow; one too fast to time says nothing."""
+    slopes = [0.0]
+    for m in measures:
+        if m is None:
+            continue
+        if m["label"].startswith("over "):
+            slopes.append(NO_SLOPE)
+        elif m["slope"] is not None:
+            slopes.append(m["slope"])
+    return max(slopes)
+
+
+def _candidate_growth(fn: Callable, src: str, model: Callable, timed: bool, opts) -> dict:
+    """bound, growth and (where line counts may miss work, or the target was
+    timed) timing of one synthesized candidate."""
+    bound = extract_air(src).bound
+    found: dict[str, Any] = dict(
+        bound=bound, growth=measure_target(fn, model, opts.sizes, opts.budget)
+    )
+    if timed or needs_timing(None, bound, found["growth"]["label"]):
+        found["timing"] = time_growth(fn, model, opts.time_sizes)
+    return found
+
+
+def synthesize_target(
+    name: str,
+    fn: Callable,
+    user_model: Callable | None,
+    model: Callable | None,
+    dyn: dict,
+    opts,
+) -> dict:
+    """{"synthesis": ...}: a measurably faster sketch filling that agrees with fn
+    itself, for a superlinear fn that no spec matched; else {}. Report only: the
+    inputs are a guess at fn's domain, so nothing is queued for --rewrite."""
+    # quadfix false positive: reports O(n^2), but it measures the few fillings CEGIS
+    # accepted, at the fixed measurement sizes.
+    if dyn["identified_as"] or model is None:
+        return {}
+    slope = _steepest(dyn["growth"], dyn.get("timing"))
+    if degree(growth_label(slope)) < 2:
+        return {}
+
+    cases = oracle_cases(fn, user_model)
+    spec = target_oracle(fn, name, cases, opts.budget // 10, opts.budget)
+    if cases is None or spec is None:
+        return {}
+
+    for solution in cegis(spec, SKETCHES).solutions:
+        measured = _candidate_growth(solution.fn, solution.src, model, "timing" in dyn, opts)
+        if _steepest(measured["growth"], measured.get("timing")) >= slope - SLOPE_MARGIN:
+            continue
+        found = dict(
+            sketch=solution.sketch,
+            source=_with_imports(solution.src, [solution.src]),
+            checked=solution.checked,
+            raised=spec.raised,
+            domain=cases.domain,
+            **measured,
+        )
+        return {"synthesis": found}
+    return {}
+
+
 def analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
@@ -932,6 +999,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 timed = True
                 if not paired:
                     dyn["timing"] = time_growth(fn, model, opts.time_sizes)
+        dyn.update(synthesize_target(t.qualname, fn, user_model, model, dyn, opts))
         if spec_name:
             rep_src, origin = replacement_for(spec_name)
             rep_fn = load(rep_src, f"replacement:{spec_name}")
@@ -990,13 +1058,18 @@ def _rewritten_source(src: str, edits: list) -> str:
         pieces.append(data[:pos])
         pieces.reverse()
     new_src = b"".join(pieces).decode()
+    return _with_imports(new_src, [rep_src for *_, rep_src in edits])
+
+
+def _with_imports(src: str, replacements: list[str]) -> str:
+    """src plus the import lines its replacement sources need."""
     needed = {}
-    for *_, rep_src in edits:
+    for rep_src in replacements:
         if "deque(" in rep_src:
             needed["deque"] = "from collections import deque"
         if "heapq." in rep_src:
             needed["heapq"] = "import heapq"
-    return ensure_imports(new_src, needed)
+    return ensure_imports(src, needed)
 
 
 def write_rewrite(
@@ -1712,6 +1785,21 @@ def _print_suppression(f: dict) -> None:
     print(f"   suppressed: {f['suppression'] or NO_REASON}")
 
 
+def _print_synthesis(d: dict) -> None:
+    s = d.get("synthesis")
+    if s is None:
+        return
+    raised = f"; {s['raised']} more raise and were not compared" if s["raised"] else ""
+    timed = f", timed {s['timing']['label']}" if "timing" in s else ""
+    print(
+        f"   candidate: `{s['sketch']}` sketch agrees with this function on {s['checked']} "
+        f"inputs ({s['domain']}{raised}); static {s['bound']}, measured "
+        f"{s['growth']['label']} (slope {s['growth']['slope']}){timed}; not proven, not applied:"
+    )
+    for line in s["source"].rstrip().splitlines():
+        print(f"      {line}".rstrip())
+
+
 def print_report(report: dict) -> None:
     # quadfix false positive: reports O(n^2) for the nested loops, but each inner loop prints one
     # function's own lists, so over the report every entry is printed once: linear in the report
@@ -1783,6 +1871,7 @@ def print_report(report: dict) -> None:
                 f"   replacement: {r['origin']}, static {r['bound']}, measured "
                 f"{r['growth']['label']} (slope {r['growth']['slope']}){timed}"
             )
+        _print_synthesis(d)
         for fr in d.get("fragments", []):
             print(
                 f"   fragment: lines {fr['line']}-{fr['end_line']}: {fr['identification']} "
