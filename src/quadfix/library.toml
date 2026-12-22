@@ -24022,3 +24022,324 @@ def idem_noinverse_decoy(n):
         sums += [(s + e) % n for s in sums]
     return max(sums)
 '''
+
+# ---- agreeing columns over every pair of rows (fuzzer MinHash signatures) ----
+# Every pair of rows, column by column: O(n^2 * width).
+[[impl]]
+name = "agree_pairs"
+spec = "column_agreement_pairs"
+decoy = false
+src = '''
+def agree_pairs(rows):
+    total = 0
+    for i in range(len(rows)):
+        for j in range(i + 1, len(rows)):
+            for x, y in zip(rows[i], rows[j]):
+                if x == y:
+                    total += 1
+    return total
+'''
+
+# Swap the sums: a row agrees with every earlier row holding the same value in
+# that column, O(n * width). Rows of one length and exact ints only; anything
+# else (NaN, unhashable items, ragged rows) keeps the pair scan.
+[[impl]]
+name = "agree_counts"
+spec = "column_agreement_pairs"
+decoy = false
+src = '''
+def agree_counts(rows):
+    total = 0
+    if not all(
+        len(row) == len(rows[0]) and all(x.__class__ in (int, bool) for x in row) for row in rows
+    ):
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                for x, y in zip(rows[i], rows[j]):
+                    if x == y:
+                        total += 1
+        return total
+    for column in zip(*rows):
+        seen = {}
+        for x in column:
+            k = seen.get(x, 0)
+            total += k
+            seen[x] = k + 1
+    return total
+'''
+
+# One per repeat instead of one per earlier equal row: three equal rows give 2, not 3.
+[[impl]]
+name = "agree_repeats_decoy"
+spec = "column_agreement_pairs"
+decoy = true
+src = '''
+def agree_repeats_decoy(rows):
+    total = 0
+    for column in zip(*rows):
+        seen = set()
+        for x in column:
+            if x in seen:
+                total += 1
+            seen.add(x)
+    return total
+'''
+
+# Only wholly equal rows count: [[0, 0], [0, 1]] gives 0, not 1.
+[[impl]]
+name = "agree_rows_decoy"
+spec = "column_agreement_pairs"
+decoy = true
+src = '''
+def agree_rows_decoy(rows):
+    total = 0
+    seen = {}
+    for row in rows:
+        key = tuple(row)
+        k = seen.get(key, 0)
+        total += k * len(key)
+        seen[key] = k + 1
+    return total
+'''
+
+# ---- sum of pairwise gaps (fuzzer Gini coefficient) --------------------------
+# Every pair: O(n^2).
+[[impl]]
+name = "gap_pairs"
+spec = "pairwise_gap_sum"
+decoy = false
+src = '''
+def gap_pairs(a):
+    total = 0
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            total += abs(a[j] - a[i])
+    return total
+'''
+
+# In sorted order x is >= the i items before it: it adds i * x minus their sum,
+# O(n log n). Exact int/bool only (float sums depend on the order).
+[[impl]]
+name = "gap_sorted"
+spec = "pairwise_gap_sum"
+decoy = false
+src = '''
+def gap_sorted(a):
+    total = 0
+    if not all(x.__class__ in (int, bool) for x in a):
+        for i in range(len(a)):
+            for j in range(i + 1, len(a)):
+                total += abs(a[j] - a[i])
+        return total
+    before = 0
+    for i, x in enumerate(sorted(a)):
+        total += i * x - before
+        before += x
+    return total
+'''
+
+# The same sweep without the sort: [1, 0] gives -1, not 1.
+[[impl]]
+name = "gap_unsorted_decoy"
+spec = "pairwise_gap_sum"
+decoy = true
+src = '''
+def gap_unsorted_decoy(a):
+    total = 0
+    before = 0
+    for i, x in enumerate(a):
+        total += i * x - before
+        before += x
+    return total
+'''
+
+# Adjacent gaps only, which add up to max - min: [0, 1, 2] gives 2, not 4.
+[[impl]]
+name = "gap_range_decoy"
+spec = "pairwise_gap_sum"
+decoy = true
+src = '''
+def gap_range_decoy(a):
+    s = sorted(a)
+    return sum(s[i + 1] - s[i] for i in range(len(s) - 1))
+'''
+
+# ---- shortest cover of a string (fuzzer quasiperiodicity) --------------------
+# Try every prefix length and sweep its occurrences: O(n^2) compares.
+[[impl]]
+name = "cover_scan"
+spec = "shortest_cover_length"
+decoy = false
+src = '''
+def cover_scan(s):
+    n = len(s)
+    for c in range(1, n):
+        covered = 0
+        for i in range(n - c + 1):
+            if i > covered:
+                break
+            if s[i : i + c] == s[:c]:
+                covered = i + c
+        if covered == n:
+            return c
+    return n
+'''
+
+# Breslauer's on-line covers, O(n): the only candidate for the prefix of length
+# i is the shortest cover q of its longest border, and it works exactly when the
+# last prefix q covered ends at most q back. reach[q] is that prefix's length.
+[[impl]]
+name = "cover_online"
+spec = "shortest_cover_length"
+decoy = false
+src = '''
+def cover_online(s):
+    n = len(s)
+    fail = [0] * (n + 1)
+    cover = [0] * (n + 1)
+    reach = [0] * (n + 1)
+    k = 0
+    for i in range(1, n + 1):
+        if i > 1:
+            while k and s[i - 1] != s[k]:
+                k = fail[k]
+            if s[i - 1] == s[k]:
+                k += 1
+            fail[i] = k
+        q = cover[k]
+        if q == 0 or reach[q] < i - q:
+            q = i
+        cover[i] = q
+        reach[q] = i
+    return cover[n]
+'''
+
+# The smallest period instead: "aba" gives 2, but "ab" leaves the last a bare.
+[[impl]]
+name = "cover_period_decoy"
+spec = "shortest_cover_length"
+decoy = true
+src = '''
+def cover_period_decoy(s):
+    n = len(s)
+    fail = [0] * (n + 1)
+    k = 0
+    for i in range(2, n + 1):
+        while k and s[i - 1] != s[k]:
+            k = fail[k]
+        if s[i - 1] == s[k]:
+            k += 1
+        fail[i] = k
+    return n - fail[n]
+'''
+
+# The border's cover taken without checking that it reaches: "aba" gives 1, not 3.
+[[impl]]
+name = "cover_unchecked_decoy"
+spec = "shortest_cover_length"
+decoy = true
+src = '''
+def cover_unchecked_decoy(s):
+    n = len(s)
+    fail = [0] * (n + 1)
+    cover = [0] * (n + 1)
+    k = 0
+    for i in range(1, n + 1):
+        if i > 1:
+            while k and s[i - 1] != s[k]:
+                k = fail[k]
+            if s[i - 1] == s[k]:
+                k += 1
+            fail[i] = k
+        cover[i] = cover[k] or i
+    return cover[n]
+'''
+
+# ---- interval coloring (fuzzer byte spans) -----------------------------------
+# Each span rescans every placed one for the colors still held: O(n^2).
+[[impl]]
+name = "color_rescan"
+spec = "interval_coloring"
+decoy = false
+src = '''
+def color_rescan(spans):
+    colors = [0] * len(spans)
+    placed = []
+    for i in sorted(range(len(spans)), key=lambda i: spans[i][0]):
+        taken = set()
+        for j in placed:
+            if spans[j][1] > spans[i][0]:
+                taken.add(colors[j])
+        c = 0
+        while c in taken:
+            c += 1
+        colors[i] = c
+        placed.append(i)
+    return colors
+'''
+
+# Starts only grow, so a span that ended stays ended: a heap of open spans by
+# end releases colors into a heap of free ones, O(n log n).
+[[impl]]
+name = "color_heap"
+spec = "interval_coloring"
+decoy = false
+src = '''
+def color_heap(spans):
+    import heapq
+
+    colors = [0] * len(spans)
+    busy = []
+    free = []
+    for i in sorted(range(len(spans)), key=lambda i: spans[i][0]):
+        start, end = spans[i]
+        while busy and busy[0][0] <= start:
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        c = heapq.heappop(free) if free else len(busy)
+        colors[i] = c
+        heapq.heappush(busy, (end, c))
+    return colors
+'''
+
+# A span ending where the next starts keeps its color: [(0, 1), (1, 2)] gives
+# [0, 1], not [0, 0].
+[[impl]]
+name = "color_touching_decoy"
+spec = "interval_coloring"
+decoy = true
+src = '''
+def color_touching_decoy(spans):
+    import heapq
+
+    colors = [0] * len(spans)
+    busy = []
+    free = []
+    for i in sorted(range(len(spans)), key=lambda i: spans[i][0]):
+        start, end = spans[i]
+        while busy and busy[0][0] < start:
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        c = heapq.heappop(free) if free else len(busy)
+        colors[i] = c
+        heapq.heappush(busy, (end, c))
+    return colors
+'''
+
+# Input order instead of start order: [(1, 2), (0, 2)] gives [0, 1], not [1, 0].
+[[impl]]
+name = "color_input_order_decoy"
+spec = "interval_coloring"
+decoy = true
+src = '''
+def color_input_order_decoy(spans):
+    colors = []
+    for i, (start, end) in enumerate(spans):
+        taken = set()
+        for j in range(i):
+            if spans[j][1] > start and spans[j][0] < end:
+                taken.add(colors[j])
+        c = 0
+        while c in taken:
+            c += 1
+        colors.append(c)
+    return colors
+'''

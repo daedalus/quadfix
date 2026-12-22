@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 286 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 290 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 333 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 337 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -317,6 +317,10 @@ two ways:
 | `MinimumSpanningTree` | `mst_kruskal` / the component decoy without a disconnection check (`MinimumSpanningTree_decoy.cfg`) | roots are component minima and the chosen edges connect exactly the nodes sharing a root, total = the chosen weights, output = the every-tree oracle, termination; <= 3 nodes, <= 2 edges of weight 0..1 |
 | `MaxFlow` | the residual reachable-set augmenting machine / no reverse residual capacity (`MaxFlow_decoy.cfg`) | residual pairs conserved and non-negative, flow conserved and equal to S's net outflow, flow <= every cut, the final residual cut is tight, output = the min cut, termination; <= 3 nodes, capacities 0..1 |
 | `FromChunks` | `chunks_divide` / the high half's length as exponent (`FromChunks_decoy.cfg`) | every finished value is the oracle of some segment, output = oracle, work stack <= 2n + 1 tokens, value stack <= n + 1, steps <= 3n, termination; chunk lists of length <= 4 over 0..2 |
+| `ColumnAgreement` | `agree_counts` / 1 per repeat (`ColumnAgreement_decoy.cfg`) | total = the agreeing pairs of the finished columns plus those among the rows read so far, output = oracle, termination; <= 4 rows, 2 columns, values 0..2 |
+| `PairwiseGapSum` | `gap_sorted` / no sort (`PairwiseGapSum_decoy.cfg`) | total = the pair sum of the items swept, running sum exact, output = oracle, termination; lists of length <= 5 over −2..2 |
+| `ShortestCover` | `cover_online` / the border's cover unchecked (`ShortestCover_decoy.cfg`) | every finished prefix has its shortest cover, reach is the longest prefix each cover covers, output = oracle, termination; strings of length <= 9 over 2 letters |
+| `IntervalColoring` | `color_heap` / touching spans kept apart (`IntervalColoring_decoy.cfg`) | colors handed out are exactly the held plus the free ones, overlapping spans differ, output = oracle, termination; <= 4 spans with ends <= 4 (heaps as sets) |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
