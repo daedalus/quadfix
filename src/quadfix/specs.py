@@ -99,8 +99,9 @@ class Spec:
         # is verified on the original body alone
         self.min_len = min_len
         self._cases = None
-        # cases computed so far, before all are: ([ex args, rd args], [ex done, rd done])
+        # before all cases are computed: [args still to draw, cases computed so far]
         self._partial = None
+        self._n_exhaustive = 0  # how many of the cases are exhaustive, once drawn
 
     def cases(self):
         """Exhaustive and random cases with their expected outputs, computed once."""
@@ -111,27 +112,47 @@ class Spec:
         return self._cases
 
     def iter_cases(self):
-        """cases() in order, each oracle run on first need: a caller that stops
+        """cases() in order, each drawn and its oracle run on first need: a caller that stops
         at the first mismatch (identify, verify) never pays for the rest, e.g. a
         brute-force oracle over every case of a spec the function is not."""
         if self._cases is not None:
             yield from itertools.chain(*self._cases)
             return
 
-        # the args are cheap and drawn once, so the seed gives the same cases
         if self._partial is None:
-            rng = random.Random(1234)
-            self._partial = ([list(self._exhaustive()), list(self._random(rng))], [[], []])
-        parts, done = self._partial
+            self._partial = [self._draw(), []]
+        partial = self._partial
 
         # extend the shared frontier only: interleaved iterators reuse its cases
-        for args_list, done_list in zip(parts, done, strict=True):
-            for i, args in enumerate(args_list):
-                if i == len(done_list):
-                    done_list.append((args, self.oracle(*copy_args(args))))
-                yield done_list[i]
-        self._cases = (done[0], done[1])
+        i, done = 0, partial[1]
+        while i < len(done) or self._extend(partial):
+            yield done[i]
+            i += 1
+
+    def _draw(self):
+        """The args of every case, one at a time; the seed gives the same ones each time."""
+        n = 0
+        for args in self._exhaustive():
+            yield args
+            n += 1
+        self._n_exhaustive = n
+        yield from self._random(random.Random(1234))
+
+    def _extend(self, partial: list) -> bool:
+        """Compute one more case; False when there is none left."""
+        source, done = partial
+        try:
+            for args in source:
+                done.append((args, self.oracle(*copy_args(args))))
+                return True
+        except BaseException:
+            # e.g. Ctrl-C: a generator that raised is dead and would end the cases here
+            partial[0] = itertools.islice(self._draw(), len(done), None)
+            raise
+
+        self._cases = (done[: self._n_exhaustive], done[self._n_exhaustive :])
         self._partial = None
+        return False
 
     def behaviour(self, fn, args: tuple):
         """What fn does on args; TargetSpec budgets the call."""
@@ -140,6 +161,10 @@ class Spec:
     def proof_view(self, fn):
         """fn as proof_domain calls it; an adapted spec reorders the arguments."""
         return fn
+
+    def case_count(self) -> int:
+        """How many cases there are, without running the oracle."""
+        return sum(1 for _args in self._draw())
 
     def verify(self, fn) -> tuple[Counterexample | None, int]:
         """First counterexample in (exhaustive, then random) order, or None."""

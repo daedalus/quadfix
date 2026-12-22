@@ -9,6 +9,7 @@ import gc
 import hashlib
 import inspect
 import itertools
+import math
 import os
 import random
 import re
@@ -64,7 +65,7 @@ from .oracle import oracle_cases, target_oracle
 from .paths import STDIN_ARG, expand_paths, is_python_name
 from .proof import prove_equivalent, require_z3
 from .sarif import RULE_HIDDEN, RULE_QUADRATIC, is_quadratic, to_sarif_many
-from .similarity import spec_scores, tree_features
+from .similarity import probe_values, tree_features
 from .specs import (
     SPECS,
     ArgShape,
@@ -136,8 +137,8 @@ def _routed_candidates(n_args: int | None, patterns) -> list:
 
 
 def _probe_order(n_args: int | None, patterns, shape: dict[str, int] | None) -> Iterator:
-    """_routed_candidates, then by tree similarity when `shape` (tree_features) is
-    known. The table's first pick goes first: when it is right, the similarity
+    """_routed_candidates, then by tree similarity against probe cost when `shape`
+    (tree_features) is known. The table's first pick goes first: when it is right, the similarity
     index is never read."""
     routed = _routed_candidates(n_args, patterns)
     if not shape or not routed or n_args is None:
@@ -146,9 +147,9 @@ def _probe_order(n_args: int | None, patterns, shape: dict[str, int] | None) -> 
 
     first = routed[:1] if patterns else []
     yield from first
-    scores = spec_scores(shape, n_args)
-    # stable: specs of equal similarity keep the routed order
-    yield from sorted(routed[len(first) :], key=lambda spec: -scores.get(spec.name, 0.0))
+    values = probe_values(shape, n_args)
+    # stable: specs of equal value keep the routed order; one without an impl goes last
+    yield from sorted(routed[len(first) :], key=lambda spec: -values.get(spec.name, -math.inf))
 
 
 @cache_result()

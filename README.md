@@ -167,7 +167,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
    on every input, whatever the function is called. The probes are ordered by
    the function's static patterns and the measured rewrite-mechanism table
    (`mechanisms.py`), then by how much the function's syntax tree resembles
-   each library implementation beyond what they all share (`similarity.py`): plausible specifications are
+   each library implementation beyond what they all share, weighed against how
+   many cases the specification has (`similarity.py`): plausible, cheap specifications are
    probed first. Only the cost
    changes. A function can match two specifications when one contains the other
    (a suffix array of a permutation is its inverse permutation): the wider one is
@@ -1383,7 +1384,7 @@ src/quadfix/        the tool, split by concern
   adapters.py       known specs under another parameter order or result format
   oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
-  similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
+  similarity.py     tree similarity to the library impls, for probe order (index: similarity.json, case_counts.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function (partial matches)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership)
@@ -1398,7 +1399,7 @@ src/quadfix/        the tool, split by concern
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
-tools/similarity_index.py  rewrite `similarity.json` after editing `library.toml`
+tools/similarity_index.py  rewrite `similarity.json` and `case_counts.json` after editing `library.toml` or a spec's cases
 tools/sketcher.py  draft a Sketch from a library impl: operators and small literals become holes; reports the specs it solves (`--emit` prints the template)
 tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
 tools/fuzz.py, tools/fuzzkit/  robustness fuzzer: `python tools/fuzz.py [analyze paths mutate] [--seed N] [--replay FILE]`
