@@ -15,7 +15,7 @@ try:
     import tree_sitter_python
     from tree_sitter import Language, Parser
 except ImportError:  # pragma: no cover
-    sys.exit("ACL needs tree-sitter: pip install tree-sitter tree-sitter-python")
+    sys.exit("quadfix needs tree-sitter: pip install tree-sitter tree-sitter-python")
 
 from .common import short_hash  # noqa: E402
 from .mechanisms import pattern_confidence  # noqa: E402

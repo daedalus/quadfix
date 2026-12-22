@@ -201,7 +201,7 @@ def test_glob_with_one_match_is_still_a_list(tree):
 def test_glob_text_report_covers_every_file(tree):
     rc, out = _run(acl.run_analyze, [str(tree / "**" / "*.py")])
     assert rc == 0
-    assert out.count("ACL analysis of") == 3
+    assert out.count("quadfix analysis of") == 3
 
 
 def test_multiple_arguments_mix_literals_and_globs(tree):
@@ -219,7 +219,7 @@ def test_unreadable_file_does_not_stop_the_others(tree):
     rc, out = _run(acl.run_analyze, [str(tree / "gone.py"), str(tree / "a.py")])
     assert rc == 2
     assert "cannot read" in out
-    assert "ACL analysis of" in out
+    assert "quadfix analysis of" in out
 
 
 FOREIGN_SNIPPETS = {
@@ -240,7 +240,7 @@ def test_regression_non_python_file_exits_2(tmp_path, name):
     rc, out = _run(acl.run_analyze, [str(src)])
     assert rc == 2
     assert "not a Python file" in out
-    assert "ACL analysis of" not in out
+    assert "quadfix analysis of" not in out
 
 
 def test_non_python_file_does_not_stop_the_others(tree, tmp_path):
@@ -249,7 +249,7 @@ def test_non_python_file_does_not_stop_the_others(tree, tmp_path):
     rc, out = _run(acl.run_analyze, [str(foreign), str(tree / "a.py")])
     assert rc == 2
     assert "not a Python file" in out
-    assert "ACL analysis of" in out
+    assert "quadfix analysis of" in out
 
 
 @pytest.mark.parametrize("name", ["tool", "a.py", "a.pyw", "a.pyi"])
