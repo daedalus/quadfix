@@ -1439,6 +1439,7 @@ src/quadfix/        the tool, split by concern
   acl.py            compatibility facade
 tools/tree_pipeline/  static tree analysis of library impls (tools/tree_pipeline/README.md)
 tools/cegis_bench.py  CEGIS synthesis benchmark (coverage per spec, sketch, mechanism)
+tools/library_ablation.py  what is still detected with every library impl removed, with and without specs (~3 min; `--specs a,b`)
 tools/similarity_index.py  rewrite `similarity.json` after editing `library.toml`
 tools/sketcher.py  draft a Sketch from a library impl: operators and small literals become holes; reports the specs it solves (`--emit` prints the template)
 tools/tla_coverage.py  which library problems have a TLA+ model (`[FILTER]`)
