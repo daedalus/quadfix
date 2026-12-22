@@ -24,10 +24,8 @@ two ways:
 > included), and reports a violation for each of the 333 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
-> module (2026-12-15) fails `lake build` (2026-12-19: maximum recursion depth in
-> its three kernel-`decide` instances), so its theorems do not count as checked;
-> the instances mirror the TLA+ models' P = 5 / GF(9) cases and were
-> cross-checked numerically in Python. The four Cook–Mertz models
+> module checks its three finite instances with `decide +kernel`, which uses no
+> axioms; they mirror the TLA+ models' P = 5 / GF(9) cases. The four Cook–Mertz models
 > (`CleanProductRoots`, `RegisterTreeEval`, `CleanInterpSubfield`, `CatalyticBP`)
 > were TLC-checked on 2026-12-15 (625, 8000, 729 and 8 initial states,
 > 3750, 168k, 24k and 40 distinct states).
