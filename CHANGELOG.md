@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
+- `formal/tla/CallGraph.tla`: the call-graph walk of AIR, on every graph of 3 functions, with three decoys
 - AIR: the cost of a called function of the same file reaches its callers, through any number of calls (`CallGraph`: call cycles grouped, the resulting DAG walked callees first, each function analysed once). Before, only a nested helper called directly by its parent counted. Not counted: arguments that are new data on every pass, constants, decorated and suppressed callees. New `inherited_from` report field: a bound that only repeats a callee's is not a finding of its own
 - AIR: a list copied at every level of a recursion is a hidden cost and counts as n^2: `f(a[1:])`, `x, *rest = a` / `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`, `[x, *f(rest)]`, `f(n - 1, acc + [x])`. These were reported O(1). Only recursions that shrink by a constant; not halving ones, nor two self-calls in one result
 - AIR: the recursion caveat reaches every function that calls a recursive module-level function, directly, through others, or in a cycle. Before, only callers of nested recursive helpers had it
