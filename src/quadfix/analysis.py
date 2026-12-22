@@ -58,7 +58,15 @@ from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
-from .mechanical import LIST_MEMBERSHIP, MEMBERSHIP_BUILTINS, edits_overlap, mechanical_edits
+from .mechanical import (
+    ACCUMULATE,
+    GUARDED_PATTERNS,
+    LIST_MEMBERSHIP,
+    MEMBERSHIP_BUILTINS,
+    PREFIX_SUMS,
+    edits_overlap,
+    mechanical_edits,
+)
 from .mechanisms import affinity
 from .oracle import oracle_cases, target_oracle
 from .paths import STDIN_ARG, expand_paths, is_python_name
@@ -800,6 +808,7 @@ MECHANICAL_ORIGINS = {
     "counting_while": "mechanical: counting while -> for range",
     "queue_list": "mechanical: list-as-queue -> collections.deque",
     LIST_MEMBERSHIP: "mechanical: membership tests on a list -> on a set, int-guarded",
+    PREFIX_SUMS: "mechanical: sums of slices -> prefix sums, int-guarded",
 }
 
 
@@ -842,20 +851,33 @@ def _refused_mechanical(pattern, group, reason: str = NO_MODEL) -> dict:
 
 def _edited_function(t, fn, group) -> Callable:
     """The function with a group's edits applied, compiled in the target's globals."""
+    # quadfix false positive: reports O(n^2) for the slices in the loop, but they are disjoint
+    # pieces of data: together one copy of it.
     data, base = t.node.text, t.node.start_byte
-    for e in sorted(group, key=lambda e: e.start, reverse=True):
-        data = data[: e.start - base] + e.text.encode() + data[e.end - base :]
+    pieces, pos = [], 0  # one join instead of a copy per edit
+    for e in sorted(group, key=lambda e: e.start):
+        pieces += [data[pos : e.start - base], e.text.encode()]
+        pos = e.end - base
+    data = b"".join([*pieces, data[pos:]])
     scope = dict(fn.__globals__)
+    for rep_src in {e.rep_src for e in group}:
+        exec(rep_src, scope)  # noqa: S102 - the import the edits need
     exec(compile(data, f"<acl:mechanical:{t.qualname}>", "exec"), scope)  # noqa: S102
     return scope[ts_text(t.node.child_by_field_name("name"))]
 
 
-def _membership_refusal(t, fn, group, opts, model, queued: list) -> str | None:
-    """Why a set-membership group is not queued, or None. Unlike the other
-    mechanical patterns it adds work (the set), so it has to pay for it."""
+def _guarded_refusal(t, fn, group, opts, model, queued: list) -> str | None:
+    """Why a group of GUARDED_PATTERNS is not queued, or None. Unlike the other
+    mechanical patterns they add work (a set, sums), so they have to pay for it."""
     shadowed = sorted(MEMBERSHIP_BUILTINS & fn.__globals__.keys())
     if shadowed:
         return f"refused: the module redefines a builtin ({', '.join(shadowed)})"
+    needs_import = any(e.rep_src for e in group)
+    if (
+        needs_import
+        and fn.__globals__.get(ACCUMULATE, itertools.accumulate) is not itertools.accumulate
+    ):
+        return f"refused: the module redefines {ACCUMULATE}"
     if edits_overlap(group, [(e[0], e[1]) for e in queued]):
         return "refused: overlaps another rewrite"
 
@@ -869,10 +891,11 @@ def _membership_refusal(t, fn, group, opts, model, queued: list) -> str | None:
 
 def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     """Mechanical pattern rewrites for an unidentified function: counting
-    whiles -> for-range, list-as-queue -> deque, list membership -> set. Each pattern's edits are
+    whiles -> for-range, list-as-queue -> deque, list membership -> set, slice sums -> prefix sums. Each pattern's edits are
     queued as one group (a partial application would be broken), and
     write_rewrite verifies the rewritten function against the original on the
     input model; a failed group is withheld whole."""
+    # quadfix false positive: reports O(n^2) for patterns x edits, but each edit is in one group.
     if not opts.rewrite:
         return []  # the static hints already report the patterns themselves
     groups = _mechanical_groups(mechanical_edits(t.node))
@@ -883,8 +906,8 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     rows = []
     for pattern, group in sorted(groups.items()):
         reason = None
-        if pattern == LIST_MEMBERSHIP:
-            reason = _membership_refusal(t, fn, group, opts, model, state[0])
+        if pattern in GUARDED_PATTERNS:
+            reason = _guarded_refusal(t, fn, group, opts, model, state[0])
         if reason is None:
             rows.append(_queue_mechanical(t, fn, group, model, state))
         else:
@@ -1180,6 +1203,8 @@ def _with_imports(src: str, replacements: list[str]) -> str:
             needed["deque"] = "from collections import deque"
         if "heapq." in rep_src:
             needed["heapq"] = "import heapq"
+        if "accumulate(" in rep_src:
+            needed[ACCUMULATE] = "from itertools import accumulate"
     return ensure_imports(src, needed)
 
 

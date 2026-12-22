@@ -33,7 +33,7 @@ from .mutators import apply_edits
 RegressionCheck = Callable[[], "str | None"]
 SMALL_LEN, LARGE_LEN = 40, 80  # list sizes that tell a fixed-size slice from a linear one
 INPUT_LENGTHS = range(0, 7)
-DEQUE_IMPORT = "from collections import deque\n"
+DEQUE_IMPORT = "from collections import deque\nfrom itertools import accumulate\n"
 
 
 def _edits(src: str, pattern: str) -> list:
@@ -221,10 +221,63 @@ def _membership_args(make: Callable, m: int, shared: bool, k: object) -> tuple:
 
 
 def list_membership(rng: random.Random) -> RegressionCheck:
+    # quadfix false positive: reports O(n^2) for the input grid, but it is a fixed grid of
+    # constants.
     src = _membership_source(rng)
     grid = itertools.product(MEMBER_ITEMS, MEMBER_LENGTHS, (True, False), (1, 0.5))
     inputs = [functools.partial(_membership_args, *case) for case in grid]
     return lambda: _differential(src, "list_membership", "f", inputs)
+
+
+# ── sum(a[:i]) in a loop -> prefix sums (tests/test_prefix_sums.py) ──────────
+
+SUM_BOUNDS = ("", "i", "i + 1", "i - 1", "j", "j + 1", "1 + j", "3", "n", "n - 1", "-1", "i + k")
+SUM_RANGES = (
+    "range(len(a))",
+    "range(n)",
+    "range(n + 1)",
+    "range(1, n)",
+    "range(2, n, 3)",
+    "range(n - 1, -1, -1)",
+    "range(len(b))",
+)
+SUM_INNER = (*SUM_RANGES, "range(i)", "range(i, n)", "range(i + 1, n + 1)", "range(i - 1, n)")
+SUM_BODY = (
+    "out.append({s})",
+    "t = t + {s}",
+    "if {s} > 5:\n                out.append(i)",
+    "b[0] = {s}",
+)
+SUM_ITEMS = (
+    lambda i: (-7) ** (i % 9),
+    lambda i: bool(i % 3),
+    lambda i: 0.1 * i,
+    lambda i: 1e100 if i % 2 else 1,
+    lambda i: [i],
+)
+SUM_LENGTHS = (0, 1, 2, 15, 16, 21)
+
+
+def _prefix_sums_source(rng: random.Random) -> str:
+    body = [
+        stmt.format(s=f"sum(a[{rng.choice(SUM_BOUNDS)}:{rng.choice(SUM_BOUNDS)}])")
+        for stmt in rng.choices(SUM_BODY, weights=(4, 4, 4, 1), k=rng.randint(1, 2))
+    ]
+    return (
+        "def f(a, b, k):\n    out = []\n    t = 0\n    n = len(a)\n"
+        f"    for i in {rng.choice(SUM_RANGES)}:\n        for j in {rng.choice(SUM_INNER)}:\n"
+        + "".join(f"            {stmt}\n" for stmt in body)
+        + "    return str((out, t))\n"
+    )
+
+
+def prefix_sums(rng: random.Random) -> RegressionCheck:
+    # quadfix false positive: reports O(n^2) for the input grid, but it is a fixed grid of
+    # constants.
+    src = _prefix_sums_source(rng)
+    grid = itertools.product(SUM_ITEMS, SUM_LENGTHS, (True, False), (1,))
+    inputs = [functools.partial(_membership_args, *case) for case in grid]
+    return lambda: _differential(src, "prefix_sums", "f", inputs)
 
 
 # ── fixed-size slices (tests/test_acl.py slice_bounds_*, repeated_sign_slice) ─
@@ -693,6 +746,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
     "list_membership": list_membership,
+    "prefix_sums": prefix_sums,
     "slice_bounds": slice_bounds,
     "amortized_refill": amortized_refill,
     "helper_cost": helper_cost,

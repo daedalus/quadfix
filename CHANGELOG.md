@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
+- Mechanical rewrite `prefix_sums`, for functions that match no specification: `sum(a[:i])`, `sum(a[i:])` and `sum(a[i:j])` in a loop read prefix sums behind the `list_membership` int guard. Refused when a bound may leave `0..len(a)`. Fuzz mutator `prefix_sums`
+- `list_membership` also rewrites loops over `range(n)` with `n = len(a)`, `range(1, len(a))` and `range(len(a) - 1, -1, -1)`
 - Mechanical rewrite `list_membership`, for functions that match no specification: `expr in a` in a loop over a parameter reads a set of `a`'s items, built before the loop behind an int guard that falls back to `a`; a loop that may `return` or `break` builds it at step 32. Refused when the list may change, the tested value may not be an int or a step may skip the test; skipped when not measurably faster. Fuzz mutator `list_membership`
 - `--run` matches a specification through an adapter: parameters in another order, the result in another format (`two_sum[args 1,0; found]`). Replacement, guards, `--rewrite` and `--prove` work as for a direct match
 - `--run` tries CEGIS on a superlinear function no specification matches, with the function itself as the oracle, and prints a measurably faster sketch filling that agrees with it (`dynamic.synthesis` in `--json`). Report only: never applied by `--rewrite`, never called proven

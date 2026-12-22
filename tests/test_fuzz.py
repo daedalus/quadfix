@@ -22,6 +22,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "counting_while",
     "queue_list",
     "list_membership",
+    "prefix_sums",
     "slice_bounds",
     "amortized_refill",
     "helper_cost",
@@ -149,6 +150,26 @@ def test_falsification_membership_facts_dropped(fuzzkit, monkeypatch):
     monkeypatch.setattr(real, "_require_int", lambda self, node: self.int_facts(node) is not None)
     problems = [run_regression("list_membership", s) for s in range(400)]
     assert any(p and p.startswith("list_membership rewrite changed") for p in problems)
+
+
+def test_falsification_prefix_sums_guard_dropped(fuzzkit, monkeypatch):
+    # running float sums round differently
+    from fuzzkit.regress import run_regression
+
+    _rewrite_text(monkeypatch, " if type(", " if True or type(")
+    problems = [run_regression("prefix_sums", s) for s in CONTROL_SEEDS]
+    assert any(p and p.startswith("prefix_sums rewrite changed") for p in problems)
+
+
+def test_falsification_prefix_sums_bounds_dropped(fuzzkit, monkeypatch):
+    # every bound taken as inside the list: `a[: i - 1]` at i = 0 is `a[:-1]`
+    from fuzzkit.regress import run_regression
+
+    import quadfix.mechanical as mechanical
+
+    monkeypatch.setattr(mechanical._MembershipScan, "_range_of", lambda *_args: (0, 0))
+    problems = [run_regression("prefix_sums", s) for s in CONTROL_SEEDS]
+    assert any(p and p.startswith("prefix_sums rewrite changed") for p in problems)
 
 
 def test_falsification_slice_always_constant(fuzzkit, monkeypatch):
