@@ -35,6 +35,8 @@ from fractions import Fraction
 from math import isqrt, lcm
 from pathlib import Path
 
+import numpy as np
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = Path(tempfile.gettempdir()) / "quadfix-tree-pipeline"
 PRIME = 2**31 - 1  # products of two residues fit in int64
@@ -43,21 +45,6 @@ RARE = 3  # a relation seen in at most this many impls may hold by chance
 RANK_THRESHOLDS = (2, 3, 4)  # `layer rank >= t` -> slow
 SHOW = 5  # relations printed per encoding
 ROOT = "function_definition"  # each impl's tree root: the one named node without a parent
-
-ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-ap.add_argument("--features", default=str(DEFAULT_OUT / "features.json"))
-ap.add_argument("--repo", default=str(REPO_ROOT))
-ap.add_argument("--out", default=str(DEFAULT_OUT))
-A = ap.parse_args()
-
-REPO = Path(A.repo).resolve()
-OUT = Path(A.out)
-sys.path.insert(0, str(REPO / "src"))
-import numpy as np  # noqa: E402
-from cube import MAX_DEPTH, Cube  # noqa: E402
-
-CUBE = Cube(A.features, REPO)
-TYPES = CUBE.types
 
 
 # --- exact elimination --------------------------------------------------------
@@ -174,6 +161,8 @@ def accuracy(predicted, slow):
 
 def layer_ranks(cube, labelled, slow):
     """Exact rank of each impl's matrix (zero rows and columns dropped) and `rank >= t` -> slow."""
+    from cube import MAX_DEPTH
+
     rank = np.array([exact_rank(m[m.any(1)][:, m.any(0)]) for m in cube])
     nest = CUBE.column("loop_nest")
     return rank, {
@@ -272,7 +261,21 @@ def print_summary(result):
     print(f"grammar laws: {len(result['laws'])} checked, broken: {broken or 'none'}")
 
 
-def main():
+def main() -> None:
+    global CUBE, TYPES  # read by the helpers above; loading them needs --repo and --features
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--features", default=str(DEFAULT_OUT / "features.json"))
+    ap.add_argument("--repo", default=str(REPO_ROOT))
+    ap.add_argument("--out", default=str(DEFAULT_OUT))
+    A = ap.parse_args()
+
+    REPO = Path(A.repo).resolve()
+    OUT = Path(A.out)
+    sys.path.insert(0, str(REPO / "src"))
+    from cube import MAX_DEPTH, Cube
+
+    CUBE = Cube(A.features, REPO)
+    TYPES = CUBE.types
     # quadfix false positive: reports O(n^2), but columns holds one name per transition cell.
     labelled, slow = CUBE.labels()
     nest = (CUBE.column("loop_nest") >= 2)[labelled]
@@ -301,4 +304,5 @@ def main():
     print(f"wrote {OUT / 'rref.json'}")
 
 
-main()
+if __name__ == "__main__":
+    main()

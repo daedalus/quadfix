@@ -22,56 +22,22 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from collections import Counter
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = Path(tempfile.gettempdir()) / "quadfix-tree-pipeline"
 
-ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-ap.add_argument("--repo", default=str(REPO_ROOT), help="path to the quadfix clone")
-ap.add_argument("--out", default=str(DEFAULT_OUT), help="output directory")
-A = ap.parse_args()
 
-REPO = Path(A.repo).resolve()
-OUT = Path(A.out)
-OUT.mkdir(parents=True, exist_ok=True)
-
-sys.path.insert(0, str(REPO / "src"))
-import tomllib  # noqa: E402
-
-from quadfix.air import (  # noqa: E402
-    AIRExtractor,
-    normalized_hash,
-    raw_hash,
-    ts_function,
-    ts_parse,
-    ts_text,
-    ts_walk,
-)
-
-LIB = REPO / "src" / "quadfix" / "library.toml"
-
-
-def git(*args):
+def git(*args, repo=REPO_ROOT):
     try:
         return subprocess.run(
-            ["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True
+            ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
         ).stdout.strip()
     except (subprocess.CalledProcessError, OSError):
         return None
 
-
-META = {
-    "repo_url": git("remote", "get-url", "origin"),
-    "head": git("rev-parse", "HEAD"),
-    "head_subject": git("log", "-1", "--format=%s"),
-    "dirty": bool(git("status", "--porcelain")),
-    "library_path": str(LIB),
-}
-
-with open(LIB, "rb") as fh:
-    impls = tomllib.load(fh)["impl"]
 
 # --- token vocabulary for structural idioms -----------------------------------
 COMP_OPS = {"<", ">", "<=", ">=", "==", "!="}
@@ -117,6 +83,8 @@ def count_tokens(root):
     """Node-type, comparison, binary-operator and call-name counters under root."""
     # quadfix false positive: reports O(n*root), but each node's children are read once, by that
     # node.
+    from quadfix.air import ts_text, ts_walk
+
     types, comps, bins, calls = Counter(), Counter(), Counter(), Counter()
     for n in ts_walk(root):
         if not n.is_named:
@@ -137,6 +105,8 @@ def count_tokens(root):
 
 def calls_pop(body) -> bool:
     """True if body calls a pop-like method, e.g. `stack.pop()`."""
+    from quadfix.air import ts_text, ts_walk
+
     for n in ts_walk(body):
         if n.type != "call":
             continue
@@ -168,6 +138,15 @@ def aux_flags(calls, src: str) -> dict:
 
 
 def features(src: str) -> dict:
+    from quadfix.air import (
+        AIRExtractor,
+        normalized_hash,
+        raw_hash,
+        ts_function,
+        ts_parse,
+        ts_walk,
+    )
+
     tree = ts_parse(src)
     fn = ts_function(tree)
     root = tree.root_node
@@ -241,53 +220,82 @@ def classify_bound(bound: str) -> str:
     return "parametric"
 
 
-rows = []
-errors = []
-for e in impls:
-    try:
-        f = features(e["src"])
-        f.update(name=e["name"], spec=e["spec"], decoy=e["decoy"])
-        f["cls"] = classify_bound(f["air_bound"])
-        rows.append(f)
-    except Exception as exc:  # noqa: BLE001
-        errors.append((e["name"], repr(exc)))
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--repo", default=str(REPO_ROOT), help="path to the quadfix clone")
+    ap.add_argument("--out", default=str(DEFAULT_OUT), help="output directory")
+    A = ap.parse_args()
 
-out = {
-    "meta": META,
-    "n_impls": len(impls),
-    "n_ok": len(rows),
-    "n_errors": len(errors),
-    "errors": errors,
-    "rows": rows,
-}
-(OUT / "features.json").write_text(json.dumps(out, indent=1))
+    REPO = Path(A.repo).resolve()
+    OUT = Path(A.out)
+    OUT.mkdir(parents=True, exist_ok=True)
 
-print(
-    f"repo {META['repo_url']} @ {META['head'][:8] if META['head'] else '?'}"
-    f"{(' [' + META['head_subject'] + ']') if META['head_subject'] else ''}"
-    f"{' DIRTY' if META['dirty'] else ''}"
-)
-print(f"parsed {len(rows)}/{len(impls)} impls; errors: {len(errors)}")
-for name, err in errors[:10]:
-    print("ERR", name, err)
+    sys.path.insert(0, str(REPO / "src"))
 
-# ---- quick aggregate view ----------------------------------------------------
-bc = Counter((r["decoy"], r["cls"]) for r in rows)
-print("\n(decoy, class) -> count")
-for k in sorted(bc):
-    print(f"  {k}: {bc[k]}")
+    LIB = REPO / "src" / "quadfix" / "library.toml"
 
-nest = Counter((r["loop_nest"], r["cls"]) for r in rows)
-print("\nloop_nest x class:")
-for k in sorted(nest):
-    print(f"  nest={k[0]} {k[1]}: {nest[k]}")
+    META = {
+        "repo_url": git("remote", "get-url", "origin", repo=REPO),
+        "head": git("rev-parse", "HEAD", repo=REPO),
+        "head_subject": git("log", "-1", "--format=%s", repo=REPO),
+        "dirty": bool(git("status", "--porcelain", repo=REPO)),
+        "library_path": str(LIB),
+    }
 
-by_spec = {}
-for r in rows:
-    by_spec.setdefault(r["spec"], []).append(r)
-multi = sum(1 for rs in by_spec.values() if len({r["cls"] for r in rs if not r["decoy"]}) > 1)
-print(f"\nspecs whose non-decoy impls span >1 complexity class: {multi}/{len(by_spec)}")
+    with open(LIB, "rb") as fh:
+        impls = tomllib.load(fh)["impl"]
 
-uniq_norm = len({r["norm_hash"] for r in rows})
-print(f"distinct normalized trees: {uniq_norm}/{len(rows)}")
-print(f"wrote {OUT / 'features.json'}")
+    rows = []
+    errors = []
+    for e in impls:
+        try:
+            f = features(e["src"])
+            f.update(name=e["name"], spec=e["spec"], decoy=e["decoy"])
+            f["cls"] = classify_bound(f["air_bound"])
+            rows.append(f)
+        except Exception as exc:  # noqa: BLE001
+            errors.append((e["name"], repr(exc)))
+
+    out = {
+        "meta": META,
+        "n_impls": len(impls),
+        "n_ok": len(rows),
+        "n_errors": len(errors),
+        "errors": errors,
+        "rows": rows,
+    }
+    (OUT / "features.json").write_text(json.dumps(out, indent=1))
+
+    print(
+        f"repo {META['repo_url']} @ {META['head'][:8] if META['head'] else '?'}"
+        f"{(' [' + META['head_subject'] + ']') if META['head_subject'] else ''}"
+        f"{' DIRTY' if META['dirty'] else ''}"
+    )
+    print(f"parsed {len(rows)}/{len(impls)} impls; errors: {len(errors)}")
+    for name, err in errors[:10]:
+        print("ERR", name, err)
+
+    # ---- quick aggregate view ----------------------------------------------------
+    bc = Counter((r["decoy"], r["cls"]) for r in rows)
+    print("\n(decoy, class) -> count")
+    for k in sorted(bc):
+        print(f"  {k}: {bc[k]}")
+
+    nest = Counter((r["loop_nest"], r["cls"]) for r in rows)
+    print("\nloop_nest x class:")
+    for k in sorted(nest):
+        print(f"  nest={k[0]} {k[1]}: {nest[k]}")
+
+    by_spec = {}
+    for r in rows:
+        by_spec.setdefault(r["spec"], []).append(r)
+    multi = sum(1 for rs in by_spec.values() if len({r["cls"] for r in rs if not r["decoy"]}) > 1)
+    print(f"\nspecs whose non-decoy impls span >1 complexity class: {multi}/{len(by_spec)}")
+
+    uniq_norm = len({r["norm_hash"] for r in rows})
+    print(f"distinct normalized trees: {uniq_norm}/{len(rows)}")
+    print(f"wrote {OUT / 'features.json'}")
+
+
+if __name__ == "__main__":
+    main()

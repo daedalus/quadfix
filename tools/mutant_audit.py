@@ -53,24 +53,12 @@ KINDS = (
 # one step toward the neighbouring comparison: the classic off-by-one
 SHIFT = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt}
 
-ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-ap.add_argument("--seed", type=int, default=0, help="seed of the fresh random inputs")
-ap.add_argument("--specs", default=None, help="comma-separated spec names (default: all)")
-ap.add_argument("--out", default=None, help="also write the escapes as JSON")
-ap.add_argument("--quiet", action="store_true", help="only print the totals")
-A = ap.parse_args()
-
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from quadfix.common import load, same_behaviour  # noqa: E402
 from quadfix.library import LIBRARY_SOURCES  # noqa: E402
 from quadfix.specs import SPECS  # noqa: E402
 from quadfix.targets import BudgetExceeded, trace_run, wall_clock  # noqa: E402
-
-names = A.specs.split(",") if A.specs else list(SPECS)
-unknown = [n for n in names if n not in SPECS]
-if unknown:
-    sys.exit(f"mutant_audit: unknown specs: {', '.join(unknown)}")
 
 
 def _mirror_binop(tree):
@@ -203,47 +191,66 @@ def judge(spec, mutant):
     return "killed" if cex is not None else "escaped"
 
 
-# quadfix false positive: reports O(n^3) for specs x library sources x mutant kinds; the sources
-# scan per spec is a few hundred thousand string compares, and the cost is the budgeted mutant runs,
-# one per impl x kind.
-totals = {"impls": 0, "mutants": 0, "witnessed": 0, "killed": 0, "escaped": 0, "unjudged": 0}
-escapes = []
-start = time.perf_counter()
-for name in names:
-    spec = SPECS[name]
-    inputs = fresh_inputs(spec, A.seed)
-    for impl, spec_name, decoy, src in LIBRARY_SOURCES:
-        if spec_name != name or decoy:
-            continue
-        totals["impls"] += 1
-        original = load(src, f"audit:{impl}")
-        for kind in KINDS:
-            mutant_src = make_mutant(src, kind)
-            if mutant_src is None:
-                continue
-            totals["mutants"] += 1
-            mutant = load(mutant_src, f"audit:{impl}:{kind}")
-            found = witness(spec, original, mutant, inputs)
-            if found is None:
-                continue
-            totals["witnessed"] += 1
-            verdict = judge(spec, mutant)
-            totals[verdict] += 1
-            if verdict == "escaped":
-                escapes.append({"spec": name, "impl": impl, "kind": kind, "witness": repr(found)})
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--seed", type=int, default=0, help="seed of the fresh random inputs")
+    ap.add_argument("--specs", default=None, help="comma-separated spec names (default: all)")
+    ap.add_argument("--out", default=None, help="also write the escapes as JSON")
+    ap.add_argument("--quiet", action="store_true", help="only print the totals")
+    A = ap.parse_args()
 
-seconds = time.perf_counter() - start
-if not A.quiet:
-    for entry in escapes:
-        print(
-            f"escaped  {entry['spec']:30s} {entry['impl']:30s}"
-            f" {entry['kind']:14s} {entry['witness']}"
-        )
-print(
-    f"mutant_audit: {totals['impls']} impls, {totals['mutants']} mutants,"
-    f" {totals['witnessed']} witnessed, {totals['killed']} killed,"
-    f" {totals['escaped']} escaped, {totals['unjudged']} unjudged"
-    f" in {seconds:.1f}s"
-)
-if A.out:
-    Path(A.out).write_text(json.dumps(escapes, indent=2) + "\n")
+    names = A.specs.split(",") if A.specs else list(SPECS)
+    unknown = [n for n in names if n not in SPECS]
+    if unknown:
+        sys.exit(f"mutant_audit: unknown specs: {', '.join(unknown)}")
+
+    # quadfix false positive: reports O(n^3) for specs x library sources x mutant kinds; the sources
+    # scan per spec is a few hundred thousand string compares, and the cost is the budgeted mutant runs,
+    # one per impl x kind.
+    totals = {"impls": 0, "mutants": 0, "witnessed": 0, "killed": 0, "escaped": 0, "unjudged": 0}
+    escapes = []
+    start = time.perf_counter()
+    for name in names:
+        spec = SPECS[name]
+        inputs = fresh_inputs(spec, A.seed)
+        for impl, spec_name, decoy, src in LIBRARY_SOURCES:
+            if spec_name != name or decoy:
+                continue
+            totals["impls"] += 1
+            original = load(src, f"audit:{impl}")
+            for kind in KINDS:
+                mutant_src = make_mutant(src, kind)
+                if mutant_src is None:
+                    continue
+                totals["mutants"] += 1
+                mutant = load(mutant_src, f"audit:{impl}:{kind}")
+                found = witness(spec, original, mutant, inputs)
+                if found is None:
+                    continue
+                totals["witnessed"] += 1
+                verdict = judge(spec, mutant)
+                totals[verdict] += 1
+                if verdict == "escaped":
+                    escapes.append(
+                        {"spec": name, "impl": impl, "kind": kind, "witness": repr(found)}
+                    )
+
+    seconds = time.perf_counter() - start
+    if not A.quiet:
+        for entry in escapes:
+            print(
+                f"escaped  {entry['spec']:30s} {entry['impl']:30s}"
+                f" {entry['kind']:14s} {entry['witness']}"
+            )
+    print(
+        f"mutant_audit: {totals['impls']} impls, {totals['mutants']} mutants,"
+        f" {totals['witnessed']} witnessed, {totals['killed']} killed,"
+        f" {totals['escaped']} escaped, {totals['unjudged']} unjudged"
+        f" in {seconds:.1f}s"
+    )
+    if A.out:
+        Path(A.out).write_text(json.dumps(escapes, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
