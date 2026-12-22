@@ -10,8 +10,8 @@ nothing about which one it is. A spec scores as its closest non-decoy impl. It
 only orders identify()'s probes: the closest spec is wrong most of the time, so
 it never backs a claim.
 
-A wrong probe costs mostly the building of the spec's cases, so probe_values()
-weighs a spec's similarity against its number of cases.
+probe_values() weighs a spec's similarity against its number of cases, a proxy
+for the cost of a wrong probe.
 
 similarity.json holds every impl's counts, one impl per line; case_counts.json
 every spec's number of cases. Regenerate both with `python tools/similarity_index.py` after editing

@@ -336,6 +336,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- A spec's cases are drawn on first need, not all before the first check: 72% of a wrong probe went into cases it never reached. Same cases in the same order, also after an interrupted draw. `identify` total CPU time -11.0% (95% CI -16.1% to -5.9%) on 154 held-out library impls, cold caches, same answers. With it the cost-weighted order below gains nothing measurable (+0.3%, 95% CI -3.1% to +3.6%)
 - Specs are probed by similarity against cost (`probe_values`): building a spec's cases is 72% of a wrong probe, so each score is weighed against its number of cases (`case_counts.json`, rewritten by `tools/similarity_index.py`; a test fails on a stale one). `identify` total CPU time -9.9% (95% CI -14.9% to -5.1%) on 154 library impls held out of the index and of the rate's fit, cold caches; `identify_adapted` -3.5% (-6.7% to -0.8%) on 100 with rotated parameters; same answers. Not uniform: in a replay of 391 impls, 57 are over 7.5% faster, 21 over 7.5% slower
 - `copy_args`, run before every harness call, no longer makes a Python call per plain item: 2x faster over the specs' cases
 - Error messages, the text report header (`quadfix analysis of`) and `--help` say `quadfix`, not the old name `acl`

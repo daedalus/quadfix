@@ -4,16 +4,24 @@ case set; cases() keeps its values and order."""
 
 from __future__ import annotations
 
-import itertools
+import random
+import re
+
+import pytest
 
 import quadfix.acl as acl
 from quadfix.specs import Spec
 
+ADDRESS = re.compile(r" at 0x[0-9a-f]+")  # single_sum makes its functions anew per draw
 EXHAUSTIVE = [([i, i + 1],) for i in range(6)]
 
 
 def _random_cases(rng):
     return [([rng.randint(-9, 9) for _ in range(3)],) for _ in range(5)]
+
+
+class Interrupt(BaseException):
+    """Stands in for Ctrl-C, which would stop pytest itself."""
 
 
 class CountingOracle:
@@ -36,8 +44,6 @@ def _spec(oracle) -> Spec:
 
 def _by_hand() -> list:
     # derived independently of Spec (rule 27): the same seed, plain sum
-    import random
-
     rng = random.Random(1234)
     return [(a, sum(a[0])) for a in EXHAUSTIVE + _random_cases(rng)]
 
@@ -77,6 +83,62 @@ def test_iter_cases_interleaved_and_abandoned():
     assert oracle.calls == len(_by_hand())
 
 
+def test_iter_cases_draws_the_args_on_first_need():
+    # falsification: building every arg up front would draw all of them
+    drawn = []
+
+    def exhaustive():
+        for case in EXHAUSTIVE:
+            drawn.append(case)
+            yield case
+
+    spec = Spec("t_sum", 1, "sum", CountingOracle(), exhaustive, _random_cases, None)
+    assert next(spec.iter_cases()) == _by_hand()[0]
+    assert len(drawn) == 1
+
+
+@pytest.mark.parametrize("where", ["exhaustive", "oracle"])
+def test_an_interrupted_draw_loses_no_case(where):
+    # adversarial: a generator that raised is dead, and reading it on would end
+    # early: a wrong function would pass on the cases left
+    trips = [3]
+
+    def trip(here):
+        if here == where:
+            trips[0] -= 1
+            if trips[0] == 0:
+                raise Interrupt
+
+    def exhaustive():
+        for case in EXHAUSTIVE:
+            trip("exhaustive")
+            yield case
+
+    def oracle(a):
+        trip("oracle")
+        return sum(a)
+
+    spec = Spec("t_sum", 1, "sum", oracle, exhaustive, _random_cases, None)
+    other = spec.iter_cases()
+    first = next(other)
+    with pytest.raises(Interrupt):
+        spec.cases()
+
+    ex, rd = spec.cases()
+    assert ex + rd == _by_hand()
+    assert len(ex) == len(EXHAUSTIVE)
+    assert [first, *other] == _by_hand()
+
+
+def test_drawing_on_demand_changes_no_spec():
+    # a generator that changes a list it has yielded would give other cases
+    for name, spec in acl.SPECS.items():
+        rng = random.Random(1234)
+        at_once = [*spec._exhaustive(), *spec._random(rng)]
+        on_demand = [ADDRESS.sub("", repr(args)) for args in spec._draw()]
+        assert on_demand == [ADDRESS.sub("", repr(args)) for args in at_once], name
+
+
 def test_iter_cases_recomputes_after_reset():
     # clearing _cases (test_regression_identify_without_numpy) reruns the oracles
     oracle = CountingOracle()
@@ -99,11 +161,5 @@ def test_identify_leaves_unmatched_specs_partly_computed(monkeypatch):
     partial = [s for s in acl.SPECS.values() if s._partial is not None]
     assert partial
     for spec in partial:
-        args, done = _progress(spec)
-        assert len(done) < len(args), spec.name
-
-
-def _progress(spec) -> tuple[list, list]:
-    """All of a spec's case args, and the cases computed so far."""
-    args, done = spec._partial
-    return list(itertools.chain(*args)), list(itertools.chain(*done))
+        _source, done = spec._partial
+        assert len(done) < spec.case_count(), spec.name
