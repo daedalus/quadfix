@@ -9,7 +9,7 @@ import argparse
 import pytest
 
 import quadfix.acl as acl
-from quadfix.mechanical import SET_MIN, mechanical_edits
+from quadfix.mechanical import SCAN_STEPS, SET_MIN, mechanical_edits
 
 PATTERN = "list_membership"
 LOOP = (
@@ -141,8 +141,14 @@ REFUSED = {
     "method of a parameter": "    for x in a:\n        if x + 1 in a:\n            x.go()\n",
     "needle of unknown type": "    for x in a:\n        if [x] in a:\n            pass\n",
     "needle may be a float": "    for x in a:\n        if x / 2 in a:\n            pass\n",
-    "early exit": "    for x in a:\n        if x + 1 in a:\n            return x\n",
-    "loop broken": "    for x in a:\n        if x + 1 in a:\n            break\n",
+    "step raises": "    for x in a:\n        if x + 1 in a:\n            raise ValueError\n",
+    # an outer step may never reach the test, so counting steps counts no scans
+    "inner loop broken before the test": (
+        "    for x in a:\n        for y in a:\n            if y:\n                break\n"
+        "            z = y in a\n"
+    ),
+    "counter name taken": "    _a_steps = 1\n    for x in a:\n        if x + 1 in a:\n            break\n",
+    "one-line body": "    for x in a: return x + 1 in a\n",
     "test behind a condition": "    for x in a:\n        if x > b and x + 1 in a:\n            pass\n",
     "test in a branch": "    for x in a:\n        if x:\n            y = x + 1 in a\n",
     "test after a continue": (
@@ -280,6 +286,91 @@ def test_end_to_end_refuses_a_shadowed_builtin(tmp_path):
     report = acl.analyze_program(str(tmp_path / "t.py"), src, opts)
     (row,) = report["functions"][0]["dynamic"]["mechanical"]
     assert row["rewrite"] == "refused: the module redefines a builtin (len)"
+
+
+RETURNS = "def f(a, b):\n    for x in b:\n        if x * 3 + 1 in a:\n            return x\n    return None\n"
+BREAKS = (
+    "def f(a, b):\n    out = []\n    for x in b:\n        # stop at a negative item\n"
+    "        if x < 0:\n            break\n        if x * 3 + 1 in a:\n            out.append(x)\n"
+    "    else:\n        out.append(-1)\n    return out\n"
+)
+
+
+def returns_oracle(a, b):
+    hits = {(y - 1) // 3 for y in a if (y - 1) % 3 == 0}
+    return next((x for x in b if x in hits), None)
+
+
+def breaks_oracle(a, b):
+    stop = next((i for i, x in enumerate(b) if x < 0), None)
+    return [x for x in b[:stop] if any(y == x * 3 + 1 for y in a)] + ([-1] if stop is None else [])
+
+
+# the exit falls before, on and after the step that builds the set
+EXIT_STEPS = [0, 1, SCAN_STEPS - 2, SCAN_STEPS - 1, SCAN_STEPS, SCAN_STEPS + 1, 3 * SCAN_STEPS]
+
+
+@pytest.mark.parametrize("src, oracle", [(RETURNS, returns_oracle), (BREAKS, breaks_oracle)])
+def test_early_exit_matches_the_definition(src, oracle):
+    old, new = compiled(src), compiled(apply_edits(src, edits_of(src)))
+    for n in (0, 1, SCAN_STEPS, 2 * SCAN_STEPS - 1, 2 * SCAN_STEPS, 4 * SCAN_STEPS):
+        for step in EXIT_STEPS:
+            b = [2 * i + 5 for i in range(n)]
+            if step < n:
+                b[step] = -1 if src is BREAKS else 1
+            for a in ([4] * SET_MIN, [*range(100, 200), 4], [4], []):
+                assert old(a, b) == oracle(a, b)  # control
+                assert new(a, b) == oracle(a, b), (n, step)
+
+
+def test_adversarial_early_exit_outside_the_guard():
+    old, new = compiled(RETURNS), compiled(apply_edits(RETURNS, edits_of(RETURNS)))
+    long = 3 * SCAN_STEPS
+    lists = [[i / 2 for i in range(long)], [NAN] * long, [[1]] * long, ["a"] * long, [2] * long]
+    for a in lists:
+        for b in lists:
+            assert outcome(new, a, b) == outcome(old, a, b)
+
+
+def test_early_exit_never_builds_the_set_before_the_cutover():
+    # building it on step 1 made a loop that returns at once about 5x slower
+    rewritten = apply_edits(RETURNS, edits_of(RETURNS))
+    built = []
+    scope = {"set": lambda a: built.append(len(a)) or frozenset(a)}
+    exec(rewritten, scope)
+    a, b = list(range(-500, -300)), [5] * (4 * SCAN_STEPS)
+    b[SCAN_STEPS - 2] = -101
+    assert scope["f"](a, b) == -101 and built == []
+    b[SCAN_STEPS - 2] = 5
+    assert scope["f"](a, b) is None and built == [len(a)]
+
+
+def test_inner_break_after_the_test_rewrites():
+    src = (
+        "def f(a, b):\n    n = 0\n    for x in b:\n        for y in a:\n"
+        "            if x + y in a:\n                n += 1\n                break\n    return n\n"
+    )
+    new = compiled(apply_edits(src, edits_of(src)))
+    assert edits_of(src)
+    a, b = list(range(0, 80, 2)), list(range(-40, 60))
+    assert new(a, b) == sum(any(x + y in set(a) for y in a) for x in b)
+
+
+def test_early_exit_tab_indent_compiles():
+    src = RETURNS.replace("    ", "\t")
+    assert compiled(apply_edits(src, edits_of(src)))([4], [1]) == 1
+
+
+def test_early_exit_reaches_a_fixed_point():
+    for src in (RETURNS, BREAKS):
+        assert edits_of(apply_edits(src, edits_of(src))) == []
+
+
+def test_end_to_end_early_exit_applies(tmp_path):
+    src = RETURNS.replace("(a, b)", "(a)").replace("in b", "in a")
+    report = acl.analyze_program(str(tmp_path / "t.py"), src, options(tmp_path / "out.py"))
+    assert [m["rewrite"] for m in report["functions"][0]["dynamic"]["mechanical"]] == ["queued"]
+    assert all(r["verified"] and r["applied"] for r in report["rewrites"])
 
 
 def test_module_level_code_is_skipped():

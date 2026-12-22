@@ -336,10 +336,27 @@ lists run the original test. The hint stays a hint unless all of these hold:
 - nothing in the function can change the list: no unknown call, no method,
   store or `+=` on anything that may be a parameter (operators, iteration and
   `str()` are assumed not to mutate their operands);
-- the outermost loop runs over a parameter, has no `break`, `continue`, `return`
-  or `raise`, and tests on every step;
+- the outermost loop runs over a parameter, has no `continue` or `raise`, and
+  tests on every step;
 - the rewrite is measurably faster on the input model (otherwise
   `skipped: not measurably faster`).
+
+A loop that may `return` or `break` keeps scanning for 32 steps and builds the set
+then, if the list it runs over has 64 items or more:
+
+```python
+    _a_set, _a_steps = a, 0
+    for x in a:
+        _a_steps += 1
+        if _a_steps == 32:
+            _a_set = set(a) if ... else a
+        if x * 3 + 1 in _a_set:
+            return x
+```
+
+Stopping before step 32 costs only the counter (a few percent, up to 15% on
+16-item lists); stopping right after it costs about 1.2x. `any(...)` and
+`all(...)` over a generator have no place for the counter and stay a hint.
 
 When most tests hit one of the first items, the scan was already short and the
 set makes the call up to about 2x slower.

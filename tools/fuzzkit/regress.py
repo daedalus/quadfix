@@ -187,6 +187,9 @@ MEMBER_BODY = (
     "if {t}:\n            c += [x + 1] * (len(c) < 60)",  # c may be a or b: the list grows
     "if {t} and len(b) < 90:\n            b.append(x + 1)",  # so may b
     "if x:\n            out.append({t})",
+    "if {t}:\n            break",
+    "if {t}:\n            return str(x)",  # str: NaN != NaN
+    "if i > 35:\n            break\n        out.append({t})",  # after the late build
 )
 MEMBER_ALIASES = ("[]", "a", "b", "k", "list(a)")
 MEMBER_ITEMS = (
@@ -198,7 +201,7 @@ MEMBER_ITEMS = (
     lambda i: float("nan") if i % 3 else i,
     lambda i: str(i),
 )
-MEMBER_LENGTHS = (0, 1, 15, 16, 17, 40)
+MEMBER_LENGTHS = (0, 1, 15, 16, 40, 70)  # around SET_MIN and 2 * SCAN_STEPS
 
 
 def _membership_source(rng: random.Random) -> str:

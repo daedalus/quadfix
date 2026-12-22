@@ -330,7 +330,11 @@ OPAQUE_NODES = {
     "with_statement",
     "yield",
 } | DEF_TYPES
-EARLY_EXITS = {"break_statement", "continue_statement", "raise_statement", "return_statement"}
+EARLY_EXITS = {"break_statement", "return_statement"}  # the set is built late, see SCAN_STEPS
+STEP_SKIPS = {"continue_statement", "raise_statement"}
+# a loop that may stop early scans the list for this many steps, then builds the
+# set: stopping before costs a counter, stopping right after about 1.2x
+SCAN_STEPS = 32
 SIMPLE_STATEMENTS = {"expression_statement", "return_statement"}
 
 
@@ -365,7 +369,8 @@ class _MembershipScan:
     ints, SET_MIN or longer> else a` before the loop, and `x + 1 in _a_set`.
 
     When the guard fails the name holds `a` itself, so floats, NaN, unhashable
-    items and a set or dict argument run the original test. Refused unless
+    items and a set or dict argument run the original test. A loop that may
+    `return` or `break` builds the set at step SCAN_STEPS instead. Refused unless
     nothing in the function can mutate the list (through an alias neither) and
     the needle is an int whenever the guard holds: `[1] in a` is False where
     `[1] in set(a)` raises. Operators and iteration are assumed not to mutate
@@ -378,6 +383,7 @@ class _MembershipScan:
         self.tests: list[Any] = []
         self.bindings: dict[str, list[tuple[_Bound, Any]]] = {}
         self.fresh: dict[str, bool] = {}  # _fresh's answers
+        self.exits: dict[int, list | None] = {}  # exits_of's, by loop start
         self.text = fn_node.text  # one copy: Node.text copies on every read
         self.opaque = False
         # facts the mutation check relies on: `total += x` changes no list when
@@ -648,11 +654,32 @@ class _MembershipScan:
             return None
         return ts_text(right)
 
-    def _runs_through(self, loop) -> bool:
-        """The loop never stops early or skips a test: the set is always used."""
+    def exits_of(self, loop) -> list | None:
+        """The `return` and `break` statements in the loop, or None when it
+        may stop or skip a test in a way no step counter can follow."""
         if loop.type == "generator_expression":  # `any(...)` stops at the first hit
-            return self._call(loop.parent)[0] == "sum"
-        return not any(n.type in EARLY_EXITS for n in own_walk(loop))
+            return [] if self._call(loop.parent)[0] == "sum" else None
+        if loop.start_byte not in self.exits:
+            jumps = [n for n in own_walk(loop) if n.type in EARLY_EXITS | STEP_SKIPS]
+            skips = any(n.type in STEP_SKIPS for n in jumps)
+            self.exits[loop.start_byte] = None if skips else jumps
+        return self.exits[loop.start_byte]
+
+    def _runs_each_step(self, loop, test) -> bool:
+        """No step of the loop goes on without having run the test: a `break`
+        ahead of it must leave the outermost loop, not one nested around it."""
+        exits = self.exits_of(loop)
+        if exits is None:
+            return False
+        for jump in exits:
+            if jump.type != "break_statement" or jump.start_byte > test.start_byte:
+                continue
+            inner = jump.parent
+            while inner.type not in ("for_statement", "while_statement"):
+                inner = inner.parent
+            if inner != loop and inner.end_byte > test.start_byte:
+                return False
+        return True
 
     def loop_of(self, test) -> tuple[Any, str] | None:
         """(outermost loop, its driver) when each of its steps runs the test."""
@@ -671,7 +698,7 @@ class _MembershipScan:
             loop = node = node.parent
             node = node.parent
         # the climb must end at the statement level, outside every loop
-        if loop is None or self._inside_loop(loop) or not self._runs_through(loop):
+        if loop is None or self._inside_loop(loop) or not self._runs_each_step(loop, test):
             return None
         driver = self._driver(loop)
         return None if driver is None else (loop, driver)
@@ -713,6 +740,15 @@ class _MembershipScan:
             statement = node.type in SIMPLE_STATEMENTS
         if node.parent is None or node.parent.type != "block":
             return None
+        return self.line_start(node)
+
+    def body_anchor(self, loop) -> tuple[int, str] | None:
+        """anchor for the first statement of a `for` body."""
+        body = loop.child_by_field_name("body")
+        return self.line_start(next(c for c in body.named_children if c.type != "comment"))
+
+    def line_start(self, node) -> tuple[int, str] | None:
+        """(byte offset, indentation) of a statement that starts its line."""
         text, offset = self.text, node.start_byte - self.fn.start_byte
         line_start = text.rfind(b"\n", 0, offset) + 1
         indent = text[line_start:offset]
@@ -725,18 +761,52 @@ class _MembershipScan:
         return node.start_byte, indent.decode()
 
 
-def _set_binding(name: str, container: str, driver: str, facts: _IntFacts) -> str:
-    """`_a_set = set(a) if <guard> else a`: cheap checks first, item scans last."""
+def _set_binding(name: str, container: str, driver: str, facts: _IntFacts, steps: int) -> str:
+    """`_a_set = set(a) if <guard> else a`: cheap checks first, item scans last.
+    The driver must hold `steps` items: fewer do not repay the set."""
     # dict.fromkeys: ordered, and the driver is often the container itself
     long = dict.fromkeys((container, driver))
     lists = dict.fromkeys((*long, *sorted(facts.lists)))
     checks = [f"type({p}) is list" for p in lists]
-    checks += [f"len({p}) >= {SET_MIN}" for p in long]
+    checks += [f"len({p}) >= {steps if p == driver else SET_MIN}" for p in long]
     checks += [f"type({p}) in (int, bool)" for p in sorted(facts.scalars)]
     # map() runs in C, about twice as fast as `all(... for ...)`
     items = dict.fromkeys((container, *sorted(facts.lists)))
     checks += [f"{{int, bool}}.issuperset(map(type, {p}))" for p in items]
     return f"{name} = set({container}) if {' and '.join(checks)} else {container}"
+
+
+def _late_binding(scan, loop, name: str, driver: str, facts: _IntFacts) -> list[tuple[int, str]]:
+    """(offset, text) insertions that build the set at step SCAN_STEPS:
+
+    _a_set, _a_steps = a, 0
+    for x in a:
+        _a_steps += 1
+        if _a_steps == 32:
+            _a_set = set(a) if <guard> else a
+    """
+    before, inside = scan.anchor(loop), scan.body_anchor(loop)
+    if before is None or inside is None:
+        return []
+    (pos, indent), (body_pos, body_indent) = before, inside
+    steps, set_name = f"_{name}_steps", f"_{name}_set"
+    deeper = body_indent + ("\t" if body_indent.endswith("\t") else "    ")
+    lines = [
+        f"{steps} += 1",
+        f"{body_indent}if {steps} == {SCAN_STEPS}:",
+        f"{deeper}{_set_binding(set_name, name, driver, facts, 2 * SCAN_STEPS)}",
+        body_indent,
+    ]
+    return [(pos, f"{set_name}, {steps} = {name}, 0\n{indent}"), (body_pos, "\n".join(lines))]
+
+
+def _early_binding(scan, loop, name: str, driver: str, facts: _IntFacts) -> list[tuple[int, str]]:
+    """The (offset, text) insertion that builds the set before the loop."""
+    anchor = scan.anchor(loop)
+    if anchor is None:
+        return []
+    pos, indent = anchor
+    return [(pos, f"{_set_binding(f'_{name}_set', name, driver, facts, SET_MIN)}\n{indent}")]
 
 
 def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
@@ -753,7 +823,7 @@ def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
         name = ts_text(container)
         found = scan.loop_of(test)
         facts = scan.int_facts(needle)
-        if found is None or facts is None or name in scan.bindings or f"_{name}_set" in scan.names:
+        if found is None or facts is None or name in scan.bindings:
             continue
         loop, driver = found
         group = groups.setdefault((loop.start_byte, name), (loop, driver, _IntFacts(), []))
@@ -762,18 +832,22 @@ def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
         group[3].append(container)
 
     for (_start, name), (loop, driver, facts, uses) in groups.items():
-        anchor = scan.anchor(loop)
-        if anchor is None or f"_{name}_set" in scan.params:
+        if {f"_{name}_set", f"_{name}_steps"} & (scan.names | scan.params):
             continue
         if facts.scalars & (facts.lists | {name, driver}):
             continue  # no argument is both a list and an int: the guard never holds
-        pos, indent = anchor
+        bind = _late_binding if scan.exits_of(loop) else _early_binding
+        bindings = bind(scan, loop, name, driver, facts)
+        if not bindings:
+            continue
         set_name = f"_{name}_set"
         line = uses[0].start_point[0] + 1
         note = f"membership tests on `{name}` in a loop -> a set of its items, int-guarded"
-        binding = f"{_set_binding(set_name, name, driver, facts)}\n{indent}"
         yield [
-            MechanicalEdit(pos, pos, binding, line, LIST_MEMBERSHIP, note, ""),
+            *(
+                MechanicalEdit(pos, pos, text, line, LIST_MEMBERSHIP, note, "")
+                for pos, text in bindings
+            ),
             *(
                 MechanicalEdit(
                     use.start_byte,
