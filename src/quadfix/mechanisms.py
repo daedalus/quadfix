@@ -291,6 +291,7 @@ PATTERN_AFFINITY = {
         INDEXED_STATE: 1,
         ALGEBRAIC_IDENTITY: 1,
     },
+    "concat": {RUNNING_STATE: 2},
     "copy": {
         RUNNING_STATE: 22,
         INDEXED_STATE: 12,

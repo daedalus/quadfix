@@ -107,10 +107,16 @@ with syntax errors, because tree-sitter recovers and the report says where.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,
   `insert`, `index`/`count`/`remove`, `sum`/`max`/`min`/`sorted` over a
   sequence, and slices. Membership on sets and dicts is not flagged.
+- **Accumulation by `+`.** `out += piece` on `bytes` or a tuple, and
+  `out = out + piece` / `out = piece + out`, copy everything accumulated so far:
+  flagged when the type is visible (`out = b""`, `out + [x]`) and an enclosing
+  loop keeps growing `out`. `list +=`, `str +=` and `s = s + piece` grow in place
+  in CPython and are not flagged. A `str` attribute or alias, which CPython does
+  copy, is missed.
 - **Hints.** Each hint has a line number. Patterns covered: pairwise `i < j`
   scans (a set/dict for equality, a dict of complements for pair-sums),
   backward nearest-smaller scans (a monotonic stack), list membership (a set),
-  `pop(0)` (`collections.deque`), `itertools` permutations/combinations/product
+  `pop(0)` (`collections.deque`), accumulation by `+` (`join`), `itertools` permutations/combinations/product
   enumerations (a counting identity), and repeated aggregates (a running value,
   prefix sums, or a monotonic deque), temporary-variable swaps (`t = x; x = y; y = t`), XOR swaps (`x ^= y; y ^= x; x ^= y`, which
   zero the value when both operands are one element and fail on non-ints) and

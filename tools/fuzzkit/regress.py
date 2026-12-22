@@ -269,6 +269,36 @@ def helper_cost(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── accumulation by concatenation (tests/test_accumulation.py) ──────────────────
+
+CONCATS = {  # (initial value, statement) -> does each step copy the accumulator?
+    ('b""', "out += t"): True,
+    ('b""', "out = out + t"): True,
+    ("()", "out += (t,)"): True,
+    ("[]", "out = out + [t]"): True,
+    ('""', "out = t + out"): True,
+    ("[]", "out += [t]"): False,
+    ('""', "out += t"): False,
+    ("0", "out += t"): False,
+}
+
+
+def concat_copies(rng: random.Random) -> RegressionCheck:
+    init, stmt = rng.choice(sorted(CONCATS))
+    pad = "".join(f"        v{i} = {i}\n" for i in range(rng.randint(0, 3)))
+    src = f"def f(a):\n    out = {init}\n    for t in a:\n{pad}        {stmt}\n    return out\n"
+
+    def check() -> str | None:
+        from quadfix.air import extract_air
+
+        bound = extract_air(src).bound
+        if (bound != "O(n)") != CONCATS[init, stmt]:
+            return f"concatenation cost wrong ({bound}):\n{src}"
+        return None
+
+    return check
+
+
 # ── aggregate spacing (tests/test_acl.py spaced_aggregate_gets_aggregate_advice) ─
 
 AGGREGATES = ("max", "min", "sum", "sorted", "any", "all")
@@ -612,6 +642,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "slice_bounds": slice_bounds,
     "amortized_refill": amortized_refill,
     "helper_cost": helper_cost,
+    "concat_copies": concat_copies,
     "spaced_aggregate": spaced_aggregate,
     "deep_nesting": deep_nesting,
     "glob_symlink": glob_symlink,
