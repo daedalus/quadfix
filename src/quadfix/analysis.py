@@ -99,6 +99,7 @@ from .targets import (
     BudgetExceeded,
     TargetFunction,
     discover_functions,
+    held_tracer,
     load_target,
     memory_cap,
     parse_errors,
@@ -161,6 +162,7 @@ def _probe_order(n_args: int | None, patterns, shape: dict[str, int] | None) -> 
     yield from sorted(routed[len(first) :], key=lambda spec: -scores.get(spec.name, 0.0))
 
 
+@held_tracer()  # outside: the cache key is the code right under it
 @cache_result()
 def identify(
     fn: Callable,
@@ -199,6 +201,7 @@ class Probed(StrEnum):
     TIMED = "timed"  # only those whose cost the static bound cannot see (`x in b`)
 
 
+@held_tracer()  # outside: the cache key is the code right under it
 @cache_result()
 def identify_adapted(
     fn: Callable,
@@ -260,6 +263,7 @@ def _identify_target(fn: Callable, air, node, budget: int) -> tuple[str | None, 
     return spec_name, checked, note
 
 
+@held_tracer()
 def _typed_name(fn: Callable, spec_name: str, budget: int) -> str:
     """The matched spec, or its view with fn's result types: `duplicate[int]`."""
     return typed_spec(lambda args: trace_run(fn, args, budget)[0], spec_named(spec_name)).name
@@ -996,6 +1000,7 @@ def _candidate_growth(fn: Callable, src: str, model: Callable, timed: bool, opts
     return found
 
 
+@held_tracer()
 def synthesize_target(
     name: str,
     fn: Callable,
@@ -1356,6 +1361,7 @@ def _nan_marked(x):
     return x
 
 
+@held_tracer()
 def widened_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
     """(first difference, its item kind, cases compared) between the original
     and the rewrite on the spec's cases with str, NaN, tuple, set or list items.
@@ -1826,6 +1832,7 @@ def guarded_edits(
     ]
 
 
+@held_tracer()
 def cases_differ(old_fn: Callable, new_fn: Callable, cases: list[tuple], budget: int) -> bool:
     """Do the original and the rewrite differ on inputs the spec never verified?
     One side over budget is a difference; both over budget shows none and ends the
@@ -1979,6 +1986,7 @@ def _type_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
     return None
 
 
+@held_tracer()
 def _refuse_mixed_types(fn: Callable, rep_fn: Callable, spec, budget: int) -> None:
     """ValueError if fn, whose types no format gives, differs from the replacement."""
     for args, _expected in spec.iter_cases():

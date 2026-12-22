@@ -629,3 +629,76 @@ def test_regression_memory_budget_holds_when_target_catches_memory_error(tmp_pat
     got, _ = acl.trace_run(greedy, (sparse_file(tmp_path, 16 * MEMORY),), 1000, memory=MEMORY)
     assert got == ("ok", "capped")
     assert resource.getrlimit(resource.RLIMIT_AS) == before
+
+
+def trace_switches(monkeypatch, work):
+    """How often work() turns tracing on or off (one tracer for another is neither)."""
+    real, switches = sys.settrace, []
+
+    def settrace(fn):
+        if (fn is None) != (sys.gettrace() is None):
+            switches.append(fn)
+        real(fn)
+
+    monkeypatch.setattr(sys, "settrace", settrace)
+    try:
+        work()
+    finally:
+        monkeypatch.undo()
+    return len(switches)
+
+
+@pytest.fixture
+def no_outer_tracer():
+    # coverage on 3.11 traces with settrace: under it nothing is ever switched
+    prev = sys.gettrace()
+    sys.settrace(None)
+    yield
+    sys.settrace(prev)
+
+
+def test_regression_tracing_switched_per_call(monkeypatch, no_outer_tracer):
+    """From 3.12 the interpreter counts each switch and refuses after 2**24
+    (`OverflowError: events set too many times`): matching took two per case, and a
+    full test run ended there. A match must not cost switches per case."""
+    src = next(s for n, _spec, _d, s in acl.LIBRARY_SOURCES if n == "two_sum_pairs")
+    fn = acl.load(src, "t")
+    per_call = trace_switches(monkeypatch, lambda: [acl.trace_run(fn, ([1], 2)) for _ in range(9)])
+    assert per_call == 18  # control: the counter sees them
+
+    result = []
+    switches = trace_switches(monkeypatch, lambda: result.append(acl.identify(fn, 3_000_000)))
+    name, checked, _note = result[0]
+    assert name == "two_sum" and switches < checked / 100
+    spec = acl.SPECS[name]
+    switches = trace_switches(
+        monkeypatch, lambda: result.append(analysis.widened_difference(fn, fn, spec, 3_000_000))
+    )
+    assert result[1][2] > 100 and switches < result[1][2] / 100
+
+
+def test_held_tracer_keeps_the_budget(no_outer_tracer):
+    spin = acl.load("def spin(a):\n    while True:\n        a = a\n", "t")
+    count = acl.load(
+        "def count(a):\n    n = 0\n    for _ in a:\n        n += 1\n    return n\n", "t"
+    )
+    alone = acl.trace_run(count, ([1, 2],), 100)
+    with targets.held_tracer():
+        held = sys.gettrace()
+        for _ in range(3):  # a spent budget unsets the tracer: the next run needs it back
+            assert acl.trace_run(spin, (1,), 100)[0][0] == UNKNOWN[0]
+            assert sys.gettrace() is held
+            assert acl.trace_run(count, ([1, 2],), 100) == alone
+    assert sys.gettrace() is None
+
+
+def test_held_tracer_gives_back_the_callers(no_outer_tracer):
+    outer = lambda *_: None  # noqa: E731
+    sys.settrace(outer)
+    with targets.held_tracer():
+        assert sys.gettrace() is outer  # one is installed already: nothing to hold
+    assert sys.gettrace() is outer
+    sys.settrace(None)
+    with pytest.raises(KeyError), targets.held_tracer(), targets.held_tracer():
+        raise KeyError
+    assert sys.gettrace() is None
