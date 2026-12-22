@@ -404,6 +404,8 @@ def _counts_entropy(counts, first):
 def _side_entropies(groups, labels):
     """Entropy of the rows in groups[0..g], for every g. groups: row positions
     sharing one value; labels[p]: label of position p."""
+    # quadfix false positive: reports O(n^2) for _counts_entropy after each group, but it walks the
+    # distinct labels, a fixed few: linear in the rows.
     counts, first, out = Counter(), {}, []
     for group in groups:
         for p in group:

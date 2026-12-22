@@ -6,10 +6,12 @@ import argparse
 import copy
 import functools
 import gc
+import hashlib
 import inspect
 import itertools
 import os
 import random
+import re
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -18,14 +20,12 @@ from enum import StrEnum
 from typing import Any
 
 from .air import (
-    AIR,
-    AIRExtractor,
+    CallGraph,
     extract_air,
     fast_form_certificate,
     function_locals,
     is_variable,
     line_of,
-    module_recursion,
     param_names,
     render,
     ts_function,
@@ -55,7 +55,7 @@ from .mechanical import mechanical_edits
 from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths, is_python_name
 from .proof import prove_equivalent, require_z3
-from .sarif import QUADRATIC_DEGREE, RULE_HIDDEN, RULE_QUADRATIC, to_sarif_many
+from .sarif import RULE_HIDDEN, RULE_QUADRATIC, is_quadratic, to_sarif_many
 from .similarity import spec_scores, tree_features
 from .specs import (
     SPECS,
@@ -532,6 +532,7 @@ FRAGMENT_CHECK_SIZES = [1, 2, 3, 5, 8, 13, 21, 34, 55]
 SLOPE_MARGIN = 0.3  # a replacement must beat the original by this much
 NO_SLOPE = 9.0  # an unmeasurable slope ranks as infinitely slow, never as fast
 NO_REASON = "no reason given"  # a false-positive tag with no text after it
+CALL_RE = re.compile(r"(\w+)\s*\(")
 SUPPRESSED_BOUND = "suppressed"  # bound of a `# quadfix false positive:` function: never analyzed
 
 
@@ -779,12 +780,6 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     return [_queue_mechanical(t, fn, groups[p], model, state) for p in sorted(groups)]
 
 
-def _air_of(target: Any, recursion: frozenset[str]) -> AIR:
-    """Static AIR of one target, cached by its text, start line and name, and by the
-    module's recursive functions."""
-    return AIRExtractor(target.node, target.qualname, recursion).run()
-
-
 def analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
@@ -794,8 +789,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
         file=path, parse_errors=parse_errors(tree), functions=[], rewrites=[], import_error=None
     )
     targets = discover_functions(tree)
-    recursion = module_recursion(tree)
-    recursion_key = " ".join(sorted(recursion))
+    # a suppressed function's bound is not real, so its callers do not count it either
+    graph = CallGraph(tree.root_node, skipped=lambda fn: suppression_reason(fn) is not None)
+    module_key = hashlib.sha256(src.encode("utf-8", "surrogatepass")).hexdigest()
     if opts.function:
         wanted = set(opts.function)
         targets = [
@@ -831,6 +827,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 amortized_loops=0,
                 nested_loop_bound=SUPPRESSED_BOUND,
                 estimated_bound=SUPPRESSED_BOUND,
+                inherited_from=None,
                 suppression=suppression,
                 amortization=[],
                 hidden_costs=[],
@@ -841,14 +838,15 @@ def analyze_program(path: str, src: str, opts) -> dict:
             report["functions"].append(entry)
             continue
         # keyed by the node's own text, its start line and name: the AIR stores
-        # absolute line numbers, so the same function elsewhere is a new entry
+        # absolute line numbers, so the same function elsewhere is a new entry. One that
+        # calls a function of the module depends on the rest of the file too
         air = cached(
             "air",
-            functools.partial(_air_of, t, recursion),
+            functools.partial(graph.air, t.node, t.qualname),
             ts_text(t.node),
             t.node.start_point[0],
             t.qualname,
-            recursion_key,
+            module_key if graph.names & set(CALL_RE.findall(ts_text(t.node))) else "",
         )
         entry = dict(
             name=t.qualname,
@@ -858,6 +856,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             amortized_loops=sum(l["amortized"] for l in air.loops),
             nested_loop_bound=air.naive_bound,
             estimated_bound=air.bound,
+            inherited_from=air.inherited,
             suppression=suppression,
             amortization=air.evidence,
             hidden_costs=air.hidden,
@@ -1012,6 +1011,8 @@ def write_rewrite(
     function: against its spec (tests), for growth, and with --prove against the
     ORIGINAL function (translation validation with Z3). Rewrites that fail are
     withheld: the file is written again without them."""
+    # quadfix false positive: reports O(n^2) for the check of each edit, but it runs one function
+    # on its own spec's fixed cases: linear in the number of edits.
     if not edits:
         return []
     os.makedirs(os.path.dirname(opts.rewrite) or ".", exist_ok=True)
@@ -1736,6 +1737,7 @@ def print_report(report: dict) -> None:
             f"   loops: {f['loops']} ({f['amortized_loops']} amortized)   "
             f"nested-loop bound: {f['nested_loop_bound']}   "
             f"estimated bound: {f['estimated_bound']}"
+            + (f" (from `{f['inherited_from']}`)" if f["inherited_from"] else "")
         )
         _print_suppression(f)
         for e in f["amortization"]:
@@ -1911,7 +1913,7 @@ class FailOn(StrEnum):
 def _fn_findings(path: str, fn: dict, fail_on: set[FailOn]) -> list[tuple[int, str]]:
     # (line, text), e.g. (1, "prog.py:1: quadfix.quadratic `f` is O(n^2)")
     found = []
-    if FailOn.QUADRATIC in fail_on and degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE:
+    if FailOn.QUADRATIC in fail_on and is_quadratic(fn):
         found.append(
             (
                 fn["line"],

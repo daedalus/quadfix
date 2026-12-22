@@ -188,6 +188,8 @@ def _signed(rng: random.Random, value: int) -> str:
 
 
 def slice_bounds(rng: random.Random) -> RegressionCheck:
+    # quadfix false positive: reports O(n^2) for _signed inside the comprehension, but a slice has
+    # three bounds with at most three signs each: constant work.
     parts = [rng.choice([None, rng.randint(-10, 10)]) for _ in range(2)]
     step = rng.choice([None, rng.choice([-3, -2, -1, 1, 2, 3])])
     text = [_signed(rng, v) if v is not None else "" for v in (*parts, step)]

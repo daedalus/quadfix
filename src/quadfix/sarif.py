@@ -46,6 +46,11 @@ def _result(rule_id: str, uri: str, line: int, text: str) -> dict:
     )
 
 
+def is_quadratic(fn: dict) -> bool:
+    """A finding of its own: a bound that only repeats a called function's is reported there."""
+    return degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE and not fn["inherited_from"]
+
+
 def _quadratic_text(fn: dict) -> str:
     # e.g. "`f` is O(n^2) (nested-loop bound O(n^2)). hint; hint"
     parts = [f"`{fn['name']}` is {fn['estimated_bound']}"]
@@ -61,7 +66,7 @@ def _report_results(report: dict) -> list[dict]:
     uri = STDIN_URI if path == "<stdin>" else path
     results = []
     for fn in report["functions"]:
-        if degree(fn["estimated_bound"]) >= QUADRATIC_DEGREE:
+        if is_quadratic(fn):
             # a suppressed function has estimated_bound "suppressed" (degree 0):
             # no result is emitted for it, so there is no suppression to attach
             results.append(_result(RULE_QUADRATIC, uri, fn["line"], _quadratic_text(fn)))

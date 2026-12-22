@@ -93,16 +93,21 @@ with syntax errors, because tree-sitter recovers and the report says where.
   iteration, where that container is only pushed outside the loop, can run at
   most as many times as there are pushes. It adds nothing to the bound. This is
   why a monotonic stack is `O(n)` even though its loops are nested.
-- **Nested helpers.** The loops of a function defined inside another count once
-  per call, in the caller's names; the report carries a caveat naming the helper.
-  Not counted: a helper's non-counting `while` (often a short walk, as in
-  union-find), loops over constants or over a part of the caller's loop variable,
-  and decorated helpers (they may be cached). A recursive helper only adds the
-  recursion caveat to the caller. Helpers that call a sibling helper are not
-  followed.
+- **Called functions.** The cost of a function of the same file, module-level or
+  nested, counts once per call, in the caller's names: `[x - mean(a) for x in a]`
+  is `n^2` when `mean` sums its argument, also through other functions. A hint names
+  the call. Functions that call each other in a cycle are taken as one group, which
+  makes the call graph a DAG; it is walked callees first, so each function is
+  analysed once. Not counted: an argument that is new data on every pass
+  (`total(row) for row in rows` is linear in the data), constants, a callee's
+  non-counting `while` (often a short walk, as in union-find), and callees that are
+  decorated (they may be cached) or suppressed. Methods, callbacks and imports are
+  not followed. A function that only passes on a callee's quadratic bound shows
+  it as `(from ...)`, `inherited_from` in JSON; `--fail-on`, `short` and SARIF report
+  the callee alone.
 - **Recursion.** The bound ignores it, and a caveat says so: on the recursive
   function and on every function that calls it, directly or through other
-  module-level functions. Methods are not followed. Copies are counted, once per
+  functions of the file. Copies are counted, once per
   level, when the recursion shrinks its input by a constant: `f(a[1:])`,
   `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
   `f(n - 1, acc + [x])`. Each is `n^2` in all. Recursions that halve their input
