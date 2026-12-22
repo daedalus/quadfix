@@ -9,6 +9,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 try:
     import tree_sitter_python
@@ -987,6 +988,10 @@ HIDDEN_FIXES = {
         "instead of copying"
     ),
     "scan": "keep a dict of positions/counts",
+    "concat": (
+        'collect the pieces in a list, then `b"".join(pieces)` / `tuple(pieces)` once; '
+        "a list grows in place with append/extend"
+    ),
 }
 HIDDEN_FALLBACK_FIX = "avoid repeating it inside the loop"
 
@@ -1072,6 +1077,8 @@ def hidden_pattern(h: dict) -> str | None:
         return "membership"
     if "shifts" in h["why"]:
         return "shift"
+    if h["why"] == CONCAT_WHY:
+        return "concat"
     if AGGREGATE_RE.match(h["code"]):
         return "aggregate"
     if "slice" in h["why"] or "walks" in h["why"]:
@@ -1092,6 +1099,92 @@ def _strip_parens(node):
     while node is not None and node.type == "parenthesized_expression" and node.named_children:
         node = node.named_children[0]
     return node
+
+
+# ---- accumulation by concatenation: `out += piece`, `out = out + piece` ---------
+
+CONCAT_WHY = "`+` copies everything accumulated so far"
+STR_KIND = "str"
+CONCAT_CTORS = {"bytes": "bytes", "str": STR_KIND, "tuple": "tuple", "list": "list"}
+CONCAT_LITERALS = {"tuple": "tuple", "list": "list", "list_comprehension": "list"}
+
+
+def _concat_kind(expr) -> str | None:
+    """Sequence type an expression visibly has: `b""` -> bytes, `(x,)` -> tuple,
+    `list(a)` -> list; None when the text does not say."""
+    expr = _strip_parens(expr)
+    if expr is None:
+        return None
+    if expr.type == "concatenated_string":
+        expr = expr.named_children[0]
+    if expr.type == "string":
+        prefix = ts_text(expr.children[0]).lower()  # `rb"`, `f'`, `"`
+        return "bytes" if "b" in prefix else STR_KIND
+    if expr.type == "call":
+        return CONCAT_CTORS.get(ts_text(expr.child_by_field_name("function")))
+    return CONCAT_LITERALS.get(expr.type)
+
+
+def _plus_operands(node) -> list:
+    """`out + a + (b + c)` -> [out, a, b, c]."""
+    operands, work = [], [node]
+    while work:
+        n = _strip_parens(work.pop())
+        if n.type == "binary_operator" and ts_text(n.child_by_field_name("operator")) == "+":
+            work += [n.child_by_field_name("right"), n.child_by_field_name("left")]
+        else:
+            operands.append(n)
+    return operands
+
+
+@dataclass
+class Concat:
+    """One `name += piece` or `name = ... + name + ...` statement."""
+
+    name: str
+    pieces: list  # the other operands
+    augmented: bool
+    in_place: bool  # `s += p`, `s = s + p`: CPython resizes a str with one reference
+
+
+def _concat_of(node) -> Concat | None:
+    """The accumulation an assignment node makes, or None. A piece that reads the
+    accumulator (`s = s + s`) may double it, which copies O(final size): not one."""
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if left is None or right is None or left.type != "identifier":
+        return None
+    name = ts_text(left)
+    if node.type == "augmented_assignment":
+        if ts_text(node.child_by_field_name("operator")) != "+=":
+            return None
+        found = Concat(name, [right], augmented=True, in_place=True)
+    else:
+        operands = _plus_operands(right)
+        own = [i for i, n in enumerate(operands) if n.type == "identifier" and ts_text(n) == name]
+        if len(operands) < 2 or len(own) != 1:
+            return None
+        head = _strip_parens(_strip_parens(right).child_by_field_name("left"))
+        first = head.type == "identifier" and ts_text(head) == name
+        pieces = operands[: own[0]] + operands[own[0] + 1 :]
+        found = Concat(name, pieces, augmented=False, in_place=first)
+    if any(name in identifiers_in(p) for p in found.pieces):
+        return None
+    return found
+
+
+def _bound_names(node):
+    """Names a node (re)binds: assignment and walrus targets, loop variables."""
+    if node.type in ("assignment", "augmented_assignment", "for_statement", "for_in_clause"):
+        return target_identifiers(node.child_by_field_name("left"))
+    if node.type == "named_expression":
+        return target_identifiers(node.child_by_field_name("name"))
+    return ()
+
+
+def _pads_only(cond, name: str) -> bool:
+    """`while len(s) % k:` and `while len(s) < 8:` stop after a bounded pad."""
+    reads = identifiers_in(cond)
+    return name in reads and (reads <= {name, "len"} or b"%" in cond.text)
 
 
 def _pow2_exponent(node):
@@ -1302,6 +1395,7 @@ class AIRExtractor:
         self.helper_depth = 0
         self.called: list[tuple[list[LoopInfo], list[str]]] = []  # (loops, factors) per call
         self.caveats: list[str] = []
+        self._starts: dict[str, list] | None = None  # name -> its bindings, see _bindings
         self._exit_tails: dict[tuple[int, int], tuple[dict[int, int], list]] = {}
 
     # -- pre-passes -----------------------------------------------------------
@@ -1503,6 +1597,7 @@ class AIRExtractor:
             self.has_try = True
         elif t in ("assignment", "augmented_assignment"):
             self.states.update(target_identifiers(node.child_by_field_name("left")))
+            self._concat(node)
         elif t == "call":
             self._record_call(node)
         elif t == "comparison_operator":
@@ -1764,6 +1859,69 @@ class AIRExtractor:
             right.type == "identifier" and self.kinds.get(ts_text(right)) == "list"
         ):
             self._hidden(node, "membership test on a list scans it", right)
+
+    # -- accumulation by concatenation ----------------------------------------
+    def _bindings(self) -> dict[str, list]:
+        """Name -> the nodes that bind it to something other than itself plus a
+        piece: `out = b""`, `for out in rows`. Built once, on the first candidate."""
+        # quadfix false positive: reports O(n^2), but the inner loop runs over the names one
+        # node binds, each visited once: linear in the function.
+        if self._starts is None:
+            self._starts = {}
+            for n in self._walk():
+                for name in _bound_names(n):
+                    if n.type == "augmented_assignment" or (
+                        n.type == "assignment" and _concat_of(n) is not None
+                    ):
+                        continue
+                    self._starts.setdefault(name, []).append(n)
+        return self._starts
+
+    @staticmethod
+    def _accumulator_kind(found: Concat, starts: list) -> str | None:
+        """The accumulator's type: from where it starts, else from a literal piece (not
+        for `+=`: a bytearray or a list takes `+= b"x"`, `+= (x,)` in place)."""
+        # `lo, hi = (0, 1)` and `for hi in (0, 1)` bind elements, not the tuple
+        whole = [
+            n.child_by_field_name("right")
+            for n in starts
+            if n.type == "assignment" and n.child_by_field_name("left").type == "identifier"
+        ]
+        kinds = {_concat_kind(right) for right in whole} - {None}
+        if not kinds and not found.augmented:
+            kinds = {_concat_kind(p) for p in found.pieces} - {None}
+        return kinds.pop() if len(kinds) == 1 else None
+
+    def _concat(self, node) -> None:
+        """`out += piece` copies `out` when it is bytes, a tuple, or a list or str
+        in a form that cannot grow in place: a hidden cost if `out` keeps growing."""
+        found = _concat_of(node) if self.stack else None
+        if found is None:
+            return
+        starts = self._bindings().get(found.name, [])
+        kind = self._accumulator_kind(found, starts)
+        in_place = {"list": found.augmented, STR_KIND: found.in_place}
+        if kind is None or in_place.get(kind, False):
+            return
+        if self._grows(found.name, starts):
+            self._hidden(node, CONCAT_WHY)
+
+    def _grows(self, name: str, starts: list) -> bool:
+        """Whether some enclosing loop grows `name`: not one that rebinds it (the
+        size restarts), has a constant header, or only pads it."""
+        # quadfix false positive: reports O(n^2) for the bindings inside the loop over the
+        # stack, but the stack is at most the nesting depth (CPython allows at most 100
+        # indentation levels): linear in the bindings.
+        for loop in reversed(self.stack):
+            node: Any = loop.node
+            if any(node.start_byte <= s.start_byte < node.end_byte for s in starts):
+                return False
+            if loop.kind == "while":
+                if not _pads_only(node.child_by_field_name("condition"), name):
+                    return True
+            elif not is_constant(node.child_by_field_name("right")):
+                return True
+        return False
 
     # -- nested helpers -----------------------------------------------------
     def _resolve_helpers(self) -> None:

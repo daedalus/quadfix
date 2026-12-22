@@ -6964,6 +6964,94 @@ def largest_idempotent_worst(n: int, rng: random.Random) -> list[tuple]:
     return [(v,)]
 
 
+def oracle_column_agreement_pairs(rows):
+    # over every pair of rows, the columns where both hold the same value
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(
+        x == y for r, s in itertools.combinations(rows, 2) for x, y in zip(r, s, strict=True)
+    )
+
+
+def column_agreement_exhaustive():
+    # every table of 0..4 rows and 0..2 columns over {0, 1}, and 3 rows over {0, 1, 2}
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for width in range(3):
+        for rows in lists(tuple(itertools.product((0, 1), repeat=width)), 0, 4):
+            yield ([list(r) for r in rows],)
+    for rows in lists(tuple(itertools.product((0, 1, 2), repeat=2)), 3, 3):
+        yield ([list(r) for r in rows],)
+
+
+def column_agreement_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(200):
+        width = rng.randint(0, 6)
+        cases.append(
+            (
+                [
+                    [rng.choice((-1, 0, 1, True, 7)) for _ in range(width)]
+                    for _ in range(rng.randint(0, 12))
+                ],
+            )
+        )
+    return cases
+
+
+def oracle_pairwise_gap_sum(a):
+    # sum of |x - y| over every pair of items: the numerator of the Gini coefficient
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return sum(abs(x - y) for x, y in itertools.combinations(a, 2))
+
+
+def oracle_shortest_cover_length(s):
+    # shortest prefix whose occurrences, overlaps allowed, cover every position of s:
+    # "ababa" is covered by "aba" (3); "" is 0; s always covers itself
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(s)
+    for c in range(1, n + 1):
+        starts = [i for i in range(n - c + 1) if s[i : i + c] == s[:c]]
+        if all(any(i <= p < i + c for i in starts) for p in range(n)):
+            return c
+    return 0
+
+
+def shortest_cover_cases(rng: random.Random) -> list[tuple]:
+    # overlapping copies of a short word (covered), some with one letter changed
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(200):
+        word = "".join(rng.choice("ab") for _ in range(rng.randint(1, 6)))
+        text = word
+        while len(text) < 20:
+            k = rng.randint(0, len(word) - 1)
+            text += word[k:] if text.endswith(word[:k]) else word
+        if rng.random() < 0.3:
+            i = rng.randrange(len(text))
+            text = text[:i] + rng.choice("abc") + text[i + 1 :]
+        cases.append((text,))
+    return cases
+
+
+def oracle_interval_coloring(spans):
+    # spans [start, end) in start order (ties in input order): each takes the
+    # smallest color no earlier-placed span it overlaps holds
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    colors: list = [None] * len(spans)
+    for i in sorted(range(len(spans)), key=lambda i: (spans[i][0], i)):
+        start = spans[i][0]
+        taken = [c for c, (_s, e) in zip(colors, spans, strict=True) if c is not None and e > start]
+        colors[i] = min(c for c in range(len(spans)) if c not in taken)
+    return colors
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -11427,5 +11515,70 @@ SPECS: dict[str, Spec] = {
         largest_idempotent_worst,
         ProofDomain(with_int=True),
         guarded=True,  # the factorization assumes an exact int n
+    ),
+    "column_agreement_pairs": Spec(
+        "column_agreement_pairs",
+        1,
+        "over every pair of equal-length rows, how many columns agree, summed",
+        oracle_column_agreement_pairs,
+        column_agreement_exhaustive,
+        column_agreement_cases,
+        lambda n, rng: [
+            ([[rng.randrange(50) for _ in range(4)] for _ in range(n)],),
+            ([[7] * 4 for _ in range(n)],),
+        ],
+        ProofDomain(nested=True),
+        guarded=True,  # counting by value needs hashable items and transitive ==
+    ),
+    "pairwise_gap_sum": Spec(
+        "pairwise_gap_sum",
+        1,
+        "sum of |a[j] - a[i]| over i < j",
+        oracle_pairwise_gap_sum,
+        lambda: ((a,) for a in lists((-2, 0, 1, 5), 0, 5)),
+        lambda rng: [
+            ([rng.choice((-7, 0, 1, 3, 10, 0.5, True)) for _ in range(rng.randint(0, 20))],)
+            for _ in range(300)
+        ],
+        lambda n, rng: [(s,) for s in shapes(n, rng)],
+        guarded=True,  # float sums depend on the order of the additions
+    ),
+    "shortest_cover_length": Spec(
+        "shortest_cover_length",
+        1,
+        'length of the shortest prefix whose overlapping occurrences cover the string ("" is 0)',
+        oracle_shortest_cover_length,
+        lambda: (
+            ("".join(t),)
+            for t in itertools.chain(lists(("a", "b"), 0, 8), lists(("a", "b", "c"), 3, 5))
+        ),
+        shortest_cover_cases,
+        # every prefix of the run fails only at the last letter
+        lambda n, rng: [("a" * (n - 1) + "b",), ("ab" * (n // 2) + "b",), ("a" * n,)],
+        ProofDomain(nested=True),
+    ),
+    "interval_coloring": Spec(
+        "interval_coloring",
+        1,
+        "per span [start, end), the smallest color free at its start (spans taken in start order)",
+        oracle_interval_coloring,
+        lambda: (
+            (w,) for w in lists(tuple((s, e) for s in range(3) for e in range(s + 1, 4)), 0, 4)
+        ),
+        lambda rng: [
+            (
+                [
+                    (s, s + rng.randint(1, 6))
+                    for s in (rng.randint(-5, 10) for _ in range(rng.randint(0, 15)))
+                ],
+            )
+            for _ in range(300)
+        ],
+        lambda n, rng: [
+            ([(i, i + n) for i in range(n)],),  # all overlap: one color each
+            ([(i, i + 1) for i in range(n)],),
+            ([(rng.randrange(n), n + rng.randrange(n)) for _ in range(n)],),
+        ],
+        ProofDomain(nested=True),
     ),
 }

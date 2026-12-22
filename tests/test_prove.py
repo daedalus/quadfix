@@ -1843,3 +1843,26 @@ def test_from_chunks_proof_is_not_vacuous():
     assert p.status == "proved" and p.proved_up_to == 4
     for decoy in ("chunks_msb_decoy", "chunks_shift_decoy"):
         assert acl.prove_equivalent(fold, lib(decoy), domain, 4).status == "counterexample"
+
+
+def test_pairwise_gap_sum_decoys_are_refuted_not_vacuous():
+    domain = acl.SPECS["pairwise_gap_sum"].proof_domain
+    pairs = lib("gap_pairs")
+    assert acl.prove_equivalent(pairs, pairs, domain, 3).status == "proved"
+    assert acl.prove_equivalent(pairs, lib("gap_unsorted_decoy"), domain, 3).status == (
+        "counterexample"
+    )
+
+
+def test_fuzzer_ports_2_proof_reports_unsupported_not_vacuous():
+    # nested rows, strings and spans: integer lists cannot reach the inputs
+    for spec, slow, others in (
+        ("column_agreement_pairs", "agree_pairs", ("agree_counts", "agree_rows_decoy")),
+        ("shortest_cover_length", "cover_scan", ("cover_online", "cover_period_decoy")),
+        ("interval_coloring", "color_rescan", ("color_heap", "color_touching_decoy")),
+    ):
+        domain = acl.SPECS[spec].proof_domain
+        assert domain.nested
+        for other in others:
+            p = acl.prove_equivalent(lib(slow), lib(other), domain, 3)
+            assert p.status == "unsupported", (spec, other)

@@ -535,6 +535,10 @@ HAND = [
     ("max_flow", ([[[1, 5]], []], 0, 1), 5),
     ("from_chunks", ([1, 2, 3],), 321),  # 1 + 20 + 300
     ("from_chunks", ([0, 0, 1],), 100),  # leading zeros cost nothing
+    ("column_agreement_pairs", ([[1, 2], [1, 3], [1, 2]],), 4),  # 3 pairs + 1 pair
+    ("pairwise_gap_sum", ([3, 0, 1],), 6),  # 3 + 2 + 1
+    ("shortest_cover_length", ("ababa",), 3),  # aba at 0 and 2
+    ("interval_coloring", ([(0, 4), (2, 6), (8, 12)],), [0, 1, 0]),
 ]
 
 

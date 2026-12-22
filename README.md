@@ -107,10 +107,16 @@ with syntax errors, because tree-sitter recovers and the report says where.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,
   `insert`, `index`/`count`/`remove`, `sum`/`max`/`min`/`sorted` over a
   sequence, and slices. Membership on sets and dicts is not flagged.
+- **Accumulation by `+`.** `out += piece` on `bytes` or a tuple, and
+  `out = out + piece` / `out = piece + out`, copy everything accumulated so far:
+  flagged when the type is visible (`out = b""`, `out + [x]`) and an enclosing
+  loop keeps growing `out`. `list +=`, `str +=` and `s = s + piece` grow in place
+  in CPython and are not flagged. A `str` attribute or alias, which CPython does
+  copy, is missed.
 - **Hints.** Each hint has a line number. Patterns covered: pairwise `i < j`
   scans (a set/dict for equality, a dict of complements for pair-sums),
   backward nearest-smaller scans (a monotonic stack), list membership (a set),
-  `pop(0)` (`collections.deque`), `itertools` permutations/combinations/product
+  `pop(0)` (`collections.deque`), accumulation by `+` (`join`), `itertools` permutations/combinations/product
   enumerations (a counting identity), and repeated aggregates (a running value,
   prefix sums, or a monotonic deque), temporary-variable swaps (`t = x; x = y; y = t`), XOR swaps (`x ^= y; y ^= x; x ^= y`, which
   zero the value when both operands are one element and fail on non-ints) and
@@ -728,6 +734,10 @@ the file (or the `.cache` directory) to start over.
 | `cube_roots_of_unity_count` | how many residues x mod n have x³ ≡ 1 (mod n) (Euler 272's C(n), plus x = 1) | by CRT a product over n's prime powers: 3 per prime ≡ 1 (mod 3), 3 for 9 ∣ n, else 1; trial division, exact ints (library); O(√n) instead of O(n) |
 | `farey_count_between` | how many reduced fractions lie strictly between 1/3 and 1/2 with denominator ≤ `limit` (Euler 73) | Möbius inversion of a closed-form count of the unreduced pairs: Σ μ(d)·C(limit // d), a μ sieve; exact ints of 40 or more, a table below (library); O(limit log log limit) instead of O(limit²) gcds |
 | `largest_idempotent` | the largest a < n with a² ≡ a (mod n) (Euler 407's M(n)) | a = n − d is idempotent iff n ∣ d(d + 1), so d ≥ ⌊√n⌋: scan d from ⌊√n⌋ for ⌊√n⌋/3 steps, then by CRT the largest sum of the e_q ≡ 1 (mod q), 0 (mod n/q) over n's prime powers q; exact ints of 2048 or more, below the scan's fixed cost wins (library); O(√n) instead of O(n) |
+| `column_agreement_pairs` | over every pair of equal-length int rows, how many columns agree, summed | per column, each row adds the earlier rows holding its value: one dict pass, O(n · width) (library) |
+| `pairwise_gap_sum` | `sum(abs(a[j] - a[i]))` over `i < j` | sort, then `i * x` minus the running sum, exact int/bool (library); O(n log n) |
+| `shortest_cover_length` | length of the shortest prefix whose overlapping occurrences cover the string | Breslauer's on-line covers over the KMP failure function (library); O(n) |
+| `interval_coloring` | per span `[start, end)`, the smallest color free when spans are placed in start order | a heap of open spans by end and a heap of free colors (library); O(n log n) |
 | `sort_by_key` | dict rows sorted stably by the field `k` (int, float or `str` values) | `sorted(rows, key=itemgetter(k))` (library; bottom-up merge sort on `row[k]` also verified); bubble and insertion sorts on `row[k]` are the slow references. Rewrites are guarded to 11+ plain dicts holding `k` with a total-order column; `--prove` reports unsupported (dict rows) |
 | `banded_solve` | `x` of `A x = d` as dense float Gaussian elimination without pivoting computes it | elimination inside the band (`p` bands below, `q` above the diagonal: no pivoting keeps the fill inside them) in the dense operation order, so every rounding matches (a zero may come out `-0.0`, `== 0.0`); from 16 rows, plain int/float cells within ±2^53, while the band work stays under a ninth of the dense; a wide band, a zero pivot or a non-finite step keeps the dense form (library); O(d·p·q) after an O(d²) scan instead of O(d³) |
 | `chinese_remainder` | smallest x ≥ 0 with x = r_i (mod m_i) for every i (m_i ≥ 1); None if there is none (Euler 271's family) | generalized CRT: the running x (mod m) merges each r_i (mod m_i) through the extended gcd, stopping at the first inconsistent pair; exact ints, moduli ≥ 1 (library); O(k log m) instead of O(∏ m) |
@@ -1017,6 +1027,10 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `max_flow`: capacity forgotten, one use per edge (one edge of capacity 5 gives 1); parallel edges overwritten (edges 1 and 2 from the same pair give 2, not 3).
 - `from_chunks`: the most-significant-first fold reads `[0, 1]` as 1, not 10; the high half's length as exponent shifts odd lengths one place too far (`[0, 0, 1]` gives 1000, not 100).
 - `largest_idempotent`: ignores the trivial idempotent 1 (2 gives 0, not 1); drops the CRT inverse, e_q = n/q (6 gives 5, not 4).
+- `column_agreement_pairs`: one per repeat instead of one per earlier equal row (three equal rows give 2, not 3); only wholly equal rows count (`[[0, 0], [0, 1]]` gives 0, not 1).
+- `pairwise_gap_sum`: the sweep without the sort (`[1, 0]` gives -1, not 1); adjacent gaps only (`[0, 1, 2]` gives 2, not 4).
+- `shortest_cover_length`: the smallest period (`"aba"` gives 2, not 3); the border's cover taken unchecked (`"aba"` gives 1, not 3).
+- `interval_coloring`: touching spans kept apart (`[(0, 1), (1, 2)]` gives `[0, 1]`, not `[0, 0]`); input order instead of start order (`[(1, 2), (0, 2)]` gives `[0, 1]`, not `[1, 0]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
