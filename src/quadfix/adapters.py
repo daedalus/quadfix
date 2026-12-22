@@ -21,6 +21,11 @@ RESULT = "_found"  # the wrapper's local: the unconverted result
 # raises (list(5)) does not apply. Order matters: the first that fits is taken.
 CONVERSIONS: dict[str, str] = {
     SAME: "_found",
+    # the same number in another type: a flag returned as 1 or 0, a total as 6.0
+    "int": "int(_found)",
+    "float": "float(_found)",
+    "ints": "[int(_x) for _x in _found]",
+    "floats": "[float(_x) for _x in _found]",
     "list": "None if _found is None else list(_found)",
     "tuple": "None if _found is None else tuple(_found)",
     "lists": "[list(_x) for _x in _found]",
@@ -57,12 +62,26 @@ _NAME_RE = re.compile(r"(?P<base>\w+)\[(?:args (?P<order>[\d,]+))?(?:; )?(?P<con
 
 def same_types(got, want) -> bool:
     """Equal results of the same types: `==` calls 1 and True equal, a caller of
-    the rewrite can tell. Lists and tuples are compared item by item."""
+    the rewrite can tell. Lists and tuples are compared item by item. Equal numbers
+    that print alike (3 and Fraction(3, 1)) pass."""
     if type(got) is not type(want):
-        return False
+        return got == want and str(got) == str(want)
     if type(got) not in (list, tuple):
         return True
     return len(got) == len(want) and all(map(same_types, got, want))
+
+
+def has_bool(x) -> bool:
+    """Is there a bool in x or its lists and tuples?"""
+    if type(x) in (list, tuple):
+        return any(map(has_bool, x))
+    return isinstance(x, bool)
+
+
+def types_agree(args: tuple, got, want) -> bool:
+    """same_types, except where the input holds a bool: of two equal items, True
+    and 1, either may be the median, and == is all a specification fixes."""
+    return same_types(got, want) or has_bool(args)
 
 
 class AdaptedSpec(Spec):
@@ -167,12 +186,12 @@ def argument_orders(arity: int) -> Iterable[tuple[int, ...]]:
     return itertools.permutations(range(arity))
 
 
-def _fits(got, expected, conversion: str) -> bool:
+def _fits(args: tuple, got, expected, conversion: str) -> bool:
     try:
         want = _CONVERT[conversion](expected)
-    except (TypeError, ValueError):  # list(5), "ab" + 1: not a result this format has
+    except (TypeError, ValueError, OverflowError):  # list(5), "ab" + 1: no such format
         return False
-    return same_behaviour(got, ("ok", want)) and same_types(got[1], want)
+    return same_behaviour(got, ("ok", want)) and types_agree(args, got[1], want)
 
 
 def match_conversion(
@@ -191,9 +210,18 @@ def match_conversion(
         if tried >= SAME_ANSWER_LIMIT and len(answers) < 2:
             return None
         got = run(tuple(args[i] for i in order))
-        left = [c for c in left if _fits(got, expected, c)]
+        left = [c for c in left if _fits(args, got, expected, c)]
         if not left:
             return None
         if len(answers) < 2:
             answers.add(repr(_CONVERT[left[0]](expected)))
     return left[0] if len(answers) > 1 else None
+
+
+def typed_spec(run: Callable[[tuple], object], spec: Spec) -> Spec:
+    """The view of a matched spec whose results have run's types: identify()
+    compares with ==, so `return 1` matches a spec that says True. The spec itself
+    if no format fits."""
+    order = tuple(range(spec.arity))
+    conversion = match_conversion(run, spec, order)
+    return spec if conversion is None else adapted_spec(spec, order, conversion)
