@@ -1920,6 +1920,19 @@ def test_min_swaps_proof_reports_unsupported_not_vacuous():
         assert p.status != "proved", (decoy, p.summary())
 
 
+def test_pslq_proof_reports_unsupported_not_vacuous():
+    # data-dependent lattice reductions over a symbolic list are outside the
+    # prover: the rewrite is unsupported and the decoys are refuted or
+    # unsupported, never "proved"
+    domain = acl.SPECS["pslq"].proof_domain
+    slow = lib("relation_scan")
+    p = acl.prove_equivalent(slow, lib("relation_pslq"), domain, 3, timeout=5.0)
+    assert p.status == "unsupported"
+    for decoy in ("relation_first_decoy", "relation_sign_decoy", "relation_pair_decoy"):
+        p = acl.prove_equivalent(slow, lib(decoy), domain, 3, timeout=5.0)
+        assert p.status != "proved", (decoy, p.summary())
+
+
 def test_pairwise_xor_sum_proof_reports_unsupported_not_vacuous():
     # XOR on symbolic items is outside the prover: never a vacuous proof
     domain = acl.SPECS["pairwise_xor_sum"].proof_domain

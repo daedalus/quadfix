@@ -551,6 +551,9 @@ HAND = [
     ("pairwise_xor_sum", ([1, 2, 3],), 6),  # 3 + 2 + 1
     ("min_swaps", ([2, 1, 0],), 1),  # swap 0 and 2
     ("min_swaps", ([1, 2, 0],), 2),  # a 3-cycle
+    ("pslq", ([2, 3],), [3, -2]),  # 3*2 - 2*3 = 0; any relation is a multiple
+    ("pslq", ([1, 2, 3],), [1, 1, -1]),  # 1 + 2 - 3; norm 3 beats [2, -1, 0], norm 5
+    ("pslq", ([0, 0],), [0, 1]),  # many shortest: the lexicographically smallest
 ]
 
 

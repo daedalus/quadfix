@@ -24858,3 +24858,265 @@ def xor_same_decoy(a):
         total += (ones * ones) << b
     return total
 '''
+
+# ---- integer relation (PSLQ) -----------------------------------------
+# Every coefficient box rescanned: the definition, O(B^n) vectors for the
+# first bound B that holds a relation.
+[[impl]]
+name = "relation_scan"
+spec = "pslq"
+decoy = false
+src = '''
+def relation_scan(a):
+    from itertools import product
+    from math import gcd
+
+    n = len(a)
+    if n == 0:
+        return None
+    if n == 1:
+        return [1] if a[0] == 0 else None
+    best = None
+    bound = 1
+    while best is None or (bound + 1) ** 2 <= best[0]:
+        for c in product(range(-bound, bound + 1), repeat=n):
+            g = 0
+            for ci in c:
+                g = gcd(g, abs(ci))
+            if g != 1:
+                continue
+            if next((ci for ci in c if ci), 0) < 0:
+                continue
+            if sum(ci * xi for ci, xi in zip(c, a)) == 0:
+                norm = sum(ci * ci for ci in c)
+                if best is None or (norm, c) < (best[0], tuple(best[1])):
+                    best = (norm, list(c))
+        bound += 1
+    return best[1]
+'''
+
+# PSLQ's reduction loop in exact integer arithmetic: rows of B span Z^n and
+# z = B a. Reduce the largest |z| by the second largest, retire a row when its z
+# reaches 0 (the retired rows span the kernel of a), then enumerate the
+# shortest kernel vector by Gram-Schmidt with Fincke-Pohst pruning. Exact
+# int/bool only, anything else keeps the box scan.
+[[impl]]
+name = "relation_pslq"
+spec = "pslq"
+decoy = false
+src = '''
+def relation_pslq(a):
+    from fractions import Fraction
+    from math import gcd, isqrt
+
+    n = len(a)
+    # exact int/bool only: a subclass may redefine // or -, and str, NaN or
+    # sets have no relation arithmetic: keep the box scan
+    if not all(x.__class__ in (int, bool) for x in a):
+        from itertools import product
+
+        if n == 0:
+            return None
+        if n == 1:
+            return [1] if a[0] == 0 else None
+        best = None
+        bound = 1
+        while best is None or (bound + 1) ** 2 <= best[0]:
+            for c in product(range(-bound, bound + 1), repeat=n):
+                g = 0
+                for ci in c:
+                    g = gcd(g, abs(ci))
+                if g != 1:
+                    continue
+                if next((ci for ci in c if ci), 0) < 0:
+                    continue
+                if sum(ci * xi for ci, xi in zip(c, a)) == 0:
+                    norm = sum(ci * ci for ci in c)
+                    if best is None or (norm, c) < (best[0], tuple(best[1])):
+                        best = (norm, list(c))
+            bound += 1
+        return best[1]
+    if n == 0:
+        return None
+    if n == 1:
+        return [1] if a[0] == 0 else None
+
+    z = [int(v) for v in a]
+    if not any(z):
+        return [0] * (n - 1) + [1]
+
+    # PSLQ's reduction loop in exact integer arithmetic: rows of B span Z^n,
+    # z = B a. Reduce the largest |z| by the second largest and retire a row
+    # when its z reaches 0: the retired rows span the kernel of a.
+    B = [[int(i == j) for j in range(n)] for i in range(n)]
+    active = list(range(n))
+    done = []
+    while len(active) > 1:
+        order = sorted(active, key=lambda i: abs(z[i]))
+        j, i = order[-2], order[-1]
+        if z[j] == 0:
+            active.remove(j)
+            done.append(B[j])
+            continue
+        q = z[i] // z[j]
+        z[i] -= q * z[j]
+        for k in range(n):
+            B[i][k] -= q * B[j][k]
+        if z[i] == 0:
+            active.remove(i)
+            done.append(B[i])
+
+    # the shortest vector of that lattice, exactly: Gram-Schmidt with
+    # Fincke-Pohst pruning, starting from the first retired row
+    def shortest(start):
+        g = 0
+        for vi in start:
+            g = gcd(g, abs(vi))
+        start = [vi // g for vi in start]
+        if next(ci for ci in start if ci) < 0:
+            start = [-ci for ci in start]
+        best = [(sum(v * v for v in start)), start]
+        if best[0] == 1:  # a unit relation: nothing is shorter
+            return start
+        d = len(done)
+        mu = [[Fraction(0)] * d for _ in range(d)]
+        star = []
+        norm = []
+        for i in range(d):
+            v = [Fraction(done[i][k]) for k in range(n)]
+            for j in range(i):
+                mu[i][j] = sum(Fraction(done[i][k]) * star[j][k] for k in range(n)) / norm[j]
+                for k in range(n):
+                    v[k] -= mu[i][j] * star[j][k]
+            star.append(v)
+            norm.append(sum(vk * vk for vk in v))
+        coeffs = [0] * d
+
+        def dfs(level, projnorm):
+            if best[0] == 1:
+                return
+            if level < 0:
+                v = [sum(coeffs[t] * done[t][k] for t in range(d)) for k in range(n)]
+                if not any(v):
+                    return
+                g = 0
+                for vi in v:
+                    g = gcd(g, abs(vi))
+                w = [vi // g for vi in v]
+                if next(ci for ci in w if ci) < 0:
+                    w = [-ci for ci in w]
+                k = (sum(vi * vi for vi in w), w)
+                if k < (best[0], best[1]):
+                    best[:] = [k[0], k[1]]
+                return
+            radius = Fraction(best[0])
+            centre = -sum(Fraction(coeffs[t]) * mu[t][level] for t in range(level + 1, d))
+            c = round(centre)
+            span = isqrt(int(radius / norm[level])) + 1
+            for q in range(c - span, c + span + 1):
+                delta = Fraction(q) - centre
+                if projnorm + delta * delta * norm[level] <= radius:
+                    coeffs[level] = q
+                    dfs(level - 1, projnorm + delta * delta * norm[level])
+
+        dfs(d - 1, Fraction(0))
+        return best[1]
+
+    done.sort(key=lambda r: sum(v * v for v in r))
+    return shortest(done[0][:])
+'''
+
+# The first row the reduction retires: PSLQ stops at one relation, the
+# shortest may be another ([0, 0] gives [1, 0], not [0, 1]; [1, 2, 3] gives
+# [0, 3, -2], norm 13, not [1, 1, -1]).
+[[impl]]
+name = "relation_first_decoy"
+spec = "pslq"
+decoy = true
+src = '''
+def relation_first_decoy(a):
+    from math import gcd
+
+    def canon(c):
+        g = 0
+        for ci in c:
+            g = gcd(g, abs(ci))
+        c = [ci // g for ci in c]
+        return [-ci for ci in c] if next(ci for ci in c if ci) < 0 else c
+
+    n = len(a)
+    if n == 0:
+        return None
+    if n == 1:
+        return [1] if a[0] == 0 else None
+    z = [int(v) for v in a]
+    B = [[int(i == j) for j in range(n)] for i in range(n)]
+    active = list(range(n))
+    while len(active) > 1:
+        order = sorted(active, key=lambda i: abs(z[i]))
+        j, i = order[-2], order[-1]
+        if z[j] == 0:
+            return canon(B[j])
+        q = z[i] // z[j]
+        z[i] -= q * z[j]
+        for k in range(n):
+            B[i][k] -= q * B[j][k]
+        if z[i] == 0:
+            return canon(B[i])
+    return None
+'''
+
+# No sign normalization: the box starts at negative coefficients, so
+# [-1, -1] comes back as [-1, 1] instead of [1, -1].
+[[impl]]
+name = "relation_sign_decoy"
+spec = "pslq"
+decoy = true
+src = '''
+def relation_sign_decoy(a):
+    from itertools import product
+    from math import gcd
+
+    n = len(a)
+    if n == 0:
+        return None
+    if n == 1:
+        return [1] if a[0] == 0 else None
+    best = None
+    bound = 1
+    while best is None or (bound + 1) ** 2 <= best[0]:
+        for c in product(range(-bound, bound + 1), repeat=n):
+            g = 0
+            for ci in c:
+                g = gcd(g, abs(ci))
+            if g != 1:
+                continue
+            if sum(ci * xi for ci, xi in zip(c, a)) == 0:
+                norm = sum(ci * ci for ci in c)
+                if best is None or norm < best[0]:
+                    best = (norm, list(c))
+        bound += 1
+    return best[1]
+'''
+
+# Only the first two entries considered: [0, 0] gives [1, 0], not [0, 1];
+# [1, 2, 3] gives [2, -1, 0], norm 5, not the shortest [1, 1, -1].
+[[impl]]
+name = "relation_pair_decoy"
+spec = "pslq"
+decoy = true
+src = '''
+def relation_pair_decoy(a):
+    from math import gcd
+
+    n = len(a)
+    if n == 0:
+        return None
+    if n == 1:
+        return [1] if a[0] == 0 else None
+    g = gcd(a[0], a[1])
+    if g == 0:
+        return [1] + [0] * (n - 1)
+    c = [a[1] // g, -a[0] // g] + [0] * (n - 2)
+    return [-ci for ci in c] if next(ci for ci in c if ci) < 0 else c
+'''

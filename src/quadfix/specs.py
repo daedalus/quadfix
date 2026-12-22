@@ -157,6 +157,7 @@ PARTITION_SCALE = 50  # characters per size unit of partition_labels: 250 * 50 >
 FIGURATE_SCALE = 1000  # value per size unit of figurate_intersection: the lists grow as sqrt(value)
 SORT_WIDE = 10**12  # comparison_sort ints span +-this: a counting sort cannot index them
 OPTIMAL_MERGE_MAX_FILES = 10  # the exhaustive merge oracle: 10 files ~0.15 s, 12 files ~1.3 s
+RELATION_LIMIT = 2_000_000  # coefficient vectors the shortest-relation box scan may visit
 
 
 # ---- wider item types --------------------------------------------------
@@ -6049,7 +6050,7 @@ def oracle_van_eck(n):
     # is new; [] for n <= 0. (10,) gives [0, 0, 1, 0, 2, 0, 2, 2, 1, 6]
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
-    seq = []
+    seq: list[int] = []
     while len(seq) < n:
         if not seq:
             seq.append(0)
@@ -7154,6 +7155,48 @@ def oracle_interval_coloring(spans):
         taken = [c for c, (_s, e) in zip(colors, spans, strict=True) if c is not None and e > start]
         colors[i] = min(c for c in range(len(spans)) if c not in taken)
     return colors
+
+
+def _primitive_relation(c) -> bool:
+    """c is a candidate representative: primitive, first nonzero positive."""
+    g = 0
+    for ci in c:
+        g = math.gcd(g, abs(ci))
+    return g == 1 and next((ci for ci in c if ci), 0) > 0
+
+
+def oracle_pslq(a):
+    # the shortest primitive integer relation of a, by squared norm then
+    # lexicographic: the smallest c != 0 with sum c_i a_i == 0, gcd(c) == 1 and
+    # first nonzero > 0; [2, 3] gives [3, -2]; a lone nonzero value has none.
+    # Every c of the box [-B, B]^n is visited for B = 1, 2, ...: any c outside it
+    # has max-norm >= B + 1, so squared norm >= (B + 1)^2 and the scan can stop
+    # once that exceeds the best. Over RELATION_LIMIT vectors it gives up: the
+    # oracle also sees other specs' cases in cross-spec checks, and the box scan
+    # is exponential.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(a)
+    if n == 0:
+        return None
+    if n == 1:
+        return [1] if a[0] == 0 else None
+    best = None
+    bound = 1
+    seen = 0
+    while best is None or (bound + 1) ** 2 <= best[0]:
+        for c in itertools.product(range(-bound, bound + 1), repeat=n):
+            seen += 1
+            if seen > RELATION_LIMIT:
+                raise ValueError("integer relation search exceeds the case limit")
+            if not _primitive_relation(c):
+                continue
+            if sum(ci * xi for ci, xi in zip(c, a, strict=True)) == 0:
+                norm = sum(ci * ci for ci in c)
+                if best is None or (norm, c) < (best[0], tuple(best[1])):
+                    best = (norm, list(c))
+        bound += 1
+    return best[1]
 
 
 SPECS: dict[str, Spec] = {
@@ -11769,5 +11812,21 @@ SPECS: dict[str, Spec] = {
         # reversed: selection sort scans the whole tail for every position
         lambda n, rng: [(list(range(n - 1, -1, -1)),)],
         ProofDomain(),
+    ),
+    "pslq": Spec(
+        "pslq",
+        1,
+        "shortest primitive integer relation of a list of ints (squared norm, then "
+        "lexicographic), or None: the smallest c != 0 with sum c_i a_i == 0",
+        oracle_pslq,
+        lambda: ((a,) for a in lists((-1, 0, 1), 0, 6)),
+        lambda rng: [
+            ([rng.randint(-10, 10) for _ in range(rng.randint(0, 6))],) for _ in range(300)
+        ],
+        # powers of two: no relation inside the B = 1 box (binary uniqueness),
+        # then the first one at B = 2, so the box scan visits ~5^k vectors while
+        # the lattice reduction finds it in a few row operations
+        lambda n, rng: [([2**i for i in range(min(6, 2 + n // 40))],)],
+        guarded=True,
     ),
 }

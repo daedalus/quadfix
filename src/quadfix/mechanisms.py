@@ -282,6 +282,7 @@ SPEC_MECHANISM = {
     "modular_inverse": ALGEBRAIC_IDENTITY,
     "pairwise_xor_sum": ALGEBRAIC_IDENTITY,
     "min_swaps": INDEXED_STATE,
+    "pslq": RUNNING_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
@@ -303,14 +304,14 @@ PATTERN_AFFINITY = {
     },
     "concat": {RUNNING_STATE: 2},
     "copy": {
-        RUNNING_STATE: 23,
+        RUNNING_STATE: 24,
         INDEXED_STATE: 13,
         MONOTONIC: 4,
         OUTPUT_BOUND: 4,
         REORDER: 4,
         ALGEBRAIC_IDENTITY: 3,
     },
-    "enumeration": {ALGEBRAIC_IDENTITY: 4, RUNNING_STATE: 1, INDEXED_STATE: 1},
+    "enumeration": {ALGEBRAIC_IDENTITY: 4, RUNNING_STATE: 2, INDEXED_STATE: 1},
     "membership": {INDEXED_STATE: 8, RUNNING_STATE: 1},
     "pair_eq": {INDEXED_STATE: 2, RUNNING_STATE: 2, MONOTONIC: 1},
     "pair_generic": {
@@ -322,7 +323,7 @@ PATTERN_AFFINITY = {
         OUTPUT_BOUND: 1,
     },
     "pair_sum": {INDEXED_STATE: 5, RUNNING_STATE: 4, ALGEBRAIC_IDENTITY: 2, OUTPUT_BOUND: 1},
-    "scan": {INDEXED_STATE: 9, OUTPUT_BOUND: 1, RUNNING_STATE: 1, ALGEBRAIC_IDENTITY: 1},
+    "scan": {INDEXED_STATE: 9, OUTPUT_BOUND: 1, RUNNING_STATE: 2, ALGEBRAIC_IDENTITY: 1},
     "shift": {RUNNING_STATE: 4, REORDER: 3, INDEXED_STATE: 2, MONOTONIC: 1, ALGEBRAIC_IDENTITY: 1},
 }
 
