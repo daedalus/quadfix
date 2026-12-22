@@ -32,6 +32,7 @@ PY_LANGUAGE = Language(tree_sitter_python.language())
 # comments survive; Python's own compiler is used only to *run* programs.
 
 PUSH_METHODS = {"append", "appendleft", "add"}
+FILL_METHODS = PUSH_METHODS | {"extend", "insert", "update", "setdefault"}
 POP_METHODS = {"pop", "popleft", "remove", "discard"}
 HEAP_PUSH = {"heappush"}
 HEAP_POP = {"heappop", "heapreplace", "heappushpop"}
@@ -394,7 +395,12 @@ MODULE_BLOCKS = {
     "finally_clause",
     "with_statement",
 }
-CALL_RE = re.compile(r"(\w+)\s*\(")
+# calls whose result grows with their argument
+SIZE_CALLS = {"len", "min", "max", "int", "abs", "isqrt", "math.isqrt", "sqrt", "math.sqrt"}
+FRESH_CALL_RE = re.compile(
+    r"\.(pop|popleft|popitem|read|readline)\(|\bnext\("
+)  # new data each time
+DEF_RE = re.compile(r"\bdef\s+(\w+)")
 MAX_BINDINGS = 20  # binding sites kept per name: enough for a report
 COMPREHENSIONS = {
     "list_comprehension",
@@ -798,7 +804,11 @@ ENUMERATION_CAVEAT = "a lower bound"
 UNDERCOUNT_CAVEATS = (RECURSION_CAVEAT, WHILE_CAVEAT, ENUMERATION_CAVEAT)
 MAX_POWER = 16  # `n**e`, `repeat=e`: a larger literal counts as this many factors
 MIN_ENUMERATION = 2  # factors for an enumeration of unknown width: a lower bound
-MAX_HELPER_DEPTH = 100  # CPython allows at most 100 indentation levels
+MAX_CHAINS = 8  # costs kept per function for its callers, the longest first
+CALLEE_HINT = (
+    "{callee} (line {at}) walks the same data on every pass -> call it once before the "
+    "loop, or keep its result up to date"
+)
 
 
 def is_constant(node) -> bool:
@@ -860,14 +870,24 @@ def product_terms(node) -> list:
     return [*terms, node]
 
 
+@dataclass(frozen=True)
+class Factor:
+    """One size a cost multiplies, and the variables of the function it comes from:
+    `for x in rows[i]` -> ("n", {rows, i})."""
+
+    text: str
+    sources: frozenset[str]
+    number: bool = False  # a count (`range(k)`), not the length of some data
+
+
 @dataclass
 class HelperCall:
-    """A call to a function nested in the analysed one: `rec(0)`, `[find(x) for x in a]`."""
+    """A call to a function of the same module: `rec(0)`, `[find(x) for x in a]`."""
 
     name: str
     node: object
     loops: list  # the enclosing loops it runs once per iteration of
-    inner: LoopInfo | None  # the innermost loop around it
+    target: Any  # the definition it calls
 
 
 @dataclass
@@ -910,6 +930,8 @@ class AIR:
     uncertainties: list = field(default_factory=list)
     # canonical pattern tags (mechanisms.py keys), for probe routing
     tags: list = field(default_factory=list)
+    # the called function whose own bound this one repeats, None when the cost is here
+    inherited: str | None = None
 
 
 def format_bound(factors: list[str], log: bool) -> str:
@@ -1483,11 +1505,11 @@ class AIRExtractor:
     variables, container push/pop sites, the amortization rule, hidden linear
     work inside loops, and pattern-based optimization hints. Nested functions,
     classes and lambdas are not entered; they are analyzed on their own, and the
-    loops of a nested function also count where this one calls it."""
+    cost of a function of the same module also counts where this one calls it."""
 
-    def __init__(self, node, name: str | None = None, recursion: frozenset[str] = frozenset()):
+    def __init__(self, node, name: str | None = None, graph: CallGraph | None = None):
         self.root = node
-        self.recursion = recursion  # module-level functions that recurse, see module_recursion
+        self.graph = graph if graph is not None else CallGraph(node)
         if node.type == "function_definition":
             self.body = node.child_by_field_name("body")
             self.params = param_names(node)
@@ -1513,15 +1535,19 @@ class AIRExtractor:
         self.enumerations: list[tuple[int, str]] = []  # itertools enumerator calls, set by run()
         self.enumerators: dict[int, str] = {}  # call node id -> itertools name
         self.enumerated: list[str] = []  # enumerators whose tuple count has no fixed power
-        self.helpers: dict[str, object] = {}  # nested function name -> its definition node
-        self.cached_helpers: set[str] = set()  # decorated, so a call may cost nothing
         self.helper_calls: list[HelperCall] = []
-        self._locals: set[str] | None = None  # built on the first call to a recursive name
+        self.reaches_cycle = False  # recurses, or calls a function that does
+        self.passes: list[dict] = []  # one linear pass over an argument, outside any loop
+        self.inherited: list[tuple[int, str]] = []  # (factors, callee) of calls outside loops
+        self.callee_hints: list[str] = []
+        self._chains: list[tuple[Factor, ...]] | None = None  # see caller_chains
+        self._origins: dict[str, frozenset[str]] | None = None
+        self._drawn: set[str] | None = None
+        self._varying: dict[int, set[str]] = {}  # loop index -> names it rebinds
         self.self_calls: list = []
         self.level_copies: set[tuple[int, str]] = set()  # (node id, why) already in hidden
         self.calls_recursive: list[str] = []  # functions called that recurse
-        self.helper_depth = 0
-        self.called: list[tuple[list[LoopInfo], list[str]]] = []  # (loops, factors) per call
+        self.called: list[tuple[list[LoopInfo], list[Factor]]] = []  # (loops, factors) per call
         self.caveats: list[str] = []
         self._starts: dict[str, list] | None = None  # name -> its bindings, see _bindings
         self._exit_tails: dict[tuple[int, int], tuple[dict[int, int], list]] = {}
@@ -1695,7 +1721,6 @@ class AIRExtractor:
     def _visit_node(self, node, work: list) -> None:
         t = node.type
         if t in DEF_TYPES:
-            self._note_helper(node)
             return
         if t == "for_statement":
             self._loop(
@@ -1735,23 +1760,6 @@ class AIRExtractor:
             if sub is not None and sub.type == "slice" and not slice_is_constant(sub):
                 self._hidden(node, "slice copies its elements", node.child_by_field_name("value"))
         work.extend(reversed(node.named_children))
-
-    def _note_helper(self, node) -> None:
-        """Remember a nested function, so that calls to it count its loops."""
-        definition = node
-        if node.type == "decorated_definition":
-            definition = node.child_by_field_name("definition")
-        # module level: top-level functions are targets of their own
-        if (
-            definition.type != "function_definition"
-            or self.root.type != "function_definition"
-            or self.helper_depth >= MAX_HELPER_DEPTH
-        ):
-            return
-        name = ts_text(definition.child_by_field_name("name"))
-        self.helpers[name] = definition
-        if definition is not node:
-            self.cached_helpers.add(name)
 
     def _new_loop(self, node, kind, header, var="") -> LoopInfo:
         factors = self._factors(header, kind)
@@ -1907,6 +1915,8 @@ class AIRExtractor:
 
     def _hidden(self, node, why: str, operand=None):
         if not self.stack:
+            if operand is not None and "copies" not in why:
+                self.passes.append(dict(names=self._sources(operand)))
             return
         runs = self._exits_after(node)
         root = is_part_of_loop_var(operand, self.stack[-1]) if operand is not None else None
@@ -1927,6 +1937,7 @@ class AIRExtractor:
                     code=ts_text(node)[:60],
                     why=why,
                     loops=tuple(l.index for l in loops),
+                    names=self._sources(operand if operand is not None else node),
                 )
             )
 
@@ -1941,17 +1952,12 @@ class AIRExtractor:
         func = call.child_by_field_name("function")
         args = positional_args(call)
         if call.id in self.enumerators:
-            self.called.append((self._repeated_loops(call), self._enumerator_factors(call)))
+            sources = self._sources(call)
+            factors = [Factor(f, sources) for f in self._enumerator_factors(call)]
+            self.called.append((self._repeated_loops(call), factors))
         if func.type == "identifier":
             name = ts_text(func)
-            if name in self.helpers:
-                inner = self.stack[-1] if self.stack else None
-                self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), inner))
-            if self.root.type == "function_definition" and name == self.short_name:
-                self.recursive = True
-                self.self_calls.append(call)
-            elif name in self.recursion and name not in self.helpers and not self._shadows(name):
-                self.calls_recursive.append(name)
+            self._module_call(name, call)
             if name in LINEAR_BUILTINS and len(args) == 1 and args[0].type not in COMPREHENSIONS:
                 self._hidden(call, f"{name}() walks its whole argument", args[0])
         elif func.type == "attribute":
@@ -2055,16 +2061,16 @@ class AIRExtractor:
         return False
 
     # -- recursion ------------------------------------------------------------
-    def _shadows(self, name: str) -> bool:
-        """Whether `name` is a local here or in an enclosing function, not the module's."""
-        if self._locals is None:
-            self._locals = set()
-            scope = self.root
-            while scope is not None:
-                if scope.type == "function_definition":
-                    self._locals |= _scope_names(scope)
-                scope = scope.parent
-        return name in self._locals
+    def _module_call(self, name: str, call) -> None:
+        """Remember a call to a function of this module, a self-call apart."""
+        target = self.graph.lookup(self.root, name)
+        if target is None:
+            return
+        if name == self.short_name and not _is_method(self.root):
+            self.recursive = True
+            self.self_calls.append(call)
+            return
+        self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), target))
 
     def _recursion_names(self) -> dict[str, tuple[str, list]]:
         """Name -> (kind, binding nodes) for names always bound the same way: `xs` of
@@ -2135,80 +2141,193 @@ class AIRExtractor:
         if key in self.level_copies:
             return
         self.level_copies.add(key)
-        self.hidden.append(dict(line=line_of(node), code=ts_text(node)[:60], why=why, loops=()))
-        self.called.append(([], ["n", "n"]))
+        names = self._sources(node)
+        self.hidden.append(
+            dict(line=line_of(node), code=ts_text(node)[:60], why=why, loops=(), names=names)
+        )
+        self.called.append(([], [Factor("n", names)] * 2))
 
-    # -- nested helpers -----------------------------------------------------
-    def _resolve_helpers(self) -> None:
-        """Count each called helper's loops once per call. A recursive helper only
-        adds its caveat: how often it runs is unknown."""
-        # quadfix false positive: reports O(n^2), but each helper is measured once and a
-        # call visits that helper's loops: linear in calls times one helper's few loops.
-        measured: dict[str, AIRExtractor] = {}
-        for call in self.helper_calls:
-            if call.name in self.states:
-                continue  # rebound: not known to be the nested function
-            if call.name not in measured:
-                helper = AIRExtractor(self.helpers[call.name], recursion=self.recursion)
-                helper.helper_depth = self.helper_depth + 1
-                helper.measure()
-                measured[call.name] = helper
-            helper = measured[call.name]
-            if helper.recursive or helper.calls_recursive:
-                self.calls_recursive.append(call.name)
-                continue
-            if call.name in self.cached_helpers:
-                continue
-            cost = self._helper_factors(helper, call)
-            if not cost:
-                continue
-            self.called.append((call.loops, cost))
-            self.caveats.append(
-                f"line {line_of(call.node)}: the loops of nested `{call.name}` "
-                f"(line {line_of(helper.root)}) are counted per call"
-            )
+    # -- calls to functions of the module -----------------------------------
+    def _sources(self, node) -> frozenset[str]:
+        """The variables an expression's data comes from: `a[:i]` -> {a}, `rows[i]` ->
+        {rows, i}, since the second is other data for every `i`."""
+        # quadfix false positive: reports O(n*node), but slices do not nest in practice, so
+        # the walks inside them cover the expression about once.
+        inner = {c.id for n in own_walk(node) if n.type == "slice" for c in own_walk(n)}
+        names = {ts_text(n) for n in own_walk(node) if n.id not in inner and is_variable(n)}
+        return frozenset(names - PART_WRAPPERS - LINEAR_BUILTINS)
 
-    def _helper_factors(self, helper: AIRExtractor, call: HelperCall) -> list[str]:
-        """The helper's longest chain, in the caller's names: `spin(k)` looping over
-        `range(m)` -> ["k"]."""
-        # quadfix false positive: reports O(n^2), but each cost lists one loop's enclosing
+    def origins(self) -> dict[str, frozenset[str]]:
+        """Local name -> the parameters and enclosing functions' variables its value is
+        made from: `rows = sorted(a)` -> {"rows": {"a"}}."""
+        # quadfix false positive: reports O(n^2), but each binding's names are visited once
+        # and an origin set holds parameters only: linear in the function.
+        if self._origins is not None:
+            return self._origins
+        outer = self.graph.enclosing_names(self.root)
+        known = {p: frozenset([p]) for p in self.params}
+        # storing into a parameter or an enclosing variable does not make it other data
+        fixed = known.keys() | (outer - self.graph.local_names(self.root))
+        found = dict(known)
+        for n in self._walk():
+            names, value = _data_flow(n)
+            if value is not None and _is_fixed_size(value):
+                continue
+            for name in set(names) - fixed:
+                made_of = [found.get(v, frozenset([v]) & outer) for v in self._sources(value)]
+                found[name] = found.get(name, frozenset()).union(*made_of)
+        self._origins = found
+        return self._origins
+
+    def _drawn_names(self) -> set[str]:
+        """The locals set to a count that some call returned: `size = read_int(data)`."""
+        # quadfix false positive: reports O(n^2), but an assignment binds each of its few
+        # names once: linear in the function.
+        if self._drawn is None:
+            self._drawn = {
+                name
+                for n in self._walk()
+                if n.type == "assignment"
+                for names, value in [_data_flow(n)]
+                if value is not None and value.type == "call" and _is_drawn(value)
+                for name in names
+            } - set(self.params)
+        return self._drawn
+
+    def _is_local(self, name: str) -> bool:
+        if name in self.graph.enclosing_names(self.root):
+            return True
+        if self.root.type == "function_definition":
+            return name in self.graph.local_names(self.root)
+        return name in self.origins()
+
+    def _from_arguments(self, names) -> frozenset[str]:
+        """What of these names comes from outside this function."""
+        origins, outer = self.origins(), self.graph.enclosing_names(self.root)
+        return (names & outer - origins.keys()).union(*(origins.get(n, ()) for n in names))
+
+    def caller_chains(self) -> list[tuple[Factor, ...]]:
+        """This function's costs for its callers: each a product of sizes that come from
+        its arguments. Not counted: constant ranges, module constants, and a
+        non-counting `while`, often a short walk (union-find) and reported on its own."""
+        # quadfix false positive: reports O(n^2), but each chain is one loop's enclosing
         # loops, at most the nesting depth (CPython allows at most 100 indentation levels).
-        bound = dict(zip(helper.params, positional_args(call.node), strict=False))
-        mapped = {l.index: self._loop_in_caller(helper, l, bound, call.inner) for l in helper.loops}
-        costs = [
-            [f for l in loops for f in mapped[l.index]]
-            + [x for f in extra for x in self._name_in_caller(helper, f, bound)]
-            for loops, extra in helper.chains()
-        ]
-        return max(costs, key=len, default=[])
+        if self._chains is None:
+            sizes = {l.index: self._loop_sizes(l) for l in self.loops}
+            found = [
+                [f for l in loops for f in sizes[l.index]] + self._sized(extra)
+                for loops, extra in self.chains()
+            ]
+            found += [self._sized([Factor("n", p["names"])]) for p in self.passes]
+            longest = sorted({tuple(c[:MAX_POWER]) for c in found if c}, key=len, reverse=True)
+            self._chains = longest[:MAX_CHAINS]
+        return self._chains
 
-    def _loop_in_caller(self, helper, loop: LoopInfo, bound: dict, inner) -> list[str]:
-        """A helper loop's factors at the call. None for a constant range, a part of the
-        caller's loop variable, or a non-counting `while`: often a short walk (union-find,
-        Fenwick), and its helper reports it on its own."""
-        # quadfix false positive: reports O(n*bound), but a loop has a factor or two and
-        # each one is a dict lookup.
-        if loop.kind == "while" and loop.counting is None:
-            return []
+    def _sized(self, factors: list[Factor]) -> list[Factor]:
+        """The factors in terms of the arguments; those of nothing passed in are dropped."""
+        traced = [Factor(f.text, self._from_arguments(f.sources), f.number) for f in factors]
+        return [f for f in traced if f.sources]
+
+    def _loop_sizes(self, loop: LoopInfo) -> list[Factor]:
         header = loop.node.child_by_field_name("condition" if loop.kind == "while" else "right")
-        if is_constant(header):
+        if _is_fixed_size(header) or (loop.kind == "while" and loop.counting is None):
             return []
-        names = identifiers_in(header) & set(helper.size_params)
-        if names and names <= helper.seq_params:
-            args = [bound.get(name) for name in sorted(names)]
-            if all(a is not None and is_part_of_loop_var(a, inner) for a in args):
-                self.nested_parts = True
-                return []
-        return [x for f in loop.factors for x in self._name_in_caller(helper, f, bound)]
+        stop = _range_stop(header)
+        names = self._sources(stop if stop is not None else header)
+        if stop is not None and (_is_drawn(stop) or names & self._drawn_names()):
+            return []
+        number = loop.kind == "while" or (stop is not None and "len(" not in ts_text(stop))
+        return self._sized(
+            [
+                Factor(
+                    f,
+                    names & {f} or names,
+                    number and not names & self.seq_params,
+                )
+                for f in loop.factors
+            ]
+        )
 
-    def _name_in_caller(self, helper, factor: str, bound: dict) -> list[str]:
-        """A helper's parameter name as the caller's extent of its argument; none for a literal."""
-        if factor not in helper.size_params:
-            return [factor]
-        arg = bound.get(factor)
-        if arg is None:
-            return ["n"]
-        return [] if is_constant(arg) else [self._extent(arg)]
+    def add_calls(self, cycle: set[int]) -> None:
+        """Count the cost of each called function once per call; the callees are done.
+        One of the same call cycle only adds its caveat: how often it runs is unknown."""
+        # quadfix false positive: reports O(n^2), but a callee keeps at most MAX_CHAINS
+        # costs of MAX_POWER factors: linear in the calls.
+        for call in self.helper_calls:
+            callee = self.graph.extractor(call.target)
+            if callee.reaches_cycle:
+                self.calls_recursive.append(call.name)
+            if id(callee) in cycle:
+                continue
+            costs = [self._in_caller(callee, chain, call) for chain in callee.caller_chains()]
+            cost = max(costs, key=len, default=[])
+            if not cost or self.graph.is_free(call.target):
+                continue
+            loops = [f for l in call.loops if not l.amortized for f in l.factors]
+            self.called.append((call.loops, cost))
+            if not loops:
+                self.inherited.append((len(cost), call.name))
+            self._note_callee(callee, call, len(loops), len(cost))
+
+    def _note_callee(self, callee: AIRExtractor, call: HelperCall, outer: int, cost: int) -> None:
+        """Name the callee behind a cost: a caveat, and a hint when the product is made here."""
+        nested = self.graph.is_nested(callee.root)
+        what = f"the loops of nested `{call.name}`" if nested else f"the cost of `{call.name}`"
+        if nested or outer or cost > 1:
+            self.caveats.append(
+                f"line {line_of(call.node)}: {what} (line {line_of(callee.root)}) "
+                f"{'are' if nested else 'is'} counted per call"
+            )
+        if outer:
+            code = ts_text(call.node)[:60]
+            fix = CALLEE_HINT.format(callee=f"`{call.name}`", at=line_of(callee.root))
+            self.callee_hints.append(f"line {line_of(call.node)}: `{code}` inside a loop: {fix}")
+
+    def _in_caller(self, callee: AIRExtractor, chain, call: HelperCall) -> list[Factor]:
+        """A callee's cost in this function's names: `spin(k)` over `range(m)` -> [k]."""
+        bound = _bound_arguments(callee, call.node)
+        placed = [self._factor_at(f, callee, bound, call.loops) for f in chain]
+        return [f for f in placed if f is not None]
+
+    def _factor_at(self, factor: Factor, callee, bound: dict, loops: list) -> Factor | None:
+        """One factor at a call. None when its data is constant here, or differs from one
+        iteration to the next: a part of the data the loop walks, paid once in all."""
+        args = [bound[p] for p in sorted(factor.sources) if p in bound]
+        args = [a for a in args if not _is_fixed_literal(a)]
+        names = frozenset().union(*(self._sources(a) for a in args))
+        names |= factor.sources - set(callee.params)  # a closure's variables
+        if not any(self._is_local(n) for n in names):
+            return None
+        changing = names & self._changing(loops)
+        fresh = any(FRESH_CALL_RE.search(ts_text(a)) for a in args)
+        if (changing or fresh) and not (factor.number and self._counts_up(args, loops)):
+            self.nested_parts = True
+            return None
+        text = factor.text
+        if text in callee.size_params:
+            text = self._extent(bound[text]) if text in bound else "n"
+        return Factor(text, names, factor.number)
+
+    def _changing(self, loops: list) -> set[str]:
+        """The names some of these loops binds again on every iteration."""
+        # quadfix false positive: reports O(n^2), but each loop's body is walked once and
+        # the result kept.
+        for loop in loops:
+            if loop.index not in self._varying:
+                names = _loop_vars(loop)
+                if loop.kind != "comprehension":
+                    for n in own_walk(loop.node.child_by_field_name("body")):
+                        names.update(_bound_names(n))
+                self._varying[loop.index] = names
+        return set().union(*(self._varying[l.index] for l in loops))
+
+    @staticmethod
+    def _counts_up(args: list, loops: list) -> bool:
+        """`for i in range(n): spin(i)`: the argument is a counter, so it grows to n."""
+        counters = {
+            l.var for l in loops if l.kind != "while" and l.header.startswith(("range(", "count("))
+        }
+        return any(ts_text(a) in counters for a in args)
 
     # -- analysis -----------------------------------------------------------
     @staticmethod
@@ -2407,22 +2526,28 @@ class AIRExtractor:
                 hints.append(
                     f"line {h['line']}: `{h['code']}` {where} -> {fix}{pattern_evidence(pattern)}"
                 )
+        hints.extend(self.callee_hints)
         hints.extend(self._swap_hints())
         hints.extend(self._mask_hints())
         return list(dict.fromkeys(hints))
 
-    def chains(self) -> list[tuple[list[LoopInfo], list[str]]]:
+    def chains(self) -> list[tuple[list[LoopInfo], list[Factor]]]:
         """(non-amortized loops, extra factors) of every cost: each loop nest, each
         hidden cost (one more pass) and each call counted by its own size."""
         # quadfix false positive: reports O(n^2) for the chains, but each is one loop's enclosing
         # loops, at most the nesting depth (CPython allows at most 100 indentation levels).
-        costs: list[tuple[list[LoopInfo], list[str]]] = [(list(l.chain()), []) for l in self.loops]
-        costs += [([self.loops[i] for i in h["loops"]], ["n"]) for h in self.hidden]
+        costs: list[tuple[list[LoopInfo], list[Factor]]] = [
+            (list(l.chain()), []) for l in self.loops
+        ]
+        costs += [
+            ([self.loops[i] for i in h["loops"]], [Factor("n", h["names"])]) for h in self.hidden
+        ]
         costs += self.called
         return [([l for l in loops if not l.amortized], extra) for loops, extra in costs]
 
-    def measure(self) -> None:
-        """Walk the code: loops, hidden costs, calls and amortization."""
+    def scan(self) -> None:
+        """Walk the code: loops, hidden costs, calls and amortization. The cost of the
+        functions it calls comes later, from CallGraph.resolve."""
         nodes = enumerator_nodes(self.body)
         self.enumerators = {n.id: name for n, name in nodes}
         self.enumerations = [
@@ -2436,20 +2561,22 @@ class AIRExtractor:
         if self.self_calls:
             self._recursion_copies()
         self._amortize()
-        self._resolve_helpers()
 
     def run(self) -> AIR:
         # quadfix false positive: reports O(n^2) for the chains over self.loops and self.hidden, but
         # each chain is one loop's enclosing loops, at most the nesting depth (CPython allows at
         # most 100 indentation levels): linear in the loops and hidden costs.
-        self.measure()
+        self.graph.resolve(self)
         naive = max(
             ([f for l in loop.chain() for f in l.factors] for loop in self.loops),
             key=len,
             default=[],
         )
         real = max(
-            ([f for l in loops for f in l.factors] + extra for loops, extra in self.chains()),
+            (
+                [f for l in loops for f in l.factors] + [f.text for f in extra]
+                for loops, extra in self.chains()
+            ),
             key=len,
             default=[],
         )
@@ -2505,33 +2632,158 @@ class AIRExtractor:
             naive_bound=format_bound(naive, False),
             bound=format_bound(real, self.heap_in_loop),
             evidence=[l.reason for l in self.loops if l.amortized] + self.paid,
-            hidden=[{k: v for k, v in h.items() if k != "loops"} for h in self.hidden],
+            hidden=[{k: h[k] for k in ("line", "code", "why")} for h in self.hidden],
             hints=self._hints(),
             uncertainties=uncertain,
             tags=self._pattern_tags(),
+            inherited=self._inherited_from(len(real)),
         )
 
+    def _inherited_from(self, degree: int) -> str | None:
+        """The callee a quadratic bound comes from whole, None when a cost of this
+        function reaches it too: the finding is then its own."""
+        passed = [name for factors, name in self.inherited if factors == degree]
+        own = sum(
+            len(extra) + sum(len(l.factors) for l in loops) == degree
+            for loops, extra in self.chains()
+        )
+        return passed[0] if degree > 1 and own == len(passed) else None
 
-def _scope_names(fn) -> set[str]:
-    """Parameters, assigned names and nested functions of one function."""
+
+def _range_stop(header):
+    """The argument of `range(...)` that sets how far it counts: `range(i + 1, n)` -> n,
+    `range(n, 0, -1)` -> n; None for any other header."""
+    if header.type != "call" or ts_text(header.child_by_field_name("function")) != "range":
+        return None
+    args = positional_args(header)
+    sized = [a for a in args[:2] if not is_constant(a)]
+    return sized[-1] if sized else None
+
+
+def _is_drawn(limit) -> bool:
+    """`rng.randint(1, 3)`, `read_int(data)`: a count some call returns, which says
+    nothing about the size of its arguments."""
+    calls = {
+        ts_text(n.child_by_field_name("function")) for n in own_walk(limit) if n.type == "call"
+    }
+    return not calls <= SIZE_CALLS
+
+
+def _data_flow(node):
+    """(names, value) of a node that makes names from a value: `x = v`, `for x in v`,
+    `x.append(v)`, `x[i] = v`."""
+    if node.type == "call":
+        func = node.child_by_field_name("function")
+        fills = func.type == "attribute" and (
+            ts_text(func.child_by_field_name("attribute")) in FILL_METHODS
+        )
+        root = part_root(func) if fills else None
+        return [root] if root else (), node.child_by_field_name("arguments")
+    if node.type in ("assignment", "augmented_assignment", "for_statement", "for_in_clause"):
+        left, value = node.child_by_field_name("left"), node.child_by_field_name("right")
+        stored = part_root(left) if left.type == "subscript" else None
+        names = [stored] if stored else list(target_identifiers(left))
+        return (names, value) if value is not None else ((), None)
+    if node.type == "named_expression":
+        return [ts_text(node.child_by_field_name("name"))], node.child_by_field_name("value")
+    return (), None
+
+
+def _is_fixed_literal(node) -> bool:
+    """`(first, last)`, `[a, b]`: as long as it is written."""
+    return node.type in ("tuple", "list") and not any(
+        c.type == "list_splat" for c in node.named_children
+    )
+
+
+def _is_window(header) -> bool:
+    """`a[-3:]`, `a[i:i + 3]`: a slice of fixed length."""
+    part = header.child_by_field_name("subscript")
+    if part is None or part.type != "slice":
+        return False
+    start, _, stop = ts_text(part).replace(" ", "").partition(":")
+    width = stop.removeprefix(f"{start}+") if start else stop
+    return slice_is_constant(part) or (width != stop and width.isdigit())
+
+
+def _is_fixed_size(expr) -> bool:
+    """A constant, a literal, a window `a[i:i + 3]`, or a comprehension over one."""
+    if expr.type == "list_comprehension":
+        clauses = [c for c in expr.named_children if c.type == "for_in_clause"]
+        expr = clauses[0].child_by_field_name("right") if len(clauses) == 1 else expr
+    return is_constant(expr) or _is_fixed_literal(expr) or _is_window(expr)
+
+
+def _bound_arguments(callee, call) -> dict[str, object]:
+    """Parameter -> argument node of a call. Left out: those that a `*args` hides, and
+    a `*parts` parameter, whose length is the number of arguments written."""
+    found = {}
+    declared = [
+        p
+        for p in callee.root.child_by_field_name("parameters").named_children
+        if p.type not in ("comment", "positional_separator")
+    ]
+    for param in declared:  # a nested function's defaults read its caller's variables
+        default, name = param.child_by_field_name("value"), param.child_by_field_name("name")
+        if default is not None and callee.graph.is_nested(callee.root):
+            found[ts_text(name)] = default
+    for param, name, arg in zip(declared, callee.params, positional_args(call), strict=False):
+        if "splat" in param.type or "splat" in arg.type:
+            break
+        found[name] = arg
+    for arg in call.child_by_field_name("arguments").named_children:
+        if arg.type == "keyword_argument":
+            found[ts_text(arg.child_by_field_name("name"))] = arg.child_by_field_name("value")
+    return found
+
+
+def _enclosing_functions(node):
+    """The function definitions around a node, innermost first."""
+    node = node.parent
+    while node is not None:
+        if node.type == "function_definition":
+            yield node
+        node = node.parent
+
+
+def _definition_block(fn):
+    """The node a definition stands in: its class, function or module body."""
+    parent = fn.parent
+    if parent is not None and parent.type == "decorated_definition":
+        parent = parent.parent
+    return parent
+
+
+def _is_method(fn) -> bool:
+    block = _definition_block(fn)
+    return (
+        block is not None and block.parent is not None and block.parent.type == "class_definition"
+    )
+
+
+def _scope_of(fn) -> tuple[dict[str, object], set[str]]:
+    """(nested functions, names bound any other way) of one function."""
+    functions: dict[str, object] = {}
     names = set(param_names(fn))
     work = [fn.child_by_field_name("body")]
     while work:
         node = work.pop()
         definition = node.child_by_field_name("definition") or node
-        if definition.type in ("function_definition", "class_definition"):
+        if definition.type == "function_definition":
+            functions[ts_text(definition.child_by_field_name("name"))] = definition
+        elif definition.type == "class_definition":
             names.add(ts_text(definition.child_by_field_name("name")))
         elif node.type != "lambda":
             names.update(_bound_names(node))
-            work += node.named_children
-    return names
+            work += reversed(node.named_children)
+    return functions, names
 
 
-def _module_functions(tree) -> dict[str, object]:
+def _module_functions(root) -> dict[str, object]:
     """Module-level function name -> definition, `if`/`try` blocks included; the last
     one in the source wins."""
     found = {}
-    work = [tree.root_node]
+    work = [root]
     while work:
         node = work.pop()
         node = node.child_by_field_name("definition") or node
@@ -2542,47 +2794,144 @@ def _module_functions(tree) -> dict[str, object]:
     return found
 
 
-def _reaches_cycle(calls: dict[str, set[str]]) -> set[str]:
-    """The functions some call chain leads from into a cycle: drop those that call
-    nothing left, until none does."""
-    # quadfix false positive: reports O(n^2), but each call edge is stored once and
-    # visited once: linear in the calls.
-    callers = defaultdict(list)
-    for name, callees in calls.items():
-        for callee in callees:
-            callers[callee].append(name)
-    left = {name: len(callees) for name, callees in calls.items()}
-    done = [name for name, count in left.items() if not count]
-    while done:
-        name = done.pop()
-        del left[name]
-        for caller in callers[name]:
-            left[caller] -= 1
-            if not left[caller]:
-                done.append(caller)
-    return set(left)
+class CallGraph:
+    """The functions of one module and who calls whom, by name; methods, callbacks and
+    imports are not followed.
 
+    Functions that call each other in a cycle are taken as one group, which leaves a
+    DAG of groups. It is walked callees first, so each function is analysed once and
+    its cost is known when a caller needs it."""
 
-def module_recursion(tree) -> frozenset[str]:
-    """Module-level functions that recurse or call, through any chain, one that does."""
-    # quadfix false positive: reports O(n^2), but each function's text is searched once
-    # and its nodes walked once: linear in the module.
-    functions = _module_functions(tree)
-    # the text first: `name(` anywhere in the body is a superset of the calls, and
-    # most files have no cycle in it
-    bodies = {name: ts_text(fn.child_by_field_name("body")) for name, fn in functions.items()}
-    maybe = _reaches_cycle(
-        {name: functions.keys() & set(CALL_RE.findall(body)) for name, body in bodies.items()}
-    )
-    calls = {}
-    for name in maybe:
-        body = functions[name].child_by_field_name("body")
-        called = {
-            ts_text(n.child_by_field_name("function")) for n in own_walk(body) if n.type == "call"
-        }
-        called &= maybe
-        calls[name] = called - _scope_names(functions[name]) if called else called
-    return frozenset(_reaches_cycle(calls))
+    def __init__(self, node, skipped: Callable[[object], bool] | None = None):
+        while node.parent is not None:
+            node = node.parent
+        self.module = node
+        self.skipped = skipped  # a function whose cost its callers do not count
+        self.names = frozenset(DEF_RE.findall(ts_text(node)))
+        self._functions: dict[str, object] | None = None
+        self._scopes: dict[int, tuple[dict[str, object], set[str]]] = {}
+        self._enclosing: dict[int, frozenset[str]] = {}
+        self._extractors: dict[int, AIRExtractor] = {}
+        self._resolved: set[int] = set()
+        self._free: dict[int, bool] = {}
+
+    # -- names ----------------------------------------------------------------
+    def _scope(self, fn) -> tuple[dict[str, object], set[str]]:
+        if fn.id not in self._scopes:
+            self._scopes[fn.id] = _scope_of(fn)
+        return self._scopes[fn.id]
+
+    def lookup(self, fn, name: str):
+        """The definition `name` means inside `fn`, None when it is not a function of
+        this module or is bound to something else too."""
+        if name not in self.names:
+            return None
+        scopes = [fn] if fn.type == "function_definition" else []
+        for scope in (*scopes, *_enclosing_functions(fn)):
+            functions, others = self._scope(scope)
+            if name in others:
+                return None
+            if name in functions:
+                return functions[name]
+        if self._functions is None:
+            self._functions = _module_functions(self.module)
+        return self._functions.get(name)
+
+    def local_names(self, fn) -> set[str]:
+        return self._scope(fn)[1] if fn.type == "function_definition" else set()
+
+    def enclosing_names(self, fn) -> frozenset[str]:
+        """The variables of the functions around `fn`."""
+        if fn.id not in self._enclosing:
+            scopes = [self._scope(f)[1] for f in _enclosing_functions(fn)]
+            self._enclosing[fn.id] = frozenset().union(*scopes)
+        return self._enclosing[fn.id]
+
+    @staticmethod
+    def is_nested(fn) -> bool:
+        return next(_enclosing_functions(fn), None) is not None
+
+    def is_free(self, fn) -> bool:
+        """Decorated (a call may be cached) or skipped: callers count no cost."""
+        if fn.id not in self._free:
+            decorated = fn.parent is not None and fn.parent.type == "decorated_definition"
+            self._free[fn.id] = decorated or (self.skipped is not None and self.skipped(fn))
+        return self._free[fn.id]
+
+    # -- costs, callees first -------------------------------------------------
+    def extractor(self, fn) -> AIRExtractor:
+        """The one extractor of a definition, scanned."""
+        found = self._extractors.get(fn.id)
+        if found is None:
+            found = self._extractors[fn.id] = AIRExtractor(fn, graph=self)
+            found.scan()
+        return found
+
+    def air(self, fn, name: str) -> AIR:
+        extractor = self.extractor(fn)
+        extractor.name = name
+        return extractor.run()
+
+    def resolve(self, extractor: AIRExtractor) -> None:
+        """Count the callees' costs in `extractor` and in every function it reaches."""
+        # quadfix false positive: reports O(n^2), but the groups split the functions: each
+        # one's calls are walked once.
+        root = extractor.root
+        if root.id not in self._extractors:
+            self._extractors[root.id] = extractor
+            extractor.scan()
+        if root.id in self._resolved:
+            return
+        for group in self._groups(root):
+            members = [self._extractors[i] for i in group]
+            cycle = len(group) > 1 or members[0].recursive
+            for member in members:
+                member.reaches_cycle = cycle or any(
+                    self.extractor(c.target).reaches_cycle for c in member.helper_calls
+                )
+            ids = {id(m) for m in members}
+            for member in members:
+                member.add_calls(ids)
+            self._resolved.update(group)
+
+    def _groups(self, root):
+        """Call cycles and single functions reached from `root`, callees before callers
+        (Tarjan's strongly connected components, on an explicit stack)."""
+        # quadfix false positive: reports O(n^2), but each call is followed once and each
+        # function leaves `open_` once: linear in the calls.
+        order: dict[int, int] = {}
+        low: dict[int, int] = {}
+        open_: list[int] = []
+        is_open: set[int] = set()
+        work = [(root.id, self._callees(root))]
+        order[root.id] = low[root.id] = 0
+        open_.append(root.id)
+        is_open.add(root.id)
+        while work:
+            node, callees = work[-1]
+            callee = next(callees, None)
+            if callee is not None:
+                if callee.id not in order:
+                    order[callee.id] = low[callee.id] = len(order)
+                    open_.append(callee.id)
+                    is_open.add(callee.id)
+                    work.append((callee.id, self._callees(callee)))
+                elif callee.id in is_open:
+                    low[node] = min(low[node], order[callee.id])
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[node])
+            if low[node] == order[node]:
+                group = [open_.pop()]
+                while group[-1] != node:
+                    group.append(open_.pop())
+                is_open.difference_update(group)
+                yield group
+
+    def _callees(self, fn):
+        targets = {c.target.id: c.target for c in self.extractor(fn).helper_calls}
+        return iter([t for i, t in targets.items() if i not in self._resolved])
 
 
 def extract_air(src: str) -> AIR:

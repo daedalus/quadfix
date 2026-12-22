@@ -35,7 +35,7 @@ CACHE_DIR = os.path.join(".cache", "quadfix")
 CACHE_FILE = "cache.pkl"
 # Bump when a cached value's meaning changes (a stage's algorithm, a report
 # shape): every entry from an older version is discarded on load.
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 MAX_ENTRIES = 4096  # least recently used go first: the file stays bounded
 MAX_DEPTH = 4  # nested values hashed before falling back to an identity marker
 MAX_ITEMS = 256  # container items hashed before falling back

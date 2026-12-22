@@ -156,7 +156,8 @@ def _superlinear(argv, capsys) -> list[str]:
         f"{r['file']}:{fn['line']} {fn['name']} {fn['estimated_bound']}"
         for r in reports
         for fn in r["functions"]
-        if "^" in fn["estimated_bound"] or "*" in fn["estimated_bound"]
+        if ("^" in fn["estimated_bound"] or "*" in fn["estimated_bound"])
+        and not fn["inherited_from"]  # explained at the function it comes from
     ]
 
 

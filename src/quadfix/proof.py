@@ -454,6 +454,8 @@ def _explore(f, g, args, assumptions, deadline, proof):
     CrossHair uses); return the model of a behaviour that differs, or None
     when none can. The counterexample itself is extracted by the caller, whose
     domain knows the shape of the arguments."""
+    # quadfix false positive: reports O(n^2) for _check_raises inside the loop, but it compares one
+    # pair of results per decision path: linear in the paths.
     global _PATH
     todo = [[]]
     while todo:

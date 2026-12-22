@@ -12,7 +12,7 @@ import time
 import pytest
 
 import quadfix.acl as acl
-from quadfix.air import AIRExtractor, module_recursion, ts_parse
+from quadfix.air import CallGraph, ts_parse
 from quadfix.targets import discover_functions
 
 CAVEAT = "the bound ignores the recursion"
@@ -21,11 +21,8 @@ LEVEL = "at every recursive call"
 
 def airs(src: str) -> dict:
     tree = ts_parse(src)
-    recursion = module_recursion(tree)
-    return {
-        t.qualname: AIRExtractor(t.node, t.qualname, recursion).run()
-        for t in discover_functions(tree)
-    }
+    graph = CallGraph(tree.root_node)
+    return {t.qualname: graph.air(t.node, t.qualname) for t in discover_functions(tree)}
 
 
 def caveated(air) -> bool:
@@ -200,7 +197,7 @@ def test_adversarial_long_call_chains_finish():
     ring = "".join(f"def g{i}(n):\n    return g{(i + 1) % n}(n)\n" for i in range(n))
     start = time.perf_counter()
     assert not copies(airs(chain)["f"])
-    assert len(module_recursion(ts_parse(ring))) == n
+    assert all(caveated(air) for air in airs(ring).values())
     assert time.perf_counter() - start < 10
 
 

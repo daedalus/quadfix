@@ -307,7 +307,7 @@ def test_air_is_reused(tmp_path, monkeypatch):
     cache.disable_cache()
 
     cache.enable_cache(str(tmp_path / "cache.pkl"))
-    monkeypatch.setattr(analysis, "AIRExtractor", _boom)
+    monkeypatch.setattr("quadfix.air.CallGraph.air", _boom)
     assert acl.analyze_program(path, QUADRATIC, opts) == first
 
 
@@ -412,7 +412,7 @@ def test_regression_cached_run_reports_the_same_results(tmp_path, monkeypatch, c
     monkeypatch.setattr(analysis, "_REPLACEMENTS", {})  # the warm run reloads it too
     # the warm run must be served by the cache: a recomputed AIR or probe raises
     monkeypatch.setattr(analysis, "_routed_candidates", _boom)
-    monkeypatch.setattr(analysis, "AIRExtractor", _boom)
+    monkeypatch.setattr("quadfix.air.CallGraph.air", _boom)
     warm = report()
     assert cold == warm
     # control: the timing path did run (the frozen label is in the report)
