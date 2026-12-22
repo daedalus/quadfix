@@ -6043,6 +6043,25 @@ def oracle_square_digit_chain_count(limit):
     return count
 
 
+def oracle_van_eck(n):
+    # the first n terms of Van Eck's sequence (A181391): the first is 0, then
+    # each term is how far back the previous term last occurred, or 0 when it
+    # is new; [] for n <= 0. (10,) gives [0, 0, 1, 0, 2, 0, 2, 2, 1, 6]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    seq = []
+    while len(seq) < n:
+        if not seq:
+            seq.append(0)
+            continue
+        x = seq[-1]
+        j = len(seq) - 2
+        while j >= 0 and seq[j] != x:
+            j -= 1
+        seq.append(len(seq) - 1 - j if j >= 0 else 0)
+    return seq
+
+
 def oracle_digit_count_upto(n, d):
     # how many times the digit d (0..9) is written in 1, 2, ..., n, no leading
     # zeros; 0 when n < 1. Euler 156's f(n, d): (13, 1) gives 6 (1, 10, 11
@@ -11630,5 +11649,16 @@ SPECS: dict[str, Spec] = {
             ([rng.randint(-50, 50) for _ in range(n)], [rng.randint(-50, 50) for _ in range(n)]),
         ],
         ProofDomain(with_list=True),
+    ),
+    "van_eck": Spec(
+        "van_eck",
+        1,
+        "the first n terms of Van Eck's sequence (A181391): after 0, the distance back to the "
+        "previous occurrence of the last term, 0 when it is new",
+        oracle_van_eck,
+        lambda: ((n,) for n in range(-3, 26)),
+        lambda rng: [(rng.randint(-5, 150),) for _ in range(120)],
+        lambda n, rng: [(n,)],
+        ProofDomain(with_int=True),
     ),
 }

@@ -1877,3 +1877,14 @@ def test_affine_prefix_proof_proves_the_anchor_and_refutes_the_decoy():
     assert proved.status == "proved"
     refuted = acl.prove_equivalent(lib("ap_refit"), lib("ap_skipx_decoy"), domain, 5, timeout=10)
     assert refuted.status == "counterexample"
+
+
+def test_van_eck_proof_times_out_not_vacuous():
+    # `while len(seq) < n` branches on the symbolic n at every term: the search never
+    # ends, and the honest answer is a timeout, never "proved"
+    domain = acl.SPECS["van_eck"].proof_domain
+    assert domain.with_int
+    slow = lib("vaneck_scan")
+    for other in ("vaneck_last", "vaneck_first_decoy", "vaneck_shift_decoy"):
+        p = acl.prove_equivalent(slow, lib(other), domain, 5, timeout=2.0)
+        assert p.status == "timeout", (other, p.summary())

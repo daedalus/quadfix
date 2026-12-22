@@ -542,6 +542,8 @@ HAND = [
     ("affine_prefix", ([0, 1, 2, 3], [1, 3, 5, 8]), 2),  # 8 leaves y = 2x + 1
     ("affine_prefix", ([0, 0, 1], [0, 1, 2]), 0),  # same x, different y
     ("affine_prefix", ([], []), -1),
+    # A181391: each term is the distance to the previous occurrence of the last one
+    ("van_eck", (10,), [0, 0, 1, 0, 2, 0, 2, 2, 1, 6]),
 ]
 
 

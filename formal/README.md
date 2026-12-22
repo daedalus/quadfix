@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 292 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 293 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 341 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 342 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -323,6 +323,7 @@ two ways:
 | `PairwiseGapSum` | `gap_sorted` / no sort (`PairwiseGapSum_decoy.cfg`) | total = the pair sum of the items swept, running sum exact, output = oracle, termination; lists of length <= 5 over −2..2 |
 | `ShortestCover` | `cover_online` / the border's cover unchecked (`ShortestCover_decoy.cfg`) | every finished prefix has its shortest cover, reach is the longest prefix each cover covers, output = oracle, termination; strings of length <= 9 over 2 letters |
 | `IntervalColoring` | `color_heap` / touching spans kept apart (`IntervalColoring_decoy.cfg`) | colors handed out are exactly the held plus the free ones, overlapping spans differ, output = oracle, termination; <= 4 spans with ends <= 4 (heaps as sets) |
+| `VanEck` | `vaneck_last` / the first occurrence kept (`VanEck_decoy.cfg`) | `last` holds each value's latest index below the last term, the terms so far are the oracle's, output = oracle, termination; every n <= 8 |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of

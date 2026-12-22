@@ -24442,3 +24442,87 @@ def ap_floorslope_decoy(xs, ys):
         end = k
     return end
 '''
+
+# ---- Van Eck sequence -------------------------------------------------
+# The Rosetta Code list-based shape: for each term, scan back for the previous
+# occurrence. O(n^2).
+[[impl]]
+name = "vaneck_scan"
+spec = "van_eck"
+decoy = false
+src = '''
+def vaneck_scan(n):
+    if not n > 0:
+        return []
+    seq = [0]
+    while len(seq) < n:
+        x = seq[-1]
+        gap = 0
+        for j in range(len(seq) - 2, -1, -1):
+            if seq[j] == x:
+                gap = len(seq) - 1 - j
+                break
+        seq.append(gap)
+    return seq
+'''
+
+# A dict of each value's last index: one lookup per term. The values are
+# always plain ints (positions), so the dict is exact. O(n).
+[[impl]]
+name = "vaneck_last"
+spec = "van_eck"
+decoy = false
+src = '''
+def vaneck_last(n):
+    if not n > 0:
+        return []
+    seq = [0]
+    last = {}
+    while len(seq) < n:
+        i = len(seq) - 1
+        x = seq[i]
+        j = last.get(x, -1)
+        last[x] = i
+        seq.append(i - j if j >= 0 else 0)
+    return seq
+'''
+
+# The first occurrence kept instead of the last: the fifth term is 3, not 2.
+[[impl]]
+name = "vaneck_first_decoy"
+spec = "van_eck"
+decoy = true
+src = '''
+def vaneck_first_decoy(n):
+    if not n > 0:
+        return []
+    seq = [0]
+    first = {}
+    while len(seq) < n:
+        i = len(seq) - 1
+        x = seq[i]
+        j = first.setdefault(x, i)
+        seq.append(i - j if j != i else 0)
+    return seq
+'''
+
+# Records the position one ahead (the new term's index): the third term is 0,
+# not 1.
+[[impl]]
+name = "vaneck_shift_decoy"
+spec = "van_eck"
+decoy = true
+src = '''
+def vaneck_shift_decoy(n):
+    if not n > 0:
+        return []
+    seq = [0]
+    last = {}
+    while len(seq) < n:
+        i = len(seq) - 1
+        x = seq[i]
+        j = last.get(x, -1)
+        last[x] = i + 1
+        seq.append(i - j if j >= 0 else 0)
+    return seq
+'''

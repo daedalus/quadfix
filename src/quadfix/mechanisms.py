@@ -277,6 +277,7 @@ SPEC_MECHANISM = {
     "tridiagonal_solve": RUNNING_STATE,
     "sort_by_key": RUNNING_STATE,
     "banded_solve": RUNNING_STATE,
+    "van_eck": INDEXED_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
