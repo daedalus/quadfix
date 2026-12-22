@@ -6,6 +6,7 @@ working after the split.
 
 from __future__ import annotations
 
+from .adapters import *  # noqa: F401, F403
 from .air import *  # noqa: F401, F403
 from .air import _make_parser  # noqa: F401
 from .analysis import *  # noqa: F401, F403
@@ -21,6 +22,7 @@ from .growth import *  # noqa: F401, F403
 from .library import *  # noqa: F401, F403
 from .mechanical import *  # noqa: F401, F403
 from .mechanisms import *  # noqa: F401, F403
+from .oracle import *  # noqa: F401, F403
 from .paths import *  # noqa: F401, F403
 from .proof import *  # noqa: F401, F403
 from .proof import (  # noqa: F401

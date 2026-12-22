@@ -19,6 +19,13 @@ from contextlib import nullcontext
 from enum import StrEnum
 from typing import Any
 
+from .adapters import (
+    AdaptedSpec,
+    adapted_spec,
+    argument_orders,
+    match_conversion,
+    spec_named,
+)
 from .air import (
     CallGraph,
     extract_air,
@@ -53,6 +60,7 @@ from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
 from .mechanical import mechanical_edits
 from .mechanisms import affinity
+from .oracle import oracle_cases, target_oracle
 from .paths import STDIN_ARG, expand_paths, is_python_name
 from .proof import prove_equivalent, require_z3
 from .sarif import RULE_HIDDEN, RULE_QUADRATIC, is_quadratic, to_sarif_many
@@ -164,6 +172,53 @@ def identify(
     return None, 0, "; ".join(notes[:2])
 
 
+class Probed(StrEnum):
+    """Which specs identify_adapted tries."""
+
+    ALL = "all"
+    TIMED = "timed"  # only those whose cost the static bound cannot see (`x in b`)
+
+
+@cache_result()
+def identify_adapted(
+    fn: Callable,
+    budget: int,
+    patterns: list[str] | None = None,
+    shape: dict[str, int] | None = None,
+    probed: Probed = Probed.ALL,
+) -> tuple[str | None, int]:
+    """(name, cases passed) of a specification fn computes with its parameters in
+    another order or its result in another format, e.g.
+    `two_sum[args 1,0; found]`; (None, 0) if none. For what identify() missed."""
+    # quadfix false positive: reports O(n^2), but the loops run over the fixed SPECS
+    # registry and the orders of at most three arguments.
+    run = lambda args: trace_run(fn, args, budget)[0]
+    n_args = required_arity(fn)
+    bases = _probe_order(n_args, patterns, shape)
+    if probed is Probed.TIMED:
+        bases = (spec for spec in bases if spec.timed)
+    for base in bases:
+        for order in argument_orders(base.arity):
+            conversion = match_conversion(run, base, order)
+            if conversion is None:
+                continue
+            spec = adapted_spec(base, order, conversion)
+            widest, checked = _widest_match(fn, spec, sum(map(len, spec.cases())), budget)
+            return widest.name, checked
+    return None, 0
+
+
+def _identify_target(fn: Callable, air, node, budget: int) -> tuple[str | None, int, str]:
+    """identify(), then identify_adapted(): all specs only for a superlinear bound,
+    a linear function is not worth the probes."""
+    shape = tree_features(node)
+    spec_name, checked, note = identify(fn, budget, air.tags, shape)
+    if spec_name is None:
+        probed = Probed.ALL if degree(air.bound) > 1 else Probed.TIMED
+        spec_name, checked = identify_adapted(fn, budget, air.tags, shape, probed)
+    return spec_name, checked, note
+
+
 def _probe(fn: Callable, spec: Spec, budget: int) -> tuple[int, str]:
     """(cases passed, "") if fn is right on every case of spec, else (0, why not)."""
     checked = 0
@@ -205,6 +260,11 @@ def _wider_specs(spec: Spec) -> Iterator[Spec]:
     inverse_permutation, since on a permutation the two agree."""
     # quadfix false positive: reports O(n^2), but it runs over the fixed SPECS registry; almost
     # every oracle fails on the first cases.
+    if isinstance(spec, AdaptedSpec):
+        wider = _wider_specs(spec.base)
+        yield from (adapted_spec(w, spec.order, spec.conversion) for w in wider)
+        return
+
     for other in SPECS.values():
         if other is not spec and other.arity == spec.arity and _contains(other, spec):
             yield other
@@ -369,6 +429,11 @@ def replacement_for(spec_name: str) -> tuple[str, str] | None:
     library's guarded impls (naive scan as fallback) preserve that.
     With --cache, the choice (CEGIS's answer included) is kept per spec, so a
     later run does not search the sketches again."""
+    spec = spec_named(spec_name)
+    if isinstance(spec, AdaptedSpec):
+        src, origin = replacement_for(spec.base.name)
+        return spec.wrap(src), f"{origin}, adapted"
+
     if spec_name not in _REPLACEMENTS:
         _REPLACEMENTS[spec_name] = cached(
             "replacement",
@@ -424,6 +489,16 @@ def _pick_ranked(library: list[tuple]) -> tuple:
     return min(tied, default=best)
 
 
+def _global_names(fn_node) -> set[str]:
+    """Names fn reads that neither it nor a function nested in it binds."""
+    # quadfix false positive: reports O(n^2), but each nested function's parameters
+    # are read once: linear in the function.
+    nodes = list(ts_walk(fn_node))
+    nested = [n for n in nodes if n.type == "function_definition"]
+    own = {*function_locals(fn_node), *(p for n in nested for p in param_names(n))}
+    return {ts_text(n) for n in nodes if is_variable(n)} - own
+
+
 def splice_function(src: str, fn_node, replacement_src: str) -> str:
     """New text for fn_node: original header (signature, annotations, decorators
     outside the node) and docstring, with the replacement's body, its parameters
@@ -432,9 +507,7 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
     rep_tree = ts_parse(replacement_src)
     rep_fn = ts_function(rep_tree)
     rep_params = param_names(rep_fn)
-    used_globals = {ts_text(n) for n in ts_walk(rep_fn) if is_variable(n)} - set(
-        function_locals(rep_fn)
-    )
+    used_globals = _global_names(rep_fn)
     if set(target_params) & used_globals:
         raise ValueError(
             f"parameter names {set(target_params) & used_globals} would "
@@ -574,20 +647,20 @@ def match_fragments(src: str, t, namespace: dict, path: str, budget: int) -> lis
 def needs_timing(spec_name: str | None, bound: str, label: str) -> bool:
     """Is work hidden in C builtins? Always for a spec marked `timed`; otherwise
     when the static bound exceeds the measured line counts."""
-    return (spec_name is not None and SPECS[spec_name].timed) or degree(bound) > degree(label)
+    return (spec_name is not None and spec_named(spec_name).timed) or degree(bound) > degree(label)
 
 
 def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, opts) -> bool:
     """Is rep_fn measurably faster than the fragment wrapper fn? Lines first,
     then wall clock where the static bound shows work inside C builtins."""
-    worst = SPECS[spec_name].worst
+    worst = spec_named(spec_name).worst
     slope = measure_target(fn, worst, opts.sizes, opts.budget)["slope"]
     rep_slope = measure_target(rep_fn, worst, opts.sizes, opts.budget)["slope"]
     rep_slope = NO_SLOPE if rep_slope is None else rep_slope
     faster = slope is None or rep_slope < slope - SLOPE_MARGIN
     bound = extract_air(src).bound
     if slope is not None and (
-        SPECS[spec_name].timed or degree(bound) > degree(growth_label(slope))
+        spec_named(spec_name).timed or degree(bound) > degree(growth_label(slope))
     ):
         # interleaved: load drift on the machine hits both alike
         timed, rep_timed = (t["slope"] for t in time_growths([fn, rep_fn], worst, opts.time_sizes))
@@ -617,7 +690,7 @@ def queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state) -> str:
     name = HELPER_PREFIX + spec_name
     if model is None:
         return "refused: no input model to verify the enclosing function"
-    if sorted_args(SPECS[spec_name]):
+    if sorted_args(spec_named(spec_name)):
         return "refused: the replacement needs a sorted list, which a fragment does not check"
     if spec_name not in helpers:
         helpers[spec_name] = name
@@ -780,6 +853,72 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     return [_queue_mechanical(t, fn, groups[p], model, state) for p in sorted(groups)]
 
 
+def _steepest(*measures: dict | None) -> float:
+    """The largest slope among growth and timing results. One stopped at its limit
+    ranks as infinitely slow; one too fast to time says nothing."""
+    slopes = [0.0]
+    for m in measures:
+        if m is None:
+            continue
+        if m["label"].startswith("over "):
+            slopes.append(NO_SLOPE)
+        elif m["slope"] is not None:
+            slopes.append(m["slope"])
+    return max(slopes)
+
+
+def _candidate_growth(fn: Callable, src: str, model: Callable, timed: bool, opts) -> dict:
+    """bound, growth and (where line counts may miss work, or the target was
+    timed) timing of one synthesized candidate."""
+    bound = extract_air(src).bound
+    found: dict[str, Any] = dict(
+        bound=bound, growth=measure_target(fn, model, opts.sizes, opts.budget)
+    )
+    if timed or needs_timing(None, bound, found["growth"]["label"]):
+        found["timing"] = time_growth(fn, model, opts.time_sizes)
+    return found
+
+
+def synthesize_target(
+    name: str,
+    fn: Callable,
+    user_model: Callable | None,
+    model: Callable | None,
+    dyn: dict,
+    opts,
+) -> dict:
+    """{"synthesis": ...}: a measurably faster sketch filling that agrees with fn
+    itself, for a superlinear fn that no spec matched; else {}. Report only: the
+    inputs are a guess at fn's domain, so nothing is queued for --rewrite."""
+    # quadfix false positive: reports O(n^2), but it measures the few fillings CEGIS
+    # accepted, at the fixed measurement sizes.
+    if dyn["identified_as"] or model is None:
+        return {}
+    slope = _steepest(dyn["growth"], dyn.get("timing"))
+    if degree(growth_label(slope)) < 2:
+        return {}
+
+    cases = oracle_cases(fn, user_model)
+    spec = target_oracle(fn, name, cases, opts.budget // 10, opts.budget)
+    if cases is None or spec is None:
+        return {}
+
+    for solution in cegis(spec, SKETCHES).solutions:
+        measured = _candidate_growth(solution.fn, solution.src, model, "timing" in dyn, opts)
+        if _steepest(measured["growth"], measured.get("timing")) >= slope - SLOPE_MARGIN:
+            continue
+        found = dict(
+            sketch=solution.sketch,
+            source=_with_imports(solution.src, [solution.src]),
+            checked=solution.checked,
+            raised=spec.raised,
+            domain=cases.domain,
+            **measured,
+        )
+        return {"synthesis": found}
+    return {}
+
+
 def analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
@@ -895,7 +1034,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 "library corpus)"
             )
             continue
-        spec_name, checked, note = identify(fn, opts.budget // 10, air.tags, tree_features(t.node))
+        spec_name, checked, note = _identify_target(fn, air, t.node, opts.budget // 10)
         dyn["identified_as"] = spec_name
         dyn["identification"] = (
             f"matches the `{spec_name}` oracle on {checked} inputs"
@@ -911,7 +1050,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             mech = analyze_mechanical(t, fn, opts, frag_model, state)
             if mech:
                 dyn["mechanical"] = mech
-        model = SPECS[spec_name].worst if spec_name else user_model or guess_inputs(fn)
+        model = spec_named(spec_name).worst if spec_name else user_model or guess_inputs(fn)
         if user_model is not None:
             model = user_model
         # with a replacement on the same worst-case model, both are timed
@@ -932,10 +1071,13 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 timed = True
                 if not paired:
                     dyn["timing"] = time_growth(fn, model, opts.time_sizes)
+        dyn.update(synthesize_target(t.qualname, fn, user_model, model, dyn, opts))
         if spec_name:
             rep_src, origin = replacement_for(spec_name)
             rep_fn = load(rep_src, f"replacement:{spec_name}")
-            rep_growth = measure_target(rep_fn, SPECS[spec_name].worst, opts.sizes, opts.budget)
+            rep_growth = measure_target(
+                rep_fn, spec_named(spec_name).worst, opts.sizes, opts.budget
+            )
             dyn["replacement"] = dict(
                 origin=origin, bound=extract_air(rep_src).bound, growth=rep_growth
             )
@@ -944,7 +1086,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             rep_slope = rep_growth["slope"] if rep_growth["slope"] is not None else NO_SLOPE
             faster = target_slope is None or rep_slope < target_slope - SLOPE_MARGIN
             if timed:
-                worst = SPECS[spec_name].worst
+                worst = spec_named(spec_name).worst
                 if paired:
                     dyn["timing"], rep_time = time_growths([fn, rep_fn], worst, opts.time_sizes)
                 else:
@@ -955,9 +1097,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
             if not faster:
                 dyn["rewrite_skipped"] = "replacement is not measurably faster"
             if prove_n is not None and not opts.rewrite:
-                dyn["proof"] = prove_equivalent(
-                    fn, rep_fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout
-                ).as_dict()
+                dyn["proof"] = _prove(fn, rep_fn, spec_name, prove_n, prove_timeout).as_dict()
             if opts.rewrite and faster:
                 try:
                     queue_whole_edit(
@@ -990,13 +1130,18 @@ def _rewritten_source(src: str, edits: list) -> str:
         pieces.append(data[:pos])
         pieces.reverse()
     new_src = b"".join(pieces).decode()
+    return _with_imports(new_src, [rep_src for *_, rep_src in edits])
+
+
+def _with_imports(src: str, replacements: list[str]) -> str:
+    """src plus the import lines its replacement sources need."""
     needed = {}
-    for *_, rep_src in edits:
+    for rep_src in replacements:
         if "deque(" in rep_src:
             needed["deque"] = "from collections import deque"
         if "heapq." in rep_src:
             needed["heapq"] = "import heapq"
-    return ensure_imports(new_src, needed)
+    return ensure_imports(src, needed)
 
 
 def write_rewrite(
@@ -1099,7 +1244,7 @@ def widened_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
 
 def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> None:
     """Fail the row when the rewrite differs from the original on wider items."""
-    cex, kind, checked = widened_difference(original, fn, SPECS[spec_name], budget)
+    cex, kind, checked = widened_difference(original, fn, spec_named(spec_name), budget)
     entry["checked"] += checked
     if cex is None:
         return
@@ -1448,8 +1593,8 @@ def guarded_edits(
     first = _first_statement(t.node)
     params = param_names(t.node)
     args = params[: len(param_names(ts_function(ts_parse(rep_src))))]
-    positions = widened_shapes(SPECS[spec_name])
-    guarded, floors = _guarded_params(SPECS[spec_name], args, positions, items)
+    positions = widened_shapes(spec_named(spec_name))
+    guarded, floors = _guarded_params(spec_named(spec_name), args, positions, items)
     if not guarded:
         raise ValueError("no list argument to guard")
 
@@ -1472,7 +1617,7 @@ def guarded_edits(
         key_of=key_of,
         keyed_check=keyed,
         floors=floors,
-        min_len=SPECS[spec_name].min_len,
+        min_len=spec_named(spec_name).min_len,
         facts={args[i]: [c.format(p=args[i]) for c in cs] for i, cs in (facts or {}).items()},
     )
     guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
@@ -1558,7 +1703,7 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     """Splice the replacement in; if it differs from the original on wider
     items, guard it to int items instead (the original body keeps the rest).
     A list fact the rewrite needs (sorted, items >= 0) is guarded beside them."""
-    spec = SPECS[spec_name]
+    spec = spec_named(spec_name)
     n_args = len(param_names(ts_function(ts_parse(rep_src))))
     if _measured_linear(dyn) and any(i < n_args for i in sorted_args(spec)):
         raise ValueError("the replacement needs a sorted list; checking that is O(n), no gain here")
@@ -1620,6 +1765,12 @@ def replay_stored(fn: Callable, spec_name: str) -> Counterexample | None:
     return None
 
 
+def _prove(old_fn: Callable, new_fn: Callable, spec_name: str, n: int, timeout: float):
+    spec = spec_named(spec_name)
+    views = spec.proof_view(old_fn), spec.proof_view(new_fn)
+    return prove_equivalent(*views, spec.proof_domain, n, timeout)
+
+
 def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, opts) -> dict:
     """Check one rewritten function: spec tests, growth, and with --prove
     equivalence to the ORIGINAL function (translation validation)."""
@@ -1627,11 +1778,11 @@ def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, 
     if cex is not None:
         checked = 0
     else:
-        cex, checked = SPECS[spec_name].verify(fn)
+        cex, checked = spec_named(spec_name).verify(fn)
         if cex is not None and not cex.note:
             record_counterexample(spec_name, cex.args, cex.expected, "rewrite verification")
     # sizes below min_len run the original: a slope across the switch is neither's
-    spec = SPECS[spec_name]
+    spec = spec_named(spec_name)
     long = [n for n in opts.sizes if n >= spec.min_len]
     growth = measure_target(fn, spec.worst, long if len(long) > 1 else opts.sizes, opts.budget)
     entry = dict(
@@ -1656,7 +1807,7 @@ def _verify_rewritten(fn, qualname: str, spec_name: str, origin: str, original, 
         return entry
 
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
-    proof = prove_equivalent(original, fn, SPECS[spec_name].proof_domain, prove_n, prove_timeout)
+    proof = _prove(original, fn, spec_name, prove_n, prove_timeout)
     entry["proof"] = proof.as_dict()
     if proof.status == "counterexample":
         entry["verified"] = False
@@ -1710,6 +1861,21 @@ def _print_suppression(f: dict) -> None:
     if f["suppression"] is None:
         return
     print(f"   suppressed: {f['suppression'] or NO_REASON}")
+
+
+def _print_synthesis(d: dict) -> None:
+    s = d.get("synthesis")
+    if s is None:
+        return
+    raised = f"; {s['raised']} more raise and were not compared" if s["raised"] else ""
+    timed = f", timed {s['timing']['label']}" if "timing" in s else ""
+    print(
+        f"   candidate: `{s['sketch']}` sketch agrees with this function on {s['checked']} "
+        f"inputs ({s['domain']}{raised}); static {s['bound']}, measured "
+        f"{s['growth']['label']} (slope {s['growth']['slope']}){timed}; not proven, not applied:"
+    )
+    for line in s["source"].rstrip().splitlines():
+        print(f"      {line}".rstrip())
 
 
 def print_report(report: dict) -> None:
@@ -1783,6 +1949,7 @@ def print_report(report: dict) -> None:
                 f"   replacement: {r['origin']}, static {r['bound']}, measured "
                 f"{r['growth']['label']} (slope {r['growth']['slope']}){timed}"
             )
+        _print_synthesis(d)
         for fr in d.get("fragments", []):
             print(
                 f"   fragment: lines {fr['line']}-{fr['end_line']}: {fr['identification']} "
