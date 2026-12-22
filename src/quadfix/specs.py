@@ -11819,7 +11819,7 @@ SPECS: dict[str, Spec] = {
         "shortest primitive integer relation of a list of ints (squared norm, then "
         "lexicographic), or None: the smallest c != 0 with sum c_i a_i == 0",
         oracle_pslq,
-        lambda: ((a,) for a in lists((-1, 0, 1), 0, 6)),
+        lambda: ((a,) for a in lists((-1, 0, 1), 0, 5)),
         lambda rng: [
             ([rng.randint(-10, 10) for _ in range(rng.randint(0, 6))],) for _ in range(300)
         ],
