@@ -197,6 +197,23 @@ REFUSED = {
     "window width rebound": (
         "    for i in range(len(a) - b + 1):\n        b += 1\n        n = n + sum(a[i : i + b])\n"
     ),
+    # b // 2 and b are two widths: how they compare is not known here
+    "half and whole width": (
+        "    for i in range(b, len(a) - b):\n        n = n + sum(a[i - b // 2 : i + b])\n"
+    ),
+    "half width rebound": (
+        "    half = b // 2\n    for i in range(len(a) - half):\n"
+        "        n = n + sum(a[i : i + half])\n        half = i\n"
+    ),
+    "half of a rebound width": (
+        "    for i in range(len(a)):\n        b += 1\n        n = n + sum(a[i : i + b // 2])\n"
+    ),
+    "half by a parameter": (
+        "    for i in range(len(a)):\n        n = n + sum(a[i : i + b // k])\n"
+    ),
+    "divided by minus two": (
+        "    for i in range(len(a)):\n        n = n + sum(a[i : i + b // -2])\n"
+    ),
     "clamped fixed window": (
         "    for i in range(len(a)):\n        n = n + sum(a[max(0, i - 2) : i + 1])\n"
     ),
@@ -271,6 +288,26 @@ WINDOWS = {
         lambda i, k: (i - k, i + k + 1),
     ),
     "backwards": ("i : i + k", "range(len(a) - k, -1, -1)", lambda i, k: (i, i + k)),
+    "half width": (
+        "i - k // 2 : i + k // 2 + 1",
+        "range(k // 2, len(a) - k // 2)",
+        lambda i, k: (i - k // 2, i + k // 2 + 1),
+    ),
+    "half width, cut": (
+        "max(0, i - k // 2) : i + (k//2) + 1",
+        "range(len(a))",
+        lambda i, k: (i - k // 2, i + k // 2 + 1),
+    ),
+    "rounded half": (
+        "i : i + (1 + k) // 2",
+        "range(len(a) - (k + 1) // 2 + 1)",
+        lambda i, k: (i, i + (k + 1) // 2),
+    ),
+    "shifted half": (
+        "max(0, i - (k >> 1)) : i",
+        "range(len(a))",
+        lambda i, k: (i - k // 2, i),
+    ),
 }
 WINDOW = "def f(a, k):\n    return [sum(a[{window}]) for i in {loop}]\n"
 WIDTHS = [*range(-3, 4), SET_MIN - 1, SET_MIN, SET_MIN + 1, 2 * SET_MIN, 3 * SET_MIN, 99]
@@ -343,6 +380,23 @@ def test_window_guard_states_what_it_needs():
     # few steps do not repay the sums; a full-length loop always does
     assert f"{SET_MIN} <= k <= len(a) - {SET_MIN}" in inside
     assert f"{SET_MIN} <= k and" in cut
+
+
+def test_half_width_in_a_local():
+    src = (
+        "def f(a, k):\n    half = k // 2\n    out = []\n    for i in range(half, len(a) - half):\n"
+        "        out.append(sum(a[i - half : i + half + 1]))\n    return out\n"
+    )
+    old, new = compiled(src), rewritten(src)
+    # `2 * k // 2` would be k
+    assert f"2 * (k // 2) <= len(a) - {SET_MIN}" in apply_edits(src, edits_of(src))
+    a = list(range(5 * SET_MIN))
+    for k in WIDTHS:
+        half = k // 2
+        want = [total(a, i - half, i + half + 1) for i in range(half, len(a) - half)]
+        if half >= 0:
+            assert old(a, k) == want  # control
+        assert outcome(new, a, k) == outcome(old, a, k), k
 
 
 def test_falsification_unclamped_window_is_caught():

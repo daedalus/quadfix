@@ -320,6 +320,7 @@ FRESH_NODES = {
     "not_operator",
     "unary_operator",
 } | (COMPREHENSIONS - {"generator_expression"})
+FLOOR_OPS = {"//", ">>"}  # by a positive literal: a window's half width
 INT_OPS = {"+", "-", "*", "//", "%"}  # int op int is an int (`/` and `**` may not be)
 # `list += int` and `list -= int` raise; `list *= int` grows the list in place
 SCALAR_AUGMENTS = {"+=", "-="}
@@ -388,13 +389,15 @@ _Form = tuple[int, int]
 
 @dataclass(frozen=True)
 class _Width:
-    """The name that index bounds may count in, k in `a[i : i + k]`, and what
-    holds for it: k >= least and len(a) >= spent * k + room."""
+    """What index bounds may count in, k in `a[i : i + k]`, and what holds for
+    it: k >= least and len(a) >= spent * k + room. The name is a loop index, a
+    parameter, or an expression in that parameter such as `k // 2`."""
 
     name: str
     least: int
     spent: int = 0
     room: int = SET_MIN
+    param: str = ""  # the guard checks it; a loop index has none
 
     def length(self, slope: int) -> _Form:
         """The least len(a), to set against a form of that slope."""
@@ -817,9 +820,36 @@ class _MembershipScan:
         return root, form
 
     def _is_width(self, node, width: _Width) -> bool:
-        if node.type != "identifier" or ts_text(node) != width.name:
-            return False
-        return width.name in self.params or self._loops_over(node)
+        if node.type == "identifier" and ts_text(node) == width.name:
+            return bool(width.param) or self._loops_over(node)
+        # only a floored width reads its parameter under another name
+        floored = self._floored(node) if width.param not in ("", width.name) else None
+        return floored is not None and floored[0] == width.name
+
+    def _floored(self, node) -> tuple[str, str] | None:
+        """(expression, k) for `k // 2`, `(k + 1) // 2`, `k >> 1`, or a local only
+        ever bound to one: with k a parameter, it never changes."""
+        node = self._bound_value(node)
+        op = node.children[1].type if node.type == "binary_operator" else None
+        by = self._literal(node.child_by_field_name("right")) if op in FLOOR_OPS else None
+        if by is None or by < 1:
+            return None
+        root, (offset, _slope) = self._linear(node.child_by_field_name("left")) or (None, (0, 0))
+        param = "" if root is None else ts_text(root)
+        if param not in self.params or param in self.bindings:
+            return None
+        base = f"({param} {'-' if offset < 0 else '+'} {abs(offset)})" if offset else param
+        return f"{base} {op} {by}", param
+
+    def _bound_value(self, node) -> Any:
+        """The value of a local bound once, without its parentheses, or the node."""
+        name = ts_text(node) if node.type == "identifier" else ""
+        bound = self.bindings.get(name, [])
+        if len(bound) == 1 and bound[0][0] == _Bound.VALUE and name not in self.params:
+            node = bound[0][1]
+        while node.type == "parenthesized_expression" and len(node.named_children) == 1:
+            node = node.named_children[0]
+        return node
 
     def _loops_over(self, reader) -> bool:
         """Is the name only the index of one loop around this read? After that
@@ -865,7 +895,7 @@ class _MembershipScan:
         """_range_of a local: it must hold for every binding."""
         local = ts_text(reader)
         # a width that is a loop index changes: the local must be read under it
-        if width.name and width.name not in self.params and not self._loops_over(reader):
+        if width.name and not width.param and not self._loops_over(reader):
             return None
         key = (local, name, width)
         if key in self.ranges:
@@ -945,12 +975,16 @@ class _MembershipScan:
             return
         seen = {name}
         for node in (*own_walk(low), *own_walk(high)):
+            floored = self._floored(node)
+            if floored is not None and floored[0] not in seen:
+                seen.add(floored[0])
+                yield _Width(floored[0], SET_MIN, param=floored[1])
             local = ts_text(node) if node.type == "identifier" else name
             if local in seen:
                 continue
             seen.add(local)
             if local in self.params and local not in self.bindings:
-                yield _Width(local, SET_MIN)
+                yield _Width(local, SET_MIN, param=local)
             elif self._loops_over(node):
                 found = self._name_range(node, name, NO_WIDTH, 0)
                 if found is not None:
@@ -969,7 +1003,7 @@ class _MembershipScan:
             driver = self._driver(loop, width)
             if driver is None or (driver[1] and driver[0] != name):
                 continue  # steps taken off another list say nothing about this one
-            if width.name in self.params:  # the guard will say so
+            if width.param:  # the guard will say so
                 width = replace(width, spent=driver[1])
             for past_end in (_PastEnd.REFUSED, _PastEnd.CUT) if width.name else (_PastEnd.REFUSED,):
                 found = self.prefix_sum(call, width, past_end)
@@ -1178,6 +1212,8 @@ class _MembershipScan:
 
 def _width_check(name: str, driver: str, spent: int) -> str:
     """Narrower windows are cheap to sum; so are the few steps of wide ones."""
+    if spent > 1 and not name.isidentifier():
+        name = f"({name})"  # `2 * k // 2` is not `2 * (k // 2)`
     if spent == 1:
         return f"{SET_MIN} <= {name} <= len({driver}) - {SET_MIN}"
     check = f"{SET_MIN} <= {name}"
@@ -1300,7 +1336,7 @@ def _prefix_sum_edits(scan) -> Iterator[list[MechanicalEdit]]:
     # quadfix false positive: reports O(n^2) for groups x uses, but each use is in one group.
     if ACCUMULATE in scan.names | scan.params:
         return
-    groups: dict[tuple[int, str], tuple[Any, str, list, dict[str, int]]] = {}
+    groups: dict[tuple[int, str], tuple[Any, str, list, dict[str, int], set[str]]] = {}
     for call, part in scan.sums:
         found = scan.slice_sum(call, part)
         # a loop that stops early summed short slices only: nothing to repay
@@ -1309,13 +1345,14 @@ def _prefix_sum_edits(scan) -> Iterator[list[MechanicalEdit]]:
             continue
         loop, driver, text, width = found
         name = ts_text(part[0])
-        group = groups.setdefault((loop.start_byte, name), (loop, driver, [], {}))
+        group = groups.setdefault((loop.start_byte, name), (loop, driver, [], {}, set()))
         group[2].append((call, text))
-        if width.name in scan.params:
+        if width.param:
+            group[4].add(width.param)
             group[3][width.name] = max(width.spent, group[3].get(width.name, 0))
 
-    for (_start, name), (loop, driver, uses, widths) in groups.items():
-        anchor, facts = scan.anchor(loop), _IntFacts(scalars=set(widths))
+    for (_start, name), (loop, driver, uses, widths, scalars) in groups.items():
+        anchor, facts = scan.anchor(loop), _IntFacts(scalars=scalars)
         facts.add(scan.required)
         if anchor is None or f"_{name}_sums" in scan.names | scan.params:
             continue

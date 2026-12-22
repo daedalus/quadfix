@@ -434,7 +434,8 @@ Floats keep the original sum: a running total rounds differently. Also refused:
 - a fixed-width slice (`a[i : i + 3]`), a slice with a step, a loop that may
   `return` or `break`.
 
-Windows `sum(a[i : i + k])` too, where `k` is an int parameter or the index of a
+Windows `sum(a[i : i + k])` too, where `k` is an int parameter, half of one
+(`k // 2`, `(k + 1) // 2`, `k >> 1`, or a local bound once to it) or the index of a
 loop around the window, and `max(...)` and `min(...)` in the bounds:
 
 ```python
@@ -446,8 +447,8 @@ loop around the window, and `max(...)` and `min(...)` in the bounds:
 A narrower window keeps the original sum, and so does one that leaves the loop
 fewer than 16 steps. Under `range(len(a))` the end becomes
 `_a_sums[min(i + k, len(a))]`, cut where the slice is. `a[i - k : i]` is rewritten
-only where `i >= k` is known, as in `range(k, len(a))`. A width in another form
-(`k // 2`) is refused.
+only where `i >= k` is known, as in `range(k, len(a))`. Refused: bounds that
+mix two widths (`a[i - k // 2 : i - k // 2 + k]`) and widths in another form (`2 * k`).
 
 Exit status: 0 on success, 1 if a rewrite fails re-verification or a
 `--fail-on` finding remains, 2 if the file cannot be read.

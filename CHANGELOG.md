@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
+- `prefix_sums` windows may be `k // 2`, `(k + 1) // 2` or `k >> 1` wide, also through a local (`half = k // 2`)
 - `prefix_sums` also rewrites windows: `sum(a[i : i + k])`, trailing, centered and cut with `max`/`min`, for an int parameter `k` (guard `16 <= k`) or a loop index `k`. Fuzz mutator `window_sums`
 - Mechanical rewrite `prefix_sums`, for functions that match no specification: `sum(a[:i])`, `sum(a[i:])` and `sum(a[i:j])` in a loop read prefix sums behind the `list_membership` int guard. Refused when a bound may leave `0..len(a)`. Fuzz mutator `prefix_sums`
 - `list_membership` also rewrites loops over `range(n)` with `n = len(a)`, `range(1, len(a))` and `range(len(a) - 1, -1, -1)`
