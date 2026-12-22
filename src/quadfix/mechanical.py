@@ -1,16 +1,30 @@
 """Mechanical rewrites: source edits for patterns whose fix needs no problem
 identification. `counting_while` -> the for-range form quadfix already hints,
-and a list used as a queue (`.pop(0)` / `.insert(0, ...)`) -> collections.deque.
-Both are behaviour-preserving by construction; analysis.py still verifies the
+a list used as a queue (`.pop(0)` / `.insert(0, ...)`) -> collections.deque, and
+`expr in a` in a loop -> a set of a's items, behind an int guard.
+All are behaviour-preserving by construction; analysis.py still verifies the
 rewritten function against the original on the input model before applying.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
-from .air import counting_while, is_field, is_store, own_walk, positional_args, ts_text
+from .air import (
+    COMPREHENSIONS,
+    DEF_TYPES,
+    counting_while,
+    is_field,
+    is_store,
+    own_walk,
+    param_names,
+    positional_args,
+    target_identifiers,
+    ts_text,
+)
 
 
 @dataclass
@@ -258,6 +272,536 @@ def _queue_edits(fn_node) -> list[MechanicalEdit]:
     return edits
 
 
+# ---- `expr in a` in a loop -> a set ------------------------------------------
+
+LIST_MEMBERSHIP = "list_membership"
+SET_MIN = 16  # below it, building the set costs more than the scans it saves
+# calls that neither mutate an argument nor (without keywords) run user code
+# (consume an iterable argument at once, so nothing of it outlives the call)
+EAGER_BUILTINS = {"all", "any", "dict", "list", "max", "min", "set", "sorted", "sum", "tuple"}
+PURE_BUILTINS = EAGER_BUILTINS | {
+    "abs",
+    "bool",
+    "divmod",
+    "enumerate",
+    "int",
+    "len",
+    "range",
+    "reversed",
+    "str",
+    "zip",
+}
+GUARD_BUILTINS = {"bool", "int", "len", "list", "map", "set", "type"}
+MEMBERSHIP_BUILTINS = PURE_BUILTINS | GUARD_BUILTINS
+FRESH_CALLS = {"dict", "list", "set", "sorted", "str", "tuple"}  # return a new object
+FRESH_NODES = {
+    "list",
+    "dictionary",
+    "set",
+    "tuple",
+    "string",
+    "integer",
+    "float",
+    "true",
+    "false",
+    "none",
+    "binary_operator",  # `[0] * n`, `b + [1]`: a new object
+    "comparison_operator",
+    "not_operator",
+    "unary_operator",
+} | (COMPREHENSIONS - {"generator_expression"})
+INT_OPS = {"+", "-", "*", "//", "%"}  # int op int is an int (`/` and `**` may not be)
+# `list += int` and `list -= int` raise; `list *= int` grows the list in place
+SCALAR_AUGMENTS = {"+=", "-="}
+# constructs that may run other code between two tests, or bind names unseen here
+OPAQUE_NODES = {
+    "as_pattern",
+    "await",
+    "delete_statement",
+    "exec_statement",
+    "future_import_statement",
+    "global_statement",
+    "import_from_statement",
+    "import_statement",
+    "keyword_argument",
+    "match_statement",
+    "named_expression",
+    "nonlocal_statement",
+    "with_statement",
+    "yield",
+} | DEF_TYPES
+EARLY_EXITS = {"break_statement", "continue_statement", "raise_statement", "return_statement"}
+SIMPLE_STATEMENTS = {"expression_statement", "return_statement"}
+
+
+class _Bound(StrEnum):
+    """How a statement binds a name."""
+
+    VALUE = "value"  # x = node
+    AUGMENT = "augment"  # x += node, an int when both are
+    ITEM = "item"  # for x in node
+    INDEX = "index"  # for x in range(...): always an int
+    UNKNOWN = "unknown"
+
+
+@dataclass
+class _IntFacts:
+    """What must hold at run time for a needle to be an int."""
+
+    lists: set[str] = field(default_factory=set)  # parameters: lists of ints
+    scalars: set[str] = field(default_factory=set)  # parameters: ints
+    names: set[str] = field(default_factory=set)  # locals still to resolve
+
+    def add(self, other: _IntFacts) -> bool:
+        """Take over other's facts on parameters. Did that add any?"""
+        before = len(self.lists) + len(self.scalars)
+        self.lists |= other.lists
+        self.scalars |= other.scalars
+        return len(self.lists) + len(self.scalars) > before
+
+
+class _MembershipScan:
+    """`for x in a: if x + 1 in a:` -> `_a_set = set(a) if <a is a list of
+    ints, SET_MIN or longer> else a` before the loop, and `x + 1 in _a_set`.
+
+    When the guard fails the name holds `a` itself, so floats, NaN, unhashable
+    items and a set or dict argument run the original test. Refused unless
+    nothing in the function can mutate the list (through an alias neither) and
+    the needle is an int whenever the guard holds: `[1] in a` is False where
+    `[1] in set(a)` raises. Operators and iteration are assumed not to mutate
+    their operands."""
+
+    def __init__(self, fn_node):
+        self.fn = fn_node
+        self.params = set(param_names(fn_node))
+        self.names: set[str] = set()
+        self.tests: list[Any] = []
+        self.bindings: dict[str, list[tuple[_Bound, Any]]] = {}
+        self.fresh: dict[str, bool] = {}  # _fresh's answers
+        self.text = fn_node.text  # one copy: Node.text copies on every read
+        self.opaque = False
+        # facts the mutation check relies on: `total += x` changes no list when
+        # x is an int. Every guard states them, so a call where one is false
+        # runs the original tests, whatever it mutates
+        self.required = _IntFacts()
+        self._collect()
+        self.int_locals = self._resolve_ints() if self.tests else {}
+
+    def _collect(self) -> None:
+        body = self.fn.child_by_field_name("body")
+        stack = [body] if body is not None else []
+        while stack:
+            node = stack.pop()
+            if self._is_opaque(node):
+                self.opaque = True
+                return
+            if node.type == "identifier":
+                self.names.add(ts_text(node))
+            elif node.type == "comparison_operator" and self._is_test(node):
+                self.tests.append(node)
+            elif node.type in ("assignment", "augmented_assignment"):
+                self._bind_assignment(node)
+            elif node.type in ("for_statement", "for_in_clause"):
+                self._bind_loop(node)
+            stack.extend(reversed(node.children))
+
+    def _is_opaque(self, node) -> bool:
+        if node.type == "identifier":  # NFKC: two spellings can be one name
+            return not ts_text(node).isascii()
+        if node.type == "generator_expression":  # may run after the function returned
+            return self._call(node.parent)[0] not in EAGER_BUILTINS
+        return node.type in OPAQUE_NODES or node.type == "ERROR"
+
+    def _is_test(self, node) -> bool:
+        """`expr in a` / `expr not in a` with a parameter a, not a chain."""
+        kids = node.children
+        return (
+            len(kids) == 3
+            and kids[1].type in ("in", "not in")
+            and kids[2].type == "identifier"
+            and ts_text(kids[2]) in self.params
+        )
+
+    def _bind_assignment(self, node) -> None:
+        # right is None for a bare annotation `x: int`
+        right, kind = node.child_by_field_name("right"), _Bound.VALUE
+        if node.type == "augmented_assignment":
+            int_op = ts_text(node.child_by_field_name("operator"))[:-1] in INT_OPS
+            kind = _Bound.AUGMENT if int_op else _Bound.UNKNOWN
+        self._bind(node.child_by_field_name("left"), kind if right else _Bound.UNKNOWN, right)
+
+    def _bind(self, target, kind: _Bound, node=None) -> None:
+        single = target is not None and target.type == "identifier"
+        for name in target_identifiers(target):
+            bound = (kind, node) if single else (_Bound.UNKNOWN, None)
+            self.bindings.setdefault(name, []).append(bound)
+
+    def _bind_loop(self, node) -> None:
+        """`for x in a`, `for i in range(...)`, `for i, x in enumerate(a)`."""
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        callee, args = self._call(right)
+        if callee == "range":
+            return self._bind(left, _Bound.INDEX)
+        if callee == "enumerate" and len(args) == 1 and len(left.named_children) == 2:
+            index, item = left.named_children
+            self._bind(index, _Bound.INDEX)
+            return self._bind(item, _Bound.ITEM, args[0])
+        return self._bind(left, _Bound.ITEM, right)
+
+    @staticmethod
+    def _call(node) -> tuple[str | None, list]:
+        """(plain name called, positional arguments), or (None, [])."""
+        if node is None or node.type != "call":
+            return None, []
+        func = node.child_by_field_name("function")
+        return (ts_text(func) if func.type == "identifier" else None), positional_args(node)
+
+    # -- can anything mutate the list? ----------------------------------------
+
+    def _fresh(self, name: str) -> bool:
+        """Is name only ever bound to objects made here? Such an object is
+        never a parameter, so changing it cannot change the container."""
+        if name not in self.fresh:
+            bound = self.bindings.get(name, [])
+            self.fresh[name] = (
+                bool(bound)
+                and name not in self.params
+                and all(self._fresh_value(kind, node) for kind, node in bound)
+            )
+        return self.fresh[name]
+
+    def _fresh_value(self, kind: _Bound, node) -> bool:
+        if kind == _Bound.AUGMENT:  # `out += b` copies b's items into out
+            return True
+        return kind == _Bound.VALUE and (
+            node.type in FRESH_NODES
+            or self._call(node)[0] in FRESH_CALLS
+            or self._require_int(node)
+        )
+
+    def _require_int(self, node) -> bool:
+        """Is node an int under facts the guard can check? Records them."""
+        facts = self.int_facts(node)
+        if facts is None:
+            return False
+        self.required.add(facts)
+        return True
+
+    def _augment_safe(self, node) -> bool:
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        if left.type == "identifier" and self._fresh(ts_text(left)):
+            return True
+        op = ts_text(node.child_by_field_name("operator"))
+        return op in SCALAR_AUGMENTS and self._require_int(right)
+
+    def _store_safe(self, node) -> bool:
+        """`out[i] = v`: a store into a fresh container."""
+        obj = node.child_by_field_name("value")
+        return obj.type == "identifier" and self._fresh(ts_text(obj))
+
+    def _attribute_safe(self, node) -> bool:
+        """`out.append(x)`: a method called on a fresh container."""
+        obj = node.child_by_field_name("object")
+        called = node.parent.type == "call" and is_field(node, "function")
+        return called and obj.type == "identifier" and self._fresh(ts_text(obj))
+
+    def _node_safe(self, node) -> bool:
+        if node.type == "attribute":
+            return self._attribute_safe(node)
+        if node.type == "call":
+            func = node.child_by_field_name("function")
+            return func.type == "attribute" or ts_text(func) in PURE_BUILTINS
+        if node.type == "augmented_assignment":
+            return self._augment_safe(node)
+        if node.type == "subscript" and is_store(node):
+            return self._store_safe(node)
+        return True
+
+    def immutable(self) -> bool:
+        """No statement of the function can change a list it was passed."""
+        if self.opaque or MEMBERSHIP_BUILTINS & (self.params | self.bindings.keys()):
+            return False
+        return all(self._node_safe(n) for n in own_walk(self.fn.child_by_field_name("body")))
+
+    # -- is the needle an int? ------------------------------------------------
+
+    def int_facts(self, node) -> _IntFacts | None:
+        """The facts under which an expression is an int, or None."""
+        facts = self._expression_facts(node)
+        if facts is None:
+            return None
+        for name in facts.names:
+            if name not in self.int_locals:
+                return None
+            facts.add(self.int_locals[name])
+        return facts
+
+    def _resolve_ints(self) -> dict[str, _IntFacts]:
+        """The locals that hold only ints, each with its facts. `t = t + 1` is
+        one when t's other bindings are: assume all, then drop those with a
+        binding that is not, and every name that reads a dropped one."""
+        # quadfix false positive: a worklist: each name is dropped once, and re-queued only
+        # when its facts grow, at most once per parameter.
+        table: dict[str, _IntFacts] = {}
+        readers: dict[str, set[str]] = {}
+        dropped: list[str] = []
+        for name in self.bindings.keys() - self.params:
+            facts = self._binding_facts(name)
+            if facts is None:
+                dropped.append(name)
+                continue
+            table[name] = facts
+            for read in facts.names:
+                readers.setdefault(read, set()).add(name)
+        # a name read but never bound here is a global
+        dropped += [read for read in readers if read not in self.bindings]
+
+        while dropped:
+            for name in readers.get(dropped.pop(), ()):
+                if table.pop(name, None) is not None:
+                    dropped.append(name)
+
+        grown = list(table)
+        while grown:
+            name = grown.pop()
+            for reader in readers.get(name, ()):
+                if reader in table and table[reader].add(table[name]):
+                    grown.append(reader)
+        return table
+
+    def _binding_facts(self, name: str) -> _IntFacts | None:
+        facts = _IntFacts()
+        for kind, node in self.bindings[name]:
+            found: _IntFacts | None = None
+            if kind == _Bound.INDEX:
+                continue
+            if kind == _Bound.ITEM and self._is_list_param(node):
+                found = _IntFacts(lists={ts_text(node)})
+            elif kind in (_Bound.VALUE, _Bound.AUGMENT):
+                found = self._expression_facts(node)
+            if found is None:
+                return None
+            facts.add(found)
+            facts.names |= found.names
+        return facts
+
+    def _expression_facts(self, node) -> _IntFacts | None:
+        """int_facts with the locals it reads left in `names`, unresolved."""
+        facts, stack = _IntFacts(), [node]
+        while stack:  # every operand must be an int; no recursion on long sums
+            node = stack.pop()
+            if node.type == "identifier":
+                self._read_name(ts_text(node), facts)
+                continue
+            operands = self._int_operands(node, facts)
+            if operands is None:
+                return None
+            stack += operands
+        # a parameter that is also bound here has no single value to check
+        return None if facts.scalars & self.bindings.keys() else facts
+
+    def _read_name(self, name: str, facts: _IntFacts) -> None:
+        (facts.scalars if name in self.params else facts.names).add(name)
+
+    def _int_operands(self, node, facts: _IntFacts) -> list | None:
+        """The parts of node that must be ints for it to be one, or None."""
+        if node.type == "integer":
+            return None if ts_text(node)[-1] in "jJ" else []
+        if node.type == "parenthesized_expression":
+            return [c for c in node.named_children if c.type != "comment"]
+        if node.type == "unary_operator":
+            return [node.child_by_field_name("argument")]
+        if node.type == "binary_operator":
+            if ts_text(node.child_by_field_name("operator")) not in INT_OPS:
+                return None
+            return [node.child_by_field_name("left"), node.child_by_field_name("right")]
+        if node.type == "subscript":  # `a[i]` of a list of ints; a slice is no int
+            obj = node.child_by_field_name("value")
+            index = node.children_by_field_name("subscript")
+            if len(index) != 1 or not self._is_list_param(obj):
+                return None
+            facts.lists.add(ts_text(obj))
+            return index
+        callee, args = self._call(node)
+        return [] if callee == "len" and len(args) == 1 else None
+
+    def _is_list_param(self, node) -> bool:
+        """A parameter that is never rebound: its guard holds all along."""
+        name = ts_text(node)
+        return node.type == "identifier" and name in self.params and name not in self.bindings
+
+    # -- does the loop pay for the set? ---------------------------------------
+
+    def _driver(self, loop) -> str | None:
+        """The parameter whose items the loop runs over, one step each."""
+        clause = loop
+        if loop.type in COMPREHENSIONS:
+            clause = next(c for c in loop.named_children if c.type == "for_in_clause")
+        right = clause.child_by_field_name("right")
+        callee, args = self._call(right)
+        if callee == "enumerate" and args:
+            right = args[0]
+        elif callee == "range" and len(args) == 1:  # range(len(a))
+            callee, args = self._call(args[0])
+            right = args[0] if callee == "len" and len(args) == 1 else None
+        if right is None or not self._is_list_param(right):
+            return None
+        return ts_text(right)
+
+    def _runs_through(self, loop) -> bool:
+        """The loop never stops early or skips a test: the set is always used."""
+        if loop.type == "generator_expression":  # `any(...)` stops at the first hit
+            return self._call(loop.parent)[0] == "sum"
+        return not any(n.type in EARLY_EXITS for n in own_walk(loop))
+
+    def loop_of(self, test) -> tuple[Any, str] | None:
+        """(outermost loop, its driver) when each of its steps runs the test."""
+        # quadfix false positive: the walk up one test's ancestors, not a scan of the tree.
+        loop, node = None, test
+        while node.parent is not None and node.type != "block":
+            parent = node.parent
+            if not self._always_runs(node, parent):
+                break
+            if parent.type in COMPREHENSIONS:
+                loop = parent
+            node = parent
+        while node.type == "block" and node.parent.type == "for_statement":
+            if not is_field(node, "body"):
+                return None
+            loop = node = node.parent
+            node = node.parent
+        # the climb must end at the statement level, outside every loop
+        if loop is None or self._inside_loop(loop) or not self._runs_through(loop):
+            return None
+        driver = self._driver(loop)
+        return None if driver is None else (loop, driver)
+
+    @staticmethod
+    def _always_runs(node, parent) -> bool:
+        """Does the parent expression or statement always evaluate this child?"""
+        if parent.type == "boolean_operator":
+            return is_field(node, "left")
+        if parent.type == "conditional_expression":
+            return node == parent.named_children[1]  # `x if <test> else y`
+        if parent.type in COMPREHENSIONS:
+            if node.type == "for_in_clause":  # an iterable: evaluated once
+                return False
+            clauses = [c for c in parent.named_children if c.type == "if_clause"]
+            return node == clauses[0] if clauses else True
+        if parent.type in ("if_statement", "while_statement"):
+            return is_field(node, "condition")
+        return parent.type != "elif_clause"
+
+    @staticmethod
+    def _inside_loop(node) -> bool:
+        while node.parent is not None and node.parent.type not in DEF_TYPES:
+            node = node.parent
+            if node.type in COMPREHENSIONS or node.type in ("for_statement", "while_statement"):
+                return True
+        return False
+
+    def anchor(self, loop) -> tuple[int, str] | None:
+        """(byte offset, indentation) of the statement that holds the loop, or
+        None when no line can go before it."""
+        node, statement = loop, loop.type == "for_statement"
+        while not statement and node.parent is not None:
+            if not self._always_runs(node, node.parent):
+                return None
+            node = node.parent
+            if node.type == "block":
+                return None  # a compound statement's header
+            statement = node.type in SIMPLE_STATEMENTS
+        if node.parent is None or node.parent.type != "block":
+            return None
+        text, offset = self.text, node.start_byte - self.fn.start_byte
+        line_start = text.rfind(b"\n", 0, offset) + 1
+        indent = text[line_start:offset]
+        if (
+            line_start == 0
+            or indent.strip()
+            or text[max(0, line_start - 3) : line_start].rstrip(b"\r\n").endswith(b"\\")
+        ):
+            return None  # shares its line, or continues the one before
+        return node.start_byte, indent.decode()
+
+
+def _set_binding(name: str, container: str, driver: str, facts: _IntFacts) -> str:
+    """`_a_set = set(a) if <guard> else a`: cheap checks first, item scans last."""
+    # dict.fromkeys: ordered, and the driver is often the container itself
+    long = dict.fromkeys((container, driver))
+    lists = dict.fromkeys((*long, *sorted(facts.lists)))
+    checks = [f"type({p}) is list" for p in lists]
+    checks += [f"len({p}) >= {SET_MIN}" for p in long]
+    checks += [f"type({p}) in (int, bool)" for p in sorted(facts.scalars)]
+    # map() runs in C, about twice as fast as `all(... for ...)`
+    items = dict.fromkeys((container, *sorted(facts.lists)))
+    checks += [f"{{int, bool}}.issuperset(map(type, {p}))" for p in items]
+    return f"{name} = set({container}) if {' and '.join(checks)} else {container}"
+
+
+def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
+    """One edit group per (loop, container): the set before the loop, and the
+    tests that read it."""
+    if fn_node.type != "function_definition":  # module-level code has no parameters
+        return
+    scan = _MembershipScan(fn_node)
+    if not scan.tests or not scan.immutable():
+        return
+    groups: dict[tuple[int, str], tuple[Any, str, _IntFacts, list]] = {}
+    for test in scan.tests:
+        needle, _op, container = test.children
+        name = ts_text(container)
+        found = scan.loop_of(test)
+        facts = scan.int_facts(needle)
+        if found is None or facts is None or name in scan.bindings or f"_{name}_set" in scan.names:
+            continue
+        loop, driver = found
+        group = groups.setdefault((loop.start_byte, name), (loop, driver, _IntFacts(), []))
+        group[2].add(facts)
+        group[2].add(scan.required)
+        group[3].append(container)
+
+    for (_start, name), (loop, driver, facts, uses) in groups.items():
+        anchor = scan.anchor(loop)
+        if anchor is None or f"_{name}_set" in scan.params:
+            continue
+        if facts.scalars & (facts.lists | {name, driver}):
+            continue  # no argument is both a list and an int: the guard never holds
+        pos, indent = anchor
+        set_name = f"_{name}_set"
+        line = uses[0].start_point[0] + 1
+        note = f"membership tests on `{name}` in a loop -> a set of its items, int-guarded"
+        binding = f"{_set_binding(set_name, name, driver, facts)}\n{indent}"
+        yield [
+            MechanicalEdit(pos, pos, binding, line, LIST_MEMBERSHIP, note, ""),
+            *(
+                MechanicalEdit(
+                    use.start_byte,
+                    use.end_byte,
+                    set_name,
+                    use.start_point[0] + 1,
+                    LIST_MEMBERSHIP,
+                    note,
+                    "",
+                )
+                for use in uses
+            ),
+        ]
+
+
+def edits_overlap(group: list[MechanicalEdit], spans: list[tuple[int, int]]) -> bool:
+    """Does an edit of the group touch bytes that a queued edit replaces?"""
+    return any(
+        e.start < end and start < max(e.end, e.start + 1) for e in group for start, end in spans
+    )
+
+
 def mechanical_edits(fn_node) -> list[MechanicalEdit]:
     """All mechanical pattern edits for one function, in source order."""
-    return sorted(_counting_edits(fn_node) + _queue_edits(fn_node), key=lambda e: e.start)
+    edits = _counting_edits(fn_node) + _queue_edits(fn_node)
+    spans = [(e.start, e.end) for e in edits]
+    for group in _membership_edits(fn_node):
+        # `q.insert(0, x in a)` is replaced whole by the queue edit
+        if not edits_overlap(group, spans):
+            edits += group
+    return sorted(edits, key=lambda e: e.start)

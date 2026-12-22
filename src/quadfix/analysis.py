@@ -51,7 +51,7 @@ from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
-from .mechanical import mechanical_edits
+from .mechanical import LIST_MEMBERSHIP, MEMBERSHIP_BUILTINS, edits_overlap, mechanical_edits
 from .mechanisms import affinity
 from .paths import STDIN_ARG, expand_paths, is_python_name
 from .proof import prove_equivalent, require_z3
@@ -722,9 +722,11 @@ def surviving_edits(edits: list, failed: set[str]) -> list:
     return [e for e in kept if not e[3].startswith(HELPER_PREFIX) or e[4] in called]
 
 
+NO_MODEL = "refused: no input model to verify the enclosing function"
 MECHANICAL_ORIGINS = {
     "counting_while": "mechanical: counting while -> for range",
     "queue_list": "mechanical: list-as-queue -> collections.deque",
+    LIST_MEMBERSHIP: "mechanical: membership tests on a list -> on a set, int-guarded",
 }
 
 
@@ -754,19 +756,47 @@ def _mechanical_groups(found) -> dict[str, list]:
     return groups
 
 
-def _refused_mechanical(pattern, group) -> dict:
-    """The refused row for one pattern: nothing to verify the rewrite against."""
+def _refused_mechanical(pattern, group, reason: str = NO_MODEL) -> dict:
+    """The row for one pattern that is not queued, by default because there is
+    nothing to verify the rewrite against."""
     return dict(
         pattern=pattern,
         lines=sorted({e.line for e in group}),
         note=group[0].note,
-        rewrite="refused: no input model to verify the enclosing function",
+        rewrite=reason,
     )
+
+
+def _edited_function(t, fn, group) -> Callable:
+    """The function with a group's edits applied, compiled in the target's globals."""
+    data, base = t.node.text, t.node.start_byte
+    for e in sorted(group, key=lambda e: e.start, reverse=True):
+        data = data[: e.start - base] + e.text.encode() + data[e.end - base :]
+    scope = dict(fn.__globals__)
+    exec(compile(data, f"<acl:mechanical:{t.qualname}>", "exec"), scope)  # noqa: S102
+    return scope[ts_text(t.node.child_by_field_name("name"))]
+
+
+def _membership_refusal(t, fn, group, opts, model, queued: list) -> str | None:
+    """Why a set-membership group is not queued, or None. Unlike the other
+    mechanical patterns it adds work (the set), so it has to pay for it."""
+    shadowed = sorted(MEMBERSHIP_BUILTINS & fn.__globals__.keys())
+    if shadowed:
+        return f"refused: the module redefines a builtin ({', '.join(shadowed)})"
+    if edits_overlap(group, [(e[0], e[1]) for e in queued]):
+        return "refused: overlaps another rewrite"
+
+    # both sides compiled from source: a decorator would time on one side only
+    pair = [_edited_function(t, fn, []), _edited_function(t, fn, group)]
+    old, new = (timing["slope"] for timing in time_growths(pair, model, opts.time_sizes))
+    if old is None or new is None or new >= old - SLOPE_MARGIN:
+        return "skipped: not measurably faster"
+    return None
 
 
 def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     """Mechanical pattern rewrites for an unidentified function: counting
-    whiles -> for-range, list-as-queue -> deque. Each pattern's edits are
+    whiles -> for-range, list-as-queue -> deque, list membership -> set. Each pattern's edits are
     queued as one group (a partial application would be broken), and
     write_rewrite verifies the rewritten function against the original on the
     input model; a failed group is withheld whole."""
@@ -777,7 +807,16 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
         return []
     if model is None:
         return [_refused_mechanical(p, g) for p, g in sorted(groups.items())]
-    return [_queue_mechanical(t, fn, groups[p], model, state) for p in sorted(groups)]
+    rows = []
+    for pattern, group in sorted(groups.items()):
+        reason = None
+        if pattern == LIST_MEMBERSHIP:
+            reason = _membership_refusal(t, fn, group, opts, model, state[0])
+        if reason is None:
+            rows.append(_queue_mechanical(t, fn, group, model, state))
+        else:
+            rows.append(_refused_mechanical(pattern, group, reason))
+    return rows
 
 
 def analyze_program(path: str, src: str, opts) -> dict:

@@ -21,6 +21,7 @@ CONTROL_SEEDS = range(40)
 MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_has_a_control
     "counting_while",
     "queue_list",
+    "list_membership",
     "slice_bounds",
     "amortized_refill",
     "helper_cost",
@@ -126,6 +127,28 @@ def test_falsification_queue_back_pop(fuzzkit, monkeypatch):
 
     _rewrite_text(monkeypatch, "popleft()", "pop()")
     assert run_regression("queue_list", 1).startswith("queue_list rewrite changed")
+
+
+def test_falsification_membership_guard_dropped(fuzzkit, monkeypatch):
+    # an unguarded set raises on unhashable items
+    from fuzzkit.regress import run_regression
+
+    _rewrite_text(monkeypatch, " if type(", " if True or type(")
+    problems = [run_regression("list_membership", s) for s in CONTROL_SEEDS]
+    assert any(p and p.startswith("list_membership rewrite changed") for p in problems)
+
+
+def test_falsification_membership_facts_dropped(fuzzkit, monkeypatch):
+    # the bug found while writing the rewrite: the mutation check took `n = b`
+    # for an int without the guard checking b, so f(l, l) grew l unseen
+    from fuzzkit.regress import run_regression
+
+    import quadfix.mechanical as mechanical
+
+    real = mechanical._MembershipScan
+    monkeypatch.setattr(real, "_require_int", lambda self, node: self.int_facts(node) is not None)
+    problems = [run_regression("list_membership", s) for s in range(400)]
+    assert any(p and p.startswith("list_membership rewrite changed") for p in problems)
 
 
 def test_falsification_slice_always_constant(fuzzkit, monkeypatch):
