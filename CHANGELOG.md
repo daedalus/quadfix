@@ -351,6 +351,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- A long `--run` on Python 3.12+ could end in `OverflowError: events set too many times`: tracing was switched on and off for every matched case, and the interpreter allows 2**24 switches. It now stays on for a whole match; matching and re-verification take about 40% less time
 - `--rewrite` changed the type of an equal result: a function returning `1`/`0` returned `True`/`False` after it, a `float` count became an `int`. Such a match is now `duplicate[int]` and keeps the type (also in fragments); mixed types are refused
 - `--rewrite` withheld every rewrite of a file with relative imports: its copy was re-imported without the original's package (`attempted relative import with no known parent package`)
 - `--run` and `prove` showed the program quadfix's own `sys.argv`: a script that writes to `sys.argv[1]` at top level overwrote the file under analysis. It now sees `[its path]`

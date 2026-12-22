@@ -230,6 +230,26 @@ def stdout_to_stderr() -> Iterator[None]:
             os.close(keep)
 
 
+def _no_trace(_frame, _event, _arg) -> None:
+    """A tracer that traces nothing (see held_tracer)."""
+
+
+@contextmanager
+def held_tracer() -> Iterator[None]:
+    """Keep tracing on across many trace_run calls. From 3.12 the interpreter counts
+    each switch between off and on and refuses after 2**24 (OverflowError: events
+    set too many times), two per call; one tracer for another is no switch, and 40
+    times cheaper. trace_run still installs its own tracer for each call."""
+    if sys.gettrace() is not None:
+        yield
+        return
+    try:
+        sys.settrace(_no_trace)
+        yield
+    finally:
+        sys.settrace(None)
+
+
 def trace_run(
     fn: Callable,
     args: tuple,
