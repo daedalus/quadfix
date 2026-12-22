@@ -16,6 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import quadfix.acl as acl
+
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 CONTROL_SEEDS = range(40)
 MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_has_a_control
@@ -23,6 +25,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "queue_list",
     "list_membership",
     "prefix_sums",
+    "window_sums",
     "slice_bounds",
     "amortized_refill",
     "helper_cost",
@@ -167,8 +170,31 @@ def test_falsification_prefix_sums_bounds_dropped(fuzzkit, monkeypatch):
 
     import quadfix.mechanical as mechanical
 
-    monkeypatch.setattr(mechanical._MembershipScan, "_range_of", lambda *_args: (0, 0))
+    monkeypatch.setattr(mechanical._MembershipScan, "_range_of", lambda *_args: ((0, 0), (0, 0)))
     problems = [run_regression("prefix_sums", s) for s in CONTROL_SEEDS]
+    assert any(p and p.startswith("prefix_sums rewrite changed") for p in problems)
+
+
+def test_falsification_window_width_unchecked(fuzzkit, monkeypatch):
+    # k below the guard's least: `a[i - k + 1 : i + 1]` at k = -1 is empty, not a difference
+    from fuzzkit.regress import run_regression
+
+    import quadfix.mechanical as mechanical
+
+    monkeypatch.setattr(mechanical, "_width_check", lambda *_args: "True")
+    problems = [run_regression("window_sums", s) for s in CONTROL_SEEDS]
+    assert any(p and p.startswith("prefix_sums rewrite changed") for p in problems)
+
+
+def test_falsification_window_stale_index(fuzzkit, monkeypatch):
+    # an index read after its loop taken as the current one
+    from fuzzkit.regress import run_regression
+
+    import quadfix.mechanical as mechanical
+
+    scan = mechanical._MembershipScan
+    monkeypatch.setattr(scan, "_loops_over", lambda self, n: acl.ts_text(n) in self.bindings)
+    problems = [run_regression("window_sums", s) for s in range(1000)]
     assert any(p and p.startswith("prefix_sums rewrite changed") for p in problems)
 
 

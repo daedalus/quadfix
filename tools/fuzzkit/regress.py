@@ -280,6 +280,67 @@ def prefix_sums(rng: random.Random) -> RegressionCheck:
     return lambda: _differential(src, "prefix_sums", "f", inputs)
 
 
+# ── sum(a[i : i + k]) in a loop -> prefix sums (tests/test_prefix_sums.py) ───
+
+WINDOW_LOOPS = (
+    "range(n)",
+    "range(n + 1)",
+    "range(n - k)",
+    "range(n - k + 1)",
+    "range(n - k + 2)",
+    "range(k, n)",
+    "range(k - 1, n)",
+    "range(k, n - k)",
+    "range(n - k, -1, -1)",
+    "range(len(b) - k + 1)",
+)
+WINDOW_STARTS = ("i", "i - k", "i - k + 1", "i + 1", "max(0, i - k)", "max(0, i - (k - 1))", "k")
+WINDOW_ENDS = (
+    "i",
+    "i + 1",
+    "i + k",
+    "i + k + 1",
+    "k + i - 1",
+    "min(i + k, n)",
+    "min(n, i + k + 1)",
+    "i + 2",
+)
+# the last two read an index after its loop
+WINDOW_SHAPES = (
+    "    for i in {loop}:\n        out.append({s})\n",
+    "    for w in range({least}, n + 1):\n        for i in {loop}:\n            out.append({s})\n",
+    "    for i in range(n):\n        for w in range({least}, n - i + {past}):\n"
+    "            out.append({s})\n",
+    "    for w in range({least}, n + 1):\n        for i in {loop}:\n            out.append(i)\n"
+    "        out.append({s})\n",
+    "    for w in range({least}, n + 1):\n        out.append(k)\n"
+    "    for i in {loop}:\n        out.append({s})\n",
+)
+WINDOW_ITEMS = (lambda i: (-7) ** (i % 9), lambda i: 0.1 * i)
+WINDOW_LENGTHS = (0, 1, 15, 17, 33, 50)
+WINDOW_WIDTHS = (-1, 0, 1, 15, 16, 17, 40, 16.0)
+
+
+def _window_sums_source(rng: random.Random) -> str:
+    window = f"sum(a[{rng.choice(WINDOW_STARTS)}:{rng.choice(WINDOW_ENDS)}])"
+    shape = rng.choices(WINDOW_SHAPES, weights=(6, 2, 2, 1, 1))[0]
+    body = shape.format(
+        s=window, loop=rng.choice(WINDOW_LOOPS), least=rng.randint(-1, 2), past=rng.randint(0, 2)
+    )
+    if " w in " in body:  # the width is a loop index, not the parameter
+        body = re.sub(r"\bk\b", "w", body)
+    return f"def f(a, b, k):\n    out = []\n    n = len(a)\n{body}    return str(out)\n"
+
+
+def window_sums(rng: random.Random) -> RegressionCheck:
+    # quadfix false positive: reports O(n^2) for the input grid, but it is a fixed grid of
+    # constants.
+    src = _window_sums_source(rng)
+    grid = itertools.product(WINDOW_ITEMS, WINDOW_LENGTHS, (False,), WINDOW_WIDTHS)
+    inputs = [functools.partial(_membership_args, *case) for case in grid]
+    return lambda: _differential(src, "prefix_sums", "f", inputs)
+
+
 # ── fixed-size slices (tests/test_acl.py slice_bounds_*, repeated_sign_slice) ─
 
 
@@ -747,6 +808,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "queue_list": queue_list,
     "list_membership": list_membership,
     "prefix_sums": prefix_sums,
+    "window_sums": window_sums,
     "slice_bounds": slice_bounds,
     "amortized_refill": amortized_refill,
     "helper_cost": helper_cost,

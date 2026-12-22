@@ -172,7 +172,7 @@ def test_loop_with_length_in_a_local():
         assert new(a) == want
 
 
-LOOP = "def f(a, b):\n    n = 0\n"
+LOOP = "def f(a, b, k=20):\n    n = 0\n"
 REFUSED = {
     "index may be negative": "    for i in range(len(a)):\n        n = n + sum(a[: i - 1])\n",
     "index may pass the end": "    for i in range(len(a) + 1):\n        n = n + sum(a[: i + 1])\n",
@@ -183,6 +183,38 @@ REFUSED = {
     "index rebound": "    for i in range(len(a)):\n        i += 1\n        n = n + sum(a[:i])\n",
     "index bound twice": (
         "    for i in range(len(a)):\n        n = n + sum(a[:i])\n    for i in b:\n        pass\n"
+    ),
+    "window with an early exit": (
+        "    for i in range(len(a) - b + 1):\n        if sum(a[i : i + b]) > 9:\n            return i\n"
+    ),
+    "window ahead of the start": (
+        "    for i in range(len(a)):\n        n = n + sum(a[i - b : i])\n"
+    ),
+    "window of another list": (
+        "    for i in range(len(b)):\n        for k in range(1, len(b) - i):\n"
+        "            n = n + sum(a[i : i + k])\n"
+    ),
+    "window width rebound": (
+        "    for i in range(len(a) - b + 1):\n        b += 1\n        n = n + sum(a[i : i + b])\n"
+    ),
+    "clamped fixed window": (
+        "    for i in range(len(a)):\n        n = n + sum(a[max(0, i - 2) : i + 1])\n"
+    ),
+    "max with a key": (
+        "    for i in range(len(a)):\n        n = n + sum(a[max(0, i - b, key=abs) : i])\n"
+    ),
+    # range(w, n) is empty at w = n: i is still n - 1 there, and i - w is -1
+    "index left over from an earlier step": (
+        "    for w in range(1, len(a) + 1):\n        for i in range(w, len(a)):\n"
+        "            n = n + 1\n        n = n + sum(a[i - w : i])\n"
+    ),
+    "width left over from an earlier loop": (
+        "    for k in range(1, len(a) + 1):\n        n = n + 1\n"
+        "    for i in range(len(a) - k + 1):\n        n = n + sum(a[i : i + k + 1])\n"
+    ),
+    "loop shortened by another list": (
+        "    for i in range(k, len(b)):\n        for j in range(len(a)):\n"
+        "            n = n + sum(a[len(a) - k : j])\n"
     ),
     "slice with a step": "    for i in range(len(a)):\n        n = n + sum(a[:i:2])\n",
     "fixed window": "    for i in range(1, len(a)):\n        n = n + sum(a[i - 1 : i + 1])\n",
@@ -208,6 +240,121 @@ def test_refusal_control_rewrites():
 @pytest.mark.parametrize("name", REFUSED)
 def test_refuses(name):
     assert edits_of(LOOP + REFUSED[name]) == []
+
+
+# (slice, loop over i, start and end of the window at i by definition)
+WINDOWS = {
+    "inside": ("i : i + k", "range(len(a) - k + 1)", lambda i, k: (i, i + k)),
+    "inside, one short": ("i : i + k", "range(len(a) - k)", lambda i, k: (i, i + k)),
+    "cut at the end": ("i : i + k", "range(len(a))", lambda i, k: (i, i + k)),
+    "cut by hand": ("i : min(i + k, len(a))", "range(len(a))", lambda i, k: (i, i + k)),
+    "trailing": ("i - k : i", "range(k, len(a))", lambda i, k: (i - k, i)),
+    "trailing with item": (
+        "i - k + 1 : i + 1",
+        "range(k - 1, len(a))",
+        lambda i, k: (i - k + 1, i + 1),
+    ),
+    "trailing, cut": (
+        "max(0, i - k + 1) : i + 1",
+        "range(len(a))",
+        lambda i, k: (i - k + 1, i + 1),
+    ),
+    "trailing, nested offset": (
+        "max(0, i - (k - 1)) : i + 1",
+        "range(len(a))",
+        lambda i, k: (i - k + 1, i + 1),
+    ),
+    "centered": ("i - k : i + k + 1", "range(k, len(a) - k)", lambda i, k: (i - k, i + k + 1)),
+    "centered, cut": (
+        "max(0, i - k) : min(len(a), i + k + 1)",
+        "range(len(a))",
+        lambda i, k: (i - k, i + k + 1),
+    ),
+    "backwards": ("i : i + k", "range(len(a) - k, -1, -1)", lambda i, k: (i, i + k)),
+}
+WINDOW = "def f(a, k):\n    return [sum(a[{window}]) for i in {loop}]\n"
+WIDTHS = [*range(-3, 4), SET_MIN - 1, SET_MIN, SET_MIN + 1, 2 * SET_MIN, 3 * SET_MIN, 99]
+
+
+@pytest.mark.parametrize("name", WINDOWS)
+def test_windows_match_the_definition(name):
+    window, loop, ends = WINDOWS[name]
+    src = WINDOW.format(window=window, loop=loop)
+    old, new = compiled(src), rewritten(src)
+    long = [(-3) ** (i % 9) + i for i in range(3 * SET_MIN + 5)]
+    fast = 0
+    for a in [*INTS, long]:
+        for k in WIDTHS:
+            if k >= SET_MIN:
+                steps = eval(loop, {"a": a, "k": k})
+                want = [total(a, *ends(i, k)) for i in steps]
+                assert old(a, k) == want  # control
+                fast += len(want)
+            assert outcome(new, a, k) == outcome(old, a, k), (len(a), k)
+    assert fast
+
+
+@pytest.mark.parametrize("name", WINDOWS)
+def test_adversarial_windows_outside_the_guard(name):
+    window, loop, _ends = WINDOWS[name]
+    src = WINDOW.format(window=window, loop=loop)
+    old, new = compiled(src), rewritten(src)
+    n = 4 * SET_MIN
+    ints = list(range(n))
+    cases = [(ints, k) for k in (16.0, float("nan"), None, "16", True, [16], 10**30, -40)]
+    cases += [([0.1] * n, SET_MIN), ([1e100, 1.0] * n, SET_MIN), (tuple(ints), SET_MIN)]
+    for a, k in cases:
+        assert outcome(old, a, k) == outcome(old, a, k)  # control
+        assert outcome(new, a, k) == outcome(old, a, k), k
+
+
+ALL_WIDTHS = {
+    "width outside": (
+        "for k in range(1, len(a) + 1) for i in range(len(a) - k + 1)",
+        lambda n: [(i, k) for k in range(1, n + 1) for i in range(n - k + 1)],
+    ),
+    "start outside": (
+        "for i in range(len(a)) for k in range(1, len(a) - i + 1)",
+        lambda n: [(i, k) for i in range(n) for k in range(1, n - i + 1)],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", ALL_WIDTHS)
+def test_windows_of_all_widths(name):
+    loops, windows = ALL_WIDTHS[name]
+    src = f"def f(a):\n    return [sum(a[i : i + k]) for {loops[4:]}]\n"
+    old, new = compiled(src), rewritten(src)
+    assert "min(" not in apply_edits(src, edits_of(src))  # they end inside the list
+    for a in INTS:
+        want = [total(a, i, i + k) for i, k in windows(len(a))]
+        assert old(a) == want  # control
+        assert repr(new(a)) == repr(old(a))
+
+
+def test_window_guard_states_what_it_needs():
+    inside, cut = (
+        apply_edits(src, edits_of(src))
+        for src in (
+            WINDOW.format(window="i : i + k", loop=loop)
+            for loop in ("range(len(a) - k + 1)", "range(len(a))")
+        )
+    )
+    # few steps do not repay the sums; a full-length loop always does
+    assert f"{SET_MIN} <= k <= len(a) - {SET_MIN}" in inside
+    assert f"{SET_MIN} <= k and" in cut
+
+
+def test_falsification_unclamped_window_is_caught():
+    # decoy: `s[i + k]` with no min(): IndexError where the slice is cut short
+    src = WINDOW.format(window="i : i + k", loop="range(len(a))")
+    decoy = (
+        "def f(a, k):\n    s = [0, *accumulate(a)]\n"
+        "    return [s[i + k] - s[i] for i in range(len(a))]\n"
+    )
+    a = list(range(2 * SET_MIN))
+    assert outcome(compiled(decoy), a, SET_MIN) != outcome(compiled(src), a, SET_MIN)
+    assert outcome(rewritten(src), a, SET_MIN) == outcome(compiled(src), a, SET_MIN)
 
 
 def test_reaches_a_fixed_point():
@@ -267,6 +414,15 @@ def test_end_to_end_applies_and_imports(tmp_path):
     exec(out, scope)
     a = INTS[4]
     assert scope["f"](a) == [2 * total(a, 0, i) - x for i, x in enumerate(a)]
+
+
+def test_end_to_end_window(tmp_path):
+    # `* 2 - a[i]`: no specification matches
+    src = "def f(a, k):\n    return [sum(a[i : i + k]) * 2 - a[i] for i in range(len(a) - k + 1)]\n"
+    report = run(tmp_path, src)
+    (row,) = report["functions"][0]["dynamic"]["mechanical"]
+    assert (row["pattern"], row["rewrite"]) == (PREFIX_SUMS, "queued")
+    assert all(r["verified"] and r["applied"] for r in report["rewrites"])
 
 
 def test_end_to_end_refuses_another_accumulate(tmp_path):
