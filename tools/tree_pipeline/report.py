@@ -31,6 +31,8 @@ TNPATH = OUT / "tensor.json"
 TN = json.loads(TNPATH.read_text()) if TNPATH.exists() else None
 CVPATH = OUT / "coverage.json"
 CV = json.loads(CVPATH.read_text()) if CVPATH.exists() else None
+XCPATH = OUT / "crosscheck.json"
+XC = json.loads(XCPATH.read_text()) if XCPATH.exists() else None
 SHOW_VIOLATORS = 5  # violating impls named per broken law
 
 meta = FEAT["meta"]
@@ -498,8 +500,30 @@ else:
             w(f"| {r['name']} | {r['spec']} | {len(r['hot'])} | `{r['hot'][0][1]}` |")
     w("")
 
+# ---- bound cross-check (crosscheck.json) -------------------------------------------------
+w("## 13. Bound cross-check")
+w("")
+if XC is None:
+    w("`crosscheck.json` missing: bounds not measured (run `crosscheck.py` before `report.py`).")
+    w("")
+else:
+    counts = ", ".join(f"{k} {v}" for k, v in sorted(XC["counts"].items()))
+    w(
+        f"AIR bound against counted lines on the worst-case inputs (sizes {XC['sizes']}) for "
+        f"{XC['n_impls']} non-decoy impls (`crosscheck.py`): {counts}. Silent: the bound is "
+        "linear or better, the lines grow like n^2, and no caveat says so. Flat is not an error "
+        "by itself: C builtins count as one line, and n may be a value or a matrix side."
+    )
+    w("")
+    w("| impl | spec | bound | slope | verdict |")
+    w("|---|---|---|---:|---|")
+    for r in XC["impls"]:
+        if r["verdict"] in ("silent", "caveated"):
+            w(f"| {r['name']} | {r['spec']} | {r['bound']} | {r['slope']} | {r['verdict']} |")
+    w("")
+
 # ---- method/limits --------------------------------------------------------------------
-w("## 13. Scope and limitations")
+w("## 14. Scope and limitations")
 w("")
 w(
     "Ground-truth labels come from quadfix's *static* AIR bound and the library's own decoy "

@@ -1,4 +1,4 @@
-"""The impl cube shared by spectral.py, rref.py and tensor.py: one matrix per [[impl]].
+"""The impl cube shared by rref.py and tensor.py: one matrix per [[impl]].
 
   transition  parent node type x child node type counts
   depth       node type x enclosing-loop depth counts (0..3, 4 = deeper)

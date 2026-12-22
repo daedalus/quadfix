@@ -3497,6 +3497,8 @@ def josephus_cases(rng: random.Random) -> list[tuple]:
 def _sudoku_shuffled(rng: random.Random, b: int) -> list[list[int]]:
     # a random completed grid: relabel digits and shuffle bands/rows, then
     # the same for columns (via transpose), applied to the canonical grid
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     s = b * b
     digits = list(range(1, s + 1))
     rng.shuffle(digits)
@@ -3661,6 +3663,8 @@ def osa_distance_exhaustive() -> list[tuple]:
 
 def osa_distance_cases(rng: random.Random) -> list[tuple]:
     # lengths <= 7: the unmemoized recursion stays inside the identify budget
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
     def rand_str() -> str:
         return "".join(rng.choice("abc") for _ in range(rng.randint(0, 7)))
 

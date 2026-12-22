@@ -196,6 +196,16 @@ if cvpath.exists():
 else:
     warn(False, "coverage.json missing: spec coverage not checked")
 
+# ---- crosscheck.json: AIR bound vs counted lines (crosscheck stage; optional) --------
+xcpath = OUT / "crosscheck.json"
+if xcpath.exists():
+    XC = json.loads(xcpath.read_text())
+    check(XC["n_impls"] == len(XC["impls"]) > 0, "crosscheck.json: impl count mismatch")
+    check(sum(XC["counts"].values()) == XC["n_impls"], "crosscheck.json: verdicts do not add up")
+    check("## 13. Bound cross-check" in R, "report.md: §13 bound cross-check missing")
+else:
+    warn(False, "crosscheck.json missing: bounds not cross-checked")
+
 # ---- verdict -----------------------------------------------------------------------
 print(f"features: {C['n_impls']} impls, {C['n_specs']} specs, {C['n_decoys']} decoys")
 print("strata: " + ", ".join(f"{k}={len(v)}" for k, v in AN["strata"].items()))

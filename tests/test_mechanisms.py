@@ -96,13 +96,13 @@ def test_control_membership_never_points_at_a_running_state():
 
 
 # ---- drift: PATTERN_AFFINITY recounted from the library ----------------------
-SLOW_FACTORS = ("n^2", "n^3", "n^4")  # AIR bound factors of a slow impl, e.g. O(n^2*k)
+POWER_OF_N = "n^"  # an AIR bound factor of a slow impl, e.g. O(n^2*k)
 
 
 def is_slow(bound: str) -> bool:
     """e.g. "O(n^2*k)" -> True, "O(n)" -> False; the tree_pipeline classes quadratic/cubic+."""
     inner = bound.replace(" ", "")[2:-1]
-    return any(f in SLOW_FACTORS for f in inner.split("*"))
+    return any(f.startswith(POWER_OF_N) for f in inner.split("*"))
 
 
 def recount_affinity(entries) -> dict[str, dict[str, int]]:
@@ -157,6 +157,6 @@ def test_control_recount_sees_a_changed_mechanism():
 
 
 def test_is_slow_reads_bound_factors():
-    assert is_slow("O(n^2)") and is_slow("O(n^3 * k)") and is_slow("O(n^2*k)")
+    assert is_slow("O(n^2)") and is_slow("O(n^5)") and is_slow("O(n^3 * k)") and is_slow("O(n^2*k)")
     assert not is_slow("O(n)") and not is_slow("O(1)") and not is_slow("O(n log n)")
     assert not is_slow("O(n*k)")  # n-param, not quadratic

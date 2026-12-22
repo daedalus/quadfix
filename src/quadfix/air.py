@@ -776,6 +776,85 @@ def is_part_of_loop_var(expr, loop) -> str | None:
     return root
 
 
+RECURSION_CAVEAT = "the bound ignores the recursion"
+WHILE_CAVEAT = "while-loop trip counts are assumed to be ~n"
+ENUMERATION_CAVEAT = "a lower bound"
+# caveats that say the bound may be too low (tools/tree_pipeline/crosscheck.py)
+UNDERCOUNT_CAVEATS = (RECURSION_CAVEAT, WHILE_CAVEAT, ENUMERATION_CAVEAT)
+MAX_POWER = 16  # `n**e`, `repeat=e`: a larger literal counts as this many factors
+MIN_ENUMERATION = 2  # factors for an enumeration of unknown width: a lower bound
+MAX_HELPER_DEPTH = 100  # CPython allows at most 100 indentation levels
+
+
+def is_constant(node) -> bool:
+    """No variable in *node*, builtin wrappers aside: `3`, `range(9)`, `(0, 1)`."""
+    return not any(is_variable(n) and ts_text(n) not in PART_WRAPPERS for n in ts_walk(node))
+
+
+def _range_limit(header):
+    """The one argument that sizes a `range(...)` header, or None when two do:
+    `range(0, n)` -> n, `range(n, 0, -1)` -> n, `range(i * i, n, i)` -> None."""
+    if header.type != "call" or ts_text(header.child_by_field_name("function")) != "range":
+        return None
+    args = positional_args(header)
+    if len(args) == 3 and not is_constant(args[2]):
+        return None
+    sized = [a for a in args[:2] if not is_constant(a)]
+    return sized[0] if len(sized) == 1 else None
+
+
+def _operands(node):
+    """(left, operator, right) of a binary operator."""
+    return (
+        node.child_by_field_name("left"),
+        ts_text(node.child_by_field_name("operator")),
+        node.child_by_field_name("right"),
+    )
+
+
+def _leading_term(node):
+    """`n * n // 2 + 1` -> `n * n`: additive terms and literal divisors dropped."""
+    while True:
+        if node.type == "parenthesized_expression" and node.named_child_count == 1:
+            node = node.named_children[0]
+            continue
+        if node.type != "binary_operator":
+            return node
+        left, op, right = _operands(node)
+        if op in ("+", "-"):
+            node = right if left.type == "integer" else left
+        elif op in ("//", ">>") and right.type == "integer":
+            node = left
+        else:
+            return node
+
+
+def product_terms(node) -> list:
+    """The factors of a product: `n * k` -> [n, k], `n**2` -> [n, n], `n` -> [n]."""
+    terms: list = []
+    node = _leading_term(node)
+    while node.type == "binary_operator":
+        left, op, right = _operands(node)
+        exponent = _int_literal([right]) if op == "**" else None
+        if exponent is not None:
+            return terms + [left] * min(exponent, MAX_POWER)
+        if op != "*":
+            break
+        terms.append(right)
+        node = left
+    return [*terms, node]
+
+
+@dataclass
+class HelperCall:
+    """A call to a function nested in the analysed one: `rec(0)`, `[find(x) for x in a]`."""
+
+    name: str
+    node: object
+    loops: list  # the enclosing loops it runs once per iteration of
+    inner: LoopInfo | None  # the innermost loop around it
+
+
 @dataclass
 class LoopInfo:
     index: int
@@ -790,6 +869,7 @@ class LoopInfo:
     amortized: bool = False
     reason: str = ""
     counting: CountingWhile | None = None
+    factors: tuple[str, ...] = ("n",)  # one per size multiplied: range(n * k) -> ("n", "k")
 
     def chain(self):
         loop = self
@@ -941,8 +1021,8 @@ def _itertools_names(body) -> dict[str, str]:
     return names
 
 
-def enumeration_calls(body) -> list[tuple[int, str]]:
-    """(line, callee) for calls to itertools enumerators, e.g. (4, "permutations")."""
+def enumerator_nodes(body) -> list:
+    """(call node, itertools name) for calls to itertools enumerators."""
     # most functions name no enumerator: one substring test skips both tree walks
     text = body.text
     if not any(name in text for name in ENUMERATOR_BYTES):
@@ -955,8 +1035,34 @@ def enumeration_calls(body) -> list[tuple[int, str]]:
         callee = n.child_by_field_name("function") if n.type == "call" else None
         text = ts_text(callee) if callee is not None else ""
         if text in local or text in qualified:
-            calls.append((line_of(n), text))
+            calls.append((n, local.get(text, text.rpartition(".")[2])))
     return calls
+
+
+def enumeration_shape(name: str, call) -> tuple[list, int | None]:
+    """(iterables, tuple width) of an enumerator call, None for a width that is not a
+    literal: `combinations(a, 2)` -> ([a], 2), `permutations(a)` -> ([a], None)."""
+    args = positional_args(call)
+    keywords = {
+        ts_text(k.child_by_field_name("name")): k.child_by_field_name("value")
+        for k in call.child_by_field_name("arguments").named_children
+        if k.type == "keyword_argument"
+    }
+    if name == "product":
+        pools, width = args, keywords.get("repeat")
+        if width is None:
+            return pools, 1
+    else:
+        pools, width = args[:1], args[1] if len(args) > 1 else keywords.get("r")
+    return pools, _int_literal([width]) if width is not None else None
+
+
+def enumeration_calls(body) -> list[tuple[int, str]]:
+    """(line, callee) for calls to itertools enumerators, e.g. (4, "permutations")."""
+    return [
+        (line_of(n), ts_text(n.child_by_field_name("function")))
+        for n, _name in enumerator_nodes(body)
+    ]
 
 
 def hidden_pattern(h: dict) -> str | None:
@@ -1159,7 +1265,8 @@ class AIRExtractor:
     tree-sitter node: loop nest with extents (comprehensions included), state
     variables, container push/pop sites, the amortization rule, hidden linear
     work inside loops, and pattern-based optimization hints. Nested functions,
-    classes and lambdas are not entered; they are analyzed on their own."""
+    classes and lambdas are not entered; they are analyzed on their own, and the
+    loops of a nested function also count where this one calls it."""
 
     def __init__(self, node, name: str | None = None):
         self.root = node
@@ -1186,6 +1293,15 @@ class AIRExtractor:
         self.has_try = False
         self.recursive = False
         self.enumerations: list[tuple[int, str]] = []  # itertools enumerator calls, set by run()
+        self.enumerators: dict[int, str] = {}  # call node id -> itertools name
+        self.enumerated: list[str] = []  # enumerators whose tuple count has no fixed power
+        self.helpers: dict[str, object] = {}  # nested function name -> its definition node
+        self.cached_helpers: set[str] = set()  # decorated, so a call may cost nothing
+        self.helper_calls: list[HelperCall] = []
+        self.calls_recursive: list[str] = []  # nested helpers called that recurse
+        self.helper_depth = 0
+        self.called: list[tuple[list[LoopInfo], list[str]]] = []  # (loops, factors) per call
+        self.caveats: list[str] = []
         self._exit_tails: dict[tuple[int, int], tuple[dict[int, int], list]] = {}
 
     # -- pre-passes -----------------------------------------------------------
@@ -1297,6 +1413,46 @@ class AIRExtractor:
         sized = _range_attribute(header)
         return sized if sized is not None else "n"
 
+    def _factors(self, header, kind: str) -> tuple[str, ...]:
+        """One extent per size the loop multiplies: `range(n * k)` -> ("n", "k")."""
+        if kind == "while":
+            return (self._extent(header),)
+
+        # `for p in combinations(a, 2)`: as many iterations as tuples
+        if self.enumerators:
+            for n in own_walk(header):
+                if n.id in self.enumerators:
+                    return tuple(self._enumerator_factors(n))
+        # most headers hold no product: one substring test skips the walks
+        limit = _range_limit(header) if b"*" in header.text else None
+        terms = product_terms(limit) if limit is not None else []
+        if len(terms) < 2:
+            return (self._extent(header),)
+        return tuple(self._extent(t) for t in terms if not is_constant(t))
+
+    def _enumerator_factors(self, call) -> list[str]:
+        """`combinations(a, 2)` -> [n, n]; `product(a, b)` -> [n, n]. An unknown width
+        (`permutations(a)`) counts as MIN_ENUMERATION factors and is caveated."""
+        name = self.enumerators[call.id]
+        pools, power = enumeration_shape(name, call)
+
+        # a constant pool gives a constant number of tuples, unless `repeat` grows
+        sized = [a for a in pools if not is_constant(a)]
+        if not sized and (name != "product" or power is not None):
+            return []
+        if power is None or power > MAX_POWER or any(a.type == "list_splat" for a in pools):
+            self.enumerated.append(name)
+            return ["n"] * MIN_ENUMERATION
+        # a bare name is iterated here, so it is a sequence whatever else uses it
+        factors = ["n" if a.type == "identifier" else self._extent(a) for a in sized] * power
+
+        # pairs within each row: the rows' sizes sum to n, so one factor is the walk
+        loop = self.stack[-1] if self.stack else None
+        if factors and is_part_of_loop_var(sized[0], loop) is not None:
+            self.nested_parts = True
+            factors.pop()
+        return factors
+
     # -- traversal ----------------------------------------------------------
     def visit(self, node):
         """Depth-first, in source order, on an explicit work stack: a deeply
@@ -1317,6 +1473,7 @@ class AIRExtractor:
     def _visit_node(self, node, work: list) -> None:
         t = node.type
         if t in DEF_TYPES:
+            self._note_helper(node)
             return
         if t == "for_statement":
             self._loop(
@@ -1356,18 +1513,37 @@ class AIRExtractor:
                 self._hidden(node, "slice copies its elements", node.child_by_field_name("value"))
         work.extend(reversed(node.named_children))
 
+    def _note_helper(self, node) -> None:
+        """Remember a nested function, so that calls to it count its loops."""
+        definition = node
+        if node.type == "decorated_definition":
+            definition = node.child_by_field_name("definition")
+        # module level: top-level functions are targets of their own
+        if (
+            definition.type != "function_definition"
+            or self.root.type != "function_definition"
+            or self.helper_depth >= MAX_HELPER_DEPTH
+        ):
+            return
+        name = ts_text(definition.child_by_field_name("name"))
+        self.helpers[name] = definition
+        if definition is not node:
+            self.cached_helpers.add(name)
+
     def _new_loop(self, node, kind, header, var="") -> LoopInfo:
+        factors = self._factors(header, kind)
         info = LoopInfo(
             len(self.loops),
             kind,
             len(self.stack),
             self.stack[-1] if self.stack else None,
             ts_text(header),
-            self._extent(header),
+            format_bound(list(factors), False)[2:-1],
             node,
             var,
             line_of(node),
             counting=counting_while(node) if kind == "while" else None,
+            factors=factors,
         )
         root = is_part_of_loop_var(header, info.parent) if kind != "while" else None
         if root is not None:
@@ -1531,11 +1707,23 @@ class AIRExtractor:
                 )
             )
 
+    def _repeated_loops(self, node) -> list[LoopInfo]:
+        """The enclosing loops that run `node` once per iteration."""
+        if not self.stack:
+            return []
+        runs = self._exits_after(node)
+        return self.stack[:] if runs == "repeat" else self.stack[:-1] if runs == "entry" else []
+
     def _record_call(self, call):
         func = call.child_by_field_name("function")
         args = positional_args(call)
+        if call.id in self.enumerators:
+            self.called.append((self._repeated_loops(call), self._enumerator_factors(call)))
         if func.type == "identifier":
             name = ts_text(func)
+            if name in self.helpers:
+                inner = self.stack[-1] if self.stack else None
+                self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), inner))
             if self.root.type == "function_definition" and name == self.short_name:
                 self.recursive = True
             if name in LINEAR_BUILTINS and len(args) == 1 and args[0].type not in COMPREHENSIONS:
@@ -1576,6 +1764,78 @@ class AIRExtractor:
             right.type == "identifier" and self.kinds.get(ts_text(right)) == "list"
         ):
             self._hidden(node, "membership test on a list scans it", right)
+
+    # -- nested helpers -----------------------------------------------------
+    def _resolve_helpers(self) -> None:
+        """Count each called helper's loops once per call. A recursive helper only
+        adds its caveat: how often it runs is unknown."""
+        # quadfix false positive: reports O(n^2), but each helper is measured once and a
+        # call visits that helper's loops: linear in calls times one helper's few loops.
+        measured: dict[str, AIRExtractor] = {}
+        for call in self.helper_calls:
+            if call.name in self.states:
+                continue  # rebound: not known to be the nested function
+            if call.name not in measured:
+                helper = AIRExtractor(self.helpers[call.name])
+                helper.helper_depth = self.helper_depth + 1
+                helper.measure()
+                measured[call.name] = helper
+            helper = measured[call.name]
+            if helper.recursive or helper.calls_recursive:
+                self.calls_recursive.append(call.name)
+                continue
+            if call.name in self.cached_helpers:
+                continue
+            cost = self._helper_factors(helper, call)
+            if not cost:
+                continue
+            self.called.append((call.loops, cost))
+            self.caveats.append(
+                f"line {line_of(call.node)}: the loops of nested `{call.name}` "
+                f"(line {line_of(helper.root)}) are counted per call"
+            )
+
+    def _helper_factors(self, helper: AIRExtractor, call: HelperCall) -> list[str]:
+        """The helper's longest chain, in the caller's names: `spin(k)` looping over
+        `range(m)` -> ["k"]."""
+        # quadfix false positive: reports O(n^2), but each cost lists one loop's enclosing
+        # loops, at most the nesting depth (CPython allows at most 100 indentation levels).
+        bound = dict(zip(helper.params, positional_args(call.node), strict=False))
+        mapped = {l.index: self._loop_in_caller(helper, l, bound, call.inner) for l in helper.loops}
+        costs = [
+            [f for l in loops for f in mapped[l.index]]
+            + [x for f in extra for x in self._name_in_caller(helper, f, bound)]
+            for loops, extra in helper.chains()
+        ]
+        return max(costs, key=len, default=[])
+
+    def _loop_in_caller(self, helper, loop: LoopInfo, bound: dict, inner) -> list[str]:
+        """A helper loop's factors at the call. None for a constant range, a part of the
+        caller's loop variable, or a non-counting `while`: often a short walk (union-find,
+        Fenwick), and its helper reports it on its own."""
+        # quadfix false positive: reports O(n*bound), but a loop has a factor or two and
+        # each one is a dict lookup.
+        if loop.kind == "while" and loop.counting is None:
+            return []
+        header = loop.node.child_by_field_name("condition" if loop.kind == "while" else "right")
+        if is_constant(header):
+            return []
+        names = identifiers_in(header) & set(helper.size_params)
+        if names and names <= helper.seq_params:
+            args = [bound.get(name) for name in sorted(names)]
+            if all(a is not None and is_part_of_loop_var(a, inner) for a in args):
+                self.nested_parts = True
+                return []
+        return [x for f in loop.factors for x in self._name_in_caller(helper, f, bound)]
+
+    def _name_in_caller(self, helper, factor: str, bound: dict) -> list[str]:
+        """A helper's parameter name as the caller's extent of its argument; none for a literal."""
+        if factor not in helper.size_params:
+            return [factor]
+        arg = bound.get(factor)
+        if arg is None:
+            return ["n"]
+        return [] if is_constant(arg) else [self._extent(arg)]
 
     # -- analysis -----------------------------------------------------------
     @staticmethod
@@ -1777,24 +2037,46 @@ class AIRExtractor:
         hints.extend(self._mask_hints())
         return list(dict.fromkeys(hints))
 
-    def run(self) -> AIR:
-        # quadfix false positive: reports O(n^2) for the chains over self.loops and self.hidden, but
-        # each chain is one loop's enclosing loops, at most the nesting depth (CPython allows at
-        # most 100 indentation levels): linear in the loops and hidden costs.
+    def chains(self) -> list[tuple[list[LoopInfo], list[str]]]:
+        """(non-amortized loops, extra factors) of every cost: each loop nest, each
+        hidden cost (one more pass) and each call counted by its own size."""
+        # quadfix false positive: reports O(n^2) for the chains, but each is one loop's enclosing
+        # loops, at most the nesting depth (CPython allows at most 100 indentation levels).
+        costs: list[tuple[list[LoopInfo], list[str]]] = [(list(l.chain()), []) for l in self.loops]
+        costs += [([self.loops[i] for i in h["loops"]], ["n"]) for h in self.hidden]
+        costs += self.called
+        return [([l for l in loops if not l.amortized], extra) for loops, extra in costs]
+
+    def measure(self) -> None:
+        """Walk the code: loops, hidden costs, calls and amortization."""
+        nodes = enumerator_nodes(self.body)
+        self.enumerators = {n.id: name for n, name in nodes}
+        self.enumerations = [
+            (line_of(n), ts_text(n.child_by_field_name("function"))) for n, _name in nodes
+        ]
         if self.root.type == "function_definition":
             self.visit(self.body)
         else:
             for child in self.body.named_children:
                 self.visit(child)
         self._amortize()
-        self.enumerations = enumeration_calls(self.body)
-        naive = max(([l.extent for l in loop.chain()] for loop in self.loops), key=len, default=[])
-        chains = [[l.extent for l in loop.chain() if not l.amortized] for loop in self.loops]
-        chains += [
-            [self.loops[i].extent for i in h["loops"] if not self.loops[i].amortized] + ["n"]
-            for h in self.hidden
-        ]
-        real = max(chains, key=len, default=[])
+        self._resolve_helpers()
+
+    def run(self) -> AIR:
+        # quadfix false positive: reports O(n^2) for the chains over self.loops and self.hidden, but
+        # each chain is one loop's enclosing loops, at most the nesting depth (CPython allows at
+        # most 100 indentation levels): linear in the loops and hidden costs.
+        self.measure()
+        naive = max(
+            ([f for l in loop.chain() for f in l.factors] for loop in self.loops),
+            key=len,
+            default=[],
+        )
+        real = max(
+            ([f for l in loops for f in l.factors] + extra for loops, extra in self.chains()),
+            key=len,
+            default=[],
+        )
         containers = defaultdict(Counter)
         for name, op, _ in self.ops:
             containers[name][op] += 1
@@ -1803,17 +2085,27 @@ class AIRExtractor:
             uncertain.append("try/except fallback path included in the bound")
         if self.heap:
             uncertain.append("heap operations cost O(log n) each")
-        if any(l.extent != "n" for l in self.loops):
+        if any(f != "n" for l in self.loops for f in l.factors):
             uncertain.append("some loop extents are bounded by a non-sequence parameter")
         if any(l.kind == "while" and not l.amortized for l in self.loops):
-            uncertain.append("while-loop trip counts are assumed to be ~n")
+            uncertain.append(WHILE_CAVEAT)
         if self.nested_parts:
             uncertain.append(
                 "n counts the total size of nested data: work on a part of a loop's "
                 "variable is linear in the data walked, not a pass per iteration"
             )
         if self.recursive:
-            uncertain.append("recursive: the bound ignores the recursion")
+            uncertain.append(f"recursive: {RECURSION_CAVEAT}")
+        uncertain += [
+            f"calls recursive `{name}`: {RECURSION_CAVEAT}"
+            for name in dict.fromkeys(self.calls_recursive)
+        ]
+        uncertain += [
+            f"`{name}` enumerates a number of tuples with no fixed power of n: "
+            f"counted as n^{MIN_ENUMERATION}, {ENUMERATION_CAVEAT}"
+            for name in dict.fromkeys(self.enumerated)
+        ]
+        uncertain += dict.fromkeys(self.caveats)
         return AIR(
             function=self.name,
             line=line_of(self.root),

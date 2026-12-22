@@ -240,6 +240,35 @@ def amortized_refill(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── nested helper cost (tests/test_bound_gaps.py nested_helper_*) ────────────
+
+HELPER_LOOPS = {  # helper body loop -> whether it multiplies the caller's loop
+    "for y in a:": True,
+    "for i in range(len(a)):": True,
+    "for d in range(9):": False,
+    "while p[x] != x:": False,
+}
+
+
+def helper_cost(rng: random.Random) -> RegressionCheck:
+    loop = rng.choice(sorted(HELPER_LOOPS))
+    pad = "".join(f"        v{i} = {i}\n" for i in range(rng.randint(0, 3)))
+    src = (
+        "def f(a, p):\n    def h(x):\n" + pad + f"        {loop}\n            x = p[x]\n"
+        "        return x\n    return [h(x) for x in a]\n"
+    )
+
+    def check() -> str | None:
+        from quadfix.air import extract_air
+
+        bound = extract_air(src).bound
+        if (bound != "O(n)") != HELPER_LOOPS[loop]:
+            return f"nested helper cost wrong ({bound}):\n{src}"
+        return None
+
+    return check
+
+
 # ── aggregate spacing (tests/test_acl.py spaced_aggregate_gets_aggregate_advice) ─
 
 AGGREGATES = ("max", "min", "sum", "sorted", "any", "all")
@@ -582,6 +611,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "queue_list": queue_list,
     "slice_bounds": slice_bounds,
     "amortized_refill": amortized_refill,
+    "helper_cost": helper_cost,
     "spaced_aggregate": spaced_aggregate,
     "deep_nesting": deep_nesting,
     "glob_symlink": glob_symlink,
