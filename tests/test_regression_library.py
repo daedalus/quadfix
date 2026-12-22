@@ -150,6 +150,8 @@ DECOY_CEX = [
     ("components_nofind_decoy", "connected_components", (2, [[1, 0]])),
     ("components_lastlabel_decoy", "connected_components", (2, [[0, 1]])),
     ("components_rawroot_decoy", "connected_components", (2, [[1, 0]])),
+    ("repeated_item_nan_decoy", "repeated_item", ([NAN, NAN],)),
+    ("repeated_item_set_decoy", "repeated_item", ([[0]],)),
 ]
 
 
@@ -583,6 +585,9 @@ HAND = [
     ("pslq", ([0, 0],), [0, 1]),  # many shortest: the lexicographically smallest
     ("connected_components", (4, [[0, 1], [2, 3]]), [0, 0, 2, 2]),  # two pairs
     ("connected_components", (4, [[3, 2], [2, 1], [1, 0]]), [0, 0, 0, 0]),  # all linked
+    ("repeated_item", ([1, 2, True],), True),
+    ("repeated_item", ([NAN, NAN],), True),  # one object: found by identity
+    ("repeated_item", ([[0], [1]],), False),
 ]
 
 
