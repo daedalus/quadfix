@@ -10,12 +10,9 @@ nothing about which one it is. A spec scores as its closest non-decoy impl. It
 only orders identify()'s probes: the closest spec is wrong most of the time, so
 it never backs a claim.
 
-probe_values() weighs a spec's similarity against its number of cases, a proxy
-for the cost of a wrong probe.
-
-similarity.json holds every impl's counts, one impl per line; case_counts.json
-every spec's number of cases. Regenerate both with `python tools/similarity_index.py` after editing
-library.toml or a spec's cases; tests/test_similarity.py fails on a stale one.
+similarity.json holds every impl's counts, one impl per line.
+Regenerate it with `python tools/similarity_index.py` after editing
+library.toml; tests/test_similarity.py fails on a stale one.
 """
 
 import json
@@ -29,18 +26,9 @@ from typing import NamedTuple
 from .air import ts_function, ts_parse, ts_walk
 from .specs import SPECS
 
-__all__ = [
-    "CASES_FILE",
-    "INDEX_FILE",
-    "case_lines",
-    "index_lines",
-    "probe_values",
-    "spec_scores",
-    "tree_features",
-]
+__all__ = ["INDEX_FILE", "index_lines", "spec_scores", "tree_features"]
 
 INDEX_FILE = Path(__file__).with_name("similarity.json")
-CASES_FILE = Path(__file__).with_name("case_counts.json")
 OPERATORS = frozenset(
     [
         "<",
@@ -68,9 +56,6 @@ OPERATORS = frozenset(
     ]
 )
 COMMENT = "comment"
-# similarity as log-likelihood: +0.1 outweighs e^3 = 20 times the cases. Cross-validated on
-# held-out library impls; 20 to 40 is flat
-LIKELIHOOD_RATE = 30.0
 MIN_SPREAD = 1e-9  # below it a vector is the mean itself: no direction to compare
 FEATURE_BUCKETS = 36**3  # feature names are hashed: the index stays a third of the size
 
@@ -118,17 +103,6 @@ def index_lines(entries) -> str:
         if not e["decoy"]
     ]
     return "{\n" + ",\n".join(lines) + "\n}\n"
-
-
-def case_lines(specs) -> str:
-    """The case-count file: {"spec": number of cases}, a line each."""
-    lines = [f"{json.dumps(name)}:{spec.case_count()}" for name, spec in specs.items()]
-    return "{\n" + ",\n".join(lines) + "\n}\n"
-
-
-@lru_cache(maxsize=1)
-def _case_counts() -> dict[str, int]:
-    return json.loads(CASES_FILE.read_text(encoding="utf-8"))
 
 
 @lru_cache(maxsize=1)
@@ -216,13 +190,3 @@ def spec_scores(counts: dict[str, int], arity: int) -> dict[str, float]:
         cosine = (total - dot + shift) / scale if scale > MIN_SPREAD else 0.0
         best[spec] = max((1 + cosine) / 2, best.get(spec, 0.0))
     return best
-
-
-def probe_values(counts: dict[str, int], arity: int) -> dict[str, float]:
-    """Spec -> log(likelihood / cost) of probing it: probing in falling order of this
-    minimises the expected cost of the wrong probes before the right one."""
-    cases = _case_counts()
-    return {
-        spec: LIKELIHOOD_RATE * score - math.log(max(1, cases.get(spec, 1)))
-        for spec, score in spec_scores(counts, arity).items()
-    }

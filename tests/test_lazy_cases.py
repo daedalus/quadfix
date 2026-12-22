@@ -162,4 +162,4 @@ def test_identify_leaves_unmatched_specs_partly_computed(monkeypatch):
     assert partial
     for spec in partial:
         _source, done = spec._partial
-        assert len(done) < spec.case_count(), spec.name
+        assert len(done) < sum(1 for _args in spec._draw()), spec.name
