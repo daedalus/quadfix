@@ -435,10 +435,24 @@ Floats keep the original sum: a running total rounds differently. Also refused:
 
 - a bound not known to stay within `0..len(a)`. Known are literals, `len(a)`,
   and indices of `range(...)` over those or of `enumerate(a)`, plus or minus a
-  literal. `a[: i - 1]` at `i = 0` counts from the end, and a window
-  `a[i : i + k]` depends on `k`;
+  literal. `a[: i - 1]` at `i = 0` counts from the end;
 - a fixed-width slice (`a[i : i + 3]`), a slice with a step, a loop that may
   `return` or `break`.
+
+Windows `sum(a[i : i + k])` too, where `k` is an int parameter or the index of a
+loop around the window, and `max(...)` and `min(...)` in the bounds:
+
+```python
+    _a_sums = list(accumulate(a, initial=0)) if ... and 16 <= k <= len(a) - 16 and ... else None
+    for i in range(len(a) - k + 1):
+        out.append((_a_sums[i + k] - _a_sums[i] if _a_sums else sum(a[i : i + k])) * 2)
+```
+
+A narrower window keeps the original sum, and so does one that leaves the loop
+fewer than 16 steps. Under `range(len(a))` the end becomes
+`_a_sums[min(i + k, len(a))]`, cut where the slice is. `a[i - k : i]` is rewritten
+only where `i >= k` is known, as in `range(k, len(a))`. A width in another form
+(`k // 2`) is refused.
 
 Exit status: 0 on success, 1 if a rewrite fails re-verification or a
 `--fail-on` finding remains, 2 if the file cannot be read.
