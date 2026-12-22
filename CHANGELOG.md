@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
+- `tools/library_ablation.py`: feeds the library impls to quadfix as user code with the library emptied. Specs kept: 299 of 302 slow impls identified, 23 with a replacement (CEGIS), no decoy passes as its spec. Specs removed too: 241 flagged by the static bound (as are 229 of 332 fast impls), 22 with a sketch suggested (1 differs from the spec, on floats), 3 rewritten mechanically
 - `prefix_sums` window bounds may mix `k` and `k // 2`: `sum(a[i - k // 2 : i - k // 2 + k])`
 - `prefix_sums` windows may be `k // 2`, `(k + 1) // 2` or `k >> 1` wide, also through a local (`half = k // 2`)
 - `prefix_sums` also rewrites windows: `sum(a[i : i + k])`, trailing, centered and cut with `max`/`min`, for an int parameter `k` (guard `16 <= k`) or a loop index `k`. Fuzz mutator `window_sums`
