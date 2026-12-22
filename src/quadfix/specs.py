@@ -11963,6 +11963,7 @@ SPECS: dict[str, Spec] = {
         # a = m - 1: its inverse is m - 1, the scan's last residue, while the gcd loop takes log m
         lambda n, rng: [(max(n, 2) - 1, max(n, 2))],
         ProofDomain(nested=True),
+        guarded=True,
     ),
     "pairwise_xor_sum": Spec(
         "pairwise_xor_sum",
@@ -11981,6 +11982,7 @@ SPECS: dict[str, Spec] = {
             ([rng.randrange(4) for _ in range(n)],),
         ],
         ProofDomain(with_list=True),
+        guarded=True,
     ),
     "min_swaps": Spec(
         "min_swaps",
@@ -11992,6 +11994,7 @@ SPECS: dict[str, Spec] = {
         # reversed: selection sort scans the whole tail for every position
         lambda n, rng: [(list(range(n - 1, -1, -1)),)],
         ProofDomain(),
+        guarded=True,
     ),
     "milp": Spec(
         "milp",
