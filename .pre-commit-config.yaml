@@ -40,13 +40,14 @@ repos:
     pass_filenames: false
   - id: impactguard-check
     name: ImpactGuard - Full Pipeline Check
-    # the wrapper checks only the files pre-commit passes: impactguard-check-staged
-    # lists every staged file itself, so `exclude` never applied
+    # the wrapper lists the staged files itself: pre-commit passes no deleted
+    # file, and skips the hook when only deleted files match
     entry: python3 tools/impactguard_staged.py
+    # not API: a changed test decorator is not a breaking change
+    args: [prototypes/, samples/, tests/]
     language: system
-    files: \.py$
-    # tests are not API: a changed test decorator is not a breaking change
-    exclude: ^(prototypes|samples|tests)/
+    always_run: true
+    pass_filenames: false
     stages:
       - pre-commit
   - id: impactguard-post-commit
