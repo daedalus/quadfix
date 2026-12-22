@@ -452,8 +452,10 @@ loop around the window, and `max(...)` and `min(...)` in the bounds:
 A narrower window keeps the original sum, and so does one that leaves the loop
 fewer than 16 steps. Under `range(len(a))` the end becomes
 `_a_sums[min(i + k, len(a))]`, cut where the slice is. `a[i - k : i]` is rewritten
-only where `i >= k` is known, as in `range(k, len(a))`. Refused: bounds that
-mix two widths (`a[i - k // 2 : i - k // 2 + k]`) and widths in another form (`2 * k`).
+only where `i >= k` is known, as in `range(k, len(a))`. Bounds may mix
+`k` and `k // 2` (`a[i - k // 2 : i - k // 2 + k]`), up to `k // 8`; the guard is then
+on `k // 2`. Refused: two parameters or divisors in one window, and widths in
+another form (`2 * k`).
 
 Exit status: 0 on success, 1 if a rewrite fails re-verification or a
 `--fail-on` finding remains, 2 if the file cannot be read.

@@ -197,9 +197,18 @@ REFUSED = {
     "window width rebound": (
         "    for i in range(len(a) - b + 1):\n        b += 1\n        n = n + sum(a[i : i + b])\n"
     ),
-    # b // 2 and b are two widths: how they compare is not known here
-    "half and whole width": (
-        "    for i in range(b, len(a) - b):\n        n = n + sum(a[i - b // 2 : i + b])\n"
+    "widths of two divisors": (
+        "    for i in range(b, len(a) - b):\n        n = n + sum(a[i - b // 2 : i + b - b // 3])\n"
+    ),
+    "mixed widths that cancel": (
+        "    for i in range(b, len(a) - b):\n        n = n + sum(a[i + b // 2 : i + b - b // 2])\n"
+    ),
+    "mixed widths ahead of the start": (
+        "    for i in range(len(a)):\n        n = n + sum(a[i - b // 2 : i - b // 2 + b])\n"
+    ),
+    # b - b // 2 is one more than b // 2 for an odd b
+    "ahead of the start for an odd width": (
+        "    for i in range(b // 2, len(a)):\n        n = n + sum(a[i - b + b // 2 : i + b])\n"
     ),
     "half width rebound": (
         "    half = b // 2\n    for i in range(len(a) - half):\n"
@@ -303,6 +312,37 @@ WINDOWS = {
         "range(len(a) - (k + 1) // 2 + 1)",
         lambda i, k: (i, i + (k + 1) // 2),
     ),
+    "mixed": (
+        "i - k // 2 : i - k // 2 + k",
+        "range(k // 2, len(a) - k + k // 2 + 1)",
+        lambda i, k: (i - k // 2, i - k // 2 + k),
+    ),
+    "mixed, cut": (
+        "max(0, i - k // 2) : i - k // 2 + k",
+        "range(len(a))",
+        lambda i, k: (i - k // 2, i - k // 2 + k),
+    ),
+    # past the end by one, for an odd k only
+    "mixed, cut for odd widths": (
+        "i - k // 2 : i - k // 2 + k",
+        "range(k // 2, len(a) - k // 2 + 1)",
+        lambda i, k: (i - k // 2, i - k // 2 + k),
+    ),
+    "half and rounded half": (
+        "i - k // 2 : i + (k + 1) // 2",
+        "range(k // 2, len(a) - (k + 1) // 2 + 1)",
+        lambda i, k: (i - k // 2, i + (k + 1) // 2),
+    ),
+    "half and whole": (
+        "i - (k >> 1) : i + k",
+        "range(k, len(a) - k)",
+        lambda i, k: (i - k // 2, i + k),
+    ),
+    "thirds": (
+        "max(0, i - k // 3) : i + k - k // 3",
+        "range(len(a))",
+        lambda i, k: (i - k // 3, i + k - k // 3),
+    ),
     "shifted half": (
         "max(0, i - (k >> 1)) : i",
         "range(len(a))",
@@ -397,6 +437,33 @@ def test_half_width_in_a_local():
         if half >= 0:
             assert old(a, k) == want  # control
         assert outcome(new, a, k) == outcome(old, a, k), k
+
+
+def test_mixed_width_in_a_local():
+    src = (
+        "def f(a, k):\n    half = k // 2\n"
+        "    return [sum(a[max(0, i - half) : i - half + k]) for i in range(len(a))]\n"
+    )
+    old, new = compiled(src), rewritten(src)
+    a = list(range(5 * SET_MIN))
+    for k in WIDTHS:
+        if k >= 2 * SET_MIN:
+            want = [total(a, i - k // 2, i - k // 2 + k) for i in range(len(a))]
+            assert old(a, k) == want  # control
+        assert outcome(new, a, k) == outcome(old, a, k), k
+
+
+def test_falsification_odd_widths_unchecked(monkeypatch):
+    # decoy: bounds proven for even k only
+    import quadfix.mechanical as mechanical
+
+    window, loop, _ends = WINDOWS["mixed, cut for odd widths"]
+    src = WINDOW.format(window=window, loop=loop)
+    a, k = list(range(6 * SET_MIN)), 2 * SET_MIN + 1
+    assert outcome(rewritten(src), a, k) == outcome(compiled(src), a, k)
+    remainders = mechanical._remainders
+    monkeypatch.setattr(mechanical, "_remainders", lambda *args: remainders(*args)[:1])
+    assert outcome(rewritten(src), a, k) != outcome(compiled(src), a, k)
 
 
 def test_falsification_unclamped_window_is_caught():

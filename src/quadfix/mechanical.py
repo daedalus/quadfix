@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import accumulate
-from typing import Any
+from typing import Any, NamedTuple
 
 from .air import (
     COMPREHENSIONS,
@@ -321,6 +321,7 @@ FRESH_NODES = {
     "unary_operator",
 } | (COMPREHENSIONS - {"generator_expression"})
 FLOOR_OPS = {"//", ">>"}  # by a positive literal: a window's half width
+MAX_DIVISOR = 8  # bounds that mix k and k // 8 are checked once per remainder
 INT_OPS = {"+", "-", "*", "//", "%"}  # int op int is an int (`/` and `**` may not be)
 # `list += int` and `list -= int` raise; `list *= int` grows the list in place
 SCALAR_AUGMENTS = {"+=", "-="}
@@ -398,6 +399,10 @@ class _Width:
     spent: int = 0
     room: int = SET_MIN
     param: str = ""  # the guard checks it; a loop index has none
+    # the name is `param // divisor`, for a param that leaves this remainder:
+    # then param itself, and `(param + c) // divisor`, are exact in the width
+    divisor: int = 0
+    rest: int = 0
 
     def length(self, slope: int) -> _Form:
         """The least len(a), to set against a form of that slope."""
@@ -414,6 +419,23 @@ class _Width:
         """One form below (pick=min) or above (pick=max) all of them."""
         slope = pick(d for _c, d in forms)
         return pick(map(self.lowest, forms)) - slope * self.least, slope
+
+
+class _Floored(NamedTuple):
+    """`(k + 1) // 2`: its text, k, 1 and 2."""
+
+    text: str
+    param: str
+    offset: int
+    divisor: int
+
+
+def _remainders(param: str, divisor: int) -> list[_Width]:
+    """The width `param // divisor`, once per remainder."""
+    name = f"{param} // {divisor}"
+    return [
+        _Width(name, SET_MIN, param=param, divisor=divisor, rest=rest) for rest in range(divisor)
+    ]
 
 
 NO_WIDTH = _Width("", 0)  # matches no name: every form is a constant
@@ -749,7 +771,8 @@ class _MembershipScan:
         if near is None or far is None or near[0] is not None or far[0] is None:
             return None
         name, spent = self._length_of(far[0]), near[1][1] - far[1][1]
-        if name is None or spent < 0 or not {near[1][0], far[1][0]} <= {-1, 0, 1}:
+        ends = max(abs(near[1][0]), abs(far[1][0]))
+        if name is None or spent < 0 or ends > max(1, width.divisor):
             return None
         return name, spent
 
@@ -811,24 +834,34 @@ class _MembershipScan:
                 right = node.child_by_field_name("right")
                 stack.append((right, sign if node.children[1].type == "+" else -sign))
                 stack.append((node.child_by_field_name("left"), sign))
-            elif self._is_width(node, width):
-                form = _shift(form, (0, sign))
+            elif (term := self._width_form(node, width)) is not None:
+                form = _shift(form, term if sign == 1 else _negated(term))
             elif root is None and sign == 1:
                 root = node
             else:
                 return None
         return root, form
 
-    def _is_width(self, node, width: _Width) -> bool:
-        if node.type == "identifier" and ts_text(node) == width.name:
-            return bool(width.param) or self._loops_over(node)
-        # only a floored width reads its parameter under another name
-        floored = self._floored(node) if width.param not in ("", width.name) else None
-        return floored is not None and floored[0] == width.name
+    def _width_form(self, node, width: _Width) -> _Form | None:
+        """What a term is worth in the width: k is (0, 1), and where the width is
+        k // 2 and k is odd, k is (1, 2) and (k + 1) // 2 is (1, 1)."""
+        text = ts_text(node) if node.type == "identifier" else ""
+        if text and text == width.name:
+            return (0, 1) if width.param or self._loops_over(node) else None
+        if not width.param or width.param == width.name:
+            return None
+        if width.divisor and text == width.param:
+            return width.rest, width.divisor
+        found = self._floored(node)
+        if found is None:
+            return None
+        if width.divisor and (found.param, found.divisor) == (width.param, width.divisor):
+            return (width.rest + found.offset) // width.divisor, 1
+        return (0, 1) if found.text == width.name else None
 
-    def _floored(self, node) -> tuple[str, str] | None:
-        """(expression, k) for `k // 2`, `(k + 1) // 2`, `k >> 1`, or a local only
-        ever bound to one: with k a parameter, it never changes."""
+    def _floored(self, node) -> _Floored | None:
+        """`k // 2`, `(k + 1) // 2`, `k >> 1`, or a local only ever bound to one:
+        with k a parameter, it never changes."""
         node = self._bound_value(node)
         op = node.children[1].type if node.type == "binary_operator" else None
         by = self._literal(node.child_by_field_name("right")) if op in FLOOR_OPS else None
@@ -839,7 +872,8 @@ class _MembershipScan:
         if param not in self.params or param in self.bindings:
             return None
         base = f"({param} {'-' if offset < 0 else '+'} {abs(offset)})" if offset else param
-        return f"{base} {op} {by}", param
+        divisor = by if op == "//" else 1 << min(by, MAX_DIVISOR)
+        return _Floored(f"{base} {op} {by}", param, offset, divisor)
 
     def _bound_value(self, node) -> Any:
         """The value of a local bound once, without its parentheses, or the node."""
@@ -967,29 +1001,36 @@ class _MembershipScan:
         known = [f for f in found if f is not None]
         return known if len(known) == len(found) else None
 
-    def _widths(self, part: _Slice, name: str) -> Iterator[_Width]:
-        """The names the bounds of `sum(a[low:high])` may count in."""
+    def _widths(self, part: _Slice, name: str) -> Iterator[list[_Width]]:
+        """What the bounds of `sum(a[low:high])` may count in: one width, or one
+        per remainder of k, when they read both k and `k // 2`."""
         _obj, low, high = part
-        yield NO_WIDTH
+        yield [NO_WIDTH]
         if low is None or high is None:
             return
-        seen = {name}
-        for node in (*own_walk(low), *own_walk(high)):
-            floored = self._floored(node)
-            if floored is not None and floored[0] not in seen:
-                seen.add(floored[0])
-                yield _Width(floored[0], SET_MIN, param=floored[1])
-            local = ts_text(node) if node.type == "identifier" else name
-            if local in seen:
-                continue
-            seen.add(local)
-            if local in self.params and local not in self.bindings:
-                yield _Width(local, SET_MIN, param=local)
-            elif self._loops_over(node):
-                found = self._name_range(node, name, NO_WIDTH, 0)
-                if found is not None:
-                    (least, _), (most, _) = found  # k <= len(a) + most
-                    yield _Width(local, least, spent=1, room=-most)
+        nodes = [*own_walk(low), *own_walk(high)]
+        floored = {f.text: f for f in map(self._floored, nodes) if f is not None}
+        for f in floored.values():
+            yield [_Width(f.text, SET_MIN, param=f.param)]
+
+        names = {ts_text(n): n for n in nodes if n.type == "identifier" and ts_text(n) != name}
+        named = (self._name_width(node, name) for node in names.values())
+        yield from ([width] for width in named if width is not None)
+
+        for param, divisor in dict.fromkeys((f.param, f.divisor) for f in floored.values()):
+            if divisor <= MAX_DIVISOR:
+                yield _remainders(param, divisor)
+
+    def _name_width(self, node, name: str) -> _Width | None:
+        """The width that is a parameter, or the index of a loop around node."""
+        local = ts_text(node)
+        if local in self.params and local not in self.bindings:
+            return _Width(local, SET_MIN, param=local)
+        found = self._name_range(node, name, NO_WIDTH, 0) if self._loops_over(node) else None
+        if found is None:
+            return None
+        (least, _), (most, _) = found  # k <= len(a) + most
+        return _Width(local, least, spent=1, room=-most)
 
     def slice_sum(self, call, part: _Slice) -> tuple[Any, str, str, _Width] | None:
         """(loop, its driver, replacement, width) for a `sum(a[low:high])` in a
@@ -999,20 +1040,30 @@ class _MembershipScan:
         if loop is None or not self._is_list_param(obj):
             return None
         name, cut = ts_text(obj), None
-        for width in self._widths(part, name):
-            driver = self._driver(loop, width)
-            if driver is None or (driver[1] and driver[0] != name):
+        for widths in self._widths(part, name):
+            drivers = {self._driver(loop, width) for width in widths}
+            driver = drivers.pop()
+            if drivers or driver is None or (driver[1] and driver[0] != name):
                 continue  # steps taken off another list say nothing about this one
-            if width.param:  # the guard will say so
-                width = replace(width, spent=driver[1])
-            for past_end in (_PastEnd.REFUSED, _PastEnd.CUT) if width.name else (_PastEnd.REFUSED,):
-                found = self.prefix_sum(call, width, past_end)
-                if found is None:
-                    continue
-                if past_end == _PastEnd.REFUSED:
-                    return loop, driver[0], found[1], width
-                cut = cut or (loop, driver[0], found[1], width)
+            if widths[0].param:  # the guard will say so
+                widths = [replace(width, spent=driver[1]) for width in widths]
+            text = self._sum_text(call, widths, _PastEnd.REFUSED)
+            if text is not None:
+                return loop, driver[0], text, widths[0]
+            text = self._sum_text(call, widths, _PastEnd.CUT) if widths[0].name else None
+            if text is not None and cut is None:
+                cut = loop, driver[0], text, widths[0]
         return cut
+
+    def _sum_text(self, call, widths: list[_Width], past_end: _PastEnd) -> str | None:
+        """The replacement that holds for every one of the widths, or None."""
+        texts = []
+        for width in widths:
+            found = self.prefix_sum(call, width, past_end)
+            if found is None:
+                return None
+            texts.append(found[1])
+        return max(texts, key=len)  # the one that tests low <= high, if any must
 
     def prefix_sum(
         self, call, width: _Width = NO_WIDTH, past_end: _PastEnd = _PastEnd.REFUSED
