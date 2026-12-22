@@ -178,8 +178,10 @@ def test_regression_sieve_line_counts_alone_would_rank_it_first():
 
 
 def test_replacement_is_faster_on_a_large_input():
-    args = (500,)
+    # the sieve is only ~1.7x faster: a best-of-3 race at n = 500 lasts ~45 ms, short
+    # enough for a busy CI runner to slow every fast round (it lost once on 3.13)
+    args = (1000,)
     expected = call(SLOW, args)
     assert same(call(FAST, args), expected)
-    _, _, t_slow, t_fast = race(lambda: call(SLOW, args), lambda: call(FAST, args))
+    _, _, t_slow, t_fast = race(lambda: call(SLOW, args), lambda: call(FAST, args), repeats=10)
     assert t_fast < t_slow
