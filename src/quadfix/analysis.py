@@ -87,6 +87,7 @@ from .specs import (
 )
 from .targets import (
     BudgetExceeded,
+    TargetFunction,
     discover_functions,
     load_target,
     memory_cap,
@@ -98,6 +99,15 @@ from .targets import (
     suppression_reason,
     trace_run,
     wall_clock,
+)
+from .views import (
+    COLUMN_SUFFIX,
+    callable_of,
+    column_source,
+    column_view,
+    find_method,
+    ignores_receiver,
+    item_columns,
 )
 
 # ============================================================================
@@ -203,9 +213,21 @@ def identify_adapted(
             if conversion is None:
                 continue
             spec = adapted_spec(base, order, conversion)
+            if not _slow_on(fn, spec, budget):
+                continue
             widest, checked = _widest_match(fn, spec, sum(map(len, spec.cases())), budget)
             return widest.name, checked
     return None, 0
+
+
+def _slow_on(fn: Callable, spec: Spec, budget: int) -> bool:
+    """Is fn superlinear on spec's own worst inputs? An adapted match is only worth
+    having there: "has a repeated character" is a longest repeated substring that
+    is nonzero, but instant on that spec's long repetitive strings."""
+    lines = measure_target(fn, spec.worst, RANK_SIZES, budget)
+    if degree(growth_label(_steepest(lines))) > 1:
+        return True
+    return degree(growth_label(_steepest(time_growth(fn, spec.worst, RANK_TIME_SIZES)))) > 1
 
 
 def _identify_target(fn: Callable, air, node, budget: int) -> tuple[str | None, int, str]:
@@ -499,10 +521,11 @@ def _global_names(fn_node) -> set[str]:
     return {ts_text(n) for n in nodes if is_variable(n)} - own
 
 
-def splice_function(src: str, fn_node, replacement_src: str) -> str:
+def splice_function(src: str, fn_node, replacement_src: str, receivers: int = 0) -> str:
     """New text for fn_node: original header (signature, annotations, decorators
     outside the node) and docstring, with the replacement's body, its parameters
-    renamed to the target's, re-indented to the target's body column."""
+    renamed to the target's (past its `receivers`, an ignored self), re-indented to
+    the target's body column."""
     target_params = param_names(fn_node)
     rep_tree = ts_parse(replacement_src)
     rep_fn = ts_function(rep_tree)
@@ -513,8 +536,10 @@ def splice_function(src: str, fn_node, replacement_src: str) -> str:
             f"parameter names {set(target_params) & used_globals} would "
             f"shadow names the replacement uses"
         )
-    rename = dict(zip(rep_params, target_params))
+    rename = dict(zip(rep_params, target_params[receivers:]))
     own = ts_text(rep_fn.child_by_field_name("name"))
+    if own in used_globals and top_level_start(fn_node) != _statement_start(fn_node):
+        raise ValueError("a recursive replacement cannot call itself by a method's name")
     if own in used_globals:
         # a recursive replacement calls itself by the target's name from now on
         target = ts_text(fn_node.child_by_field_name("name"))
@@ -673,6 +698,13 @@ def helper_source(rep_src: str, name: str) -> str:
     tree = ts_parse(rep_src)
     own = ts_text(ts_function(tree).child_by_field_name("name"))
     return render(rep_src.encode(), tree.root_node, {own: name}, lambda _n: False)
+
+
+def _statement_start(fn_node) -> int:
+    """Start of the def, its decorators included."""
+    parent = fn_node.parent
+    decorated = parent is not None and parent.type == "decorated_definition"
+    return (parent if decorated else fn_node).start_byte
 
 
 def top_level_start(node) -> int:
@@ -842,6 +874,8 @@ def _refused_mechanical(pattern, group, reason: str = NO_MODEL) -> dict:
 
 def _edited_function(t, fn, group) -> Callable:
     """The function with a group's edits applied, compiled in the target's globals."""
+    # quadfix false positive: O(edits * len(source)) as reported, for the few edits of one
+    # function.
     data, base = t.node.text, t.node.start_byte
     for e in sorted(group, key=lambda e: e.start, reverse=True):
         data = data[: e.start - base] + e.text.encode() + data[e.end - base :]
@@ -873,6 +907,7 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     queued as one group (a partial application would be broken), and
     write_rewrite verifies the rewritten function against the original on the
     input model; a failed group is withheld whole."""
+    # quadfix false positive: reports O(n*model), but it runs over the few fixed patterns.
     if not opts.rewrite:
         return []  # the static hints already report the patterns themselves
     groups = _mechanical_groups(mechanical_edits(t.node))
@@ -958,6 +993,26 @@ def synthesize_target(
     return {}
 
 
+def _runnable(t: TargetFunction, namespace: dict, path: str) -> tuple[Callable | None, str]:
+    """(the target as a plain function, "") or (None, why it is not run). A method
+    that never reads self or cls runs without it."""
+    if t.module_level:
+        fn = namespace.get(t.qualname)
+        if not inspect.isfunction(fn) or fn.__code__.co_filename != path:
+            return None, "not a plain function at runtime"
+        return fn, ""
+
+    fn, t.receivers = find_method(namespace, t.qualname)
+    if not t.in_class or fn is None or fn.__code__.co_filename != path:
+        return None, "only module-level functions and plain methods are executed"
+    if t.receivers and not ignores_receiver(t.node):
+        return None, "a method that reads its receiver is not executed"
+    # a second def of the same name replaced this one
+    if fn.__code__.co_firstlineno not in (line_of(t.node), line_of(t.node.parent)):
+        return None, "not a plain function at runtime"
+    return callable_of(namespace, t.qualname), ""
+
+
 def analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
@@ -988,6 +1043,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
     originals: dict[str, Callable] = {}
     models: dict[str, Callable] = {}
     helpers: dict[str, str] = {}
+    columns: dict[str, dict[int, str]] = {}
     prove_n = getattr(opts, "prove", None)
     prove_timeout = getattr(opts, "prove_timeout", 60.0)
     for t in targets:
@@ -1047,13 +1103,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
             continue
         dyn: dict = {}
         entry["dynamic"] = dyn
-        fn = namespace.get(t.qualname) if t.module_level else None
-        if not inspect.isfunction(fn) or fn.__code__.co_filename != path:
-            dyn["skipped"] = (
-                "only module-level functions are executed"
-                if not t.module_level
-                else "not a plain function at runtime"
-            )
+        fn, refused = _runnable(t, namespace, path)
+        if fn is None:
+            dyn["skipped"] = refused
             continue
         if (
             inspect.iscoroutinefunction(fn)
@@ -1073,6 +1125,14 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 "library corpus)"
             )
             continue
+        # items[i].price: from here on fn takes the prices. --input-gen makes the
+        # program's own rows, so what runs on it stays the function itself
+        t.columns = item_columns(t.node, t.receivers)
+        direct, fn = fn, column_view(fn, t.columns)
+        if t.columns:
+            dyn["columns"] = {caller_params(t)[i]: name for i, name in t.columns.items()}
+            columns[t.qualname] = t.columns
+        measured = fn if user_model is None else direct
         spec_name, checked, note = _identify_target(fn, air, t.node, opts.budget // 10)
         dyn["identified_as"] = spec_name
         dyn["identification"] = (
@@ -1081,12 +1141,12 @@ def analyze_program(path: str, src: str, opts) -> dict:
             else note or "no built-in spec with this arity"
         )
         if not spec_name and t.module_level:
-            frag_model = user_model or guess_inputs(fn)
+            frag_model = user_model or guess_inputs(direct)
             state = (edits, originals, models, helpers)
-            found = analyze_fragments(src, t, fn, path, opts, frag_model, state)
+            found = analyze_fragments(src, t, direct, path, opts, frag_model, state)
             if found:
                 dyn["fragments"] = found
-            mech = analyze_mechanical(t, fn, opts, frag_model, state)
+            mech = analyze_mechanical(t, direct, opts, frag_model, state)
             if mech:
                 dyn["mechanical"] = mech
         model = spec_named(spec_name).worst if spec_name else user_model or guess_inputs(fn)
@@ -1099,7 +1159,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
         if model is None:
             dyn["growth"] = "no input model; pass --input-gen 'lambda n, rng: [(args,), ...]'"
         else:
-            dyn["growth"] = measure_target(fn, model, opts.sizes, opts.budget)
+            dyn["growth"] = measure_target(measured, model, opts.sizes, opts.budget)
             g = dyn["growth"]
             if g["slope"] is not None and needs_timing(spec_name, air.bound, g["label"]):
                 dyn["note"] = (
@@ -1109,8 +1169,8 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 )
                 timed = True
                 if not paired:
-                    dyn["timing"] = time_growth(fn, model, opts.time_sizes)
-        dyn.update(synthesize_target(t.qualname, fn, user_model, model, dyn, opts))
+                    dyn["timing"] = time_growth(measured, model, opts.time_sizes)
+        dyn.update(synthesize_target(t.qualname, measured, user_model, model, dyn, opts))
         if spec_name:
             rep_src, origin = replacement_for(spec_name)
             rep_fn = load(rep_src, f"replacement:{spec_name}")
@@ -1146,7 +1206,7 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 except ValueError as exc:
                     dyn["rewrite_refused"] = str(exc)
     if opts.rewrite:
-        report["rewrites"] = write_rewrite(path, src, edits, opts, originals, models)
+        report["rewrites"] = write_rewrite(path, src, edits, opts, originals, models, columns)
     return report
 
 
@@ -1190,6 +1250,7 @@ def write_rewrite(
     opts,
     originals: dict | None = None,
     models: dict | None = None,
+    columns: dict | None = None,
 ) -> list[dict]:
     """Write the patched copy, then re-import it and check every rewritten
     function: against its spec (tests), for growth, and with --prove against the
@@ -1225,9 +1286,8 @@ def write_rewrite(
             )
             continue
         original = (originals or {}).get(qualname)
-        results.append(
-            _verify_rewritten(namespace[qualname], qualname, spec_name, origin, original, opts)
-        )
+        fn = column_view(callable_of(namespace, qualname), (columns or {}).get(qualname))
+        results.append(_verify_rewritten(fn, qualname, spec_name, origin, original, opts))
     _withhold_failed(src, edits, results, opts)
     return results
 
@@ -1296,6 +1356,7 @@ SORTED_FACT = "{p} == sorted({p})"  # guard condition for specs.sorted_args
 ITEM_FLOOR_FACT = "min({p}, default={floor}) >= {floor}"  # and for specs.item_floors
 DISTINCT_FACT = "len(set({p})) == len({p})"  # and for specs.distinct_args
 MARGIN_FACT = "max({p}, default={margin}) <= len({p}){margin_term}"  # and for specs.item_margins
+COLUMN_GUARD_NOTE = "attribute-guarded"
 FLOOR_GUARD_NOTE = (
     "floor-guarded"  # origin suffix: scalars below the verified floor run the original
 )
@@ -1614,6 +1675,52 @@ def _guarded_params(spec, args: list[str], positions: dict, items: ItemOrder):
     return guarded, floors
 
 
+def _guard_note(items: ItemOrder, column_conditions: list[str]) -> str:
+    if items is not ItemOrder.ANY:
+        return INT_GUARD_NOTE
+    return COLUMN_GUARD_NOTE if column_conditions else FLOOR_GUARD_NOTE
+
+
+def caller_params(t: TargetFunction) -> list[str]:
+    """The parameters a caller fills: without an ignored self or cls."""
+    return param_names(t.node)[t.receivers :]
+
+
+def _column_edits(t: TargetFunction, args: list[str], name: str, pad: str):
+    """(arguments of the helper, helper sources, statements before the guard,
+    guard conditions) for t's columns: `items` becomes `_quadfix_f_column0`, a local
+    holding its prices, or None when they cannot be read ahead."""
+    args = list(args)
+    sources, before, conditions = "", "", []
+    for i, attribute in t.columns.items():
+        if i >= len(args):
+            continue
+        reader = f"{name}{COLUMN_SUFFIX}_of{i}"
+        local = f"{name}{COLUMN_SUFFIX}{i}"
+        sources += column_source(reader, attribute) + "\n\n"
+        before += f"{local} = {reader}({args[i]})\n{pad}"
+        conditions.append(f"{local} is not None")
+        args[i] = local
+    return args, sources, before, conditions
+
+
+def _checker_sources(name: str, guarded: list[tuple], items: ItemOrder) -> str:
+    """The checkers that go with helper `name`, only those its guard calls."""
+    used: set[ArgShape] = set().union(*(shapes_ for _p, shapes_ in guarded))
+    total = items is ItemOrder.TOTAL
+    sources = []
+    if ArgShape.TREE in used:
+        sources.append(int_tree_source(name + INT_TREE_SUFFIX))
+    if ArgShape.TUPLE_TREE in used:
+        sources.append(int_tree_source(name + INT_TUPLE_TREE_SUFFIX, Nodes.LISTS_AND_TUPLES))
+    if total and ArgShape.FLAT in used:
+        sources.append(ordered_tuples_source(name + ORDERED_TUPLES_SUFFIX))
+        sources.append(frozenset_chain_source(name + FROZENSET_CHAIN_SUFFIX))
+    if total and ArgShape.KEYED_ROWS in used:
+        sources.append(keyed_column_source(name + KEYED_COLUMN_SUFFIX))
+    return "".join(source + "\n\n" for source in sources)
+
+
 def guarded_edits(
     src: str,
     t,
@@ -1630,16 +1737,16 @@ def guarded_edits(
     ItemOrder.TOTAL also admits NaN-free floats and str (TOTAL_ORDER_GUARD).
     `facts` (from _list_facts) are further conditions per list argument."""
     first = _first_statement(t.node)
-    params = param_names(t.node)
-    args = params[: len(param_names(ts_function(ts_parse(rep_src))))]
+    args = caller_params(t)[: len(param_names(ts_function(ts_parse(rep_src))))]
+    name = HELPER_PREFIX + t.qualname.replace(".", "__")
+    pad = " " * first.start_point[1]
+    args, readers, before, conditions = _column_edits(t, args, name, pad)
     positions = widened_shapes(spec_named(spec_name))
     guarded, floors = _guarded_params(spec_named(spec_name), args, positions, items)
-    if not guarded:
+    if not guarded and not conditions:
         raise ValueError("no list argument to guard")
 
-    name = HELPER_PREFIX + t.qualname.replace(".", "_")
     check = name + INT_TREE_SUFFIX
-    pad = " " * first.start_point[1]
     tuple_check = name + INT_TUPLE_TREE_SUFFIX
     ordered = name + ORDERED_TUPLES_SUFFIX
     chain = name + FROZENSET_CHAIN_SUFFIX
@@ -1659,22 +1766,13 @@ def guarded_edits(
         min_len=spec_named(spec_name).min_len,
         facts={args[i]: [c.format(p=args[i]) for c in cs] for i, cs in (facts or {}).items()},
     )
-    guard = f"if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
+    cond = " and ".join([*conditions, cond] if cond else conditions)
+    guard = f"{before}if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
-    origin = f"{origin}, {FLOOR_GUARD_NOTE if items is ItemOrder.ANY else INT_GUARD_NOTE}"
+    origin = f"{origin}, {_guard_note(items, conditions)}"
 
-    # the tree checker goes with the helper, only when a guard calls it
-    helpers = helper_source(rep_src, name) + "\n\n"
-    used = set().union(*(shapes_ for _p, shapes_ in guarded))
-    if ArgShape.TREE in used:
-        helpers += int_tree_source(check) + "\n\n"
-    if ArgShape.TUPLE_TREE in used:
-        helpers += int_tree_source(tuple_check, Nodes.LISTS_AND_TUPLES) + "\n\n"
-    if items is ItemOrder.TOTAL and ArgShape.FLAT in used:
-        helpers += ordered_tuples_source(ordered) + "\n\n"
-        helpers += frozenset_chain_source(chain) + "\n\n"
-    if items is ItemOrder.TOTAL and ArgShape.KEYED_ROWS in used:
-        helpers += keyed_column_source(keyed) + "\n\n"
+    helpers = readers + helper_source(rep_src, name) + "\n\n"
+    helpers += _checker_sources(name, guarded, items)
     return [
         (pos, pos, helpers, t.qualname, spec_name, origin, rep_src),
         (first.start_byte, first.start_byte, guard, t.qualname, spec_name, origin, ""),
@@ -1738,6 +1836,19 @@ def _measured_linear(dyn: dict) -> bool:
     return bool(labels) and all(degree(label) <= 1 for label in labels)
 
 
+def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]]) -> str:
+    """Where a rewrite guarded by list facts applies, in the caller's names."""
+    # quadfix false positive: reports O(n^2), but it lists each argument's few facts once.
+    params = [
+        f"[row.{t.columns[i]} for row in {p}]" if i in t.columns else p
+        for i, p in enumerate(caller_params(t))
+    ]
+    needs = [c.format(p=params[i]) for i, cs in facts.items() for c in cs]
+    if spec.min_len:
+        needs += [f"len({params[i]}) >= {spec.min_len}" for i in facts]
+    return f"rewritten only where {' and '.join(needs)}; the rest keep the original"
+
+
 def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn) -> None:
     """Splice the replacement in; if it differs from the original on wider
     items, guard it to int items instead (the original body keeps the rest).
@@ -1749,21 +1860,17 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     facts = _list_facts(fn, rep_fn, spec, n_args, opts.budget)
     if facts:
         edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, facts=facts))
-        params = param_names(t.node)
-        needs = [c.format(p=params[i]) for i, cs in facts.items() for c in cs]
-        if spec.min_len:
-            needs += [f"len({params[i]}) >= {spec.min_len}" for i in facts]
-        dyn["int_guard"] = f"rewritten only where {' and '.join(needs)}; the rest keep the original"
+        dyn["int_guard"] = _facts_note(t, spec, facts)
         return
     cex, kind, _checked = widened_difference(fn, rep_fn, spec, opts.budget)
     # a scalar the spec never verified below its floor (window's k >= 1) keeps the
     # original body there: the rewrite goes behind a floor-only guard
     floored = any(i < n_args for i in scalar_floors(spec))
-    if cex is None and floored:
+    if cex is None and (floored or t.columns):
         edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, ItemOrder.ANY))
         return
     if cex is None:
-        new_text = splice_function(src, t.node, rep_src)
+        new_text = splice_function(src, t.node, rep_src, t.receivers)
         edits.append(
             (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
         )
@@ -1959,6 +2066,8 @@ def print_report(report: dict) -> None:
         if "skipped" in d:
             print(f"   run: skipped ({d['skipped']})")
             continue
+        for param, name in d.get("columns", {}).items():
+            print(f"   run: reads only `.{name}` of the items of `{param}`: run on those values")
         print(f"   run: {d['identification']}")
         g = d.get("growth")
         if isinstance(g, dict):

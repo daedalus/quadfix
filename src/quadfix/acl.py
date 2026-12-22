@@ -42,3 +42,4 @@ from .similarity import *  # noqa: F401, F403
 from .specs import *  # noqa: F401, F403
 from .targets import *  # noqa: F401, F403
 from .tensor import *  # noqa: F401, F403
+from .views import *  # noqa: F401, F403

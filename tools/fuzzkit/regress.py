@@ -221,6 +221,7 @@ def _membership_args(make: Callable, m: int, shared: bool, k: object) -> tuple:
 
 
 def list_membership(rng: random.Random) -> RegressionCheck:
+    # quadfix false positive: reports O(n^2), but the grid is the product of fixed constants.
     src = _membership_source(rng)
     grid = itertools.product(MEMBER_ITEMS, MEMBER_LENGTHS, (True, False), (1, 0.5))
     inputs = [functools.partial(_membership_args, *case) for case in grid]

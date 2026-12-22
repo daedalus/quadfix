@@ -632,6 +632,14 @@ def oracle_unique(a):
     return [a[i] for i in range(len(a)) if not any(a[j] is a[i] or a[j] == a[i] for j in range(i))]
 
 
+def oracle_repeated_item(a):
+    # exists i < j where a[i] is a[j] or a[i] == a[j] (list `in`): unlike
+    # `duplicate`, a shared NaN object is a repeat
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    return any(a[i] is a[j] or a[i] == a[j] for j in range(len(a)) for i in range(j))
+
+
 def oracle_filter_notin(a, b):
     # a[i] for every i with no j where b[j] is a[i] or b[j] == a[i] (list `not in`)
     # quadfix false positive: an oracle is the brute-force reference definition
@@ -7362,6 +7370,35 @@ def connected_components_worst(n: int, rng: random.Random) -> list[tuple]:
     ]
 
 
+def repeated_item_cases(rng: random.Random) -> list[tuple]:
+    # short lists over few values, then long mostly distinct ones: a replacement
+    # may scan short lists, so only the long ones reach its hashed path
+    # quadfix false positive: reports O(n^3), but it builds a fixed number of short lists.
+    pool = (0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan"))
+    cases: list[tuple] = [
+        ([rng.choice(pool) for _ in range(rng.randint(0, 12))],) for _ in range(300)
+    ]
+
+    odd: tuple[object, ...] = (
+        True,
+        NAN,
+        NAN,
+        UNHASHABLE,
+        [1],
+        {7},
+        frozenset({7}),
+        float("nan"),
+        30,
+        "a",
+    )
+    for _ in range(200):
+        a: list[object] = list(range(1, rng.randint(24, 48)))
+        for x in rng.sample(odd, rng.randint(0, 3)):
+            a.insert(rng.randint(0, len(a)), x)
+        cases.append((a,))
+    return cases
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -12040,5 +12077,17 @@ SPECS: dict[str, Spec] = {
         connected_components_exhaustive,
         connected_components_cases,
         connected_components_worst,
+    ),
+    "repeated_item": Spec(
+        "repeated_item",
+        1,
+        "is some item in the list of the items before it? (list `in`: identity, then ==)",
+        oracle_repeated_item,
+        # 1 == True, a shared NaN object, a string and an unhashable list
+        lambda: ((a,) for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 4)),
+        repeated_item_cases,
+        # no repeat: every item is compared with all the items before it
+        lambda n, rng: [(list(range(n)),), (rng.sample(range(10 * n), n),)],
+        timed=True,  # `x in seen` hides the scan in C
     ),
 }

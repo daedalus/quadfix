@@ -668,6 +668,8 @@ class _MembershipScan:
     def _runs_each_step(self, loop, test) -> bool:
         """No step of the loop goes on without having run the test: a `break`
         ahead of it must leave the outermost loop, not one nested around it."""
+        # quadfix false positive: reports O(n^2), but the inner loop climbs from a break to
+        # its own loop: the nesting depth, not the size of the function.
         exits = self.exits_of(loop)
         if exits is None:
             return False
@@ -812,6 +814,8 @@ def _early_binding(scan, loop, name: str, driver: str, facts: _IntFacts) -> list
 def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
     """One edit group per (loop, container): the set before the loop, and the
     tests that read it."""
+    # quadfix false positive: reports O(n^2), but each test joins one group and each group is
+    # emitted once: linear in the tests, times the nesting depth loop_of climbs.
     if fn_node.type != "function_definition":  # module-level code has no parameters
         return
     scan = _MembershipScan(fn_node)
@@ -865,6 +869,7 @@ def _membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
 
 def edits_overlap(group: list[MechanicalEdit], spans: list[tuple[int, int]]) -> bool:
     """Does an edit of the group touch bytes that a queued edit replaces?"""
+    # quadfix false positive: O(group * queued) as reported, over the few edits of one file.
     return any(
         e.start < end and start < max(e.end, e.start + 1) for e in group for start, end in spans
     )
@@ -872,6 +877,8 @@ def edits_overlap(group: list[MechanicalEdit], spans: list[tuple[int, int]]) -> 
 
 def mechanical_edits(fn_node) -> list[MechanicalEdit]:
     """All mechanical pattern edits for one function, in source order."""
+    # quadfix false positive: O(edits^2) as reported (edits_overlap), over the few edits of
+    # one function.
     edits = _counting_edits(fn_node) + _queue_edits(fn_node)
     spans = [(e.start, e.end) for e in edits]
     for group in _membership_edits(fn_node):

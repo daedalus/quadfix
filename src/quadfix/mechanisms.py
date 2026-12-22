@@ -284,6 +284,7 @@ SPEC_MECHANISM = {
     "min_swaps": INDEXED_STATE,
     "pslq": RUNNING_STATE,
     "connected_components": INDEXED_STATE,
+    "repeated_item": INDEXED_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
@@ -306,14 +307,14 @@ PATTERN_AFFINITY = {
     "concat": {RUNNING_STATE: 2},
     "copy": {
         RUNNING_STATE: 24,
-        INDEXED_STATE: 13,
+        INDEXED_STATE: 14,
         MONOTONIC: 4,
         OUTPUT_BOUND: 4,
         REORDER: 4,
         ALGEBRAIC_IDENTITY: 3,
     },
     "enumeration": {ALGEBRAIC_IDENTITY: 4, RUNNING_STATE: 2, INDEXED_STATE: 1},
-    "membership": {INDEXED_STATE: 8, RUNNING_STATE: 1},
+    "membership": {INDEXED_STATE: 9, RUNNING_STATE: 1},
     "pair_eq": {INDEXED_STATE: 2, RUNNING_STATE: 2, MONOTONIC: 1},
     "pair_generic": {
         INDEXED_STATE: 15,

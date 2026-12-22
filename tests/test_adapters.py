@@ -8,6 +8,7 @@ import itertools
 import pytest
 
 import quadfix.acl as acl
+import quadfix.analysis as analysis
 
 # the pair-sum scan with its header and its two returns left open
 PAIR_SCAN = """
@@ -173,6 +174,37 @@ def test_swapped_proof_still_finds_a_bug():
 )
 def test_near_miss_is_not_adapted(tmp_path, src):
     assert dynamic_of(tmp_path, src)["identified_as"] is None
+
+
+def test_regression_adapted_match_on_inputs_it_is_fast_on(monkeypatch):
+    # "has a repeated character" fits longest_repeating_substring[nonzero], whose
+    # long inputs repeat at once: reported ~1, and the quadratic scan was missed
+    src = (
+        "def f(s):\n    seen = ''\n    for c in s:\n        if c in seen:\n"
+        "            return True\n        seen += c\n    return False\n"
+    )
+    fn = acl.load(src, "t")
+    assert analysis.identify_adapted(fn, 3_000_000)[0] is None
+    monkeypatch.setattr(analysis, "_slow_on", lambda *_: True)  # control: the match exists
+    found = analysis.identify_adapted.__wrapped__(fn, 3_000_000)[0]
+    assert found == "longest_repeating_substring[nonzero]"
+
+
+def test_seen_list_matches_directly(tmp_path):
+    src = (
+        "def f(a):\n    seen = []\n    for x in a:\n        if x in seen:\n"
+        "            return True\n        seen.append(x)\n    return False\n"
+    )
+    report = analyzed(tmp_path, src, rewrite=True)
+    dynamic = report["functions"][0]["dynamic"]
+    assert dynamic["timing"]["label"] == "~n^2"
+    assert dynamic["identified_as"] == "repeated_item"  # no adapter needed
+    assert report["rewrites"][0]["applied"]
+    old, new = loaded(src), loaded((tmp_path / "out.py").read_text())
+    nan = float("nan")
+    for n in range(4):
+        for a in itertools.product((0, 1, 2, 1.5, True, "x", nan, None, (1,)), repeat=n):
+            assert outcome(new, [list(a)]) == outcome(old, [list(a)]), a
 
 
 # ------------------------------------------------------------------ adversarial
