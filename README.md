@@ -17,7 +17,7 @@ definitions (**SAIR**, semantic representation). It also describes how code runs
 running your function against a specification, and it rewrites only to a
 replacement that the library holds or that CEGIS builds from the library's
 sketches. Code that matches no specification still gets bounds and hints, but
-nothing is rewritten. Each specification, linear implementation and decoy
+only a few mechanical patterns in it are rewritten (see `--rewrite`). Each specification, linear implementation and decoy
 added to `specs.py` / `library.toml` widens what it can fix. The list is under
 [Built-in problems](#built-in-problems).
 
@@ -351,6 +351,48 @@ needs no identification. A counting `while` with a literal step becomes the
 and not passed anywhere) becomes a `collections.deque`. Each pattern's edits go
 in as one group and are verified against the original on the input model, like a
 fragment; a group that fails is withheld whole.
+
+A membership test `expr in a` in a loop, `a` a list parameter, reads a set built
+before the loop:
+
+```python
+    _a_set = set(a) if type(a) is list and len(a) >= 16 and {int, bool}.issuperset(map(type, a)) else a
+    for i, x in enumerate(a):
+        if x * 3 + 1 in _a_set:
+```
+
+If the guard fails, `_a_set` is `a` itself: floats, NaN, unhashable items and short
+lists run the original test. The hint stays a hint unless all of these hold:
+
+- the tested value is an int whenever the guard holds (`+ - * // %` on loop
+  indices, items of guarded lists, int parameters and `len`);
+- nothing in the function can change the list: no unknown call, no method,
+  store or `+=` on anything that may be a parameter (operators, iteration and
+  `str()` are assumed not to mutate their operands);
+- the outermost loop runs over a parameter, has no `continue` or `raise`, and
+  tests on every step;
+- the rewrite is measurably faster on the input model (otherwise
+  `skipped: not measurably faster`).
+
+A loop that may `return` or `break` keeps scanning for 32 steps and builds the set
+then, if the list it runs over has 64 items or more:
+
+```python
+    _a_set, _a_steps = a, 0
+    for x in a:
+        _a_steps += 1
+        if _a_steps == 32:
+            _a_set = set(a) if ... else a
+        if x * 3 + 1 in _a_set:
+            return x
+```
+
+Stopping before step 32 costs only the counter (a few percent, up to 15% on
+16-item lists); stopping right after it costs about 1.2x. `any(...)` and
+`all(...)` over a generator have no place for the counter and stay a hint.
+
+When most tests hit one of the first items, the scan was already short and the
+set makes the call up to about 2x slower.
 
 Exit status: 0 on success, 1 if a rewrite fails re-verification or a
 `--fail-on` finding remains, 2 if the file cannot be read.
@@ -1259,6 +1301,9 @@ Not established:
   the enclosing function is compared with its rewrite only on the input model.
   Output variables are found by name, so aliasing (`b = a; b.append(x)`) and
   side effects outside the run are not seen.
+- **List membership rewrite.** Rests on a syntactic check that nothing changes the
+  list and on the run-time int guard; tested and fuzzed, with no formal model.
+  Another thread changing the list during the loop is not seen.
 - **Argument mutation.** Specs compare return values only. `drain_iter`
   consumes the queue like `pop(0)` does, also when an addition raises, but
   not atomically: concurrent callers on one queue need their own lock. `remove_all`
@@ -1313,7 +1358,7 @@ src/quadfix/        the tool, split by concern
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function (partial matches)
-  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue)
+  mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership)
   sarif.py          SARIF 2.1.0 export of the report
   tensor.py         bilinear maps as tensors: Brent check, Z3 synthesis of low-rank decompositions
   config.py         [tool.quadfix] defaults from pyproject.toml
