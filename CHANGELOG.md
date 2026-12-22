@@ -336,8 +336,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- `copy_args`, run before every harness call, no longer makes a Python call per plain item: 2x faster over the specs' cases
+- Error messages, the text report header (`quadfix analysis of`) and `--help` say `quadfix`, not the old name `acl`
 - `similarity.py` counts each node's type with its children's in order (depth 1 Weisfeiler-Lehman subtree kernel) instead of parent>child pairs, and skips comments. Held-out library impls (627): the true spec's mean probe rank drops from 19.1 to 14.9 (median 3 to 2; 279 rank earlier, 88 later); `identify` total CPU time -3.5% (95% CI -6.5% to -0.4%, 195 impls, cold index), same answers; 47 of them over 7.5% faster, 56 over 7.5% slower. Index 285 to 358 KB. Depth 2 ranks no better on average and its index made `identify` 4.8% slower
-- Error messages start with `quadfix:`, not the old name `acl:`
 - `tools/tree_pipeline/spectral.py` removed: its labels were AIR bounds, so it could not find AIR's errors (result kept in the pipeline README)
 - `similarity.py` takes the cosine around the mean impl. Held-out library impls, verbatim copies removed (469): the true spec's mean probe rank drops from 22.6 to 18.7 (median stays 2; 144 rank earlier, 84 later); `identify` total time -2.7% (95% CI -5.5% to +0.2%), fresh processes
 - `--run` probes specs in order of tree similarity to the library impls (`similarity.py`, index `similarity.json`, rewritten by `tools/similarity_index.py`; a test fails on a stale one), after the mechanism table's first pick. Held-out library impls, verbatim copies removed (383): the true spec's median probe rank drops from 56 to 4 (mean 69 to 32; 83 of them rank later). Identification alone, fresh process: `linked_groups` 541 -> 211 ms, `skyline_area` 636 -> 289 ms, `previous_lower` 193 -> 85 ms; no loss for a function the table already routes right or one that matches nothing. Only the order changes, never the answer

@@ -1,5 +1,5 @@
 """
-ACL - Algorithmic Convergence Laboratory (consolidated, single module)
+quadfix - find quadratic code in Python programs and propose verified linear replacements
 
 One self-contained module that runs the whole pipeline. All program structure is
 read with tree-sitter (the Python grammar); Python's compiler is used only to run
