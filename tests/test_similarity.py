@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 import tomllib
 from pathlib import Path
 
@@ -83,6 +84,26 @@ def test_features_ignore_names_and_see_operators():
     base = "def f(a):\n    return a[0] < a[1]\n"
     assert features_of(base) == features_of(base.replace("a", "zz").replace("zz", "b"))
     assert features_of(base) != features_of(base.replace("<", ">"))
+
+
+def test_features_see_which_children_share_a_parent():
+    # falsification: the same parent>child pairs and operators, grouped differently
+    mixed = "def f(a, b):\n    return [a + 1, b + 2]\n"
+    sorted_out = "def f(a, b):\n    return [a + b, 1 + 2]\n"
+    assert features_of(mixed) == features_of(mixed)  # control
+    assert features_of(mixed) != features_of(sorted_out)
+
+
+def test_features_ignore_comments():
+    base = "def f(a):\n    for x in a:\n        print(x)\n    return a\n"
+    noted = base.replace("    return", "    # why\n    return").replace("print(x)", "print(x)  # y")
+    assert features_of(noted) == features_of(base)
+
+
+def test_features_of_a_deep_tree():
+    # adversarial: deeper than the recursion limit
+    depth = 2 * sys.getrecursionlimit()
+    assert max(features_of(f"def f(a):\n    return {'-' * depth}a\n").values()) >= depth - 1
 
 
 # ---- the probe order ----------------------------------------------------------
