@@ -33,7 +33,7 @@ DUP = """
 """
 PLAIN = f"def has_dup(a):{DUP}"
 HERE = "import os\n\nAWAY = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'away')\n"
-MOVES = f"{HERE}\ndef has_dup(a):\n    os.chdir(AWAY){DUP}"
+MOVES = f"{HERE}\ndef move(a):\n    os.chdir(AWAY)\n\n\n{PLAIN}"  # an effect: not rewritten
 MOVES_AT_TOP = f"{HERE}os.chdir(AWAY)\n\ndef has_dup(a):{DUP}"
 WRITES = f"def has_dup(a):\n    open('kept.txt', 'w').close(){DUP}"
 SAVE = "def save(path):\n    with open(path + '', 'w') as fh:\n        fh.write('x')\n"

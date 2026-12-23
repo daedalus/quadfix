@@ -582,6 +582,75 @@ def argument_cases(spec) -> list[tuple]:
     return _widen_base(spec)[::CONTAINER_STEP]
 
 
+CONSTANT_SHARE = 0.3  # of a case's items replaced by one constant
+
+
+def _with_constant(x, c, rng: random.Random):
+    """x with some items replaced by c: `[1, [2, 0]]` and 99 -> `[1, [99, 0]]`; in a text
+    argument, some characters: `"abb"` and `"*"` -> `"a*b"`."""
+    if isinstance(x, (list, tuple)):
+        return type(x)([_with_constant(y, c, rng) for y in x])
+    return c if type(x) is type(c) and rng.random() < CONSTANT_SHARE else x
+
+
+def _argument_with(x, c, rng: random.Random):
+    if type(x) is str and type(c) is str and len(c) == 1:
+        return "".join(c if rng.random() < CONSTANT_SHARE else y for y in x)
+    return _with_constant(x, c, rng)
+
+
+def constant_cases(base: list[tuple], constants: list) -> list[tuple]:
+    """The cases with each constant among their items. A spec's own values say nothing
+    about `if 99 in a` or `p[j] == "*"`."""
+    # quadfix false positive: a spec input generator: one copy of a fixed case per constant,
+    # never run on the analysed program.
+    rng = random.Random(0)
+    pairs = [(c, args) for c in constants for args in base]
+    changed = [(args, tuple(_argument_with(x, c, rng) for x in args)) for c, args in pairs]
+    return [new for old, new in changed if new != old]
+
+
+COMMON_INT = 2  # 0, 1, -1, 2 are in any code: outside a spec's cases they are invalid input
+
+
+def _case_values(spec) -> set:
+    """Every int and text the spec's cases hold, at any depth."""
+    ex, rd = spec.cases()
+    stack: list = [args for args, _ in ex + rd]
+    found = set()
+    # quadfix false positive: a worklist: each item of the fixed cases is visited once.
+    while stack:
+        x = stack.pop()
+        if isinstance(x, (list, tuple)):
+            stack.extend(x)
+        elif type(x) in (int, str):
+            found.add(x)
+            found.update(x if type(x) is str else ())
+    return found
+
+
+def untried_constants(spec, constants: list) -> list:
+    """The constants that no case of the spec shows: 99 for a spec of items 0..3. An int
+    with its neighbours: `if x > 99` is true from 100 on."""
+    # quadfix false positive: three values per constant: linear.
+    tried = _case_values(spec)
+    tried.update(range(-COMMON_INT, COMMON_INT + 1))
+    new = [c for c in constants if c not in tried]
+    return [x for c in new for x in ((c - 1, c, c + 1) if type(c) is int else (c,))]
+
+
+def above_floors(spec, args: tuple) -> bool:
+    """Is every size and count one the spec takes: k >= 1 for window?"""
+    return all(type(args[i]) is not int or args[i] >= f for i, f in scalar_floors(spec).items())
+
+
+def longest_case(spec) -> int:
+    """Items in the longest list or text of any case."""
+    ex, rd = spec.cases()
+    sized = (x for args, _ in ex + rd for x in args if isinstance(x, (list, tuple, str, bytes)))
+    return max(map(len, sized), default=0)
+
+
 def container_cases(spec) -> list[tuple[int, tuple]]:
     """(argument position, args) with one int list as another sequence: `[2, 0]` as
     `(2, 0)`, and as `range(2)`, which has no `+`, no `.copy()` and a stricter `.index()`.

@@ -248,12 +248,12 @@ def test_regression_fd1_writes_keep_json_parseable(tmp_path):
     assert {"raw", "buffered", "printed", "child"} <= set(got.stderr.splitlines())
 
 
-def test_regression_rewrite_proof_keeps_json_parseable(tmp_path):
+def test_regression_proof_keeps_json_parseable(tmp_path):
     """Adversarial: --prove runs the original outside the per-call guard."""
     pytest.importorskip("z3")
-    got = _run_raw(tmp_path, "--rewrite", "out.py", "--prove", "2")
-    report = json.loads(got.stdout)
-    assert report["rewrites"][0]["proof"] is not None
+    got = _run_raw(tmp_path, "--run", "--prove", "2")
+    fns = {fn["name"]: fn["dynamic"] for fn in json.loads(got.stdout)["functions"]}
+    assert fns["has_dup"]["proof"] is not None
 
 
 def test_stdout_to_stderr_keeps_order_and_descriptors(tmp_path):

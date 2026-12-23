@@ -414,6 +414,7 @@ class TargetFunction:
     module_level: bool
     receivers: int = 0  # leading self/cls parameters its body ignores
     columns: dict[int, str] = field(default_factory=dict)  # views.item_columns
+    constants: list = field(default_factory=list)  # its own ints and texts
 
 
 def _comment_text(node) -> str:

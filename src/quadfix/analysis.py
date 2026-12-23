@@ -59,6 +59,7 @@ from .common import (
     short_hash,
 )
 from .config import ConfigError, config_defaults, find_pyproject, load_table
+from .effects import outside_effect
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, hides_work, measure_growth
 from .inputs import guess_model
@@ -79,6 +80,7 @@ from .proof import prove_equivalent, require_z3
 from .sarif import RULE_HIDDEN, RULE_QUADRATIC, is_quadratic, to_sarif_many
 from .similarity import spec_scores, tree_features
 from .specs import (
+    CONTAINER_STEP,
     SPECS,
     ArgShape,
     Counterexample,
@@ -86,14 +88,17 @@ from .specs import (
     Nodes,
     Spec,
     Widening,
+    above_floors,
     above_margin_cases,
     argument_cases,
     below_floor_cases,
     broken_order_cases,
+    constant_cases,
     container_cases,
     distinct_args,
     item_floors,
     item_margins,
+    longest_case,
     other_width_cases,
     repeated_cases,
     row_widths,
@@ -101,6 +106,7 @@ from .specs import (
     scalar_orders,
     shapes,
     sorted_args,
+    untried_constants,
     widened_cases,
     widened_shapes,
 )
@@ -786,17 +792,44 @@ def top_level_start(node) -> int:
     return node.start_byte
 
 
+def _guarded_fragment(m, rep_src, origin, name: str, opts) -> tuple[str, str] | None:
+    """(source, origin) of a helper that runs match m's own statements on what the
+    replacement was not verified for; None when it answers alike on every type tried.
+    ValueError where a whole function would be refused too."""
+    spec_name = m["spec"]
+    src = m["frag"].wrapper(m["params"]).replace(WRAPPER_NAME, name, 1)
+    t = discover_functions(ts_parse(src))[0]
+    _refuse_outside_effect(src, t.node, m["fn"])
+    t.qualname = f"{name.removeprefix(HELPER_PREFIX)}_fast"
+    edits: list = []
+    rep_fn = load(rep_src, f"replacement:{spec_name}")
+    t.constants = list(_own_constants(m["fn"]))[:MAX_CONSTANTS]
+    queue_whole_edit(src, t, m["fn"], rep_fn, spec_name, rep_src, origin, opts, edits, {})
+    return (_spliced(src, edits), edits[0][5]) if len(edits) > 1 else None
+
+
 def queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state) -> str:
     """Add the call-site edit (and, once per spec, the helper) for match m.
-    state = (edits, originals, models, helpers). Returns the report status."""
-    edits, originals, models, helpers = state
+    state = (edits, originals, models, helpers, opts). Returns the report status."""
+    edits, originals, models, helpers, opts = state
     frag, spec_name = m["frag"], m["spec"]
     name = HELPER_PREFIX + re.sub(r"\W+", "_", spec_name).strip("_")  # duplicate[int]
     if model is None:
         return "refused: no input model to verify the enclosing function"
     if sorted_args(spec_named(spec_name)):
         return "refused: the replacement needs a sorted list, which a fragment does not check"
-    if spec_name not in helpers:
+    own = f"{name}_{frag.line}"
+    try:
+        guarded = _guarded_fragment(m, rep_src, origin, own, opts)
+    except ValueError as exc:
+        return f"refused: {exc}"
+    if guarded:
+        # the helper holds this fragment's statements: no other fragment can share it
+        name, (text, origin) = own, guarded
+        pos = top_level_start(t.node)
+        edits.append((pos, pos, text + "\n\n", name, spec_name, origin, rep_src))
+        originals[name] = m["fn"]
+    elif spec_name not in helpers:
         helpers[spec_name] = name
         pos = top_level_start(t.node)
         text = helper_source(rep_src, name) + "\n\n"
@@ -833,7 +866,9 @@ def analyze_fragments(src, t, fn, path, opts, model, state) -> list[dict]:
         if not fragment_speedup(m["fn"], rep_fn, spec_name, frag.wrapper(m["params"]), opts):
             entry["rewrite"] = "skipped: replacement is not measurably faster"
             continue
-        entry["rewrite"] = queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state)
+        entry["rewrite"] = queue_fragment_edits(
+            src, t, m, rep_src, origin, fn, model, (*state, opts)
+        )
     return found
 
 
@@ -1346,6 +1381,8 @@ def _analyze_program(path: str, src: str, opts) -> dict:
                 try:
                     if note == RETYPED:
                         _refuse_mixed_types(fn, rep_fn, spec_named(spec_name), opts.budget)
+                    _refuse_outside_effect(src, t.node, direct)
+                    t.constants = list(_own_constants(direct))[:MAX_CONSTANTS]
                     queue_whole_edit(
                         src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn
                     )
@@ -1361,6 +1398,11 @@ def _analyze_program(path: str, src: str, opts) -> dict:
 
 
 def _rewritten_source(src: str, edits: list) -> str:
+    return _with_imports(_spliced(src, edits), [rep_src for *_, rep_src in edits])
+
+
+def _spliced(src: str, edits: list) -> str:
+    """src with the edits' texts in place."""
     data = src.encode()
     # by end too: a guard inserted where a replaced statement starts goes in after it
     ordered = sorted(edits, key=lambda e: (e[0], e[1]), reverse=True)
@@ -1379,8 +1421,7 @@ def _rewritten_source(src: str, edits: list) -> str:
     else:
         pieces.append(data[:pos])
         pieces.reverse()
-    new_src = b"".join(pieces).decode()
-    return _with_imports(new_src, [rep_src for *_, rep_src in edits])
+    return b"".join(pieces).decode()
 
 
 def _with_imports(src: str, replacements: list[str]) -> str:
@@ -1930,6 +1971,11 @@ def _helper_call(name: str, args: list[str], written: int | None, pad: str) -> s
     return f"{args[written]}[:] = {call}\n{pad}    return {args[written]}"
 
 
+def _late_conditions(args: list[str], relations, optional) -> list[str]:
+    """The guard's last conditions, over all arguments: "{args[1]} <= {args[0]}"."""
+    return [r.format(args=args) for r in relations or ()] + list(optional or ())
+
+
 def guarded_edits(
     src: str,
     t,
@@ -1940,6 +1986,7 @@ def guarded_edits(
     facts: dict[int, list[str]] | None = None,
     relations: list[str] | None = None,
     written: int | None = None,
+    optional: list[str] | None = None,
 ) -> list[tuple]:
     """The replacement as a module-level helper, plus above the original body
     `if <every list, row list, tree, bytes or scalar argument holds exact ints>:
@@ -1949,7 +1996,8 @@ def guarded_edits(
     `facts` (from _list_facts) are further conditions per list argument, `relations`
     (LIST_ONLY, SCALAR_ORDER) come last, over all arguments: "{args[1]} <= {args[0]}".
     `written` (from _written_argument) is the list the original changes and returns:
-    `a[:] = helper(a)`, then `return a`."""
+    `a[:] = helper(a)`, then `return a`. `optional` (from _optional_conditions) keeps the
+    original for a parameter the replacement does not take."""
     first = _first_statement(t.node)
     args = caller_params(t)[: len(param_names(ts_function(ts_parse(rep_src))))]
     name = _own_helper(t)
@@ -1957,7 +2005,8 @@ def guarded_edits(
     args, readers, before, conditions = _column_edits(t, args, name, pad)
     positions = widened_shapes(spec_named(spec_name))
     guarded, floors = _guarded_params(spec_named(spec_name), args, positions, items)
-    if not guarded and not conditions and not relations:
+    last = _late_conditions(args, relations, optional)
+    if not (guarded or conditions or last):
         raise ValueError("no list argument to guard")
 
     check = name + INT_TREE_SUFFIX
@@ -1980,7 +2029,6 @@ def guarded_edits(
         min_len=spec_named(spec_name).min_len,
         facts={args[i]: [c.format(p=args[i]) for c in cs] for i, cs in (facts or {}).items()},
     )
-    last = [r.format(args=args) for r in relations or []]
     cond = " and ".join([*conditions, *([cond] if cond else []), *last])
     guard = f"{before}if {cond}:\n{pad}    {_helper_call(name, args, written, pad)}\n{pad}"
     pos = top_level_start(t.node)
@@ -2165,18 +2213,137 @@ def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]], orders: li
     return f"rewritten only where {' and '.join(needs)}; the rest keep the original"
 
 
+def _refuse_outside_effect(src: str, node, fn: Callable) -> None:
+    """A replacement returns the result alone: `CALLS.append(1)` or a print would go."""
+    text = ts_text(node)
+    name = ts_text(node.child_by_field_name("name"))
+    effect = outside_effect(text, name, fn.__globals__, src)
+    if effect:
+        raise ValueError(f"the original has an effect outside itself: it {effect}")
+
+
+MAX_CONSTANTS = 16  # of a function's own constants tried
+MAX_LENGTH_CONSTANT = 2000  # `if len(a) > 500`: longer inputs cost too much to run
+MAX_CONSTANT_TEXT = 32  # a longer string is a message, not a value compared with
+
+
+def _constants_in(value) -> Iterator:
+    """The ints and texts of a constant, a text's characters too: ("ab", 7) -> ab, a, b, 7."""
+    if type(value) is int:
+        yield value
+    elif type(value) is str and 0 < len(value) <= MAX_CONSTANT_TEXT and " " not in value:
+        yield value
+        yield from value
+    elif isinstance(value, (tuple, list, set, frozenset, dict)) and len(value) <= MAX_CONSTANTS:
+        for item in sorted(value, key=repr):
+            yield from _constants_in(item)
+
+
+def _own_constants(fn: Callable, seen: set | None = None) -> dict:
+    """Every constant fn, its nested functions, the module functions it calls and the
+    globals it reads mention, in order, as dict keys."""
+    # quadfix false positive: each function and each constant is visited once: linear.
+    seen = set() if seen is None else seen
+    found: dict = {}
+    codes = [fn.__code__]
+    while codes:
+        code = codes.pop()
+        if code in seen:
+            continue
+        seen.add(code)
+        for const in code.co_consts:
+            if inspect.iscode(const):
+                codes.append(const)
+            elif const != fn.__doc__:
+                # `from itertools import permutations` keeps the name as a constant
+                values = (c for c in _constants_in(const) if c not in code.co_names)
+                found.update(dict.fromkeys(values))
+        for value in filter(None, map(fn.__globals__.get, code.co_names)):
+            if inspect.isfunction(value) and value.__globals__ is fn.__globals__:
+                found |= _own_constants(value, seen)
+            else:
+                found.update(dict.fromkeys(_constants_in(value)))
+    return found
+
+
+def _constant_difference(old_fn: Callable, new_fn: Callable, cases: list, budget: int):
+    """The first case the two answer differently, None without one. A run over budget
+    shows nothing."""
+    for args in cases:
+        old, _ = trace_run(old_fn, args, budget)
+        new, _ = trace_run(new_fn, args, budget)
+        if not is_unknown(old) and not is_unknown(new) and not same_behaviour(new, old):
+            return args
+    return None
+
+
+def _refuse_own_constants(constants: list, fn: Callable, rep_fn: Callable, spec, opts) -> None:
+    """`if 99 in a: return None`: the spec's cases hold no 99, so matching them shows
+    nothing about it. Tried among the items, and as a length: `if len(a) > 500`."""
+    # quadfix false positive: a few constants times a fixed sample of the spec's cases.
+    longest = longest_case(spec)
+    lengths = [c for c in constants if type(c) is int and longest < c <= MAX_LENGTH_CONSTANT]
+    long = [args for c in lengths for args in spec.worst(c + 1, random.Random(c))]
+    cases = constant_cases(argument_cases(spec), untried_constants(spec, constants))
+    cases = [args for args in cases if above_floors(spec, args)]
+    differs = _constant_difference(fn, rep_fn, cases, min(opts.budget, WIDEN_BUDGET))
+    differs = differs or _constant_difference(fn, rep_fn, long, opts.budget)
+    if differs:
+        call = f"f{differs!r}"[:REPR_LIMIT]
+        raise ValueError(f"the original treats a constant of its own apart: {call}")
+
+
+def _text_constant_case(constants: list, fn: Callable, rep_fn: Callable, spec, budget: int):
+    """A case with text items, one of them the function's own `"*"`, that the replacement
+    answers differently: match("ab", "a*") is not "ab" == "a*"."""
+    texts = [c for c in constants if type(c) is str]
+    if not texts:
+        return None
+    base = [args for kind, args in widened_cases(spec) if kind is Widening.STR]
+    cases = constant_cases(base[::CONTAINER_STEP], texts)
+    return _constant_difference(fn, rep_fn, cases, min(budget, WIDEN_BUDGET))
+
+
+REPR_LIMIT = 200
+
+
+def _default_condition(param: str, default) -> str:
+    """`negate is False`; `k.__class__ is int and k == 0`: 0 == False, so by type too."""
+    if default is None or isinstance(default, bool):
+        return f"{param} is {default}"
+    if type(default) in (int, float, str):
+        return f"{param}.__class__ is {type(default).__name__} and {param} == {default!r}"
+    raise ValueError(f"the replacement does not take the parameter {param}")
+
+
+def _optional_conditions(t, fn: Callable, n_args: int) -> list[str]:
+    """What the parameters past the replacement's must be: f was only compared with their
+    defaults, so `has_dup(a, negate=True)` keeps the original. Unused ones may be anything."""
+    body = t.node.child_by_field_name("body")
+    used = {ts_text(n) for n in ts_walk(body) if n.type == "identifier"}
+    extra = caller_params(t)[n_args:]
+    if not used & set(extra):
+        return []
+    params = inspect.signature(fn).parameters
+    return [_default_condition(p, params[p].default) for p in extra if p in used]
+
+
 def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn) -> None:
     """Splice the replacement in; if it differs from the original on wider
     items, guard it to int items instead (the original body keeps the rest).
     A list fact the rewrite needs (sorted, items >= 0) is guarded beside them."""
     spec = spec_named(spec_name)
     n_args = len(param_names(ts_function(ts_parse(rep_src))))
+    optional = _optional_conditions(t, fn, n_args)
     if _measured_linear(dyn) and any(i < n_args for i in sorted_args(spec)):
         raise ValueError("the replacement needs a sorted list; checking that is O(n), no gain here")
     written = _written_argument(fn, rep_fn, spec, n_args, opts.budget)
     if written is not None and t.columns:
         raise ValueError("the original changes a list of objects in place")
-    splice = functools.partial(guarded_edits, src, t, spec_name, rep_src, origin, written=written)
+    _refuse_own_constants(t.constants, fn, rep_fn, spec, opts)
+    splice = functools.partial(
+        guarded_edits, src, t, spec_name, rep_src, origin, written=written, optional=optional
+    )
     facts = _list_facts(fn, rep_fn, spec, n_args, opts.budget)
     orders = _broken_orders(fn, rep_fn, spec, n_args, opts.budget)
     orders += _row_conditions(fn, rep_fn, spec, n_args, opts.budget)
@@ -2184,10 +2351,17 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
         edits.extend(splice(facts=facts, relations=orders))
         dyn["int_guard"] = _facts_note(t, spec, facts, orders)
         return
+    text = _text_constant_case(t.constants, fn, rep_fn, spec, opts.budget)
+    if text is not None:
+        edits.extend(splice(ItemOrder.EXACT_INT))
+        dyn["int_guard"] = f"replacement differs on a text of its own: f{text!r}"[:REPR_LIMIT]
+        return
     cex, kind, _checked = widened_difference(fn, rep_fn, spec, opts.budget)
     if cex is None:
         edits.extend(
-            _any_item_edits(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn, written)
+            _any_item_edits(
+                src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn, written, optional
+            )
         )
         return
     # a total-order spec admits floats, str, tuples and lists too, unless str,
@@ -2200,7 +2374,7 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
 
 
 def _any_item_edits(
-    src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn, written
+    src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn, written, optional
 ) -> list[tuple]:
     """Edits of a rewrite that agrees on every item type: the whole body, or a guard on
     what else differs. A scalar the spec never verified below its floor (window's k >= 1)
@@ -2216,7 +2390,9 @@ def _any_item_edits(
     if written is not None:
         listed.add(written)  # `a[:] = ...` is for a list alone
     floored = any(i < n_args for i in scalar_floors(spec))
-    if floored or t.columns or listed:
+    if optional:
+        dyn["int_guard"] = f"only for {' and '.join(optional)}; else the original"
+    if floored or t.columns or listed or optional:
         lists = [LIST_ONLY.format(i=i) for i in sorted(listed) if i < n_args]
         return guarded_edits(
             src,
@@ -2227,6 +2403,7 @@ def _any_item_edits(
             ItemOrder.ANY,
             relations=lists,
             written=written,
+            optional=optional,
         )
     new_text = splice_function(src, t.node, rep_src, t.receivers)
     if new_text == ts_text(t.node):
