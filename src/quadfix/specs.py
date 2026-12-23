@@ -7521,6 +7521,25 @@ def connected_components_worst(n: int, rng: random.Random) -> list[tuple]:
     ]
 
 
+def duplicate_cases(rng: random.Random) -> list[tuple]:
+    # short lists over few values, then long lists of rows: a replacement may
+    # compare short lists pairwise, so only the long ones reach its row path
+    # quadfix false positive: reports O(n^3), but it builds a fixed number of short lists.
+    pool = (0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan"))
+    cases: list[tuple] = [
+        ([rng.choice(pool) for _ in range(rng.randint(0, 12))],) for _ in range(300)
+    ]
+
+    # a list never equals a tuple, and list == finds a shared NaN by identity
+    odd: tuple[object, ...] = ([1, 2], (1, 2), [True, 2], [NAN], [NAN], NAN, NAN, [[1]], [], 1)
+    for _ in range(200):
+        a: list[object] = [[i, 0] for i in range(2, rng.randint(24, 48))]
+        for x in rng.sample(odd, rng.randint(0, 3)):
+            a.insert(rng.randint(0, len(a)), x)
+        cases.append((a,))
+    return cases
+
+
 def repeated_item_cases(rng: random.Random) -> list[tuple]:
     # short lists over few values, then long mostly distinct ones: a replacement
     # may scan short lists, so only the long ones reach its hashed path
@@ -7595,20 +7614,13 @@ SPECS: dict[str, Spec] = {
         oracle_duplicate,
         # 1 == True, a shared NaN object, a string and an unhashable list
         lambda: ((a,) for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 4)),
-        lambda rng: [
-            (
-                [
-                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
-                    for _ in range(rng.randint(0, 12))
-                ],
-            )
-            for _ in range(300)
-        ],
+        duplicate_cases,
         lambda n, rng: [
             (list(range(n)),),
             (list(range(n, 0, -1)),),
             (rng.sample(range(10 * n), n),),
         ],
+        guarded=True,
     ),
     "two_sum": Spec(
         "two_sum",

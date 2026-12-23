@@ -230,8 +230,12 @@ def dup_set_decoy(a):
     return len(set(a)) != len(a)
 '''
 
-# Guarded rewrite: skip NaN-like values (x != x never equal anything under ==),
-# and fall back to the exact pairwise scan if any element is unhashable.
+# Guarded rewrite: skip NaN-like values (x != x never equal anything under ==).
+# If an item is unhashable, hash flat lists as tuples: both compare cells by
+# identity, then ==. Rows and tuples keep separate sets, as [1] != (1,). Any other
+# item (nested, a subclass, a class that may equal a list) and rows wider than
+# the list is long, costly to hash, fall back to the exact pairwise scan.
+# The rewrite keeps local names: a parameter called `rows` or `key` must not clash.
 # Preconditions: hash consistent with ==, == reflexive for non-NaN values,
 # and == free of side effects (the number/order of == calls changes).
 [[impl]]
@@ -250,11 +254,54 @@ def dup_guarded(a):
             seen.add(x)
         return False
     except TypeError:
-        for i in range(len(a)):
-            for j in range(i + 1, len(a)):
-                if a[i] == a[j]:
+        n = len(a)
+    if n >= 16:
+        seen, row_keys = set(), set()
+        plain_types = (int, str, float, tuple, bool, type(None))
+        try:
+            for x in a:
+                if type(x) is list and len(x) <= n:
+                    x_key, key_set = tuple(x), row_keys
+                elif type(x) in plain_types:
+                    x_key, key_set = x, seen
+                else:
+                    break
+                if x_key != x_key:
+                    continue
+                if x_key in key_set:
                     return True
+                key_set.add(x_key)
+            else:
+                return False
+        except TypeError:
+            pass
+    for i in range(n):
+        for j in range(i + 1, n):
+            if a[i] == a[j]:
+                return True
+    return False
+'''
+
+# Rows and tuples in one set: [[0], (0,)] gives True, but a list never equals a
+# tuple.
+[[impl]]
+name = "dup_rows_tuple_decoy"
+spec = "duplicate"
+decoy = true
+src = '''
+def dup_rows_tuple_decoy(a):
+    seen = set()
+    try:
+        for x in a:
+            key = tuple(x) if type(x) is list else x
+            if key != key:
+                continue
+            if key in seen:
+                return True
+            seen.add(key)
         return False
+    except TypeError:
+        return any(a[i] == a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
 '''
 
 # ---- pair with a given sum ------------------------------------------
