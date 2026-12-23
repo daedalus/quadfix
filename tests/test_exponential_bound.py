@@ -50,6 +50,9 @@ EXPONENTIAL = {
         "def f(a):\n    n = len(a)\n    for m in range(1 << n):\n        g(m)",
         "O(2^n)",
     ),
+    "down to zero": (LOOP.format(header="range((1 << k) - 1, -1, -1)"), "O(2^k)"),
+    "reversed": (LOOP.format(header="reversed(range(1 << k))"), "O(2^k)"),
+    "numbered": (LOOP.format(header="enumerate(range(1 << k))"), "O(2^k)"),
     "limit through a name": (
         "def f(a):\n    n = len(a)\n    full = 1 << n\n    for m in range(full):\n        g(m)",
         "O(2^n)",
@@ -65,6 +68,8 @@ POLYNOMIAL = {
     "bits of a number": LOOP.format(header="range(1 << n.bit_length())"),
     "halving": LOOP.format(header="range(n >> 1)"),
     "exponent halved": LOOP.format(header="range(1 << (n >> 3))"),
+    "constant power reversed": LOOP.format(header="reversed(range(1 << 16))"),
+    "reversed list": LOOP.format(header="reversed(a)"),
     "square": LOOP.format(header="range(n ** 2)"),
     "pairs": LOOP.format(header="combinations(a, 2)"),
     "unknown width": LOOP.format(header="combinations(a, k)"),
@@ -73,6 +78,12 @@ POLYNOMIAL = {
     ),
     "log through a name": (
         "def f(a):\n    b = len(a).bit_length()\n    for i in range(1 << b):\n        g(i)"
+    ),
+    "limit cut in place": (
+        "def f(a, n):\n    m = 1 << n\n    m >>= n\n    for i in range(m):\n        g(i)"
+    ),
+    "exponent cut in place": (
+        "def f(a, n):\n    n //= n\n    for i in range(1 << n):\n        g(i)"
     ),
     "limit bound twice": (
         "def f(a, n):\n    m = 1 << n\n    m = 7\n    for i in range(m):\n        g(i)"
@@ -155,6 +166,71 @@ def test_a_while_over_masks_reaches_its_caller():
 def test_a_nested_while_on_the_same_counter_counts_once():
     src = WHILE.format(test="m < full", step="while m < full and a[m]:\n            m += 1")
     assert bounds(src)["f"].bound == "O(n*2^n)"
+
+
+DOWN = "def f(a, n, k, ok):\n    full = (1 << n) - 1\n    m = {start}\n    while {test}:\n        g(m)\n        {step}\n"
+COUNTS_DOWN = [
+    ("(1 << n) - 1", "m >= 0", "m -= 1"),
+    ("1 << n", "m > 0", "m = m - 1"),
+    ("2 ** n", "m", "m -= 1"),
+    ("full", "m != 0", "m -= 1"),
+    ("full", "0 < m", "m -= 2"),
+    ("full", "ok and m", "m -= 1"),
+    ("full", "m", "if ok:\n            m -= 1\n            continue\n        m -= 2"),
+]
+OTHER_COUNTDOWNS = [
+    ("full", "m", "m >>= 1"),  # n steps
+    ("full", "m", "m //= 2"),
+    ("full", "m", "m &= m - 1"),
+    ("full", "m", "m -= m & -m"),
+    ("full", "m", "m -= k"),  # a step of unknown size
+    ("full", "m", "m -= 1\n        m //= 2"),
+    ("full", "m > full - 9", "m -= 1"),  # a few steps
+    ("full", "m > k", "m -= 1"),  # k may be close
+    ("full", "m < 9", "m -= 1"),
+    ("full", "ok", "m -= 1"),
+    ("(1 << 16) - 1", "m", "m -= 1"),
+    ("(1 << n.bit_length()) - 1", "m", "m -= 1"),
+    ("n", "m", "m -= 1"),
+    ("full\n    m = 9", "m", "m -= 1"),  # which start is not clear
+]
+
+
+@pytest.mark.parametrize(("start", "test", "step"), COUNTS_DOWN)
+def test_while_that_counts_down_from_a_power(start, test, step):
+    air = bounds(DOWN.format(start=start, test=test, step=step))["f"]
+    assert air.bound == "O(2^n)"
+    assert not any(WHILE_CAVEAT in u for u in air.uncertainties)
+
+
+@pytest.mark.parametrize(("start", "test", "step"), OTHER_COUNTDOWNS)
+def test_falsification_other_countdowns_are_not(start, test, step):
+    air = bounds(DOWN.format(start=start, test=test, step=step))["f"]
+    assert not is_exponential(air.bound), air
+
+
+def test_countdown_reaches_its_caller():
+    src = DOWN.format(start="full", test="m", step="m -= 1")
+    src += "def g2(size):\n    f([], size, 1, 1)\ndef g3(x):\n    f([], 9, x, 1)\n"
+    found = bounds(src)
+    assert found["g2"].bound == "O(2^size)"
+    assert degree(found["g3"].bound) == 0  # control: a constant width
+
+
+def test_submasks_of_masks_counted_down():
+    step = "sub = m\n        while sub:\n            sub = (sub - 1) & m\n        m -= 1"
+    assert bounds(DOWN.format(start="full", test="m", step=step))["f"].bound == "O(3^n)"
+
+
+@pytest.mark.parametrize(
+    ("step", "ratio"), [("m -= 1", 2.0), ("m >>= 1", 1.0)], ids=["flagged", "control"]
+)
+def test_the_claim_one_more_bit_doubles_the_countdown(step, ratio):
+    src = DOWN.format(start="full", test="m", step=step).replace("g(m)", "a[0]")
+    fn = acl.load(src, "test:down")
+    lines = [acl.line_cost(fn, ([0], n, 1, 1)) for n in (10, 11)]
+    assert lines[1] / lines[0] == pytest.approx(ratio, rel=0.15)
+    assert is_exponential(bounds(src)["f"].bound) == (ratio > 1)
 
 
 SUBMASKS = "def f(a, n, mask, k):\n    {setup}\n    while sub:\n        g(sub)\n        {step}\n"
