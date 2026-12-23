@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [master]
 
+# a push to a PR cancels that PR's outdated run; each master commit has its own
+# group, so its run always finishes
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 env:
   # coverage's sysmon core keeps branch coverage only from 3.14; older interpreters
   # fall back to the sys.settrace tracer, which skews the wall-clock timings tests
