@@ -300,7 +300,7 @@ PATTERN_AFFINITY = {
     "backward_scan": {
         RUNNING_STATE: 3,
         REORDER: 3,
-        MONOTONIC: 1,
+        MONOTONIC: 2,
         INDEXED_STATE: 1,
         ALGEBRAIC_IDENTITY: 1,
     },
@@ -308,7 +308,7 @@ PATTERN_AFFINITY = {
     "copy": {
         RUNNING_STATE: 24,
         INDEXED_STATE: 14,
-        MONOTONIC: 4,
+        MONOTONIC: 5,
         OUTPUT_BOUND: 4,
         REORDER: 4,
         ALGEBRAIC_IDENTITY: 3,

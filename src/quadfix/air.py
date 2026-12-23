@@ -802,9 +802,16 @@ RECURSION_CAVEAT = "the bound ignores the recursion"
 WHILE_CAVEAT = "while-loop trip counts are assumed to be ~n"
 ENUMERATION_CAVEAT = "a lower bound"
 BRANCH_CAVEAT = "calls itself more than once per level"
+REPEAT_CAVEAT = "asks for the same result twice per level"
 PARAM_SCAN_CAVEAT = "a pass each if it is a list"
 # caveats that say the bound may be too low (tools/tree_pipeline/crosscheck.py)
-UNDERCOUNT_CAVEATS = (RECURSION_CAVEAT, WHILE_CAVEAT, ENUMERATION_CAVEAT, PARAM_SCAN_CAVEAT)
+UNDERCOUNT_CAVEATS = (
+    RECURSION_CAVEAT,
+    WHILE_CAVEAT,
+    ENUMERATION_CAVEAT,
+    REPEAT_CAVEAT,
+    PARAM_SCAN_CAVEAT,
+)
 MAX_POWER = 16  # `n**e`, `repeat=e`: a larger literal counts as this many factors
 MIN_ENUMERATION = 2  # factors for an enumeration of unknown width: a lower bound
 MAX_BRANCHES = 20  # self-calls compared pairwise per function
@@ -1048,6 +1055,15 @@ BRANCH_HINT = (
     "keep each result by its arguments (functools.cache) or fill a table bottom-up"
 )
 
+REPEAT_HINT = (
+    "`{call}` is computed more than once per level, and so is everything below it -> "
+    "keep it in a variable"
+)
+WALK_BACK_HINT = (
+    "`{var}` walks back after a swap, so the loop runs up to n^2 times -> sorted(), or "
+    "bisect.insort for a list kept sorted"
+)
+
 # itertools enumerators: walking every arrangement is what a counting identity
 # replaces (det_leibniz, nthperm_scan). `product` alone is too common a name to
 # trust bare: it counts only as `itertools.product` or imported from itertools.
@@ -1246,7 +1262,9 @@ def _pads_only(cond, name: str) -> bool:
 
 REST_SLICE_RE = re.compile(r"[1-9]\d*\s*:|:\s*-\s*[1-9]\d*")  # `1:`, `:-1`
 POSITIVE_INT_RE = re.compile(r"[1-9]\d*")
-STEP, REST, CAPTURE, OTHER = "step", "rest", "capture", "other"  # what a name is bound to
+# what a name is bound to; the spaces keep them apart from any identifier
+STEP, REST, CAPTURE, OTHER = "a step", "a rest", "a capture", "any other"
+START = "a start"
 
 
 def _is_rest_slice(node) -> bool:
@@ -1347,9 +1365,12 @@ def _enclosing_sum(node, tops: dict):
 LEAVING = {"return_statement", "raise_statement", "continue_statement", "break_statement"}
 ALTERNATIVES = {"if_statement", "conditional_expression", "try_statement"}
 UNDO_METHODS = {"remove", "discard", "pop"}
+CONSUMERS = {"pop", "popleft", "read", "readline"}  # each call returns the next piece
+REFILLS = {"append", "add"}
+SEARCHES = {"find", "index", "rfind", "rindex"}
 
 
-def _sum_head(node) -> tuple[object, str]:
+def _sum_head(node) -> tuple[Any, str]:
     """The first term of a sum and the sign after it: `i + len(w)` -> (`i`, "+"). No sign
     when something else is added, it may build a string or a list: `path + "." + name`."""
     sign, counts = "", True
@@ -1361,6 +1382,81 @@ def _sum_head(node) -> tuple[object, str]:
         counts &= op == "-" or term.type == "integer" or ts_text(term).startswith("len(")
         node, sign = _strip_parens(node.child_by_field_name("left")), op
     return node, sign if counts else ""
+
+
+def _moves(node, var: str) -> str | None:
+    """ "+" for `i += 1`, "-" for `i -= 1`, `i = i - 1` and `i = max(i - 1, 0)`."""
+    if node.type not in ("assignment", "augmented_assignment"):
+        return None
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if right is None or ts_text(left) != var:
+        return None
+    if node.type == "augmented_assignment":
+        op = ts_text(node.child_by_field_name("operator"))
+        return {"+=": "+", "-=": "-"}.get(op) if POSITIVE_INT_RE.fullmatch(ts_text(right)) else None
+    if right.type == "call" and ts_text(right.child_by_field_name("function")) == "max":
+        args = positional_args(right)
+        right = next((a for a in args if _constant_step(a)), right)
+    step = _constant_step(right)
+    return step if step and ts_text(right.child_by_field_name("left")) == var else None
+
+
+def _swaps_at(node, var: str) -> bool:
+    """`a[i - 1], a[i] = a[i], a[i - 1]`: two items trade places, one of them at `var`."""
+    if node.type != "assignment" or node.child_by_field_name("left").type != "pattern_list":
+        return False
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if right is None or right.type != "expression_list":
+        return False
+    targets = [ts_text(n) for n in left.named_children]
+    return (
+        all(n.type == "subscript" for n in left.named_children)
+        and targets == [ts_text(n) for n in reversed(right.named_children)]
+        and any(ts_text(n.child_by_field_name("subscript")) == var for n in left.named_children)
+    )
+
+
+def _walks_back(loop) -> str | None:
+    """The index of a gnome sort: tested by the `while`, moved on in one place and back
+    next to a swap in another. A step back alone is a parser putting a character back."""
+    # quadfix false positive: reports O(n^2), but a condition tests a few names: linear in the body.
+    names = {ts_text(n) for n in own_walk(loop.child_by_field_name("condition")) if is_variable(n)}
+    statements = [
+        n.named_children[0]
+        for n in own_walk(loop.child_by_field_name("body"))
+        if n.type == "expression_statement" and n.named_children
+    ]
+    return next((var for var in sorted(names) if _goes_both_ways(var, statements)), None)
+
+
+def _goes_both_ways(var: str, statements: list) -> bool:
+    swaps = {n.parent.parent.id for n in statements if _swaps_at(n, var)}
+    moves = [(_moves(n, var), n.parent.parent.id) for n in statements] if swaps else []
+    back = any(way == "-" and block in swaps for way, block in moves)
+    return back and any(way == "+" for way, _block in moves)
+
+
+def _index_origin(node, name: str) -> str:
+    """What a binding makes of an index: STEP for `j += 1` and `j = s.find(x)`, START for
+    `j = 0`, the other name in `j = p + 1`, else OTHER."""
+    if _moves(node, name):
+        return STEP
+    right = node.child_by_field_name("right")
+    if node.type != "assignment" or right is None:
+        return OTHER
+    right = _strip_parens(right)
+    if right.type == "integer" or _is_search(right):
+        return START if right.type == "integer" else STEP
+    head, _sign = _sum_head(right)
+    return ts_text(head) if head.type == "identifier" else OTHER
+
+
+def _is_search(node) -> bool:
+    """`s.find(x)`, `a.index(x)`."""
+    func = node.child_by_field_name("function") if node.type == "call" else None
+    if func is None or func.type != "attribute":
+        return False
+    return ts_text(func.child_by_field_name("attribute")) in SEARCHES
 
 
 def _exclusive(parent, one, other) -> bool:
@@ -1614,6 +1710,8 @@ class AIRExtractor:
         self.self_calls: list = []
         self.looped_calls: set[int] = set()  # node ids of self-calls a loop repeats
         self.branching: Any = None  # a self-call that is not the only one of its level
+        self.repeated: Any = None  # a self-call whose result the level already had
+        self.walk_backs: list[tuple[int, str]] = []  # (line, index) of gnome sorts
         self.level_copies: set[tuple[int, str]] = set()  # (node id, why) already in hidden
         self.calls_recursive: list[str] = []  # functions called that recurse
         self.called: list[tuple[list[LoopInfo], list[Factor]]] = []  # (loops, factors) per call
@@ -1832,6 +1930,10 @@ class AIRExtractor:
 
     def _new_loop(self, node, kind, header, var="") -> LoopInfo:
         factors = self._factors(header, kind)
+        back = _walks_back(node) if kind == "while" else None
+        if back is not None:
+            factors += ("n",)
+            self.walk_backs.append((line_of(node), back))
         info = LoopInfo(
             len(self.loops),
             kind,
@@ -2196,6 +2298,9 @@ class AIRExtractor:
         """Record the copies in one self-call's arguments; whether it steps by a constant."""
         bound = [names.get(ts_text(a), (OTHER, [])) for a in args]
         rests = [a for a in args if _is_rest_slice(a)]
+        for a in args:
+            if not _is_rest_slice(a) and self._is_scanned_rest(a):
+                self._level_copy(a, REST_COPY_WHY)
         rests += [n for kind, nodes in bound if kind == REST for n in nodes]
         for node in rests:
             self._level_copy(node, REST_COPY_WHY)
@@ -2205,6 +2310,43 @@ class AIRExtractor:
             if _grows(a, names):
                 self._level_copy(a, GROWN_COPY_WHY)
         return True
+
+    def _is_scanned_rest(self, node) -> bool:
+        """`s[j:]`, `s[j + 1:]` with `j` found by a search or moved step by step: the part
+        cut off may be one item. Not `a[mid:]`, nor a size of unknown origin."""
+        if (
+            node.type != "subscript"
+            or ts_text(node.child_by_field_name("value")) not in self.params
+        ):
+            return False
+        part = node.child_by_field_name("subscript")
+        if part.type != "slice" or len(part.named_children) != 1:
+            return False
+        if not ts_text(part).rstrip().endswith(":"):
+            return False
+        head, _sign = _sum_head(part.named_children[0])
+        return head.type == "identifier" and self._is_scanned(ts_text(head))
+
+    def _is_scanned(self, name: str) -> bool:
+        """Whether every binding of `name` is a search, a step or a start, and one of them
+        a search or a step."""
+        # quadfix false positive: reports O(n^2), but each name's bindings are read once.
+        bound = [
+            (set(target_identifiers(n.child_by_field_name("left"))), n)
+            for n in self._walk()
+            if n.type in ("assignment", "augmented_assignment", "for_statement", "for_in_clause")
+        ]
+        found, open_, seen = False, [name], {name}
+        while open_:
+            current = open_.pop()
+            origins = [_index_origin(n, current) for names, n in bound if current in names]
+            if not origins or current in self.params or OTHER in origins:
+                return False
+            found |= STEP in origins
+            fresh = set(origins) - seen - {STEP, START}
+            seen |= fresh
+            open_.extend(fresh)
+        return found
 
     def _steps_by_constant(self, args: list, names: dict) -> bool:
         """`f(n - 1)`, or `f(a, i + 1)` with every other argument passed on as it came:
@@ -2225,10 +2367,22 @@ class AIRExtractor:
     def _find_branching(self) -> None:
         """A self-call that another one joins on the same level, or that a loop repeats:
         2^n calls and more when each moves on by a step. Counted as n^MIN_ENUMERATION."""
-        # quadfix false positive: reports O(n^3), but the pairs are of at most MAX_BRANCHES calls.
-        if self.graph.is_free(self.root) or self._keeps_results():
+        if self.graph.is_free(self.root) or self._keeps_results() or self._consumes():
             return
         names = self._recursion_names()
+        self.branching = self._stepping_branch(names)
+        if self.branching is None:
+            self.repeated = self._repeated_result(names)
+        if self.branching is None and self.repeated is None:
+            return
+        outer = self.graph.enclosing_names(self.root) - self.graph.local_names(self.root)
+        read = {ts_text(n) for n in self._walk() if n.type == "identifier"}
+        size = Factor("n", frozenset(self.params) | (read & outer))
+        self.called.append(([], [size] * MIN_ENUMERATION))
+
+    def _stepping_branch(self, names: dict):
+        """The second self-call of a level that moves on by a step, or a looped one."""
+        # quadfix false positive: reports O(n^3), but the pairs are of at most MAX_BRANCHES calls.
         stepping, signs = [], defaultdict(set)
         for call in self.self_calls:
             steps = self._call_steps(call, names)
@@ -2237,24 +2391,69 @@ class AIRExtractor:
             if steps:
                 stepping.append(call)
         if any(len(found) > 1 for found in signs.values()):
-            return  # `i + 1` and `i - 1`: a walk over a grid, finite only if it marks cells
+            return None  # `i + 1` and `i - 1`: a walk over a grid, finite only if it marks cells
 
         looped = (c for c in stepping if c.id in self.looped_calls)
         pairs = itertools.combinations(stepping[:MAX_BRANCHES], 2)
         joined = (second for first, second in pairs if _both_run(first, second))
-        self.branching = next(itertools.chain(looped, joined), None)
-        if self.branching is None:
-            return
-        outer = self.graph.enclosing_names(self.root) - self.graph.local_names(self.root)
-        read = {ts_text(n) for n in self._walk() if n.type == "identifier"}
-        size = Factor("n", frozenset(self.params) | (read & outer))
-        self.called.append(([], [size] * MIN_ENUMERATION))
+        return next(itertools.chain(looped, joined), None)
+
+    def _repeated_result(self, names: dict):
+        """A self-call written a second time on the same path, next to one on other data:
+        `if f(t.left) > f(t.right): return f(t.left)`. A tree has n nodes, so two calls for
+        some of them make more than n. `f(n // 2) * f(n // 2)` alone makes only n."""
+        # quadfix false positive: reports O(n^3), but the pairs are of at most MAX_BRANCHES calls.
+        calls = [c for c in self.self_calls[:MAX_BRANCHES] if self._same_each_time(c, names)]
+        joined = [p for p in itertools.combinations(calls, 2) if _both_run(*p)]
+        same = [p for p in joined if ts_text(p[0]) == ts_text(p[1])]
+        others = {c.id for p in joined if ts_text(p[0]) != ts_text(p[1]) for c in p}
+        others |= self.looped_calls  # `for c in t: ... f(c) ... f(c)`
+        return next((b for a, b in same if a.id in others and b.id in others), None)
+
+    def _same_each_time(self, call, names: dict) -> bool:
+        """A self-call on a part of the input, through names bound at most once."""
+        # quadfix false positive: reports O(n^2), but each argument's names are read once.
+        args = [_self_argument(a) for a in call.child_by_field_name("arguments").named_children]
+        read = {v for a in args for v in identifiers_in(a)}
+        once = all(len(names[v][1]) <= 1 for v in read if v in names)
+        return once and not all(self._unchanged(a, names) for a in args)
+
+    def _consumes(self) -> bool:
+        """`toks.pop()`, `next(it)`, `toks[pos]` with a nonlocal `pos`: a parser, where each
+        call reads on. Not `path.pop()` after `path.append(x)`."""
+        # quadfix false positive: reports O(n^2), but indices rarely nest, so each is read once.
+        taken: set[str] = set()
+        refilled: set[str] = set()
+        shared: set[str] = set()
+        indices: set[str] = set()
+        for n in self._walk():
+            if n.type in ("nonlocal_statement", "global_statement"):
+                shared.update(ts_text(c) for c in n.named_children)
+            elif n.type == "subscript":
+                for sub in n.children_by_field_name("subscript"):
+                    indices |= identifiers_in(sub)
+            elif n.type == "call":
+                func = n.child_by_field_name("function")
+                if ts_text(func) == "next":
+                    return True
+                if func.type != "attribute":
+                    continue
+                method = ts_text(func.child_by_field_name("attribute"))
+                owner = ts_text(func.child_by_field_name("object"))
+                if method in CONSUMERS:
+                    taken.add(owner)
+                elif method in REFILLS:
+                    refilled.add(owner)
+        return bool(taken - refilled or shared & indices)
 
     def _branch_hints(self) -> list[str]:
-        if self.branching is None:
-            return []
-        call = ts_text(self.branching)[:60]
-        return [f"line {line_of(self.branching)}: {BRANCH_HINT.format(call=call)}"]
+        hints = [
+            f"line {line_of(call)}: {hint.format(call=ts_text(call)[:60])}"
+            for call, hint in ((self.branching, BRANCH_HINT), (self.repeated, REPEAT_HINT))
+            if call is not None
+        ]
+        hints += [f"line {line}: {WALK_BACK_HINT.format(var=v)}" for line, v in self.walk_backs]
+        return hints
 
     def _keeps_results(self) -> bool:
         """`memo[n] = ...`, `seen.add(n)`: calls may be answered from what is kept. Not
@@ -2781,6 +2980,11 @@ class AIRExtractor:
             uncertain.append(
                 f"recursive: {BRANCH_CAVEAT}, about 2^n calls: counted as "
                 f"n^{MIN_ENUMERATION}, {ENUMERATION_CAVEAT}"
+            )
+        elif self.repeated is not None:
+            uncertain.append(
+                f"recursive: {REPEAT_CAVEAT}: counted as n^{MIN_ENUMERATION}, more when the "
+                f"recursion is deep"
             )
         elif self.recursive:
             copies = any(h["why"] in RECURSION_FIXES for h in self.hidden)

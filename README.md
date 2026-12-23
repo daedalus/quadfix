@@ -113,9 +113,14 @@ with syntax errors, because tree-sitter recovers and the report says where.
   `f(n - 1, acc + [x])`. Each is `n^2` in all. A function that calls itself more than
   once per level, each call one step on (`f(n - 1) + f(n - 2)`, `f(a, i + 1)` in a
   loop), makes about `2^n` calls: counted as `n^2`, with a caveat that this is a lower
-  bound. Not flagged: recursions that halve their input or walk a tree, calls in
-  exclusive branches, and functions that are decorated or keep results
+  bound. Asking for the same result twice per level (`if f(t.left) > f(t.right):
+  return f(t.left)`) counts as `n^2` too. So does passing on what a search left over,
+  `f(s[j:])` with `j` from `s.find(x)` or a stepping loop. Not flagged: recursions that
+  halve their input or walk a tree once, calls in exclusive branches, parsers that
+  consume a stream, and functions that are decorated or keep results
   (`memo[n] = ...`, `seen.add(n)`).
+- **Indices that walk back.** A `while` whose index steps on in one branch and back
+  beside a swap in another (gnome sort) runs up to `n^2` times.
 - **Products and enumerators.** `range(n * n)` and `range(n**2)` count two
   factors. `combinations(a, 2)` and `product(a, a)` count `n^2`; an enumerator
   with no literal width (`permutations(a)`) counts as `n^2` with a caveat that
