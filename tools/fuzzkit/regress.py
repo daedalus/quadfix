@@ -859,6 +859,60 @@ def nested_defs(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── a function mapped over its own parts (tests/test_recursion_cost.py MAPPED) ────
+
+FOLDS = ("any", "all", "sum", "list", "max")
+
+
+def mapped_self(rng: random.Random) -> RegressionCheck:
+    """`any(map(f, x))` inside `f` was not seen as a recursion: O(1), no caveat.
+    Oracle: the caveat is there exactly when the mapped function is `f` itself."""
+    name = rng.choice(("f", "walk", "has_bool"))
+    mapped = rng.choice((name, "str", "helper"))
+    call = f"{rng.choice(FOLDS)}({rng.choice(('map', 'filter'))}({mapped}, x))"
+    src = f"def {name}(x):\n    if isinstance(x, list):\n        return {call}\n    return x\n"
+
+    def check() -> str | None:
+        from quadfix.air import RECURSION_CAVEAT, extract_air
+
+        seen = any(RECURSION_CAVEAT in u for u in extract_air(src).uncertainties)
+        return None if seen == (mapped == name) else f"recursion caveat {seen} on\n{src}"
+
+    return check
+
+
+# ── a helper mapped over an iterable (tests/test_mapped_calls.py) ─────────────────
+
+
+def mapped_helper(rng: random.Random) -> RegressionCheck:
+    """`map(helper, xs)` did not count the helper's cost: O(1).
+    Oracle: the bound of the comprehension that makes the same calls."""
+    calls = (  # helper's header, map's iterables, the comprehension's call and clause
+        ("k", "range(k)", "range(n)", "g(k) for k in range(n)"),
+        ("x, b", "b", "xs, repeat(ys)", "g(x, ys) for x in xs"),
+        ("row", "row", "xs", "g(row) for row in xs"),
+    )
+    params, walked, items, comprehension = rng.choice(calls)
+    helper = f"def g({params}):\n    for i in {walked}:\n        h(i)\n"
+    if rng.random() < 0.5:  # through a second function
+        helper += f"def mid({params}):\n    return g({params})\n"
+        comprehension = comprehension.replace("g(", "mid(", 1)
+    name = comprehension.split("(", 1)[0]
+    head = f"{helper}def f(xs, ys, n):\n    return "
+
+    def check() -> str | None:
+        from quadfix.air import CallGraph, ts_parse
+
+        def bound(body: str) -> str:
+            root = ts_parse(f"{head}{body}\n").root_node
+            return CallGraph(root).air(root.named_children[-1], "f").bound
+
+        got, want = bound(f"list(map({name}, {items}))"), bound(f"[{comprehension}]")
+        return None if got == want else f"map is {got}, comprehension {want}:\n{head}..."
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
@@ -878,6 +932,8 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "ratchet_crash": ratchet_crash,
     "foreign_suffix": foreign_suffix,
     "nested_defs": nested_defs,
+    "mapped_self": mapped_self,
+    "mapped_helper": mapped_helper,
 }
 
 
