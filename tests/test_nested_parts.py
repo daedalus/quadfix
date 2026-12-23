@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 import quadfix.acl as acl
+from quadfix.air import CallGraph, _module_functions, ts_parse
 
 LINEAR = {
     "matrix cells": "def f(rows):\n    t = 0\n    for row in rows:\n        for c in row:\n            t += c\n    return t",
@@ -75,3 +76,68 @@ def test_rule_does_not_change_plain_quadratic_caveats():
     air = acl.extract_air(QUADRATIC["all pairs"])
     assert not any("total size of nested data" in u for u in air.uncertainties)
     assert not air.evidence
+
+
+# -- map(f, v) and filter(f, v) walk v once ---------------------------------------
+
+LAZY_LINEAR = {
+    "map": "def f(rows): return [list(map(int, r)) for r in rows]",
+    "filter": "def f(rows): return [list(filter(None, r)) for r in rows]",
+    "map of a part": "def f(rows): return [sum(map(int, r.split())) for r in rows]",
+    "map over filter": "def f(rows): return [set(map(int, filter(None, r))) for r in rows]",
+    "slice of a mapped list": "def f(rows): return [sum(list(map(int, r))[1:]) for r in rows]",
+    "item of a filtered list": "def f(rows): return [sum(list(filter(None, r))[0]) for r in rows]",
+    "for loop": "def f(rows):\n    t = 0\n    for r in rows:\n        for x in map(int, r):\n            t += x\n    return t",
+    "methods named map": (
+        "class Box:\n    def map(self, g):\n        return self.pool.map(g, self.v)\n\n"
+        "def f(rows): return [list(map(int, r)) for r in rows]"
+    ),
+}
+
+LAZY_QUADRATIC = {
+    "another sequence": "def f(a): return [list(map(int, a)) for _ in a]",
+    "another sequence, filter": "def f(a): return [list(filter(None, a)) for _ in a]",
+    "loop variable is the function": "def f(a): return [list(map(g, a)) for g in a]",
+    "two iterables": "def f(a): return [list(map(max, r, a)) for r in a]",
+    "starred iterables": "def f(a): return [list(map(max, *r)) for r in a]",
+    "starred function": "def f(a, fs): return [list(map(*fs, r)) for r in a]",
+    # an item of map(g, r) is whatever g returns, here all of a
+    "item of a mapped list": "def f(a): return [sum(list(map(lambda _: a, r))[0]) for r in a]",
+}
+
+ONE_ROW_EACH = "def f(rows): return [list(map(int, r)) for r in rows]\n"
+MAP_REDEFINED = {
+    "def": "def map(g, v): return v * 99\n" + ONE_ROW_EACH,
+    "def after use": ONE_ROW_EACH + "def map(g, v): return v * 99\n",
+    "assignment": "map = pool.map\n" + ONE_ROW_EACH,
+    "import": "from pool import map\n" + ONE_ROW_EACH,
+    "import as": "from pool import imap as map\n" + ONE_ROW_EACH,
+    "class": "class map(list): pass\n" + ONE_ROW_EACH,
+    "parameter": ONE_ROW_EACH.replace("(rows)", "(rows, map)"),
+    "with target": "with pool() as map: pass\n" + ONE_ROW_EACH,
+}
+
+
+def module_air(src: str):
+    """The AIR of `f`, read inside its module."""
+    graph = CallGraph(ts_parse(src).root_node)
+    return graph.air(_module_functions(graph.module)["f"], "f")
+
+
+@pytest.mark.parametrize("name", LAZY_LINEAR)
+def test_regression_map_filter_part_of_loop_var(name):
+    air = module_air(LAZY_LINEAR[name])
+    assert air.bound == "O(n)", air
+    assert not air.hidden
+
+
+@pytest.mark.parametrize("name", LAZY_QUADRATIC)
+def test_map_filter_controls_stay_quadratic(name):
+    air = module_air(LAZY_QUADRATIC[name])
+    assert air.bound == "O(n^2)", air
+
+
+@pytest.mark.parametrize("name", MAP_REDEFINED)
+def test_redefined_map_is_not_a_part(name):
+    air = module_air(MAP_REDEFINED[name])
+    assert air.bound == "O(n^2)", air
