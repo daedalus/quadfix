@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import sys
@@ -50,3 +51,24 @@ def test_adversarial_bad_shards_fail(args):
     out = shard(*args)
     assert out.returncode == 2
     assert not out.stdout
+
+
+def _compiled_as(tree):
+    """File names given to `compile(source, "name", mode)` as a literal."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "compile":
+            names = node.args[1:2] + [k.value for k in node.keywords if k.arg == "filename"]
+            yield from (n.value for n in names if isinstance(n, ast.Constant))
+
+
+def test_regression_no_snippet_is_compiled_as_a_real_path():
+    # compile(text, "src", "exec") made `coverage xml` fail: "src" is a directory
+    control = ast.parse('compile(text, "src", "exec")')
+    assert [n for n in _compiled_as(control) if (ROOT / n).exists()] == ["src"]
+    found = [
+        (path.name, name)
+        for path in sorted((ROOT / "tests").rglob("*.py"))
+        for name in _compiled_as(ast.parse(path.read_text(encoding="utf-8")))
+        if (ROOT / name).exists()
+    ]
+    assert found == []
