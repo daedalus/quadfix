@@ -40,6 +40,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "foreign_suffix",
     "nested_defs",
     "mapped_self",
+    "mapped_helper",
 )
 FALSIFY_SEEDS = range(6)
 LINK_DEPTH = 3
@@ -90,13 +91,14 @@ def test_falsification_counting_while_off_by_one(fuzzkit, monkeypatch):
     assert run_regression("counting_while", 0).startswith("counting_while rewrite changed")
 
 
-def test_falsification_mapped_self_unseen(fuzzkit, monkeypatch):
+@pytest.mark.parametrize("name", ["mapped_self", "mapped_helper"])
+def test_falsification_mappers_unseen(fuzzkit, monkeypatch, name):
     from fuzzkit.regress import run_regression
 
     import quadfix.air as air
 
     monkeypatch.setattr(air, "MAPPERS", ())
-    assert any(run_regression("mapped_self", s) for s in CONTROL_SEEDS)
+    assert any(run_regression(name, s) for s in CONTROL_SEEDS)
 
 
 def test_falsification_nested_defs_collapsed(fuzzkit, monkeypatch):
