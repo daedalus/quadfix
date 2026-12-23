@@ -364,6 +364,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- `--rewrite` withheld a replacement whose local had the name of one of your parameters (`seen = set()` in `duplicate`, a parameter `seen`): `FAILED`, `NOT APPLIED`. Such locals, nested functions, lambda parameters and comprehension variables now get a fresh name (`seen_2`). Fuzz mutator `rewritten_clash`
 - Items were widened only together with an int size: `best([0.5, 1.5], 1)` was never probed, `best([1.5], 1.5)` raised on both sides. Now both are tried.
 - "All rows distinct" was rewritten to the closest pair of points, wrong for rows of 1 or 3 items (`IndexError`, `False` for `True`). Row width is probed and guarded.
 - Rewriting an in-place sort that returns its list left the caller's list unsorted. The result is now written back; a rewrite that leaves any argument different otherwise is refused.
