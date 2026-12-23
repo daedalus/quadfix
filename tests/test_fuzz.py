@@ -43,6 +43,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "mapped_self",
     "mapped_helper",
     "item_function",
+    "rewritten_clash",
     "rewritten_container",
     "rewritten_in_place",
     "rewritten_scalar_order",
@@ -111,6 +112,7 @@ def test_falsification_mappers_unseen(fuzzkit, monkeypatch, name):
 @pytest.mark.parametrize(
     "name, guard, off",
     [
+        ("rewritten_clash", "_fresh_locals", {}),
         ("rewritten_container", "container_differences", {}),
         ("rewritten_in_place", "argument_differences", []),
         ("rewritten_scalar_order", "_broken_orders", []),

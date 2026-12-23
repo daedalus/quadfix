@@ -34,10 +34,11 @@ from .air import (
     extract_air,
     fast_form_certificate,
     function_locals,
-    is_variable,
+    identifiers_in,
     line_of,
     param_names,
     render,
+    same_node,
     ts_function,
     ts_parse,
     ts_text,
@@ -552,21 +553,46 @@ def _pick_ranked(library: list[tuple]) -> tuple:
     return min(tied, default=best)
 
 
-def _global_names(fn_node) -> set[str]:
-    """Names fn reads that neither it nor a function nested in it binds."""
+def _bound_names(fn_node) -> set[str]:
+    """Names fn, or a function or lambda nested in it, binds; not its imports, which
+    cannot be renamed."""
     # quadfix false positive: reports O(n^2), but each nested function's parameters
     # are read once: linear in the function.
-    nodes = list(ts_walk(fn_node))
-    nested = [n for n in nodes if n.type == "function_definition"]
-    own = {*function_locals(fn_node), *(p for n in nested for p in param_names(n))}
-    return {ts_text(n) for n in nodes if is_variable(n)} - own
+    bound = set(function_locals(fn_node))
+    for n in ts_walk(fn_node):
+        if n.child_by_field_name("parameters") is not None:  # a def or a lambda
+            bound.update(param_names(n))
+        if n.type == "function_definition" and not same_node(n, fn_node):
+            bound.add(ts_text(n.child_by_field_name("name")))
+        if n.type == "as_pattern_target":  # `except E as e`, `with f() as g`
+            bound |= identifiers_in(n)
+    return bound
+
+
+def _global_names(fn_node) -> set[str]:
+    """Names fn reads that neither it nor a function nested in it binds."""
+    return identifiers_in(fn_node) - _bound_names(fn_node)
+
+
+def _fresh_locals(rep_fn, reserved: set[str]) -> dict[str, str]:
+    """New names for the replacement's locals that are `reserved` in the target:
+    `seen` -> `seen_2` when the target's parameter is `seen`."""
+    # quadfix false positive: the count() loop stops at the first free suffix.
+    clashes = (_bound_names(rep_fn) - set(param_names(rep_fn))) & reserved
+    taken = identifiers_in(rep_fn) | _bound_names(rep_fn) | reserved
+    fresh = {}
+    for name in sorted(clashes):
+        numbered = (f"{name}_{i}" for i in itertools.count(2))
+        fresh[name] = next(new for new in numbered if new not in taken)
+        taken.add(fresh[name])
+    return fresh
 
 
 def splice_function(src: str, fn_node, replacement_src: str, receivers: int = 0) -> str:
     """New text for fn_node: original header (signature, annotations, decorators
     outside the node) and docstring, with the replacement's body, its parameters
-    renamed to the target's (past its `receivers`, an ignored self), re-indented to
-    the target's body column."""
+    renamed to the target's (past its `receivers`, an ignored self), its locals that
+    clash with those renamed too, re-indented to the target's body column."""
     target_params = param_names(fn_node)
     rep_tree = ts_parse(replacement_src)
     rep_fn = ts_function(rep_tree)
@@ -578,15 +604,18 @@ def splice_function(src: str, fn_node, replacement_src: str, receivers: int = 0)
             f"shadow names the replacement uses"
         )
     rename = dict(zip(rep_params, target_params[receivers:]))
+    reserved = set(target_params)
     own = ts_text(rep_fn.child_by_field_name("name"))
     if own in used_globals and top_level_start(fn_node) != _statement_start(fn_node):
         raise ValueError("a recursive replacement cannot call itself by a method's name")
     if own in used_globals:
         # a recursive replacement calls itself by the target's name from now on
         target = ts_text(fn_node.child_by_field_name("name"))
-        if target in {*target_params, *(set(function_locals(rep_fn)) - set(rep_params))}:
-            raise ValueError(f"a parameter or local would shadow the self-call {target}")
+        if target in target_params:
+            raise ValueError(f"a parameter would shadow the self-call {target}")
         rename[own] = target
+        reserved.add(target)
+    rename |= _fresh_locals(rep_fn, reserved)
     rendered = render(replacement_src.encode(), rep_tree.root_node, rename, lambda _n: False)
     rep_body = ts_function(ts_parse(rendered)).child_by_field_name("body")
     body_text = rendered.encode()[rep_body.start_byte : rep_body.end_byte].decode()

@@ -1028,9 +1028,35 @@ def rewritten_twice(rng: random.Random) -> RegressionCheck:
     return check
 
 
+def rewritten_clash(rng: random.Random) -> RegressionCheck:
+    """A parameter named like a local of the replacement (`seen`) was overwritten, so
+    the rewrite was withheld. Oracle: rewritten, with the original's results."""
+    # quadfix false positive: the lists are the eight fuzz cases, at most seven items each.
+    param = rng.choice(["seen", "x"])  # both bound in the `duplicate` replacement
+    src = (
+        f"def repeats({param}):\n    for i in range(len({param})):\n"
+        f"        for j in range(i + 1, len({param})):\n"
+        f"            if {param}[i] == {param}[j]:\n"
+        "                return True\n    return False\n"
+    )
+    cases = [([rng.randint(0, 9) for _ in range(n)],) for n in range(8)]
+    same = _beside_original(src, "repeats", cases)
+
+    def check() -> str | None:
+        return f"not rewritten:\n{src}" if _rewritten_text(src, "repeats") == src else same()
+
+    return check
+
+
 # These run --rewrite, about a second per case: the campaign draws the others more often.
 SLOW_MUTATORS = frozenset(
-    {"rewritten_container", "rewritten_in_place", "rewritten_scalar_order", "rewritten_twice"}
+    {
+        "rewritten_clash",
+        "rewritten_container",
+        "rewritten_in_place",
+        "rewritten_scalar_order",
+        "rewritten_twice",
+    }
 )
 COMMON_WEIGHT = 10
 
@@ -1056,6 +1082,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "mapped_self": mapped_self,
     "mapped_helper": mapped_helper,
     "item_function": item_function,
+    "rewritten_clash": rewritten_clash,
     "rewritten_container": rewritten_container,
     "rewritten_scalar_order": rewritten_scalar_order,
     "rewritten_in_place": rewritten_in_place,

@@ -335,8 +335,9 @@ by `repr`, so `1` and `True` differ. In `--json` it is `dynamic.synthesis`.
 the replacement is measurably faster (a lower slope and, by the clock, no slower at
 the largest size timed), gets the replacement body. The original
 signature, annotations, decorators, docstring and indentation are kept. The
-replacement's variables are renamed to your parameter names, and missing imports
-(`from collections import deque`) are added. The new file is then imported, and
+replacement's parameters are renamed to yours, its locals that clash with them get
+a fresh name (`seen_2`), and missing imports (`from collections import deque`) are
+added. The new file is then imported, and
 each rewritten function is checked again against its specification and its
 growth measured again:
 

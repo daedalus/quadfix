@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import symtable
 from pathlib import Path
 
 import pytest
 
 import quadfix.acl as acl
+import quadfix.analysis as analysis
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,19 +51,116 @@ def test_helper_rename_leaves_everything_else():
     assert acl.helper_source(src, "g") == src.replace("def synth", "def g")
 
 
-@pytest.mark.parametrize(
-    "target",
-    ["def f(f):\n    return f\n", "def best(xs):\n    return xs\n"],
-    ids=["parameter", "replacement-local"],
-)
-def test_splice_refuses_a_shadowed_self_call(target):
-    """Adversarial: the self-call would reach a parameter or local, not the function."""
+def test_splice_refuses_a_shadowed_self_call():
+    """Adversarial: the self-call would reach a parameter, not the function."""
+    target = "def f(f):\n    return f\n"
     rep = "def synth(a):\n    best = a[1:]\n    return synth(best) if best else a\n"
     with pytest.raises(ValueError, match="shadow"):
         acl.splice_function(target, acl.ts_function(acl.ts_parse(target)), rep)
     # control: the same names are fine when the replacement does not call itself
     plain = "def synth(a):\n    best = a[1:]\n    return best\n"
     assert "best" in acl.splice_function(target, acl.ts_function(acl.ts_parse(target)), plain)
+
+
+# (target parameter or function name, replacement): each name is one the replacement binds
+CLASHES = {
+    "local": (
+        "seen",
+        "def synth(a):\n    seen = set()\n    seen.update(a)\n    return len(seen)\n",
+    ),
+    "comprehension": ("x", "def synth(a):\n    return [x + 1 for x in a if x in a]\n"),
+    "lambda": ("t", "def synth(a):\n    return sorted(a, key=lambda t, s=1: -t * s)\n"),
+    "nested-def": (
+        "rec",
+        "def synth(a):\n    def rec(i):\n        return a[i] + rec(i + 1) if i < len(a) else 0\n"
+        "    return rec(0)\n",
+    ),
+    "nested-parameter": (
+        "i",
+        "def synth(a):\n    def rec(i):\n        return a[i] + rec(i + 1) if i < len(a) else 0\n"
+        "    return rec(0)\n",
+    ),
+    "nonlocal": (
+        "n",
+        "def synth(a):\n    n = 0\n    def add(x):\n        nonlocal n\n        n += x\n"
+        "    for y in a:\n        add(y)\n    return n\n",
+    ),
+    "except-as": (
+        "e",
+        "def synth(a):\n    try:\n        return a[9]\n    except IndexError as e:\n"
+        "        return len(a), type(e).__name__\n",
+    ),
+    # the first fresh name is taken too
+    "taken": (
+        "seen",
+        "def synth(a):\n    seen = a[0]\n    seen_2 = a[1]\n    return seen - seen_2\n",
+    ),
+}
+
+
+def _spliced(target: str, rep: str, name: str):
+    """The spliced function, compiled."""
+    namespace = {}
+    exec(acl.splice_function(target, acl.ts_function(acl.ts_parse(target)), rep), namespace)
+    return namespace[name]
+
+
+@pytest.mark.parametrize("clash", CLASHES)
+def test_regression_splice_renames_clashing_locals(clash):
+    # `seen = set()` overwrote the parameter `seen`: duplicate([0, 0]) gave False
+    name, rep = CLASHES[clash]
+    items = [3, 1, 2]
+    expected = acl.load(rep, "rep")(list(items))
+    # control first: no clash
+    assert _spliced("def f(zs):\n    return zs\n", rep, "f")(list(items)) == expected
+    assert _spliced(f"def f({name}):\n    return {name}\n", rep, "f")(list(items)) == expected
+
+
+def test_regression_self_call_survives_a_local_of_its_name():
+    rep = "def synth(a):\n    best = a[1:]\n    return synth(best) if best else a\n"
+    # control first: another function name
+    assert _spliced("def f(xs):\n    return xs\n", rep, "f")([1, 2, 3]) == [3]
+    assert _spliced("def best(xs):\n    return xs\n", rep, "best")([1, 2, 3]) == [3]
+
+
+def test_splice_keeps_locals_without_a_clash():
+    """Falsification: only the clashing name changes."""
+    rep = "def synth(a):\n    seen = set(a)\n    n = len(a)\n    return len(seen) < n\n"
+    target = "def f(seen):\n    return seen\n"
+    assert acl.splice_function(target, acl.ts_function(acl.ts_parse(target)), rep) == (
+        "def f(seen):\n    seen_2 = set(seen)\n    n = len(seen)\n    return len(seen_2) < n"
+    )
+
+
+def test_splice_refuses_a_shadowed_import():
+    """Adversarial: `from math import gcd` cannot take a fresh name."""
+    rep = "def synth(a):\n    from math import gcd\n    return gcd(*a)\n"
+    target = "def f(gcd):\n    return gcd\n"
+    with pytest.raises(ValueError, match="shadow"):
+        acl.splice_function(target, acl.ts_function(acl.ts_parse(target)), rep)
+
+
+def _compiler_globals(table) -> set[str]:
+    """Global names in the functions of a module's symbol table."""
+    symbols = table.get_symbols() if table.get_type() != "module" else []
+    inner = (_compiler_globals(child) for child in table.get_children())
+    return {s.get_name() for s in symbols if s.is_global()}.union(*inner)
+
+
+def _import_names(src: str) -> set[str]:
+    """Every name written in an import statement: `from math import gcd` -> math, gcd."""
+    found = [n for n in ast.walk(ast.parse(src)) if isinstance(n, (ast.Import, ast.ImportFrom))]
+    dotted = [a.asname or a.name for n in found for a in n.names]
+    dotted += [n.module for n in found if isinstance(n, ast.ImportFrom)]
+    return {part for name in dotted for part in name.split(".")}
+
+
+def test_global_names_match_the_compiler():
+    # names of imports inside the body count as globals: they cannot be renamed
+    for name, _spec, _decoy, src in acl.LIBRARY_SOURCES:
+        expected = _compiler_globals(symtable.symtable(src, name, "exec"))
+        found = analysis._global_names(acl.ts_function(acl.ts_parse(src)))
+        assert found - _import_names(src) == expected - _import_names(src), name
 
 
 def test_ensure_imports_adds_missing():
@@ -279,6 +379,29 @@ def test_regression_guarded_sort_is_not_rewritten_again(tmp_path):
     assert again["rewrites"] == []
     skipped = {f["name"]: f["dynamic"].get("rewrite_skipped") for f in again["functions"]}
     assert skipped["bubble"] == "already rewritten by quadfix"
+
+
+PAIRWISE_DUPLICATE = (
+    "def f(seen):\n    for i in range(len(seen)):\n        for j in range(i + 1, len(seen)):\n"
+    "            if seen[i] == seen[j]:\n                return True\n    return False\n"
+)
+
+
+@pytest.mark.parametrize("param", ["a", "seen"])  # control first: no clash
+def test_regression_parameter_named_like_a_replacement_local(tmp_path, param):
+    out = tmp_path / "out.py"
+    (tmp_path / "prog.py").write_text(PAIRWISE_DUPLICATE.replace("seen", param))
+    report = _rewrite(tmp_path / "prog.py", out)
+    assert [(r["spec"], r["applied"]) for r in report["rewrites"]] == [("duplicate", True)]
+
+    fn = acl.load(out.read_text(), "f")
+    assert [fn(xs) for xs in ([], [0], [0, 0], [1, 2], [1, True])] == [
+        False,
+        False,
+        True,
+        False,
+        True,
+    ]
 
 
 def test_helper_of_another_function_does_not_block(tmp_path):
