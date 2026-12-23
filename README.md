@@ -684,7 +684,7 @@ the file (or the `.cache` directory) to start over.
 | `nearest` | index of the nearest strictly smaller element to the left, or −1 | monotonic stack on exact int/bool or str items, else the scan (library); NaN and sets have no total order |
 | `window` | maximum of every window of size `k` | monotonic deque (CEGIS) |
 | `histogram` | largest rectangle under a histogram | stack, resolve on pop (CEGIS) |
-| `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set (library) |
+| `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set; from 16 items, flat list rows hashed as tuples (library) |
 | `two_sum` | first pair `i < j` (by `i`, then `j`) with `a[i] + a[j] == t`, or `None` | last-index dict, ints only (library) |
 | `unique` | first occurrences in order, under list membership | guarded hash set (CEGIS; library `unique_guarded`) |
 | `filter_notin` | items of `a` absent from the list `b`, in order, under list membership | guarded hash set of `b` (CEGIS; library `filter_notin_guarded`) |
@@ -986,7 +986,8 @@ random inputs. The `duplicate`, `unique` and `repeated_item` inputs include `1 =
 shared NaN object, strings and unhashable lists. The usual rewrite
 `len(set(a)) != len(a)` fails on those inputs. The guarded version skips
 NaN-like values and falls back to the exact pairwise scan when an element is
-unhashable. The int-guarded specs (`two_sum`, `window_sum`, `range_sum_queries`,
+unhashable; `duplicate` first hashes flat list rows as tuples (from 16 items, rows
+no wider than the list is long). The int-guarded specs (`two_sum`, `window_sum`, `range_sum_queries`,
 `four_sum_count`) also carry `OffsetInt`, an int subclass whose `+`/`-` are off
 by one; `majority_vote` carries a shared NaN; `levenshtein` and
 `levenshtein_similarity` carry NaN and unhashable tokens; `levenshtein_coarse`
@@ -994,6 +995,7 @@ carries lists holding `None`.
 
 Every decoy is a plausible wrong rewrite, and each one fails its spec:
 
+- `duplicate`: rows and tuples hashed into one set (`[[0], (0,)]` gives `True`, but a list never equals a tuple).
 - `two_sum`: the one-pass dict returns the pair with the smallest `j`
   (`[-1, -1, 0], -1` gives `(1, 2)`, not `(0, 2)`).
 - `affine_prefix`: a point with the same x but a different y is skipped instead of ending the prefix (`[0, 0, 1], [0, 1, 1]` gives 2, not 0); integer-quotiented slopes compare equal when they are not (`[0, 2, 3], [0, 1, 2]` gives 2, not 1).
@@ -1398,7 +1400,8 @@ Not established:
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`, `repeated_item`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
   unguarded and need hashable edges and labels; `distinct_in_windows` counts in a
-  dict where the original builds sets). They assume hash agrees with `==`, `==` is
+  dict where the original builds sets). They assume hash agrees with `==` (for
+  `duplicate`, on the cells of list rows too), `==` is
   reflexive for non-NaN values, transitive (an equivalence relation: `interleave`
   groups labels by it) and free of side effects.
 - **Float equality of `tridiagonal_solve` past the model.** `tri_thomas` performs

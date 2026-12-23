@@ -351,6 +351,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- `duplicate`: `dup_guarded` hashes flat list rows as tuples (from 16 items, rows no wider than the list is long) instead of comparing all pairs: 2,000 `[x, y]` rows take 0.2 ms, not 56 ms. Nested rows, list subclasses and other unhashable items keep the pairwise scan. Decoy `dup_rows_tuple_decoy`; the spec's random cases gained long lists of rows
 - The original body kept below a guard gets its mechanical rewrites (not prefix sums) in the same pass, not only when the output is rewritten again.
 - A spec's cases are drawn on first need, not all before the first check: 72% of a wrong probe went into cases it never reached. Same cases in the same order, also after an interrupted draw. `identify` total CPU time -15.2% (95% CI -21.8% to -9.2%) on 154 held-out library impls, cold caches, same answers.
 - `copy_args`, run before every harness call, no longer makes a Python call per plain item: 2x faster over the specs' cases
