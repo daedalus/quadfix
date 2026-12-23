@@ -80,6 +80,33 @@ def test_enclosing_function_shadows_the_module_name():
     assert not caveated(airs(src)["outer.f"])
 
 
+MAPPED = {
+    "map": "def f(x):\n    return any(map(f, x)) if isinstance(x, list) else x\n",
+    "map, two inputs": "def f(x, y):\n    return all(map(f, x, y)) if x else y\n",
+    "filter": "def f(x):\n    return list(filter(f, x)) if isinstance(x, list) else x\n",
+}
+NOT_MAPPED = {
+    "map of a builtin": "def f(x):\n    return any(map(str, x))\n",
+    "mapped over, not called": "def f(x):\n    return any(map(str, f))\n",
+    "parameter shadows": "def f(f, x):\n    return any(map(f, x))\n",
+    "map redefined": "def map(g, x):\n    return x\ndef f(x):\n    return map(f, x)\n",
+    "method of the same name": "class C:\n    def f(self, x):\n        return any(map(f, x))\n",
+}
+
+
+@pytest.mark.parametrize("name", MAPPED)
+def test_regression_mapped_self_call_is_recursion(name):
+    # dogfooding: adapters.has_bool was O(1) without a caveat, and measured ~n
+    src = MAPPED[name] + "def g(x):\n    return f(x)\n"
+    assert caveated(airs(src)["f"])
+    assert caveated(airs(src)["g"])
+
+
+@pytest.mark.parametrize("name", NOT_MAPPED)
+def test_mapped_controls_stay_silent(name):
+    assert not any(caveated(air) for air in airs(NOT_MAPPED[name]).values())
+
+
 def test_self_recursion_is_reported_once():
     [caveat] = airs(REC)["rec"].uncertainties
     assert caveat.startswith("recursive:")

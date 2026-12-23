@@ -104,13 +104,15 @@ with syntax errors, because tree-sitter recovers and the report says where.
   analysed once. Not counted: an argument that is new data on every pass
   (`total(row) for row in rows` is linear in the data), constants, a callee's
   non-counting `while` (often a short walk, as in union-find), and callees that are
-  decorated (they may be cached) or suppressed. Methods, callbacks and imports are
-  not followed. A function that only passes on a callee's quadratic bound shows
+  decorated (they may be cached) or suppressed. `map(f, xs)` and
+  `filter(f, xs)` count like `[f(x) for x in xs]`. Methods, other callbacks and imports
+  are not followed. A function that only passes on a callee's quadratic bound shows
   it as `(from ...)`, `inherited_from` in JSON; `--fail-on`, `short` and SARIF report
   the callee alone.
 - **Recursion.** The bound ignores it, and a caveat says so: on the recursive
   function and on every function that calls it, directly or through other
-  functions of the file. Copies are counted, once per
+  functions of the file. `map(f, x)` and `filter(f, x)` inside `f` are recursion
+  too. Copies are counted, once per
   level, when the recursion shrinks its input by a constant: `f(a[1:])`,
   `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
   `f(n - 1, acc + [x])`. Each is `n^2` in all. A function that calls itself more than
@@ -256,7 +258,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
    handed an int path (`open(1)` closes fd 1) or one that rebinds `sys.stdout`
    no longer kills the report. While the program runs, its output goes to stderr,
    writes to fd 1 and child processes included: stdout carries only the report,
-   so `--json` stays parseable. `sys.exit()` or any other
+   so `--json` stays parseable. The calls run in an empty temporary directory with an
+   empty stdin, so a guessed `"a"` handed to `open(path, "w")` or `os.remove(path)`
+   misses your files and `input()` does not wait. A function that opens a relative
+   path therefore does not find your file; the import still runs in your
+   directory, with your stdin. Absolute paths are not protected. `sys.exit()` or any other
    `BaseException` in a call is its behaviour (`raise SystemExit`), under `prove` too; at import
    it is an import error. `os._exit()` and
    signals still end quadfix: they never reach Python's exception handling.

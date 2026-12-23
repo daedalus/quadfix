@@ -1050,6 +1050,9 @@ UNDERCOUNT_CAVEATS = (
     REPEAT_CAVEAT,
     PARAM_SCAN_CAVEAT,
 )
+MAPPERS = ("map", "filter")  # call their first argument once per item
+MAPPED = "map"  # LoopInfo.kind of their loop; its node is the iterable
+REPEATERS = ("repeat", "itertools.repeat")  # `map(f, xs, repeat(ys))`: ys on every call
 MAX_POWER = 16  # `n**e`, `repeat=e`: a larger literal counts as this many factors
 MIN_ENUMERATION = 2  # factors for an enumeration of unknown width: a lower bound
 MAX_BRANCHES = 20  # self-calls compared pairwise per function
@@ -1178,12 +1181,14 @@ class Factor:
 
 @dataclass
 class HelperCall:
-    """A call to a function of the same module: `rec(0)`, `[find(x) for x in a]`."""
+    """A call to a function of the same module: `rec(0)`, `[find(x) for x in a]`,
+    `map(find, a)`."""
 
     name: str
     node: object
     loops: list  # the enclosing loops it runs once per iteration of
     target: Any  # the definition it calls
+    items: list | None = None  # the iterables of `map(f, xs, ys)`, one per parameter
 
 
 @dataclass
@@ -2176,7 +2181,8 @@ class AIRExtractor:
                 yield from own_walk(child)
 
     def _sequence_params(self) -> set[str]:
-        """Parameters used as sequences: len(p), enumerate(p), p[...], `for x in p`."""
+        """Parameters used as sequences: len(p), enumerate(p), p[...], `for x in p`,
+        `map(f, p)`."""
         seq = set()
         for n in self._walk():
             if n.type == "call":
@@ -2189,14 +2195,7 @@ class AIRExtractor:
                     ):
                         seq.add(ts_text(obj))
                     continue
-                args = positional_args(n)
-                if (
-                    func.type == "identifier"
-                    and ts_text(func) in ("len", "enumerate")
-                    and args
-                    and args[0].type == "identifier"
-                ):
-                    seq.add(ts_text(args[0]))
+                seq |= _walked_names(n)
             elif n.type == "subscript":
                 value = n.child_by_field_name("value")
                 if value.type == "identifier":
@@ -2761,6 +2760,7 @@ class AIRExtractor:
         if func.type == "identifier":
             name = ts_text(func)
             self._module_call(name, call)
+            self._mapped_call(name, call, args)
             if name in LINEAR_BUILTINS and len(args) == 1 and args[0].type not in COMPREHENSIONS:
                 self._hidden(call, f"{name}() walks its whole argument", args[0])
         elif func.type == "attribute":
@@ -3014,6 +3014,26 @@ class AIRExtractor:
                 self.looped_calls.add(call.id)
             return
         self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), target))
+
+    def _mapped_call(self, name: str, call, args: list) -> None:
+        """`map(f, xs)` calls `f` once per item, like `[f(x) for x in xs]`: a loop over
+        the first iterable that is not a `repeat(...)`."""
+        if name not in MAPPERS or len(args) < 2 or args[0].type != "identifier":
+            return
+        helper, items = ts_text(args[0]), args[1:]
+        target = self.graph.lookup(self.root, helper)
+        if target is None or self.graph.lookup(self.root, name) is not None:
+            return
+        walked = next((i for i in items if _repeated(i) is None), None)
+        if walked is None or any("splat" in i.type for i in items):
+            return
+
+        loop = self._new_loop(walked, MAPPED, walked)
+        if helper == self.short_name and not _is_method(self.root):
+            self.recursive = True  # only the caveat: how often f runs is unknown
+            return
+        loops = [*self._repeated_loops(call), loop]
+        self.helper_calls.append(HelperCall(helper, call, loops, target, items))
 
     def _recursion_names(self) -> dict[str, tuple[str, list]]:
         """Name -> (kind, binding nodes) for names always bound the same way: `xs` of
@@ -3365,7 +3385,7 @@ class AIRExtractor:
         return [f for f in traced if f.sources]
 
     def _loop_sizes(self, loop: LoopInfo) -> list[Factor]:
-        header = loop.node.child_by_field_name("condition" if loop.kind == "while" else "right")
+        header = _loop_header(loop)
         if _counts_to_power(loop):
             return self._power_sizes(loop, header)
         if _is_fixed_size(header) or (loop.kind == "while" and loop.counting is None):
@@ -3427,12 +3447,19 @@ class AIRExtractor:
             )
         if outer:
             code = ts_text(call.node)[:60]
+            where = "inside a loop" if call.items is None else f"runs `{call.name}` once per item"
             fix = CALLEE_HINT.format(callee=f"`{call.name}`", at=line_of(callee.root))
-            self.callee_hints.append(f"line {line_of(call.node)}: `{code}` inside a loop: {fix}")
+            self.callee_hints.append(f"line {line_of(call.node)}: `{code}` {where}: {fix}")
 
     def _in_caller(self, callee: AIRExtractor, chain, call: HelperCall) -> list[Factor]:
         """A callee's cost in this function's names: `spin(k)` over `range(m)` -> [k]."""
-        bound = _bound_arguments(callee, call.node)
+        if call.items is None:
+            bound = _bound_arguments(callee, call.node)
+        else:
+            bound, items = _bound_items(callee, call.items)
+            kept = [f for f in chain if not f.sources & items]
+            self.nested_parts |= len(kept) < len(chain)
+            chain = kept
         placed = [self._factor_at(f, callee, bound, call.loops) for f in chain]
         return [f for f in placed if f is not None]
 
@@ -3467,7 +3494,7 @@ class AIRExtractor:
         for loop in loops:
             if loop.index not in self._varying:
                 names = _loop_vars(loop)
-                if loop.kind != "comprehension":
+                if loop.kind in ("for", "while"):
                     for n in own_walk(loop.node.child_by_field_name("body")):
                         names.update(_bound_names(n))
                 self._varying[loop.index] = names
@@ -3886,6 +3913,47 @@ def _is_fixed_size(expr) -> bool:
         clauses = [c for c in expr.named_children if c.type == "for_in_clause"]
         expr = clauses[0].child_by_field_name("right") if len(clauses) == 1 else expr
     return is_constant(expr) or _is_fixed_literal(expr) or _is_window(expr)
+
+
+def _walked_names(call) -> set[str]:
+    """The names a builtin call uses as sequences: `len(p)`, `enumerate(p)`, `map(f, p)`."""
+    name, args = ts_text(call.child_by_field_name("function")), positional_args(call)
+    if name in ("len", "enumerate"):
+        walked = args[:1]
+    elif name in MAPPERS:
+        walked = args[1:]
+    else:
+        return set()
+    return {ts_text(a) for a in walked if a.type == "identifier"}
+
+
+def _loop_header(loop: LoopInfo):
+    """What decides how often the loop runs: the iterable, or a `while` condition."""
+    if loop.kind == MAPPED:
+        return loop.node
+    node: Any = loop.node
+    return node.child_by_field_name("condition" if loop.kind == "while" else "right")
+
+
+def _repeated(item):
+    """ys of `repeat(ys)`, None for any other iterable."""
+    if item.type != "call" or ts_text(item.child_by_field_name("function")) not in REPEATERS:
+        return None
+    return next(iter(positional_args(item)), None)
+
+
+def _bound_items(callee, items: list) -> tuple[dict[str, object], set[str]]:
+    """The arguments of `map(f, *items)`: (parameter -> a node that sizes it, parameters
+    that get a new item per call). `range(n)` sizes its parameter by n, a counter."""
+    found, fresh = {}, set()
+    for name, item in zip(callee.params, items, strict=False):
+        is_range = item.type == "call" and ts_text(item.child_by_field_name("function")) == "range"
+        node = (_range_stop(item) or item) if is_range else _repeated(item)
+        if node is None:
+            fresh.add(name)
+        else:
+            found[name] = node
+    return found, fresh
 
 
 def _bound_arguments(callee, call) -> dict[str, object]:

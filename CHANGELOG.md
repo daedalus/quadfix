@@ -363,6 +363,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - AIR: `map(f, v)` and `filter(f, v)` over one iterable are a part of `v`: `[list(map(int, r)) for r in rows]` is O(n), was O(n^2). Only for one iterable and an `f` that is a cheap builtin (`int`, `str.strip`, `None`) the module does not redefine: `map(a.index, r)`, lambdas and other functions stay O(n^2)
+- `--run` called functions with guessed paths in the current directory: `open(path, "w")` left files there, `os.remove(path)` could delete yours. Calls now run in an empty temporary directory; relative paths in functions no longer find your files, imports still do
+- `--rewrite OUT` with a relative path was written elsewhere, and reported as written, when the program called `os.chdir`
+- `--run` with an open stdin (a terminal) waited up to 20 s per call on `input()` or `open(0)`; calls now read an empty stdin
+- AIR: `any(map(f, x))` inside `f` was `O(1)` without the recursion caveat
+- AIR: `map(helper, xs)` and `filter(helper, xs)` did not count the helper: `list(map(tri, range(n)))` was `O(1)`, now `O(n^2)` like its comprehension
 - A long `--run` on Python 3.12+ could end in `OverflowError: events set too many times`: tracing was switched on and off for every matched case, and the interpreter allows 2**24 switches. It now stays on for a whole match; matching and re-verification take about 40% less time
 - The ImpactGuard pre-commit hook passed commits that deleted, moved or emptied a module: pre-commit passes no deleted file. `tools/impactguard_staged.py` now lists the staged files itself and takes the directories to skip
 - `--rewrite` changed the type of an equal result: a function returning `1`/`0` returned `True`/`False` after it, a `float` count became an `int`. Such a match is now `duplicate[int]` and keeps the type (also in fragments); mixed types are refused
