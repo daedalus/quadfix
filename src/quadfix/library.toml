@@ -9343,11 +9343,13 @@ def expectiminimax_plain(t):
 #   ai = (W*a - total - HI*rest)/w,  bi = (W*b - total - LO*rest)/w,
 # and a fail-low/high on that child decides the chance node outright. Max/min
 # nodes fail-hard alpha-beta as usual. Leaves outside [-3, 3] are outside the
-# spec, hence outside what this impl must handle.
+# spec, hence outside what this impl must handle. Preferred: its timed slope (0.34 to
+# 0.75) at times passed the plain form's line-counted 0.91 on loaded machines.
 [[impl]]
 name = "expectiminimax_pruned"
 spec = "expectiminimax"
 decoy = false
+prefer = true
 src = '''
 def expectiminimax_pruned(t):
     from fractions import Fraction

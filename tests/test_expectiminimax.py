@@ -209,3 +209,16 @@ def test_replacement_is_faster_on_a_long_input():
 def test_fast_growth_is_linear():
     g = acl.measure_growth(lib("expectiminimax_pruned"), acl.SPECS[SPEC], [50, 100, 200, 400])
     assert g.label == "~n"
+
+
+def test_regression_pruned_wins_a_noisy_timed_ranking():
+    # plain ranks by lines (0.91), pruned by the clock: 0.34 to 0.75, past 0.91 on a loaded
+    # CI machine, which then found no faster replacement
+    from quadfix.analysis import SLOPE_MARGIN, _pick_ranked
+
+    plain = (0.91, 0, "expectiminimax_plain", "")
+    noisy = (0.95, 0, "expectiminimax_pruned", "")
+    steep = (0.91 + SLOPE_MARGIN, 0, "expectiminimax_pruned", "")
+    assert _pick_ranked([plain, plain]) == plain  # control
+    assert _pick_ranked([plain, noisy]) == noisy
+    assert _pick_ranked([plain, steep]) == plain  # clearly steeper: no preference
