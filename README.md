@@ -135,7 +135,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
   this is a lower bound.
 - **Exponential code.** `O(2^n)` ranks above every power of n. It covers `range(1 << n)`,
   `range(2 ** n)`, `while m < 1 << n` with `m += 1`, `permutations(a)`,
-  `product(a, repeat=n)`, the recursions that call themselves more than once per level
+  `product(a, repeat=n)`, submask loops (`sub = (sub - 1) & mask`; `O(3^n)` inside a loop
+  over all `2^n` masks), the recursions that call themselves more than once per level
   and power towers. The exponent must come from a parameter or a `len(...)`:
   `range(1 << level)` with a local `level` counts as one pass.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,

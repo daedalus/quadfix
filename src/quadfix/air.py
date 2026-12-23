@@ -706,6 +706,58 @@ def _counted_limit(node):
     return limit if steps and not changed & identifiers_in(limit) else None
 
 
+def _submask_of(node):
+    """`mask` of a `while` that steps through its submasks, `sub = (sub - 1) & mask`, and
+    binds neither name to anything else; None for other loops."""
+    # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
+    body = node.child_by_field_name("body")
+    if body is None or b"&" not in body.text:
+        return None
+    bound = [(n, set(_bound_names(n))) for n in own_walk(body)]
+    steps = [(n, mask) for n, names in bound if names and (mask := _submask_step(n)) is not None]
+    step, mask = next(((n, m) for n, m in steps if _innermost_loop(n).id == node.id), (None, None))
+    if step is None:
+        return None
+    var = ts_text(step.child_by_field_name("left"))
+    fixed = identifiers_in(mask) | {var}
+    same = {n.id for n, m in steps if ts_text(m) == ts_text(mask)}
+    return mask if all(n.id in same or not names & fixed for n, names in bound) else None
+
+
+def _submask_step(node):
+    """`mask` of `sub = (sub - 1) & mask` or `sub = (sub - mask) & mask`, else None. Not
+    `sub & (sub - 1)`: that clears one bit per step."""
+    if node.type != "assignment":
+        return None
+    var, value = ts_text(node.child_by_field_name("left")), node.child_by_field_name("right")
+    value = _strip_parens(value)
+    if value is None or value.type != "binary_operator" or _operands(value)[1] != "&":
+        return None
+    left, _op, right = _operands(value)
+    for less, mask in ((left, right), (right, left)):
+        less = _strip_parens(less)
+        if less.type != "binary_operator" or var in identifiers_in(mask):
+            continue
+        base, op, taken = _operands(less)
+        if op == "-" and ts_text(base) == var and ts_text(taken) in ("1", ts_text(mask)):
+            return mask
+    return None
+
+
+def _only_narrows(source) -> bool:
+    """`mask`, `full ^ mask`: over all masks these give each mask of that width once, or
+    fewer bits. Not `mask | extra`."""
+    return all(
+        n.type != "binary_operator" or _operands(n)[1] in NARROWING_OPS for n in own_walk(source)
+    )
+
+
+def _counter_names(loop) -> set[str]:
+    if loop.kind == "while":
+        return identifiers_in(loop.node.child_by_field_name("condition"))
+    return _loop_vars(loop)
+
+
 def _conjuncts(cond) -> list:
     """`a and (b and c)` -> [a, b, c], in any order."""
     found, work = [], [cond]
@@ -905,8 +957,32 @@ EXPONENTIAL = "2^"  # the factor of `range(1 << k)` is "2^k"
 GROWING_OPS = {"+", "-", "*", "//"}  # an exponent built with these still grows with its names
 
 
+# submasks of each of 2^k masks: 3^k in all, so 1.5^k per mask on average
+SUBMASKS = "1.5^"
+MASK_PAIRS = "3^"
+SUBMASK_CAVEAT = "2^n for n bits set"
+NARROWING_OPS = {"&", "^", "-"}  # `full ^ mask`, `full & ~mask`: another mask of that width
+
+
 def _is_power_of(text: str) -> bool:
-    return text.startswith(EXPONENTIAL)
+    return text.startswith((EXPONENTIAL, SUBMASKS))
+
+
+def _size_of(text: str) -> str:
+    """`2^k` -> `k`, `k` -> `k`."""
+    return text.rpartition("^")[2] if _is_power_of(text) else text
+
+
+def _joined_powers(powers: list[str]) -> list[str]:
+    """[2^n, 1.5^n] -> [3^n]; 1.5^n alone is shown as the 2^n it stays below."""
+    left, joined = Counter(powers), []
+    for text in [p for p in powers if p.startswith(SUBMASKS)]:
+        base = EXPONENTIAL + _size_of(text)
+        paired = left[base] > 0
+        left[base] -= paired
+        left[text] -= 1
+        joined.append((MASK_PAIRS if paired else EXPONENTIAL) + _size_of(text))
+    return sorted([*left.elements(), *joined])
 
 
 def _cost_size(factors) -> int:
@@ -1023,13 +1099,11 @@ class AIR:
 def format_bound(factors: list[str], log: bool) -> str:
     if not factors:
         return "O(log n)" if log else "O(1)"
-    counts = Counter(factors)
+    counts = Counter(f for f in factors if not _is_power_of(f))
     parts = []
-    for name in sorted(counts, key=lambda s: (_is_power_of(s), s != "n", s)):
-        if _is_power_of(name):  # e.g. 2^n*2^n
-            parts += [name] * counts[name]
-            continue
+    for name in sorted(counts, key=lambda s: (s != "n", s)):
         parts.append(name if counts[name] == 1 else f"{name}^{counts[name]}")
+    parts += _joined_powers([f for f in factors if _is_power_of(f)])
     return "O(" + "*".join(parts) + (" log n" if log else "") + ")"
 
 
@@ -2090,10 +2164,43 @@ class AIRExtractor:
         return tuple(self._extent(t) for t in terms if not is_constant(t))
 
     def _while_factors(self, condition) -> tuple[str, ...]:
-        """~n iterations, or 2^n when it counts up to `1 << n`."""
-        limit = _counted_limit(condition.parent) if self._has_powers() else None
+        """~n iterations, or 2^n when it counts up to `1 << n` or walks submasks."""
+        loop = condition.parent
+        limit = _counted_limit(loop) if self._has_powers() else None
         sizes = self._power_factors(limit) if limit is not None else ()
+        if not sizes and (mask := _submask_of(loop)) is not None:
+            submasks = self._submask_size(mask)
+            sizes = (submasks,) if submasks is not None else ()
         return sizes or (self._extent(condition),)
+
+    def _submask_size(self, mask) -> str | None:
+        """How many submasks: "2^n", or "1.5^n" on average when a loop around takes `mask`
+        from all 2^n. None when they are at most n: masks from `range(len(a))`, or fixed."""
+        # quadfix false positive: reports O(n^2), but the stack is at most the nesting depth
+        # (CPython allows at most 100 indentation levels).
+        known = self._power_size(mask)
+        if known is not None:
+            return known
+        value = self._only_value(ts_text(mask)) if mask.type == "identifier" else None
+        source = _strip_parens(mask if value is None else value)
+        names = identifiers_in(source)
+        if "len" in names or _pow2_exponent(_strip_parens(_leading_term(source))) is not None:
+            return None
+        if not any(self._is_local(n) for n in names):
+            return None  # a literal or a module constant
+
+        for loop in reversed(self.stack):
+            if not names & _counter_names(loop):
+                continue
+            power = next((f for f in loop.factors if f.startswith(EXPONENTIAL)), None)
+            if power is not None:
+                return (SUBMASKS if _only_narrows(source) else EXPONENTIAL) + _size_of(power)
+            if _range_view(loop) is not None:
+                return None
+        self.caveats.append(
+            f"line {line_of(mask)}: submasks of `{ts_text(mask)[:60]}`: {SUBMASK_CAVEAT}"
+        )
+        return EXPONENTIAL + "n"
 
     def _power_factors(self, limit) -> tuple[str, ...]:
         """`k * (1 << n)` -> ("k", "2^n"); () for a limit with no such power."""
@@ -3066,9 +3173,9 @@ class AIRExtractor:
 
     def _loop_sizes(self, loop: LoopInfo) -> list[Factor]:
         header = loop.node.child_by_field_name("condition" if loop.kind == "while" else "right")
-        if _is_fixed_size(header) or (
-            loop.kind == "while" and loop.counting is None and not _counts_to_power(loop)
-        ):
+        if _counts_to_power(loop):
+            return self._power_sizes(loop, header)
+        if _is_fixed_size(header) or (loop.kind == "while" and loop.counting is None):
             return []
         stop = _range_stop(header)
         names = self._sources(stop if stop is not None else header)
@@ -3085,6 +3192,13 @@ class AIRExtractor:
                 for f in loop.factors
             ]
         )
+
+    def _power_sizes(self, loop: LoopInfo, condition) -> list[Factor]:
+        names, mask = self._sources(condition), _submask_of(loop.node)
+        if mask is not None:
+            names |= self._sources(mask)  # `while True:` names nothing
+        number = not names & self.seq_params
+        return self._sized([Factor(f, names & {f} or names, number) for f in loop.factors])
 
     def add_calls(self, cycle: set[int]) -> None:
         """Count the cost of each called function once per call; the callees are done.
@@ -3145,11 +3259,11 @@ class AIRExtractor:
 
     def _size_at(self, text: str, callee, bound: dict) -> str:
         """A callee's size by its name here: `k` or `2^k` of `spin(k)` called as `spin(m)`."""
-        size = text.removeprefix(EXPONENTIAL)
+        size = _size_of(text)
         if size not in callee.size_params:
             return text
         here = self._extent(bound[size]) if size in bound else "n"
-        return EXPONENTIAL + here if _is_power_of(text) else here
+        return text[: len(text) - len(size)] + here
 
     def _changing(self, loops: list) -> set[str]:
         """The names some of these loops binds again on every iteration."""
@@ -3439,7 +3553,7 @@ class AIRExtractor:
             uncertain.append("try/except fallback path included in the bound")
         if self.heap:
             uncertain.append("heap operations cost O(log n) each")
-        if any(f.removeprefix(EXPONENTIAL) != "n" for l in self.loops for f in l.factors):
+        if any(_size_of(f) != "n" for l in self.loops for f in l.factors):
             uncertain.append("some loop extents are bounded by a non-sequence parameter")
         if any(
             l.kind == "while" and not l.amortized and not _counts_to_power(l) for l in self.loops

@@ -8,7 +8,13 @@ import time
 import pytest
 
 import quadfix.acl as acl
-from quadfix.air import ENUMERATION_CAVEAT, WHILE_CAVEAT, CallGraph, ts_parse
+from quadfix.air import (
+    ENUMERATION_CAVEAT,
+    SUBMASK_CAVEAT,
+    WHILE_CAVEAT,
+    CallGraph,
+    ts_parse,
+)
 from quadfix.growth import bound_rank, degree, hides_work, is_exponential
 from quadfix.sarif import RULE_QUADRATIC, to_sarif_many
 from quadfix.targets import discover_functions
@@ -149,6 +155,92 @@ def test_a_while_over_masks_reaches_its_caller():
 def test_a_nested_while_on_the_same_counter_counts_once():
     src = WHILE.format(test="m < full", step="while m < full and a[m]:\n            m += 1")
     assert bounds(src)["f"].bound == "O(n*2^n)"
+
+
+SUBMASKS = "def f(a, n, mask, k):\n    {setup}\n    while sub:\n        g(sub)\n        {step}\n"
+ALL_MASKS = (
+    "def f(a, n):\n    full = (1 << n) - 1\n    for mask in {masks}:\n        rest = {rest}\n"
+    "        sub = rest\n        while True:\n            g(sub)\n            if not sub:\n"
+    "                break\n            sub = (sub - 1) & rest\n"
+)
+STEP = "sub = (sub - 1) & mask"
+
+
+@pytest.mark.parametrize(
+    "step",
+    [STEP, "sub = mask & (sub - 1)", "sub = sub - 1 & mask", "sub = (sub - mask) & mask"],
+)
+def test_submasks_of_a_mask(step):
+    air = bounds(SUBMASKS.format(setup="sub = mask", step=step))["f"]
+    assert air.bound == "O(2^n)"
+    assert any(SUBMASK_CAVEAT in u for u in air.uncertainties)  # n is the bits set
+    assert not any(WHILE_CAVEAT in u for u in air.uncertainties)
+
+
+def test_submasks_of_a_known_width_need_no_caveat():
+    setup = "full = (1 << k) - 1\n    sub = full"
+    air = bounds(SUBMASKS.format(setup=setup, step="sub = (sub - 1) & full"))["f"]
+    assert air.bound == "O(2^k)"
+    assert not any(SUBMASK_CAVEAT in u for u in air.uncertainties)
+
+
+@pytest.mark.parametrize("rest", ["mask", "full ^ mask", "full & ~mask"])
+def test_submasks_of_every_mask_are_three_to_the_n(rest):
+    air = bounds(ALL_MASKS.format(masks="range(1 << n)", rest=rest))["f"]
+    assert air.bound == "O(3^n)", air
+    assert not any(SUBMASK_CAVEAT in u for u in air.uncertainties)
+
+
+@pytest.mark.parametrize(
+    ("setup", "step"),
+    [
+        ("sub = mask", "sub = sub & (sub - 1)"),  # one step per bit set
+        ("sub = mask", "sub &= sub - 1"),
+        ("sub = mask", "sub = (sub - 1) & 255"),
+        ("sub = mask", "sub = (sub - 1) & mask\n        mask >>= 1"),
+        ("sub = mask", "sub = (sub - 1) & mask\n        sub >>= 1"),
+        ("sub = mask", "sub = (sub >> 1) & mask"),
+        ("mask = len(a) - 1\n    sub = mask", STEP),  # at most n submasks
+        ("mask = (1 << 8) - 1\n    sub = mask", STEP),
+        ("mask = (1 << n.bit_length()) - 1\n    sub = mask", STEP),
+    ],
+)
+def test_falsification_other_mask_loops_are_not(setup, step):
+    src = SUBMASKS.format(setup=setup, step=step)
+    if "mask = " in setup:
+        src = src.replace("n, mask, k", "n, k")  # a local, not a parameter
+    air = bounds(src)["f"]
+    assert not is_exponential(air.bound), air
+
+
+@pytest.mark.parametrize("masks", ["range(len(a))", "range(n)"])
+def test_submasks_of_list_indices_stay_quadratic(masks):
+    # 3^b for n = 2^b masks is n^1.58
+    assert bounds(ALL_MASKS.format(masks=masks, rest="mask"))["f"].bound == "O(n^2)"
+
+
+def test_submasks_reach_the_caller():
+    loop = SUBMASKS.format(setup="sub = mask", step=STEP).replace("while sub:", "while True:")
+    src = loop + "def g2(m):\n    return f([], 1, m, 2)\ndef g3(x):\n    return f([], 1, 7, 2)\n"
+    found = bounds(src)
+    assert found["g2"].bound == "O(2^n)"
+    assert degree(found["g3"].bound) == 0  # control: a constant mask
+
+    pairs = ALL_MASKS.format(masks="range(1 << n)", rest="mask")
+    assert bounds(pairs + "def g4(size):\n    f([], size)\n")["g4"].bound == "O(3^size)"
+
+
+@pytest.mark.parametrize(
+    ("masks", "bound", "ratio"),
+    [("range(1 << n)", "O(3^n)", 3.0), ("range(n)", "O(n^2)", 1.0)],
+    ids=["flagged", "control"],
+)
+def test_the_claim_one_more_bit_triples_the_pairs(masks, bound, ratio):
+    src = ALL_MASKS.format(masks=masks, rest="mask").replace("g(sub)", "a[0]")
+    fn = acl.load(src, "test:submasks")
+    lines = [acl.line_cost(fn, ([0], n)) for n in (8, 9)]
+    assert lines[1] / lines[0] == pytest.approx(ratio, rel=0.15)
+    assert bounds(src)["f"].bound == bound
 
 
 def test_factorials_and_towers_say_lower_bound():
