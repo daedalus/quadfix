@@ -289,9 +289,11 @@ def test_regression_every_power_of_n_is_slow(out):
     from quadfix.growth import degree
 
     rows = json.loads((out / "features.json").read_text())["rows"]
-    slow = {r["name"] for r in rows if r["cls"] in ("quadratic", "cubic+")}
-    # derived independently: a power of n in the bound
-    assert slow == {r["name"] for r in rows if "n^" in r["air_bound"]}
+    slow = {r["name"] for r in rows if r["cls"] in ("quadratic", "cubic+", "exponential")}
+    # derived independently: a power of n, or n in the exponent
+    assert slow == {r["name"] for r in rows if "n^" in r["air_bound"] or "2^" in r["air_bound"]}
+    exponential = {r["name"] for r in rows if r["cls"] == "exponential"}
+    assert exponential == {r["name"] for r in rows if "2^" in r["air_bound"]} != set()
     logs = [r for r in rows if "n^2 log n" in r["air_bound"]]
     assert logs and all(degree(r["air_bound"]) == 2 and r["name"] in slow for r in logs)
 

@@ -201,6 +201,7 @@ def classify_bound(bound: str) -> str:
     O(a)/O(y)/O(M)        -> parametric   (loop bounded by a scalar parameter)
     O(n*k)/O(n*capacity)  -> n-param      (sequence param times another parameter)
     O(n^2), O(n^3), O(n), O(1), O(n log n) -> the obvious classes
+    O(2^n), O(n*2^k)      -> exponential
     """
     b = bound.replace(" ", "")
     inner = b[2:-1] if b.startswith("O(") and b.endswith(")") else b
@@ -209,6 +210,8 @@ def classify_bound(bound: str) -> str:
     if inner == "nlogn":
         return "linearithmic"
     factors = inner.split("*")
+    if re.search(r"\^[^\d]", inner):  # 2^n, 2^k
+        return "exponential"
     # the log rides on the last factor: O(n^2 log n) -> "n^2logn"
     power = max((int(p) for p in re.findall(r"\bn\^(\d+)", inner)), default=1)
     if power >= CUBIC:

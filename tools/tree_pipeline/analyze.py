@@ -38,7 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = Path(tempfile.gettempdir()) / "quadfix-tree-pipeline"
 
 
-SLOW_CLS = {"quadratic", "cubic+"}
+SLOW_CLS = {"quadratic", "cubic+", "exponential"}
 FAST_CLS = {"linear", "constant"}
 FAST_STRA = FAST_CLS | {"n-param", "linearithmic"}  # subquadratic fast roles
 

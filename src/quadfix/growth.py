@@ -9,7 +9,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .common import copy_args
+from .common import EXPONENTIAL_DEGREE, copy_args, factor_degree
 from .specs import Spec
 
 
@@ -55,11 +55,11 @@ def fit_slope(ns: list[int], costs: list[float]) -> float:
 
 
 def bound_rank(bound: str) -> tuple:
-    """Order static bounds: O(1) < O(n) < O(n log n) < O(n*k) < O(n^2) ..."""
+    """Order static bounds: O(1) < O(n) < O(n log n) < O(n*k) < O(n^2) ... < O(2^n)"""
     inner = bound[2:-1]
     log = inner == "log n" or inner.endswith(" log n")
     factors = inner.replace(" log n", "").split("*") if inner not in ("1", "log n") else []
-    degree = sum(int(f.split("^")[1]) if "^" in f else 1 for f in factors)
+    degree = sum(factor_degree(f) for f in factors)
     if log:
         degree = max(degree, 1)  # O(log n) is not O(1)
     return (degree, log)
@@ -98,3 +98,15 @@ def degree(label_or_bound: str) -> int:
         return bound_rank(label_or_bound)[0]
     # between n and n^2 may be as steep as n^1.59: round up, never under-report
     return {"~1": 0, "~n": 1, "between n and n^2": 2, "~n^2": 2}.get(label_or_bound, 0)
+
+
+def is_exponential(label_or_bound: str) -> bool:
+    return degree(label_or_bound) >= EXPONENTIAL_DEGREE
+
+
+def hides_work(bound: str, label: str) -> bool:
+    """Does the static bound exceed the measured growth, so that timing may show more?
+    Measured labels stop at ~n^2: an exponential bound says nothing beyond it."""
+    if is_exponential(bound):
+        return degree(label) < degree("~n^2")
+    return degree(bound) > degree(label)

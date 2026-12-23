@@ -15,7 +15,7 @@ import numpy as np
 from quadfix.air import ts_function, ts_parse, ts_walk
 
 MAX_DEPTH = 4
-SLOW = {"quadratic", "cubic+"}
+SLOW = {"quadratic", "cubic+", "exponential"}
 FAST = {"linear", "constant"}
 LOOP_TYPES = {
     "for_statement",

@@ -16,7 +16,7 @@ from quadfix.air import (
     INT_TOWER_WHY,
     extract_air,
 )
-from quadfix.growth import degree
+from quadfix.growth import degree, is_exponential
 
 
 def bound_and_whys(src: str):
@@ -116,7 +116,7 @@ TOWER = "def f(a, k):\n    t = a\n    for _ in range(k):\n        t = {step}\n  
 @pytest.mark.parametrize("step", ["a ** t", "2 ** t", "(a + 1) ** (t)"])
 def test_power_tower_is_a_lower_bound(step):
     air, whys = bound_and_whys(TOWER.format(step=step))
-    assert degree(air.bound) == 2, air
+    assert is_exponential(air.bound), air
     assert whys == {INT_TOWER_WHY}
     assert any(INT_TOWER_CAVEAT in u and ENUMERATION_CAVEAT in u for u in air.uncertainties)
     assert any("pow(a, e, m)" in h for h in air.hints)

@@ -18,7 +18,7 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("quadfix needs tree-sitter: pip install tree-sitter tree-sitter-python")
 
-from .common import short_hash  # noqa: E402
+from .common import factor_degree, short_hash  # noqa: E402
 from .mechanisms import pattern_confidence  # noqa: E402
 
 PY_LANGUAGE = Language(tree_sitter_python.language())
@@ -839,6 +839,19 @@ def _range_limit(header):
     return sized[0] if len(sized) == 1 else None
 
 
+EXPONENTIAL = "2^"  # the factor of `range(1 << k)` is "2^k"
+GROWING_OPS = {"+", "-", "*", "//"}  # an exponent built with these still grows with its names
+
+
+def _is_power_of(text: str) -> bool:
+    return text.startswith(EXPONENTIAL)
+
+
+def _cost_size(factors) -> int:
+    """How far a cost grows, to compare two: [n, n] -> 2, [2^n] above any power of n."""
+    return sum(factor_degree(getattr(f, "text", f)) for f in factors)
+
+
 def _operands(node):
     """(left, operator, right) of a binary operator."""
     return (
@@ -950,7 +963,10 @@ def format_bound(factors: list[str], log: bool) -> str:
         return "O(log n)" if log else "O(1)"
     counts = Counter(factors)
     parts = []
-    for name in sorted(counts, key=lambda s: (s != "n", s)):
+    for name in sorted(counts, key=lambda s: (_is_power_of(s), s != "n", s)):
+        if _is_power_of(name):  # e.g. 2^n*2^n
+            parts += [name] * counts[name]
+            continue
         parts.append(name if counts[name] == 1 else f"{name}^{counts[name]}")
     return "O(" + "*".join(parts) + (" log n" if log else "") + ")"
 
@@ -1116,19 +1132,23 @@ def enumerator_nodes(body) -> list:
 def enumeration_shape(name: str, call) -> tuple[list, int | None]:
     """(iterables, tuple width) of an enumerator call, None for a width that is not a
     literal: `combinations(a, 2)` -> ([a], 2), `permutations(a)` -> ([a], None)."""
+    args, width = positional_args(call), enumeration_width(name, call)
+    pools = args if name == "product" else args[:1]
+    if width is None:
+        return pools, 1 if name == "product" else None
+    return pools, _int_literal([width])
+
+
+def enumeration_width(name: str, call):
+    """The node that sets the tuples' width: `k` of `combinations(a, k)`, `product(a, repeat=k)`."""
     args = positional_args(call)
-    keywords = {
-        ts_text(k.child_by_field_name("name")): k.child_by_field_name("value")
-        for k in call.child_by_field_name("arguments").named_children
-        if k.type == "keyword_argument"
-    }
-    if name == "product":
-        pools, width = args, keywords.get("repeat")
-        if width is None:
-            return pools, 1
-    else:
-        pools, width = args[:1], args[1] if len(args) > 1 else keywords.get("r")
-    return pools, _int_literal([width]) if width is not None else None
+    if name != "product" and len(args) > 1:
+        return args[1]
+    keyword = "repeat" if name == "product" else "r"
+    for k in call.child_by_field_name("arguments").named_children:
+        if k.type == "keyword_argument" and ts_text(k.child_by_field_name("name")) == keyword:
+            return k.child_by_field_name("value")
+    return None
 
 
 def enumeration_calls(body) -> list[tuple[int, str]]:
@@ -1854,7 +1874,8 @@ class AIRExtractor:
         self.recursive = False
         self.enumerations: list[tuple[int, str]] = []  # itertools enumerator calls, set by run()
         self.enumerators: dict[int, str] = {}  # call node id -> itertools name
-        self.enumerated: list[str] = []  # enumerators whose tuple count has no fixed power
+        self.enumerated: list[tuple[str, str]] = []  # (enumerator with no fixed power, count)
+        self._powers: bool | None = None  # whether the code holds `<<` or `**`
         self.helper_calls: list[HelperCall] = []
         self.reaches_cycle = False  # recurses, or calls a function that does
         self.passes: list[dict] = []  # one linear pass over an argument, outside any loop
@@ -1997,15 +2018,68 @@ class AIRExtractor:
                 if n.id in self.enumerators:
                     return tuple(self._enumerator_factors(n))
         # most headers hold no product: one substring test skips the walks
-        limit = _range_limit(header) if b"*" in header.text else None
+        power = self._has_powers()
+        limit = _range_limit(header) if power or b"*" in header.text else None
         terms = product_terms(limit) if limit is not None else []
-        if len(terms) < 2:
+        sizes = [self._power_size(t) if power else None for t in terms]
+        if len(terms) < 2 and not any(sizes):
             return (self._extent(header),)
-        return tuple(self._extent(t) for t in terms if not is_constant(t))
+        return tuple(
+            size or self._extent(t)
+            for t, size in zip(terms, sizes, strict=True)
+            if not is_constant(t)
+        )
+
+    def _has_powers(self) -> bool:
+        """`1 << n` or `2 ** n` somewhere: most functions skip the search for one."""
+        if self._powers is None:
+            text = self.root.text
+            self._powers = b"<<" in text or b"**" in text
+        return self._powers
+
+    def _power_size(self, term) -> str | None:
+        """ "2^n" for `1 << n` or `2 ** n`, also through a name (`full = 1 << n`), when it
+        grows with the input. None for `1 << 16` and `1 << n.bit_length()`."""
+        term = _strip_parens(term)
+        if term.type == "identifier":
+            value = self._only_value(ts_text(term))
+            term = _strip_parens(_leading_term(value)) if value is not None else term
+        if _pow2_exponent(term) is None:
+            return None
+        exponent = _strip_parens(_operands(term)[2])
+        return EXPONENTIAL + self._extent(exponent) if self._grows_with_input(exponent) else None
+
+    def _only_value(self, name: str):
+        """What a local is set to, None unless one assignment sets it."""
+        nodes = self._bindings().get(name, []) if name not in self.params else []
+        if len(nodes) != 1 or nodes[0].type != "assignment":
+            return None
+        left = nodes[0].child_by_field_name("left")
+        return nodes[0].child_by_field_name("right") if ts_text(left) == name else None
+
+    def _grows_with_input(self, exponent) -> bool:
+        """Built from parameters, `len(...)` and names set to a `len(...)`. A name from
+        elsewhere may be a logarithm: `for level in range(bits): ... range(1 << level)`."""
+        if is_constant(exponent):
+            return False
+        for n in own_walk(exponent):
+            if n.type == "call" and ts_text(n.child_by_field_name("function")) != "len":
+                return False
+            if n.type == "binary_operator" and _operands(n)[1] not in GROWING_OPS:
+                return False
+        return all(self._is_input_size(name) for name in identifiers_in(exponent) - {"len"})
+
+    def _is_input_size(self, name: str) -> bool:
+        if name in self.params:
+            return name not in self._bindings()
+        value = self._only_value(name)
+        is_call = value is not None and value.type == "call"
+        return is_call and ts_text(value.child_by_field_name("function")) == "len"
 
     def _enumerator_factors(self, call) -> list[str]:
         """`combinations(a, 2)` -> [n, n]; `product(a, b)` -> [n, n]. An unknown width
-        (`permutations(a)`) counts as MIN_ENUMERATION factors and is caveated."""
+        counts as MIN_ENUMERATION factors, `permutations(a)` and `product(a, repeat=n)`
+        as 2^n; both are caveated."""
         name = self.enumerators[call.id]
         pools, power = enumeration_shape(name, call)
 
@@ -2014,8 +2088,7 @@ class AIRExtractor:
         if not sized and (name != "product" or power is not None):
             return []
         if power is None or power > MAX_POWER or any(a.type == "list_splat" for a in pools):
-            self.enumerated.append(name)
-            return ["n"] * MIN_ENUMERATION
+            return self._open_enumeration(name, call)
         # a bare name is iterated here, so it is a sequence whatever else uses it
         factors = ["n" if a.type == "identifier" else self._extent(a) for a in sized] * power
 
@@ -2025,6 +2098,23 @@ class AIRExtractor:
             self.nested_parts = True
             factors.pop()
         return factors
+
+    def _open_enumeration(self, name: str, call) -> list[str]:
+        """The factors of an enumerator with no fixed power of n, and its caveat's text."""
+        size = self._exponential_width(name, call)
+        factors = ["n"] * MIN_ENUMERATION if size is None else [EXPONENTIAL + size]
+        self.enumerated.append((name, format_bound(factors, False)[2:-1]))
+        return factors
+
+    def _exponential_width(self, name: str, call) -> str | None:
+        """The size in the exponent: all n of `permutations(a)`, k of `product(a, repeat=k)`.
+        None for `combinations(a, k)`: a power of n for each k."""
+        width = enumeration_width(name, call)
+        if name == "permutations" and width is None:
+            return "n"
+        if name == "product" and width is not None and self._grows_with_input(width):
+            return self._extent(width)
+        return None
 
     # -- traversal ----------------------------------------------------------
     def visit(self, node):
@@ -2654,7 +2744,8 @@ class AIRExtractor:
 
     def _find_branching(self) -> None:
         """A self-call that another one joins on the same level, or that a loop repeats:
-        2^n calls and more when each moves on by a step. Counted as n^MIN_ENUMERATION."""
+        2^n calls and more when each moves on by a step. A repeated result counts as
+        n^MIN_ENUMERATION."""
         if self.graph.is_free(self.root) or self._keeps_results() or self._consumes():
             return
         names = self._recursion_names()
@@ -2665,8 +2756,9 @@ class AIRExtractor:
             return
         outer = self.graph.enclosing_names(self.root) - self.graph.local_names(self.root)
         read = {ts_text(n) for n in self._walk() if n.type == "identifier"}
-        size = Factor("n", frozenset(self.params) | (read & outer))
-        self.called.append(([], [size] * MIN_ENUMERATION))
+        sources = frozenset(self.params) | (read & outer)
+        texts = [EXPONENTIAL + "n"] if self.branching is not None else ["n"] * MIN_ENUMERATION
+        self.called.append(([], [Factor(t, sources) for t in texts]))
 
     def _stepping_branch(self, names: dict):
         """The second self-call of a level that moves on by a step, or a looped one."""
@@ -2884,7 +2976,9 @@ class AIRExtractor:
                 for loops, extra in self.chains()
             ]
             found += [self._sized([Factor("n", p["names"])]) for p in self.passes]
-            longest = sorted({tuple(c[:MAX_POWER]) for c in found if c}, key=len, reverse=True)
+            longest = sorted(
+                {tuple(c[:MAX_POWER]) for c in found if c}, key=_cost_size, reverse=True
+            )
             self._chains = longest[:MAX_CHAINS]
         return self._chains
 
@@ -2925,14 +3019,14 @@ class AIRExtractor:
             if id(callee) in cycle:
                 continue
             costs = [self._in_caller(callee, chain, call) for chain in callee.caller_chains()]
-            cost = max(costs, key=len, default=[])
+            cost = max(costs, key=_cost_size, default=[])
             if not cost or self.graph.is_free(call.target):
                 continue
             loops = [f for l in call.loops if not l.amortized for f in l.factors]
             self.called.append((call.loops, cost))
             if not loops:
-                self.inherited.append((len(cost), call.name))
-            self._note_callee(callee, call, len(loops), len(cost))
+                self.inherited.append((_cost_size(cost), call.name))
+            self._note_callee(callee, call, len(loops), _cost_size(cost))
 
     def _note_callee(self, callee: AIRExtractor, call: HelperCall, outer: int, cost: int) -> None:
         """Name the callee behind a cost: a caveat, and a hint when the product is made here."""
@@ -2968,10 +3062,15 @@ class AIRExtractor:
         if (changing or fresh) and not (factor.number and self._counts_up(args, loops)):
             self.nested_parts = True
             return None
-        text = factor.text
-        if text in callee.size_params:
-            text = self._extent(bound[text]) if text in bound else "n"
-        return Factor(text, names, factor.number)
+        return Factor(self._size_at(factor.text, callee, bound), names, factor.number)
+
+    def _size_at(self, text: str, callee, bound: dict) -> str:
+        """A callee's size by its name here: `k` or `2^k` of `spin(k)` called as `spin(m)`."""
+        size = text.removeprefix(EXPONENTIAL)
+        if size not in callee.size_params:
+            return text
+        here = self._extent(bound[size]) if size in bound else "n"
+        return EXPONENTIAL + here if _is_power_of(text) else here
 
     def _changing(self, loops: list) -> set[str]:
         """The names some of these loops binds again on every iteration."""
@@ -3204,10 +3303,18 @@ class AIRExtractor:
             (list(l.chain()), []) for l in self.loops
         ]
         costs += [
-            ([self.loops[i] for i in h["loops"]], [Factor("n", h["names"])]) for h in self.hidden
+            ([self.loops[i] for i in h["loops"]], [Factor(self._pass_size(h), h["names"])])
+            for h in self.hidden
         ]
         costs += self.called
         return [([l for l in loops if not l.amortized], extra) for loops, extra in costs]
+
+    def _pass_size(self, hidden: dict) -> str:
+        """What a hidden cost adds: a pass over n, or 2^k for a power tower of k levels."""
+        if hidden["why"] != INT_TOWER_WHY:
+            return "n"
+        levels = self.loops[hidden["loops"][-1]].factors
+        return EXPONENTIAL + next((f for f in levels if not _is_power_of(f)), "n")
 
     def scan(self) -> None:
         """Walk the code: loops, hidden costs, calls and amortization. The cost of the
@@ -3234,7 +3341,7 @@ class AIRExtractor:
         self.graph.resolve(self)
         naive = max(
             ([f for l in loop.chain() for f in l.factors] for loop in self.loops),
-            key=len,
+            key=_cost_size,
             default=[],
         )
         real = max(
@@ -3242,7 +3349,7 @@ class AIRExtractor:
                 [f for l in loops for f in l.factors] + [f.text for f in extra]
                 for loops, extra in self.chains()
             ),
-            key=len,
+            key=_cost_size,
             default=[],
         )
         containers = defaultdict(Counter)
@@ -3253,7 +3360,7 @@ class AIRExtractor:
             uncertain.append("try/except fallback path included in the bound")
         if self.heap:
             uncertain.append("heap operations cost O(log n) each")
-        if any(f != "n" for l in self.loops for f in l.factors):
+        if any(f.removeprefix(EXPONENTIAL) != "n" for l in self.loops for f in l.factors):
             uncertain.append("some loop extents are bounded by a non-sequence parameter")
         if any(l.kind == "while" and not l.amortized for l in self.loops):
             uncertain.append(WHILE_CAVEAT)
@@ -3263,13 +3370,11 @@ class AIRExtractor:
                 "variable is linear in the data walked, not a pass per iteration"
             )
         if any(h["why"] == INT_TOWER_WHY for h in self.hidden):
-            uncertain.append(
-                f"{INT_TOWER_CAVEAT}: counted as one more pass per loop, {ENUMERATION_CAVEAT}"
-            )
+            uncertain.append(f"{INT_TOWER_CAVEAT}: the bound is {ENUMERATION_CAVEAT}")
         if self.branching is not None:
             uncertain.append(
-                f"recursive: {BRANCH_CAVEAT}, about 2^n calls: counted as "
-                f"n^{MIN_ENUMERATION}, {ENUMERATION_CAVEAT}"
+                f"recursive: {BRANCH_CAVEAT}, about 2^n calls, {ENUMERATION_CAVEAT} when a loop "
+                f"makes them"
             )
         elif self.repeated is not None:
             uncertain.append(
@@ -3286,8 +3391,8 @@ class AIRExtractor:
         ]
         uncertain += [
             f"`{name}` enumerates a number of tuples with no fixed power of n: "
-            f"counted as n^{MIN_ENUMERATION}, {ENUMERATION_CAVEAT}"
-            for name in dict.fromkeys(self.enumerated)
+            f"counted as {count}, {ENUMERATION_CAVEAT}"
+            for name, count in dict.fromkeys(self.enumerated)
         ]
         uncertain += dict.fromkeys(self.caveats)
         return AIR(
@@ -3315,7 +3420,7 @@ class AIRExtractor:
             hints=self._hints(),
             uncertainties=uncertain,
             tags=self._pattern_tags(),
-            inherited=self._inherited_from(len(real)),
+            inherited=self._inherited_from(_cost_size(real)),
         )
 
     def _inherited_from(self, degree: int) -> str | None:
@@ -3323,7 +3428,7 @@ class AIRExtractor:
         function reaches it too: the finding is then its own."""
         passed = [name for factors, name in self.inherited if factors == degree]
         own = sum(
-            len(extra) + sum(len(l.factors) for l in loops) == degree
+            _cost_size(extra) + sum(_cost_size(l.factors) for l in loops) == degree
             for loops, extra in self.chains()
         )
         return passed[0] if degree > 1 and own == len(passed) else None

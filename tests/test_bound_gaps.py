@@ -149,7 +149,7 @@ ENUMERATIONS = {
     "combinations(a, r=3)": ("O(n^3)", False),
     "product(a, a)": ("O(n^2)", False),
     "product(a, repeat=3)": ("O(n^3)", False),
-    "permutations(a)": ("O(n^2)", True),
+    "permutations(a)": ("O(2^n)", True),
     "combinations(a, k)": ("O(n^2)", True),
     "enumerate(combinations(a, 2))": ("O(n^2)", False),
     # controls: one pass, or a constant number of tuples
