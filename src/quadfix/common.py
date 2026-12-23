@@ -233,3 +233,16 @@ def lists(alphabet: Iterable, lo: int, hi: int) -> Iterable[list]:
     for n in range(lo, hi + 1):
         for t in itertools.product(alphabet, repeat=n):
             yield list(t)
+
+
+# ---- static bounds ----------------------------------------------------------
+
+EXPONENTIAL_DEGREE = 10**6  # above every power of n a bound can hold
+
+
+def factor_degree(factor: str) -> int:
+    """`n` -> 1, `n^2` -> 2, `2^n` -> EXPONENTIAL_DEGREE."""
+    _base, _caret, exponent = factor.partition("^")
+    if not exponent:
+        return 1
+    return int(exponent) if exponent.isdigit() else EXPONENTIAL_DEGREE

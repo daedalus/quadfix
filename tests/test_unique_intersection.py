@@ -160,7 +160,7 @@ def test_nested_equality_spelling_is_not_rewritten(tmp_path):
     # version would keep it. A rewrite that changes behaviour is withheld, not applied.
     assert SOURCE_NESTED_EQ.count("is b") == 0
     ns: dict = {}
-    exec(compile(SOURCE_NESTED_EQ, "src", "exec"), ns)  # noqa: S102
+    exec(compile(SOURCE_NESTED_EQ, "<src>", "exec"), ns)  # noqa: S102
     assert ns["group_intersection"]([NAN], [NAN]) == []
     assert lib("unique_intersection_guarded")([NAN], [NAN]) == [NAN]
     out = tmp_path / "fast.py"

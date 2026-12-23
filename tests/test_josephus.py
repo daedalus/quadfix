@@ -137,7 +137,8 @@ def test_run_rewrites_the_pop_simulation_to_the_recurrence(tmp_path):
 
 def test_growth_slow_quadratic_fast_linear():
     spec = acl.SPECS[SPEC]
-    timed = acl.time_growth(lib("josephus_pop"), spec.worst, [2000, 4000, 8000, 16000])
+    # pop's memmove outweighs its fixed cost only from a few thousand items on
+    timed = acl.time_growth(lib("josephus_pop"), spec.worst, [4000, 8000, 16000, 32000])
     assert growth_label(timed["slope"]) == "~n^2"
     fast = measure_growth(lib("josephus_recurrence"), spec, [50, 100, 200, 400])
     assert fast.label == "~n"

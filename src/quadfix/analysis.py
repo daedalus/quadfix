@@ -59,7 +59,7 @@ from .common import (
 )
 from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
-from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
+from .growth import bound_rank, degree, fit_slope, growth_label, hides_work, measure_growth
 from .inputs import guess_model
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
 from .mechanical import (
@@ -512,7 +512,7 @@ def _compute_replacement(spec_name: str) -> tuple[str, str]:
         fn = load(src, f"rank:{name}")
         bound = extract_air(src).bound
         slope = measure_growth(fn, SPECS[spec], RANK_SIZES).slope
-        if SPECS[spec].timed or degree(bound) > degree(growth_label(slope)):
+        if SPECS[spec].timed or hides_work(bound, growth_label(slope)):
             timed = time_growth(fn, SPECS[spec].worst, RANK_TIME_SIZES)["slope"]
             slope = max(slope, timed or 0)
         library.append((slope, bound_rank(bound), name, src))
@@ -707,7 +707,7 @@ def match_fragments(src: str, t, namespace: dict, path: str, budget: int) -> lis
 def needs_timing(spec_name: str | None, bound: str, label: str) -> bool:
     """Is work hidden in C builtins? Always for a spec marked `timed`; otherwise
     when the static bound exceeds the measured line counts."""
-    return (spec_name is not None and spec_named(spec_name).timed) or degree(bound) > degree(label)
+    return (spec_name is not None and spec_named(spec_name).timed) or hides_work(bound, label)
 
 
 def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, opts) -> bool:
@@ -720,7 +720,7 @@ def fragment_speedup(fn: Callable, rep_fn: Callable, spec_name: str, src: str, o
     faster = slope is None or rep_slope < slope - SLOPE_MARGIN
     bound = extract_air(src).bound
     if slope is not None and (
-        spec_named(spec_name).timed or degree(bound) > degree(growth_label(slope))
+        spec_named(spec_name).timed or hides_work(bound, growth_label(slope))
     ):
         # interleaved: load drift on the machine hits both alike
         timed, rep_timed = (t["slope"] for t in time_growths([fn, rep_fn], worst, opts.time_sizes))

@@ -18,7 +18,7 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("quadfix needs tree-sitter: pip install tree-sitter tree-sitter-python")
 
-from .common import short_hash  # noqa: E402
+from .common import factor_degree, short_hash  # noqa: E402
 from .mechanisms import pattern_confidence  # noqa: E402
 
 PY_LANGUAGE = Language(tree_sitter_python.language())
@@ -480,6 +480,13 @@ def _is_pure_bound(bound) -> bool:
     return True
 
 
+LIMIT_OPS = {"<", "<=", "!="}
+FLOOR_OPS = {">", ">=", "!="}
+OPPOSITE = {"<": ">=", ">=": "<", ">": "<=", "<=": ">", "==": "!=", "!=": "=="}
+LOOP_EXITS = {"break_statement", "return_statement", "raise_statement"}
+ASSIGNMENTS = ("assignment", "augmented_assignment")
+
+
 def _counting_condition(cond):
     """`i < n`, `i <= n`, `n > i`, `n >= i` -> (i, n, offset), else None."""
     parts = comparison_parts(cond) if cond is not None else None
@@ -493,14 +500,14 @@ def _counting_condition(cond):
     return ts_text(left), right, COUNTING_OFFSETS[op]
 
 
-def _added_operand(inner, var: str):
-    """The `k` of `i += k` or `i = i + k`, else None."""
+def _added_operand(inner, var: str, op: str = "+"):
+    """The `k` of `i += k` or `i = i + k`, else None. With op "-", of `i -= k`."""
     left, right = inner.child_by_field_name("left"), inner.child_by_field_name("right")
     if left is None or right is None or ts_text(left) != var:
         return None
     if inner.type == "augmented_assignment":
-        return right if ts_text(inner.child_by_field_name("operator")) == "+=" else None
-    if right.type != "binary_operator" or ts_text(right.child_by_field_name("operator")) != "+":
+        return right if ts_text(inner.child_by_field_name("operator")) == f"{op}=" else None
+    if right.type != "binary_operator" or ts_text(right.child_by_field_name("operator")) != op:
         return None
     return (
         right.child_by_field_name("right")
@@ -679,6 +686,217 @@ def counting_while(node) -> CountingWhile | None:
     return CountingWhile(var, start, _stop_text(bound, offset), ts_text(step))
 
 
+def _counted_limit(node, test):
+    """`L` of `while i < L:` (also `i != L`) when the body only steps `i` on by literals:
+    the loop runs up to L times. None when the body changes L, or steps `i` in an inner
+    loop."""
+    # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
+    found = _upper_limit(test)
+    if found is None:
+        return None
+    var, limit = found
+    names = identifiers_in(limit)
+    changed = {name for n in own_walk(node.child_by_field_name("body")) for name in _bound_names(n)}
+    fixed = var not in names and not changed & names
+    return limit if fixed and _steps_by_literals(node, var, "+") else None
+
+
+def _steps_by_literals(node, var: str, op: str) -> bool:
+    """Whether the loop's body changes `var` only by `var += 1` (op "+") or `var -= 1`
+    (op "-"), with any literal, and not just in an inner loop."""
+    # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
+    binds = [n for n in own_walk(node.child_by_field_name("body")) if var in _bound_names(n)]
+    for n in binds:
+        step = _added_operand(n, var, op) if n.type in ASSIGNMENTS else None
+        if step is None or not POSITIVE_INT_RE.fullmatch(ts_text(step)):
+            return False
+    return any(_innermost_loop(n).id == node.id for n in binds)
+
+
+def _tested_above(test) -> str | None:
+    """`i` of `i`, `i > 0`, `0 <= i`, `i != 0`: true until `i` comes down to a constant."""
+    left, op, right = test
+    if op in ("<", "<="):
+        left, op, right = right, MIRROR[op], left
+    above = left.type == "identifier" and op in FLOOR_OPS and (right is None or is_constant(right))
+    return ts_text(left) if above else None
+
+
+def _submask_of(node):
+    """`mask` of a `while` that steps through its submasks, `sub = (sub - 1) & mask`, on one
+    line or two, and binds neither name to anything else; None for other loops."""
+    # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
+    body = node.child_by_field_name("body")
+    if body is None or b"&" not in body.text:
+        return None
+    bound = [(n, set(_bound_names(n))) for n in own_walk(body)]
+    steps = [(n, mask) for n, names in bound if names and (mask := _submask_step(n)) is not None]
+    step, mask = next(((n, m) for n, m in steps if _innermost_loop(n).id == node.id), (None, None))
+    if step is None:
+        return _split_submask_of(body, bound)
+    var = ts_text(step.child_by_field_name("left"))
+    fixed = identifiers_in(mask) | {var}
+    same = {n.id for n, m in steps if ts_text(m) == ts_text(mask)}
+    return mask if all(n.id in same or not names & fixed for n, names in bound) else None
+
+
+def _split_submask_of(body, bound):
+    """`mask` when two lines of the body make the step: `sub -= 1` and `sub &= mask`, or
+    `less = sub - 1` and `sub = less & mask`. `bound`: the body's nodes and the names each
+    binds. None when a name of the step is bound anywhere else."""
+    # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
+    binds = defaultdict(list)
+    for n, names in bound:
+        for name in names:
+            binds[name].append(n)
+    for n, _names in bound:
+        for less, mask in _masked(n):
+            var, fixed = ts_text(n.child_by_field_name("left")), identifiers_in(mask)
+            pair = {b.id: b for name in (var, less) for b in binds.get(name, ())[:3]}
+            if len(pair) != 2 or any(b.parent.parent.id != body.id for b in pair.values()):
+                continue  # bound elsewhere too, or not on every iteration
+            if {var, less} & fixed or any(name in binds for name in fixed):
+                continue
+            if any(_takes_one(b, less, var, mask) for b in pair.values()):
+                return mask
+    return None
+
+
+def _masked(node) -> list[tuple[str, Any]]:
+    """`sub &= mask` -> [("sub", mask)]; `sub = less & mask` -> [("less", mask), ("mask",
+    less)]: either side may be the mask."""
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if node.type == "augmented_assignment":
+        op = ts_text(node.child_by_field_name("operator"))
+        return [(ts_text(left), right)] if op == "&=" else []
+    right = _strip_parens(right) if node.type == "assignment" and right is not None else None
+    if right is None or right.type != "binary_operator" or _operands(right)[1] != "&":
+        return []
+    one, _op, other = _operands(right)
+    return [(ts_text(one), other), (ts_text(other), one)]
+
+
+def _takes_one(node, less: str, var: str, mask) -> bool:
+    """`less = sub - 1`, or `sub -= 1` when `less` is `sub`. Taking off `mask` works too."""
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if ts_text(left) != less or right is None:
+        return False
+    right = _strip_parens(right)
+    if node.type == "augmented_assignment":
+        base, op, taken = left, ts_text(node.child_by_field_name("operator"))[:-1], right
+    elif right.type == "binary_operator":
+        base, op, taken = _operands(right)
+    else:
+        return False
+    return op == "-" and ts_text(base) == var and ts_text(taken) in ("1", ts_text(mask))
+
+
+def _submask_step(node):
+    """`mask` of `sub = (sub - 1) & mask` or `sub = (sub - mask) & mask`, else None. Not
+    `sub & (sub - 1)`: that clears one bit per step."""
+    if node.type != "assignment":
+        return None
+    var, value = ts_text(node.child_by_field_name("left")), node.child_by_field_name("right")
+    value = _strip_parens(value)
+    if value is None or value.type != "binary_operator" or _operands(value)[1] != "&":
+        return None
+    left, _op, right = _operands(value)
+    for less, mask in ((left, right), (right, left)):
+        less = _strip_parens(less)
+        if less.type != "binary_operator" or var in identifiers_in(mask):
+            continue
+        base, op, taken = _operands(less)
+        if op == "-" and ts_text(base) == var and ts_text(taken) in ("1", ts_text(mask)):
+            return mask
+    return None
+
+
+def _only_narrows(source) -> bool:
+    """`mask`, `full ^ mask`: over all masks these give each mask of that width once, or
+    fewer bits. Not `mask | extra`."""
+    return all(
+        n.type != "binary_operator" or _operands(n)[1] in NARROWING_OPS for n in own_walk(source)
+    )
+
+
+def _counter_names(loop) -> set[str]:
+    if loop.kind == "while":
+        names = identifiers_in(loop.node.child_by_field_name("condition"))
+        # `while True:` names its counter in `if m >= n: break`
+        return names.union(*(identifiers_in(t[0]) for t in _stay_tests(loop.node)))
+    return _loop_vars(loop)
+
+
+def _stay_tests(loop) -> list[tuple]:
+    """Comparisons that all hold as long as a `while` goes on, as (left, operator, right):
+    those of its condition, and the opposite of `if i >= n: break` in its body."""
+    # quadfix false positive: reports O(n^2), but a condition has a few parts.
+    held = [(loop.child_by_field_name("condition"), True)]
+    body = loop.child_by_field_name("body")
+    held += [e for e in map(_exit_test, body.named_children if body else ()) if e is not None]
+    return [t for cond, holds in held for t in _held_tests(cond, holds)]
+
+
+def _exit_test(stmt) -> tuple | None:
+    """What `if c: break` says about the iterations that go on: (c, False). (c, True) for
+    `if c: ... else: break`; None for other statements."""
+    if stmt.type != "if_statement":
+        return None
+    cond = stmt.child_by_field_name("condition")
+    if _leaves_loop(stmt.child_by_field_name("consequence")):
+        return cond, False
+    others = stmt.children_by_field_name("alternative")
+    if len(others) == 1 and others[0].type == "else_clause":
+        return (cond, True) if _leaves_loop(others[0].child_by_field_name("body")) else None
+    return None
+
+
+def _leaves_loop(block) -> bool:
+    last = next((c for c in reversed(block.named_children) if c.type != "comment"), None)
+    return last is not None and last.type in LOOP_EXITS
+
+
+def _held_tests(cond, holds: bool) -> list[tuple]:
+    """Comparisons that hold when `cond` is true (`a and i < n`) or false (`a or i >= n`):
+    both give (i, "<", n). A plain `i` that is true gives (i, "!=", None)."""
+    found, work = [], [(cond, holds)]
+    while work:
+        node, holds = work.pop()
+        node = _strip_parens(node)
+        if node.type == "not_operator":
+            work.append((node.child_by_field_name("argument"), not holds))
+        elif node.type == "boolean_operator":
+            if ts_text(node.child_by_field_name("operator")) == ("and" if holds else "or"):
+                work.append((node.child_by_field_name("left"), holds))
+                work.append((node.child_by_field_name("right"), holds))
+        elif node.type == "comparison_operator" and len(node.children) == 3:
+            left, op, right = node.children
+            op = op.type if holds else OPPOSITE.get(op.type)
+            found.append((left, op, right))
+        elif node.type == "identifier" and holds:
+            found.append((node, "!=", None))
+    return found
+
+
+def _upper_limit(test):
+    """`i < n`, `n >= i`, `i != n` -> (i, n), else None."""
+    left, op, right = test
+    if op in (">", ">="):
+        left, op, right = right, MIRROR[op], left
+    limits = right is not None and left.type == "identifier" and op in LIMIT_OPS
+    return (ts_text(left), right) if limits else None
+
+
+def _innermost_loop(node):
+    while node.type not in ("for_statement", "while_statement"):
+        node = node.parent
+    return node
+
+
+def _counts_to_power(loop) -> bool:
+    return loop.kind == "while" and any(_is_power_of(f) for f in loop.factors)
+
+
 def _loop_var(loop) -> str:
     """The variable a for or counting while steps, else ''."""
     if loop is None:
@@ -839,6 +1057,53 @@ def _range_limit(header):
     return sized[0] if len(sized) == 1 else None
 
 
+EXPONENTIAL = "2^"  # the factor of `range(1 << k)` is "2^k"
+GROWING_OPS = {"+", "-", "*", "//"}  # an exponent built with these still grows with its names
+
+
+# submasks of each of 2^k masks: 3^k in all, so 1.5^k per mask on average
+SUBMASKS = "1.5^"
+MASK_PAIRS = "3^"
+SUBMASK_CAVEAT = "2^n for n bits set"
+NARROWING_OPS = {"&", "^", "-"}  # `full ^ mask`, `full & ~mask`: another mask of that width
+
+
+def _is_power_of(text: str) -> bool:
+    return text.startswith((EXPONENTIAL, SUBMASKS))
+
+
+def _size_of(text: str) -> str:
+    """`2^k` -> `k`, `k` -> `k`."""
+    return text.rpartition("^")[2] if _is_power_of(text) else text
+
+
+def _joined_powers(powers: list[str]) -> list[str]:
+    """[2^n, 1.5^n] -> [3^n]; 1.5^n alone is shown as the 2^n it stays below."""
+    left, joined = Counter(powers), []
+    for text in [p for p in powers if p.startswith(SUBMASKS)]:
+        base = EXPONENTIAL + _size_of(text)
+        paired = left[base] > 0
+        left[base] -= paired
+        left[text] -= 1
+        joined.append((MASK_PAIRS if paired else EXPONENTIAL) + _size_of(text))
+    return sorted([*left.elements(), *joined])
+
+
+def _cost_size(factors) -> int:
+    """How far a cost grows, to compare two: [n, n] -> 2, [2^n] above any power of n."""
+    return sum(factor_degree(getattr(f, "text", f)) for f in factors)
+
+
+def _wrapped_range(header):
+    """`reversed(range(n))` -> `range(n)`; any other header as it is."""
+    if header.type != "call" or ts_text(header.child_by_field_name("function")) not in PAIRING:
+        return header
+    args = positional_args(header)
+    inner = args[0] if len(args) == 1 and args[0].type == "call" else None
+    is_range = inner is not None and ts_text(inner.child_by_field_name("function")) == "range"
+    return inner if is_range else header
+
+
 def _operands(node):
     """(left, operator, right) of a binary operator."""
     return (
@@ -948,10 +1213,11 @@ class AIR:
 def format_bound(factors: list[str], log: bool) -> str:
     if not factors:
         return "O(log n)" if log else "O(1)"
-    counts = Counter(factors)
+    counts = Counter(f for f in factors if not _is_power_of(f))
     parts = []
     for name in sorted(counts, key=lambda s: (s != "n", s)):
         parts.append(name if counts[name] == 1 else f"{name}^{counts[name]}")
+    parts += _joined_powers([f for f in factors if _is_power_of(f)])
     return "O(" + "*".join(parts) + (" log n" if log else "") + ")"
 
 
@@ -1116,19 +1382,23 @@ def enumerator_nodes(body) -> list:
 def enumeration_shape(name: str, call) -> tuple[list, int | None]:
     """(iterables, tuple width) of an enumerator call, None for a width that is not a
     literal: `combinations(a, 2)` -> ([a], 2), `permutations(a)` -> ([a], None)."""
+    args, width = positional_args(call), enumeration_width(name, call)
+    pools = args if name == "product" else args[:1]
+    if width is None:
+        return pools, 1 if name == "product" else None
+    return pools, _int_literal([width])
+
+
+def enumeration_width(name: str, call):
+    """The node that sets the tuples' width: `k` of `combinations(a, k)`, `product(a, repeat=k)`."""
     args = positional_args(call)
-    keywords = {
-        ts_text(k.child_by_field_name("name")): k.child_by_field_name("value")
-        for k in call.child_by_field_name("arguments").named_children
-        if k.type == "keyword_argument"
-    }
-    if name == "product":
-        pools, width = args, keywords.get("repeat")
-        if width is None:
-            return pools, 1
-    else:
-        pools, width = args[:1], args[1] if len(args) > 1 else keywords.get("r")
-    return pools, _int_literal([width]) if width is not None else None
+    if name != "product" and len(args) > 1:
+        return args[1]
+    keyword = "repeat" if name == "product" else "r"
+    for k in call.child_by_field_name("arguments").named_children:
+        if k.type == "keyword_argument" and ts_text(k.child_by_field_name("name")) == keyword:
+            return k.child_by_field_name("value")
+    return None
 
 
 def enumeration_calls(body) -> list[tuple[int, str]]:
@@ -1157,6 +1427,17 @@ def hidden_pattern(h: dict) -> str | None:
     if "scans" in h["why"]:
         return "scan"
     return None
+
+
+def _place_and_fix(why: str, pattern: str | None) -> tuple[str, str]:
+    """Where a hidden cost repeats and what removes it, for its hint."""
+    if why in RECURSION_FIXES:
+        return "at every recursive call", RECURSION_FIXES[why]
+    if why == INT_QUOTIENT_WHY:
+        return "on ints of about n digits", BIG_INT_FIXES[why]
+    if why in (INT_GROWTH_WHY, INT_TOWER_WHY):
+        return "on an int longer at every step", BIG_INT_FIXES[why]
+    return "inside a loop", HIDDEN_FIXES.get(pattern or "", HIDDEN_FALLBACK_FIX)
 
 
 def pattern_evidence(pattern: str | None) -> str:
@@ -1241,6 +1522,152 @@ def _concat_of(node) -> Concat | None:
     if any(name in identifiers_in(p) for p in found.pieces):
         return None
     return found
+
+
+# ---- ints that outgrow a machine word: `r *= i`, `r = r * 10 + d` ----------------
+
+INT_GROWTH_WHY = "works on every digit of an int that keeps growing"
+INT_QUOTIENT_WHY = "divides factorials, ints of about n digits"
+INT_TOWER_WHY = "builds a power tower, each value as long as the last one is large"
+BIG_INT_FIXES = {
+    INT_GROWTH_WHY: (
+        "one power or shift where it fits, else combine halves (divide and conquer); "
+        "math.prod is no faster"
+    ),
+    INT_QUOTIENT_WHY: "math.comb(n, r) or math.perm(n, r)",
+    INT_TOWER_WHY: (
+        "for the result mod m, pow(a, e, m) at each level with the exponent reduced mod phi(m) "
+        "(generalized Euler theorem); the exact value is out of reach beyond a few levels"
+    ),
+}
+INT_TOWER_CAVEAT = "a power tower grows faster than 2^n"
+INT_FACTOR_CAVEAT = "the factors are taken as ints; a product of floats is linear"
+# an array has a few axes, whatever its size: `for d in x.shape: size *= d`
+AXES_RE = re.compile(r"(?:.*[._])?(?:shape|dims)", re.S)
+PAIRING = {"enumerate", "zip", "reversed", "sorted"}
+SHRINKING = {"%=", "//=", "&=", ">>=", "/="}
+
+
+def _sum_terms(node) -> list:
+    """`(x << 3) + (x << 1) | b` -> [x << 3, x << 1, b]."""
+    terms, work = [], [node]
+    while work:
+        n = _strip_parens(work.pop())
+        if n.type == "binary_operator" and _operands(n)[1] in ("+", "-", "|"):
+            work += [_operands(n)[2], _operands(n)[0]]
+        else:
+            terms.append(n)
+    return terms
+
+
+def _multiplier(term, name: str):
+    """What a term multiplies `name` by: `x * 10` -> `10`, `x << k` -> the whole term, which
+    only an int allows; None for any other term."""
+    if term.type != "binary_operator":
+        return None
+    left, op, right = _operands(term)
+    left, right = _strip_parens(left), _strip_parens(right)
+    if op == "*" and ts_text(right) == name:
+        left, right = right, left
+    if ts_text(left) != name or name in identifiers_in(right):
+        return None
+    return {"*": right, "<<": term}.get(op)
+
+
+def _int_growth(node) -> tuple[str, list, bool] | None:
+    """(name, multipliers, whether something is added) of an update that makes an int longer
+    by a constant factor or more, None for any other statement."""
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if left is None or right is None or left.type != "identifier":
+        return None
+    name = ts_text(left)
+    if node.type == "augmented_assignment":
+        op = ts_text(node.child_by_field_name("operator"))
+        grows = op in ("*=", "<<=") and name not in identifiers_in(right)
+        return (name, [right if op == "*=" else node], False) if grows else None
+    return _int_expression(name, _strip_parens(right))
+
+
+def _int_expression(name: str, right) -> tuple[str, list, bool] | None:
+    """_int_growth for the right side of `name = ...`."""
+    if right.type != "binary_operator" or name not in identifiers_in(right):
+        return None
+    base, op, exponent = _operands(right)
+    if op == "**":  # t = a ** t
+        tower = ts_text(_strip_parens(exponent)) == name and name not in identifiers_in(base)
+        tower &= base.type != "float" and ts_text(base) not in ("0", "1")
+        return (name, [right], False) if tower else None
+
+    terms = _sum_terms(right)
+    own = [t for t in terms if name in identifiers_in(t)]
+    multipliers = [_multiplier(t, name) for t in own]
+    return None if None in multipliers else (name, multipliers, len(own) < len(terms))
+
+
+def _is_axes(node) -> bool:
+    return AXES_RE.fullmatch(ts_text(node)) is not None
+
+
+def _is_elements(header) -> bool:
+    """`a`, `a[1:]`, `zip(a, b)`: a loop over items that may be ints."""
+    if header.type == "call":
+        paired = ts_text(header.child_by_field_name("function")) in PAIRING
+        return paired and all(_is_elements(a) for a in positional_args(header))
+    return header.type in ("identifier", "attribute", "subscript") and not _is_axes(header)
+
+
+def _is_int_items(data) -> bool:
+    """Not `len(x) for x in a`, a count with few factors, nor `x / m for x in a`."""
+    if data.type not in ("generator_expression", "list_comprehension"):
+        return True
+    item = _strip_parens(data.child_by_field_name("body"))
+    if item.type == "call":
+        return ts_text(item.child_by_field_name("function")) == "int"
+    return item.type != "binary_operator" or _operands(item)[1] != "/"
+
+
+def _multiplied_data(call):
+    """What `math.prod(a)` or `reduce(mul, a)` multiplies, else None."""
+    func, args = ts_text(call.child_by_field_name("function")), positional_args(call)
+    if func in ("prod", "math.prod") and args:
+        return args[0]
+    if func not in ("reduce", "functools.reduce") or len(args) < 2:
+        return None
+    body = args[0].child_by_field_name("body") if args[0].type == "lambda" else None
+    if body is None:
+        return args[1] if ts_text(args[0]) in ("mul", "operator.mul") else None
+    product = body.type == "binary_operator" and _operands(body)[1] == "*"
+    return args[1] if product else None
+
+
+def _is_growth(node) -> bool:
+    return node.type == "assignment" and _int_growth(node) is not None
+
+
+def _is_int_only(node) -> bool:
+    """`x << 3`, `x <<= 1`, `a ** t`: grows whatever int it starts from."""
+    return node.type == "augmented_assignment" or (
+        node.type == "binary_operator" and _operands(node)[1] in ("<<", "**")
+    )
+
+
+def _is_tower(node) -> bool:
+    return node.type == "binary_operator" and _operands(node)[1] == "**"
+
+
+def _starts_as_int(nodes: list) -> bool:
+    """Bound to an int literal, and to nothing else."""
+    values = [n.child_by_field_name("right") for n in nodes if n.type == "assignment"]
+    return (
+        bool(nodes)
+        and len(values) == len(nodes)
+        and all(v is not None and v.type == "integer" for v in values)
+    )
+
+
+def _is_factorial(node) -> bool:
+    func = node.child_by_field_name("function") if node.type == "call" else None
+    return func is not None and ts_text(func) in ("factorial", "math.factorial")
 
 
 def _bound_names(node):
@@ -1697,7 +2124,9 @@ class AIRExtractor:
         self.recursive = False
         self.enumerations: list[tuple[int, str]] = []  # itertools enumerator calls, set by run()
         self.enumerators: dict[int, str] = {}  # call node id -> itertools name
-        self.enumerated: list[str] = []  # enumerators whose tuple count has no fixed power
+        self.enumerated: list[tuple[str, str]] = []  # (enumerator with no fixed power, count)
+        self._updated: set[str] | None = None  # names changed in place, once asked for
+        self._powers: bool | None = None  # whether the code holds `<<` or `**`
         self.helper_calls: list[HelperCall] = []
         self.reaches_cycle = False  # recurses, or calls a function that does
         self.passes: list[dict] = []  # one linear pass over an argument, outside any loop
@@ -1717,6 +2146,7 @@ class AIRExtractor:
         self.called: list[tuple[list[LoopInfo], list[Factor]]] = []  # (loops, factors) per call
         self.caveats: list[str] = []
         self._starts: dict[str, list] | None = None  # name -> its bindings, see _bindings
+        self._shrunk: dict[str, list] | None = None  # name -> `name %= m`, `name //= k`, ...
         self._exit_tails: dict[tuple[int, int], tuple[dict[int, int], list]] = {}
 
     # -- pre-passes -----------------------------------------------------------
@@ -1831,7 +2261,7 @@ class AIRExtractor:
     def _factors(self, header, kind: str) -> tuple[str, ...]:
         """One extent per size the loop multiplies: `range(n * k)` -> ("n", "k")."""
         if kind == "while":
-            return (self._extent(header),)
+            return self._while_factors(header)
 
         # `for p in combinations(a, 2)`: as many iterations as tuples
         if self.enumerators:
@@ -1839,15 +2269,170 @@ class AIRExtractor:
                 if n.id in self.enumerators:
                     return tuple(self._enumerator_factors(n))
         # most headers hold no product: one substring test skips the walks
-        limit = _range_limit(header) if b"*" in header.text else None
+        power = self._has_powers()
+        header = _wrapped_range(header)
+        limit = _range_limit(header) if power or b"*" in header.text else None
+        if power and limit is not None and (sizes := self._power_factors(limit)):
+            return sizes
         terms = product_terms(limit) if limit is not None else []
         if len(terms) < 2:
             return (self._extent(header),)
         return tuple(self._extent(t) for t in terms if not is_constant(t))
 
+    def _while_factors(self, condition) -> tuple[str, ...]:
+        """~n iterations, or 2^n when it counts up to `1 << n`, down from it, or walks
+        submasks."""
+        loop = condition.parent
+        limits = self._while_limits(loop)
+        sizes = self._power_factors(limits[0]) if limits else ()
+        if not sizes and (mask := _submask_of(loop)) is not None:
+            submasks = self._submask_size(mask)
+            sizes = (submasks,) if submasks is not None else ()
+        return sizes or (self._extent(condition),)
+
+    def _while_limits(self, loop) -> list:
+        """The powers a counting `while` runs up to, or starts from when it counts down.
+        Empty when it also counts to something else, `i < len(a)`: that may be smaller."""
+        # quadfix false positive: reports O(n^2), but a loop has a few tests.
+        if not self._has_powers() or loop.child_by_field_name("body") is None:
+            return []
+        powers = []
+        for test in _stay_tests(loop):
+            limit, counts = self._test_limit(loop, test)
+            if limit is not None and self._power_factors(limit):
+                powers.append(limit)
+            elif counts:
+                return []
+        return powers
+
+    def _test_limit(self, loop, test) -> tuple[Any, bool]:
+        """How often `test` lets the loop run, None if unknown, and whether it surely stops
+        a counter: `i != k` may never do so."""
+        limit = _counted_limit(loop, test)
+        if limit is not None:
+            return limit, test[1] != "!=" or is_constant(limit)
+        var = _tested_above(test)
+        if var is None or not _steps_by_literals(loop, var, "-"):
+            return None, False
+        return self._start_before(loop, var), True
+
+    def _start_before(self, loop, var: str):
+        """The one value `var` is set to outside the loop, else None."""
+        body = loop.child_by_field_name("body")
+        starts = [
+            n
+            for n in self._bindings().get(var, [])
+            if not body.start_byte <= n.start_byte < body.end_byte
+        ]
+        if len(starts) != 1 or starts[0].type != "assignment" or var in self.params:
+            return None
+        plain = ts_text(starts[0].child_by_field_name("left")) == var
+        return starts[0].child_by_field_name("right") if plain else None
+
+    def _submask_size(self, mask) -> str | None:
+        """How many submasks: "2^n", or "1.5^n" on average when a loop around takes `mask`
+        from all 2^n. None when they are at most n: masks from `range(len(a))`, or fixed."""
+        # quadfix false positive: reports O(n^2), but the stack is at most the nesting depth
+        # (CPython allows at most 100 indentation levels).
+        known = self._power_size(mask)
+        if known is not None:
+            return known
+        value = self._only_value(ts_text(mask)) if mask.type == "identifier" else None
+        source = _strip_parens(mask if value is None else value)
+        names = identifiers_in(source)
+        if "len" in names or _pow2_exponent(_strip_parens(_leading_term(source))) is not None:
+            return None
+        if not any(self._is_local(n) for n in names):
+            return None  # a literal or a module constant
+
+        for loop in reversed(self.stack):
+            if not names & _counter_names(loop):
+                continue
+            power = next((f for f in loop.factors if f.startswith(EXPONENTIAL)), None)
+            if power is not None:
+                return (SUBMASKS if _only_narrows(source) else EXPONENTIAL) + _size_of(power)
+            if _range_view(loop) is not None:
+                return None
+        self.caveats.append(
+            f"line {line_of(mask)}: submasks of `{ts_text(mask)[:60]}`: {SUBMASK_CAVEAT}"
+        )
+        return EXPONENTIAL + "n"
+
+    def _power_factors(self, limit) -> tuple[str, ...]:
+        """`k * (1 << n)` -> ("k", "2^n"); () for a limit with no such power."""
+        terms = product_terms(limit)
+        sizes = [self._power_size(t) for t in terms]
+        if not any(sizes):
+            return ()
+        return tuple(
+            size or self._extent(t)
+            for t, size in zip(terms, sizes, strict=True)
+            if not is_constant(t)
+        )
+
+    def _has_powers(self) -> bool:
+        """`1 << n` or `2 ** n` somewhere: most functions skip the search for one."""
+        if self._powers is None:
+            text = self.root.text
+            self._powers = b"<<" in text or b"**" in text
+        return self._powers
+
+    def _power_size(self, term) -> str | None:
+        """ "2^n" for `1 << n` or `2 ** n`, also through a name (`full = 1 << n`), when it
+        grows with the input. None for `1 << 16` and `1 << n.bit_length()`."""
+        term = _strip_parens(term)
+        if term.type == "identifier":
+            value = self._only_value(ts_text(term))
+            term = _strip_parens(_leading_term(value)) if value is not None else term
+        if _pow2_exponent(term) is None:
+            return None
+        exponent = _strip_parens(_operands(term)[2])
+        return EXPONENTIAL + self._extent(exponent) if self._grows_with_input(exponent) else None
+
+    def _only_value(self, name: str):
+        """What a local is set to, None unless one assignment sets it."""
+        nodes = self._bindings().get(name, []) if name not in self.params else []
+        if name in self._updated_names() or len(nodes) != 1 or nodes[0].type != "assignment":
+            return None
+        left = nodes[0].child_by_field_name("left")
+        return nodes[0].child_by_field_name("right") if ts_text(left) == name else None
+
+    def _updated_names(self) -> set[str]:
+        """Names changed in place, `n -= 1`: _bindings leaves these out. Built once."""
+        # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the
+        # function.
+        if self._updated is None:
+            self._updated = {
+                name
+                for n in self._walk()
+                if n.type == "augmented_assignment"
+                for name in _bound_names(n)
+            }
+        return self._updated
+
+    def _grows_with_input(self, exponent) -> bool:
+        """Built from parameters, `len(...)` and names set to a `len(...)`. A name from
+        elsewhere may be a logarithm: `for level in range(bits): ... range(1 << level)`."""
+        if is_constant(exponent):
+            return False
+        for n in own_walk(exponent):
+            if n.type == "call" and ts_text(n.child_by_field_name("function")) != "len":
+                return False
+            if n.type == "binary_operator" and _operands(n)[1] not in GROWING_OPS:
+                return False
+        return all(self._is_input_size(name) for name in identifiers_in(exponent) - {"len"})
+
+    def _is_input_size(self, name: str) -> bool:
+        if name in self.params:
+            return name not in self._bindings() and name not in self._updated_names()
+        value = self._only_value(name)
+        is_call = value is not None and value.type == "call"
+        return is_call and ts_text(value.child_by_field_name("function")) == "len"
+
     def _enumerator_factors(self, call) -> list[str]:
         """`combinations(a, 2)` -> [n, n]; `product(a, b)` -> [n, n]. An unknown width
-        (`permutations(a)`) counts as MIN_ENUMERATION factors and is caveated."""
+        counts as MIN_ENUMERATION factors, `permutations(a)` and `product(a, repeat=n)`
+        as 2^n; both are caveated."""
         name = self.enumerators[call.id]
         pools, power = enumeration_shape(name, call)
 
@@ -1856,8 +2441,7 @@ class AIRExtractor:
         if not sized and (name != "product" or power is not None):
             return []
         if power is None or power > MAX_POWER or any(a.type == "list_splat" for a in pools):
-            self.enumerated.append(name)
-            return ["n"] * MIN_ENUMERATION
+            return self._open_enumeration(name, call)
         # a bare name is iterated here, so it is a sequence whatever else uses it
         factors = ["n" if a.type == "identifier" else self._extent(a) for a in sized] * power
 
@@ -1867,6 +2451,23 @@ class AIRExtractor:
             self.nested_parts = True
             factors.pop()
         return factors
+
+    def _open_enumeration(self, name: str, call) -> list[str]:
+        """The factors of an enumerator with no fixed power of n, and its caveat's text."""
+        size = self._exponential_width(name, call)
+        factors = ["n"] * MIN_ENUMERATION if size is None else [EXPONENTIAL + size]
+        self.enumerated.append((name, format_bound(factors, False)[2:-1]))
+        return factors
+
+    def _exponential_width(self, name: str, call) -> str | None:
+        """The size in the exponent: all n of `permutations(a)`, k of `product(a, repeat=k)`.
+        None for `combinations(a, k)`: a power of n for each k."""
+        width = enumeration_width(name, call)
+        if name == "permutations" and width is None:
+            return "n"
+        if name == "product" and width is not None and self._grows_with_input(width):
+            return self._extent(width)
+        return None
 
     # -- traversal ----------------------------------------------------------
     def visit(self, node):
@@ -1918,6 +2519,7 @@ class AIRExtractor:
         elif t in ("assignment", "augmented_assignment"):
             self.states.update(target_identifiers(node.child_by_field_name("left")))
             self._concat(node)
+            self._big_int(node)
         elif t == "call":
             self._record_call(node)
         elif t == "comparison_operator":
@@ -2125,6 +2727,9 @@ class AIRExtractor:
     def _record_call(self, call):
         func = call.child_by_field_name("function")
         args = positional_args(call)
+        if _is_factorial(call):
+            self._factorial_quotient(call)
+        self._product_call(call)
         if call.id in self.enumerators:
             sources = self._sources(call)
             factors = [Factor(f, sources) for f in self._enumerator_factors(call)]
@@ -2246,6 +2851,132 @@ class AIRExtractor:
                 return True
         return False
 
+    # -- ints that keep growing -----------------------------------------------
+    def _big_int(self, node) -> None:
+        """`r *= i`, `r = r * 10 + d`: n steps on an int of up to n digits."""
+        found = _int_growth(node) if self.stack else None
+        if found is None:
+            return
+        name, multipliers, adds = found
+        # what else binds it: `r = 0`, `r %= m`
+        resets = [n for n in self._bindings().get(name, []) if not _is_growth(n)]
+        products = [m for m in multipliers if not _is_int_only(m)]
+        if products and not (
+            all(self._is_int_factor(m, adds) for m in products) and _starts_as_int(resets)
+        ):
+            return
+        if self._outgrows(name, resets + self._shrinks().get(name, [])):
+            self._hidden(node, INT_TOWER_WHY if _is_tower(multipliers[0]) else INT_GROWTH_WHY)
+            if any(self._reads_elements(m) for m in products):
+                self._assume_ints(node)
+
+    def _is_int_factor(self, node, adds: bool) -> bool:
+        """`i`, `n - i` with `i` from a `range`, an item `x` or `a[i]` of a list, or the
+        base of `r * 10 + d`. A bare `r *= 2` is mostly a delay or a size that stops early."""
+        if node.type == "integer":
+            return adds and ts_text(node) not in ("0", "1")
+        if node.type == "call" and ts_text(node.child_by_field_name("function")) == "int":
+            return self._reads_elements(node)
+        counters = {_loop_var(l) for l in self.stack if _range_view(l) is not None}
+        if counters.isdisjoint(identifiers_in(node)) and not self._reads_elements(node):
+            return False
+        return self._annotated_floats().isdisjoint(self._parameters_of(node)) and all(
+            n.type in ("identifier", "integer", "parenthesized_expression", "subscript")
+            or (n.type == "binary_operator" and _operands(n)[1] in ("+", "-", "*"))
+            for n in ts_walk(node)
+            if n.is_named
+        )
+
+    def _reads_elements(self, node) -> bool:
+        """`x` of `for x in a`, or `a[i]`."""
+        items: set[str] = set()
+        for loop in self.stack:
+            header = loop.node.child_by_field_name("right") if loop.kind == "for" else None
+            if header is not None and _is_elements(header):
+                items.update(target_identifiers(loop.node.child_by_field_name("left")))
+        return any(
+            n.type == "subscript" or (n.type == "identifier" and ts_text(n) in items)
+            for n in own_walk(node)
+        )
+
+    def _annotated_floats(self) -> set[str]:
+        """Parameters whose annotation names float: `a: list[float]`."""
+        # quadfix false positive: reports O(n^2), but each parameter's names are read once.
+        if self.root.type != "function_definition":
+            return set()
+        return {
+            name
+            for p in self.root.child_by_field_name("parameters").named_children
+            if (kind := p.child_by_field_name("type")) is not None and "float" in ts_text(kind)
+            for name in identifiers_in(p)
+        }
+
+    def _assume_ints(self, node) -> None:
+        self.caveats.append(f"line {line_of(node)}: `{ts_text(node)[:60]}`: {INT_FACTOR_CAVEAT}")
+
+    def _product_call(self, call) -> None:
+        """`math.prod(a)`, `reduce(mul, a)`: the same running product, inside C."""
+        data = _multiplied_data(call)
+        if data is None or _is_fixed_size(data) or _is_axes(data) or not _is_int_items(data):
+            return
+        if not self._annotated_floats().isdisjoint(self._parameters_of(data)):
+            return
+        self._big_int_cost(call, INT_GROWTH_WHY, self._sources(data))
+        self._assume_ints(call)
+
+    def _big_int_cost(self, node, why: str, names: frozenset[str]) -> None:
+        """A cost of n^2 in one expression, once per iteration of the loops around it."""
+        loops = self._repeated_loops(node)
+        at = tuple(l.index for l in loops)
+        self.hidden.append(
+            dict(line=line_of(node), code=ts_text(node)[:60], why=why, loops=at, names=names)
+        )
+        self.called.append((loops, [Factor("n", names)] * 2))
+
+    def _shrinks(self) -> dict[str, list]:
+        """Name -> the statements that cut it down in place. Built once."""
+        if self._shrunk is None:
+            self._shrunk = {}
+            for n in self._walk():
+                if n.type == "augmented_assignment" and (
+                    ts_text(n.child_by_field_name("operator")) in SHRINKING
+                ):
+                    name = ts_text(n.child_by_field_name("left"))
+                    self._shrunk.setdefault(name, []).append(n)
+        return self._shrunk
+
+    def _outgrows(self, name: str, resets: list) -> bool:
+        """Whether a loop over the input grows `name`: a `for`, or a `while` that counts.
+        Any other `while` may run once per digit: `while n: r = r * 10 + n % 10; n //= 10`."""
+        # quadfix false positive: reports O(n^2), but the stack is at most the nesting depth
+        # (CPython allows at most 100 indentation levels): linear in the bindings.
+        for loop in reversed(self.stack):
+            node: Any = loop.node
+            if any(node.start_byte <= s.start_byte < node.end_byte for s in resets):
+                return False
+            if loop.counting is not None:
+                return True
+            if loop.kind == "while":
+                return False
+            if not _is_fixed_size(node.child_by_field_name("right")):
+                return True
+        return False
+
+    def _factorial_quotient(self, call) -> None:
+        """`factorial(n) // factorial(r)`: long division of two ints of about n digits."""
+        parent = call.parent
+        if parent.type != "binary_operator" or _operands(parent)[1] not in ("//", "/"):
+            return
+        left, _op, right = _operands(parent)
+        if left.id != call.id or is_constant(call.child_by_field_name("arguments")):
+            return
+        if not any(_is_factorial(n) for n in own_walk(right)):
+            return
+        if self.graph.lookup(self.root, "factorial") is not None:
+            return
+        names = self._sources(call.child_by_field_name("arguments"))
+        self._big_int_cost(parent, INT_QUOTIENT_WHY, names)
+
     # -- recursion ------------------------------------------------------------
     def _module_call(self, name: str, call) -> None:
         """Remember a call to a function of this module, a self-call apart."""
@@ -2366,7 +3097,8 @@ class AIRExtractor:
 
     def _find_branching(self) -> None:
         """A self-call that another one joins on the same level, or that a loop repeats:
-        2^n calls and more when each moves on by a step. Counted as n^MIN_ENUMERATION."""
+        2^n calls and more when each moves on by a step. A repeated result counts as
+        n^MIN_ENUMERATION."""
         if self.graph.is_free(self.root) or self._keeps_results() or self._consumes():
             return
         names = self._recursion_names()
@@ -2377,8 +3109,9 @@ class AIRExtractor:
             return
         outer = self.graph.enclosing_names(self.root) - self.graph.local_names(self.root)
         read = {ts_text(n) for n in self._walk() if n.type == "identifier"}
-        size = Factor("n", frozenset(self.params) | (read & outer))
-        self.called.append(([], [size] * MIN_ENUMERATION))
+        sources = frozenset(self.params) | (read & outer)
+        texts = [EXPONENTIAL + "n"] if self.branching is not None else ["n"] * MIN_ENUMERATION
+        self.called.append(([], [Factor(t, sources) for t in texts]))
 
     def _stepping_branch(self, names: dict):
         """The second self-call of a level that moves on by a step, or a looped one."""
@@ -2596,7 +3329,9 @@ class AIRExtractor:
                 for loops, extra in self.chains()
             ]
             found += [self._sized([Factor("n", p["names"])]) for p in self.passes]
-            longest = sorted({tuple(c[:MAX_POWER]) for c in found if c}, key=len, reverse=True)
+            longest = sorted(
+                {tuple(c[:MAX_POWER]) for c in found if c}, key=_cost_size, reverse=True
+            )
             self._chains = longest[:MAX_CHAINS]
         return self._chains
 
@@ -2607,6 +3342,8 @@ class AIRExtractor:
 
     def _loop_sizes(self, loop: LoopInfo) -> list[Factor]:
         header = loop.node.child_by_field_name("condition" if loop.kind == "while" else "right")
+        if _counts_to_power(loop):
+            return self._power_sizes(loop, header)
         if _is_fixed_size(header) or (loop.kind == "while" and loop.counting is None):
             return []
         stop = _range_stop(header)
@@ -2625,6 +3362,15 @@ class AIRExtractor:
             ]
         )
 
+    def _power_sizes(self, loop: LoopInfo, condition) -> list[Factor]:
+        names, mask = self._sources(condition), _submask_of(loop.node)
+        if mask is not None:
+            names |= self._sources(mask)  # `while True:` names nothing
+        for limit in self._while_limits(loop.node):
+            names |= self._sources(limit)
+        number = not names & self.seq_params
+        return self._sized([Factor(f, names & {f} or names, number) for f in loop.factors])
+
     def add_calls(self, cycle: set[int]) -> None:
         """Count the cost of each called function once per call; the callees are done.
         One of the same call cycle only adds its caveat: how often it runs is unknown."""
@@ -2637,14 +3383,14 @@ class AIRExtractor:
             if id(callee) in cycle:
                 continue
             costs = [self._in_caller(callee, chain, call) for chain in callee.caller_chains()]
-            cost = max(costs, key=len, default=[])
+            cost = max(costs, key=_cost_size, default=[])
             if not cost or self.graph.is_free(call.target):
                 continue
             loops = [f for l in call.loops if not l.amortized for f in l.factors]
             self.called.append((call.loops, cost))
             if not loops:
-                self.inherited.append((len(cost), call.name))
-            self._note_callee(callee, call, len(loops), len(cost))
+                self.inherited.append((_cost_size(cost), call.name))
+            self._note_callee(callee, call, len(loops), _cost_size(cost))
 
     def _note_callee(self, callee: AIRExtractor, call: HelperCall, outer: int, cost: int) -> None:
         """Name the callee behind a cost: a caveat, and a hint when the product is made here."""
@@ -2680,10 +3426,15 @@ class AIRExtractor:
         if (changing or fresh) and not (factor.number and self._counts_up(args, loops)):
             self.nested_parts = True
             return None
-        text = factor.text
-        if text in callee.size_params:
-            text = self._extent(bound[text]) if text in bound else "n"
-        return Factor(text, names, factor.number)
+        return Factor(self._size_at(factor.text, callee, bound), names, factor.number)
+
+    def _size_at(self, text: str, callee, bound: dict) -> str:
+        """A callee's size by its name here: `k` or `2^k` of `spin(k)` called as `spin(m)`."""
+        size = _size_of(text)
+        if size not in callee.size_params:
+            return text
+        here = self._extent(bound[size]) if size in bound else "n"
+        return text[: len(text) - len(size)] + here
 
     def _changing(self, loops: list) -> set[str]:
         """The names some of these loops binds again on every iteration."""
@@ -2894,9 +3645,7 @@ class AIRExtractor:
             ):
                 continue  # max(a[i:j]): one hint covers both
             pattern = hidden_pattern(h)
-            level_fix = RECURSION_FIXES.get(h["why"])
-            fix = level_fix or HIDDEN_FIXES.get(pattern, HIDDEN_FALLBACK_FIX)
-            where = "at every recursive call" if level_fix else "inside a loop"
+            where, fix = _place_and_fix(h["why"], pattern)
             key = (h["line"], fix)
             if key not in seen_fixes:
                 seen_fixes.add(key)
@@ -2918,10 +3667,18 @@ class AIRExtractor:
             (list(l.chain()), []) for l in self.loops
         ]
         costs += [
-            ([self.loops[i] for i in h["loops"]], [Factor("n", h["names"])]) for h in self.hidden
+            ([self.loops[i] for i in h["loops"]], [Factor(self._pass_size(h), h["names"])])
+            for h in self.hidden
         ]
         costs += self.called
         return [([l for l in loops if not l.amortized], extra) for loops, extra in costs]
+
+    def _pass_size(self, hidden: dict) -> str:
+        """What a hidden cost adds: a pass over n, or 2^k for a power tower of k levels."""
+        if hidden["why"] != INT_TOWER_WHY:
+            return "n"
+        levels = self.loops[hidden["loops"][-1]].factors
+        return EXPONENTIAL + next((f for f in levels if not _is_power_of(f)), "n")
 
     def scan(self) -> None:
         """Walk the code: loops, hidden costs, calls and amortization. The cost of the
@@ -2948,7 +3705,7 @@ class AIRExtractor:
         self.graph.resolve(self)
         naive = max(
             ([f for l in loop.chain() for f in l.factors] for loop in self.loops),
-            key=len,
+            key=_cost_size,
             default=[],
         )
         real = max(
@@ -2956,7 +3713,7 @@ class AIRExtractor:
                 [f for l in loops for f in l.factors] + [f.text for f in extra]
                 for loops, extra in self.chains()
             ),
-            key=len,
+            key=_cost_size,
             default=[],
         )
         containers = defaultdict(Counter)
@@ -2967,19 +3724,23 @@ class AIRExtractor:
             uncertain.append("try/except fallback path included in the bound")
         if self.heap:
             uncertain.append("heap operations cost O(log n) each")
-        if any(f != "n" for l in self.loops for f in l.factors):
+        if any(_size_of(f) != "n" for l in self.loops for f in l.factors):
             uncertain.append("some loop extents are bounded by a non-sequence parameter")
-        if any(l.kind == "while" and not l.amortized for l in self.loops):
+        if any(
+            l.kind == "while" and not l.amortized and not _counts_to_power(l) for l in self.loops
+        ):
             uncertain.append(WHILE_CAVEAT)
         if self.nested_parts:
             uncertain.append(
                 "n counts the total size of nested data: work on a part of a loop's "
                 "variable is linear in the data walked, not a pass per iteration"
             )
+        if any(h["why"] == INT_TOWER_WHY for h in self.hidden):
+            uncertain.append(f"{INT_TOWER_CAVEAT}: the bound is {ENUMERATION_CAVEAT}")
         if self.branching is not None:
             uncertain.append(
-                f"recursive: {BRANCH_CAVEAT}, about 2^n calls: counted as "
-                f"n^{MIN_ENUMERATION}, {ENUMERATION_CAVEAT}"
+                f"recursive: {BRANCH_CAVEAT}, about 2^n calls, {ENUMERATION_CAVEAT} when a loop "
+                f"makes them"
             )
         elif self.repeated is not None:
             uncertain.append(
@@ -2996,8 +3757,8 @@ class AIRExtractor:
         ]
         uncertain += [
             f"`{name}` enumerates a number of tuples with no fixed power of n: "
-            f"counted as n^{MIN_ENUMERATION}, {ENUMERATION_CAVEAT}"
-            for name in dict.fromkeys(self.enumerated)
+            f"counted as {count}, {ENUMERATION_CAVEAT}"
+            for name, count in dict.fromkeys(self.enumerated)
         ]
         uncertain += dict.fromkeys(self.caveats)
         return AIR(
@@ -3025,7 +3786,7 @@ class AIRExtractor:
             hints=self._hints(),
             uncertainties=uncertain,
             tags=self._pattern_tags(),
-            inherited=self._inherited_from(len(real)),
+            inherited=self._inherited_from(_cost_size(real)),
         )
 
     def _inherited_from(self, degree: int) -> str | None:
@@ -3033,7 +3794,7 @@ class AIRExtractor:
         function reaches it too: the finding is then its own."""
         passed = [name for factors, name in self.inherited if factors == degree]
         own = sum(
-            len(extra) + sum(len(l.factors) for l in loops) == degree
+            _cost_size(extra) + sum(_cost_size(l.factors) for l in loops) == degree
             for loops, extra in self.chains()
         )
         return passed[0] if degree > 1 and own == len(passed) else None

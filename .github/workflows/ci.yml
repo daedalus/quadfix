@@ -6,11 +6,18 @@ on:
   pull_request:
     branches: [master]
 
+# a push to a PR cancels that PR's outdated run; each master commit has its own
+# group, so its run always finishes
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 env:
   # coverage's sysmon core keeps branch coverage only from 3.14; older interpreters
   # fall back to the sys.settrace tracer, which skews the wall-clock timings tests
   # assert on (3.13 failed floyd_warshall, matrix_multiply, pascal_table under it)
   COVERAGE_PYTHON: "3.14"
+  SHARDS: 3  # as many as matrix.shard lists; tools/ci_shard.py deals out the test files
 
 jobs:
   test:
@@ -20,6 +27,7 @@ jobs:
       fail-fast: false  # one version's failure must not hide the others'
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
+        shard: [1, 2, 3]
     env:
       UV_PYTHON: ${{ matrix.python-version }}  # uv sync uses the matrix interpreter
 
@@ -37,18 +45,62 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --extra test
 
+      # assigned first: a failing script then fails the step, `pytest $(...)` would not
       - name: Run tests
         if: matrix.python-version != env.COVERAGE_PYTHON
-        run: uv run pytest --timeout=60 --no-cov
+        run: |
+          files=$(python tools/ci_shard.py ${{ matrix.shard }} "$SHARDS")
+          uv run pytest --timeout=60 --no-cov $files
 
+      # one shard covers part of src/: the coverage job checks the threshold on all
       - name: Run tests with coverage
         if: matrix.python-version == env.COVERAGE_PYTHON
         env:
           COVERAGE_CORE: sysmon
-        run: uv run pytest --timeout=60 --cov --cov-report=xml --cov-report=term-missing
+          COVERAGE_FILE: coverage-data.${{ matrix.shard }}
+        run: |
+          files=$(python tools/ci_shard.py ${{ matrix.shard }} "$SHARDS")
+          uv run pytest --timeout=60 --cov --cov-fail-under=0 --cov-report= $files
+
+      - name: Keep coverage data
+        if: matrix.python-version == env.COVERAGE_PYTHON
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: coverage-data-${{ matrix.shard }}
+          path: coverage-data.${{ matrix.shard }}
+          if-no-files-found: error
+
+  coverage:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - name: Set up Python ${{ env.COVERAGE_PYTHON }}
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: ${{ env.COVERAGE_PYTHON }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+
+      - name: Install dependencies
+        run: uv sync --locked --extra test
+
+      - name: Download coverage data
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+
+      - name: Combine and check coverage
+        run: |
+          uv run coverage combine coverage-data.*
+          uv run coverage xml
+          uv run coverage report --show-missing --fail-under=80
 
       - name: Upload coverage
-        if: matrix.python-version == env.COVERAGE_PYTHON
         uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238  # v4
         with:
           files: ./coverage.xml

@@ -34,8 +34,18 @@ def f3(x):
 
 
 # ordered class display (only classes present in the corpus are rendered)
-CLASS_ORDER = ["cubic+", "quadratic", "linearithmic", "n-param", "linear", "parametric", "constant"]
+CLASS_ORDER = [
+    "exponential",
+    "cubic+",
+    "quadratic",
+    "linearithmic",
+    "n-param",
+    "linear",
+    "parametric",
+    "constant",
+]
 CLASS_LABEL = {
+    "exponential": "O(2^n)",
     "cubic+": "O(n^3)",
     "quadratic": "O(n^2)",
     "linear": "O(n)",
@@ -111,7 +121,9 @@ def main() -> None:
     w(f"| **total** | **{tot_nd}** | **{tot_dc}** | **{C['n_impls']}** |")
     w("")
     slow_nd = sum(
-        AN["classes"][k]["nondecoy"] for k in ("cubic+", "quadratic") if k in AN["classes"]
+        AN["classes"][k]["nondecoy"]
+        for k in ("exponential", "cubic+", "quadratic")
+        if k in AN["classes"]
     )
     fast_dc = sum(AN["classes"][k]["decoy"] for k in ("linear", "constant") if k in AN["classes"])
     w(

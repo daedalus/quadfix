@@ -112,19 +112,34 @@ with syntax errors, because tree-sitter recovers and the report says where.
   `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
   `f(n - 1, acc + [x])`. Each is `n^2` in all. A function that calls itself more than
   once per level, each call one step on (`f(n - 1) + f(n - 2)`, `f(a, i + 1)` in a
-  loop), makes about `2^n` calls: counted as `n^2`, with a caveat that this is a lower
-  bound. Asking for the same result twice per level (`if f(t.left) > f(t.right):
+  loop), makes about `2^n` calls: `O(2^n)`. Asking for the same result twice per level (`if f(t.left) > f(t.right):
   return f(t.left)`) counts as `n^2` too. So does passing on what a search left over,
   `f(s[j:])` with `j` from `s.find(x)` or a stepping loop. Not flagged: recursions that
   halve their input or walk a tree once, calls in exclusive branches, parsers that
   consume a stream, and functions that are decorated or keep results
   (`memo[n] = ...`, `seen.add(n)`).
+- **Ints that keep growing.** Python ints have no fixed size, so each step on one costs
+  its digits. Counted once more per loop: `r *= i` with `i` from a `range`, `r *= x`
+  with `x` from a list (also `math.prod(a)`, `reduce(mul, a)`),
+  `r = r * 10 + d`, `x = (x << 3) + (x << 1)`, `t = a ** t`. `factorial(n) //
+  factorial(r)` counts as `n^2`. Not flagged: ints reduced in the loop (`%`, `//`, `&`),
+  float starts, `d *= 2` alone, array shapes, and a non-counting `while`. Items of
+  unknown type are taken as ints, and a caveat says so; `list[float]` is not flagged.
+  The power tower `t = a ** t` grows faster than `2^n`: it is `O(k*2^k)` for `k` levels,
+  with a caveat that this is a lower bound.
 - **Indices that walk back.** A `while` whose index steps on in one branch and back
   beside a swap in another (gnome sort) runs up to `n^2` times.
 - **Products and enumerators.** `range(n * n)` and `range(n**2)` count two
   factors. `combinations(a, 2)` and `product(a, a)` count `n^2`; an enumerator
-  with no literal width (`permutations(a)`) counts as `n^2` with a caveat that
+  with no literal width (`combinations(a, k)`) counts as `n^2` with a caveat that
   this is a lower bound.
+- **Exponential code.** `O(2^n)` ranks above every power of n. It covers `range(1 << n)`,
+  `range(2 ** n)`, `while m < 1 << n` with `m += 1`, a countdown from
+  `1 << n`, a `while True` that stops there (`if m >= 1 << n: break`), `permutations(a)`,
+  `product(a, repeat=n)`, submask loops (`sub = (sub - 1) & mask`, on one line
+  or two; `O(3^n)` inside a loop over all `2^n` masks), the recursions that call
+  themselves more than once per level and power towers. The exponent must come from a parameter or a `len(...)`:
+  `range(1 << level)` with a local `level` counts as one pass.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,
   `insert`, `index`/`count`/`remove`/`rindex`/`rfind`, `sum`/`max`/`min`/`sorted` over a
   sequence, and slices, also in the condition of a `while`. Membership on sets and
