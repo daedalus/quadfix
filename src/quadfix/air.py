@@ -1165,8 +1165,9 @@ def _place_and_fix(why: str, pattern: str | None) -> tuple[str, str]:
         return "at every recursive call", RECURSION_FIXES[why]
     if why == INT_QUOTIENT_WHY:
         return "on ints of about n digits", BIG_INT_FIXES[why]
-    general = HIDDEN_FIXES.get(pattern or "", HIDDEN_FALLBACK_FIX)
-    return "inside a loop", BIG_INT_FIXES.get(why, general)
+    if why == INT_GROWTH_WHY:
+        return "on an int longer at every step", BIG_INT_FIXES[why]
+    return "inside a loop", HIDDEN_FIXES.get(pattern or "", HIDDEN_FALLBACK_FIX)
 
 
 def pattern_evidence(pattern: str | None) -> str:
@@ -1258,9 +1259,16 @@ def _concat_of(node) -> Concat | None:
 INT_GROWTH_WHY = "works on every digit of an int that keeps growing"
 INT_QUOTIENT_WHY = "divides factorials, ints of about n digits"
 BIG_INT_FIXES = {
-    INT_GROWTH_WHY: "one power or shift, math.prod, or combine halves (divide and conquer)",
+    INT_GROWTH_WHY: (
+        "one power or shift where it fits, else combine halves (divide and conquer); "
+        "math.prod is no faster"
+    ),
     INT_QUOTIENT_WHY: "math.comb(n, r) or math.perm(n, r)",
 }
+INT_FACTOR_CAVEAT = "the factors are taken as ints; a product of floats is linear"
+# an array has a few axes, whatever its size: `for d in x.shape: size *= d`
+AXES_RE = re.compile(r"(?:.*[._])?(?:shape|dims)", re.S)
+PAIRING = {"enumerate", "zip", "reversed", "sorted"}
 SHRINKING = {"%=", "//=", "&=", ">>=", "/="}
 
 
@@ -1317,6 +1325,42 @@ def _int_expression(name: str, right) -> tuple[str, list, bool] | None:
     own = [t for t in terms if name in identifiers_in(t)]
     multipliers = [_multiplier(t, name) for t in own]
     return None if None in multipliers else (name, multipliers, len(own) < len(terms))
+
+
+def _is_axes(node) -> bool:
+    return AXES_RE.fullmatch(ts_text(node)) is not None
+
+
+def _is_elements(header) -> bool:
+    """`a`, `a[1:]`, `zip(a, b)`: a loop over items that may be ints."""
+    if header.type == "call":
+        paired = ts_text(header.child_by_field_name("function")) in PAIRING
+        return paired and all(_is_elements(a) for a in positional_args(header))
+    return header.type in ("identifier", "attribute", "subscript") and not _is_axes(header)
+
+
+def _is_int_items(data) -> bool:
+    """Not `len(x) for x in a`, a count with few factors, nor `x / m for x in a`."""
+    if data.type not in ("generator_expression", "list_comprehension"):
+        return True
+    item = _strip_parens(data.child_by_field_name("body"))
+    if item.type == "call":
+        return ts_text(item.child_by_field_name("function")) == "int"
+    return item.type != "binary_operator" or _operands(item)[1] != "/"
+
+
+def _multiplied_data(call):
+    """What `math.prod(a)` or `reduce(mul, a)` multiplies, else None."""
+    func, args = ts_text(call.child_by_field_name("function")), positional_args(call)
+    if func in ("prod", "math.prod") and args:
+        return args[0]
+    if func not in ("reduce", "functools.reduce") or len(args) < 2:
+        return None
+    body = args[0].child_by_field_name("body") if args[0].type == "lambda" else None
+    if body is None:
+        return args[1] if ts_text(args[0]) in ("mul", "operator.mul") else None
+    product = body.type == "binary_operator" and _operands(body)[1] == "*"
+    return args[1] if product else None
 
 
 def _is_growth(node) -> bool:
@@ -2231,6 +2275,7 @@ class AIRExtractor:
         args = positional_args(call)
         if _is_factorial(call):
             self._factorial_quotient(call)
+        self._product_call(call)
         if call.id in self.enumerators:
             sources = self._sources(call)
             factors = [Factor(f, sources) for f in self._enumerator_factors(call)]
@@ -2368,19 +2413,71 @@ class AIRExtractor:
             return
         if self._outgrows(name, resets + self._shrinks().get(name, [])):
             self._hidden(node, INT_GROWTH_WHY)
+            if any(self._reads_elements(m) for m in products):
+                self._assume_ints(node)
 
     def _is_int_factor(self, node, adds: bool) -> bool:
-        """`i`, `n - i` with `i` from a `range`, or the base of `r * 10 + d`. A bare
-        `r *= 2` is mostly a delay or a size that stops early."""
+        """`i`, `n - i` with `i` from a `range`, an item `x` or `a[i]` of a list, or the
+        base of `r * 10 + d`. A bare `r *= 2` is mostly a delay or a size that stops early."""
         if node.type == "integer":
             return adds and ts_text(node) not in ("0", "1")
+        if node.type == "call" and ts_text(node.child_by_field_name("function")) == "int":
+            return self._reads_elements(node)
         counters = {_loop_var(l) for l in self.stack if _range_view(l) is not None}
-        return not counters.isdisjoint(identifiers_in(node)) and all(
-            n.type in ("identifier", "integer", "parenthesized_expression")
+        if counters.isdisjoint(identifiers_in(node)) and not self._reads_elements(node):
+            return False
+        return self._annotated_floats().isdisjoint(self._parameters_of(node)) and all(
+            n.type in ("identifier", "integer", "parenthesized_expression", "subscript")
             or (n.type == "binary_operator" and _operands(n)[1] in ("+", "-", "*"))
             for n in ts_walk(node)
             if n.is_named
         )
+
+    def _reads_elements(self, node) -> bool:
+        """`x` of `for x in a`, or `a[i]`."""
+        items: set[str] = set()
+        for loop in self.stack:
+            header = loop.node.child_by_field_name("right") if loop.kind == "for" else None
+            if header is not None and _is_elements(header):
+                items.update(target_identifiers(loop.node.child_by_field_name("left")))
+        return any(
+            n.type == "subscript" or (n.type == "identifier" and ts_text(n) in items)
+            for n in own_walk(node)
+        )
+
+    def _annotated_floats(self) -> set[str]:
+        """Parameters whose annotation names float: `a: list[float]`."""
+        # quadfix false positive: reports O(n^2), but each parameter's names are read once.
+        if self.root.type != "function_definition":
+            return set()
+        return {
+            name
+            for p in self.root.child_by_field_name("parameters").named_children
+            if (kind := p.child_by_field_name("type")) is not None and "float" in ts_text(kind)
+            for name in identifiers_in(p)
+        }
+
+    def _assume_ints(self, node) -> None:
+        self.caveats.append(f"line {line_of(node)}: `{ts_text(node)[:60]}`: {INT_FACTOR_CAVEAT}")
+
+    def _product_call(self, call) -> None:
+        """`math.prod(a)`, `reduce(mul, a)`: the same running product, inside C."""
+        data = _multiplied_data(call)
+        if data is None or _is_fixed_size(data) or _is_axes(data) or not _is_int_items(data):
+            return
+        if not self._annotated_floats().isdisjoint(self._parameters_of(data)):
+            return
+        self._big_int_cost(call, INT_GROWTH_WHY, self._sources(data))
+        self._assume_ints(call)
+
+    def _big_int_cost(self, node, why: str, names: frozenset[str]) -> None:
+        """A cost of n^2 in one expression, once per iteration of the loops around it."""
+        loops = self._repeated_loops(node)
+        at = tuple(l.index for l in loops)
+        self.hidden.append(
+            dict(line=line_of(node), code=ts_text(node)[:60], why=why, loops=at, names=names)
+        )
+        self.called.append((loops, [Factor("n", names)] * 2))
 
     def _shrinks(self) -> dict[str, list]:
         """Name -> the statements that cut it down in place. Built once."""
@@ -2424,17 +2521,7 @@ class AIRExtractor:
         if self.graph.lookup(self.root, "factorial") is not None:
             return
         names = self._sources(call.child_by_field_name("arguments"))
-        loops = self._repeated_loops(call)
-        self.hidden.append(
-            dict(
-                line=line_of(parent),
-                code=ts_text(parent)[:60],
-                why=INT_QUOTIENT_WHY,
-                loops=tuple(l.index for l in loops),
-                names=names,
-            )
-        )
-        self.called.append((loops, [Factor("n", names)] * 2))
+        self._big_int_cost(parent, INT_QUOTIENT_WHY, names)
 
     # -- recursion ------------------------------------------------------------
     def _module_call(self, name: str, call) -> None:

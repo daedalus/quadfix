@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from quadfix.air import INT_GROWTH_WHY, INT_QUOTIENT_WHY, extract_air
+from quadfix.air import INT_FACTOR_CAVEAT, INT_GROWTH_WHY, INT_QUOTIENT_WHY, extract_air
 from quadfix.growth import degree
 
 
@@ -42,7 +42,7 @@ BOUNDED = {
     ),
     "float start": "def f(n):\n    r = 1.0\n    for i in range(1, n):\n        r *= i\n    return r",
     "float factor": "def f(n):\n    r = 1\n    for i in range(1, n):\n        r *= i / n\n    return r",
-    "factors of unknown type": "def f(a):\n    r = 1\n    for p in a:\n        r *= p\n    return r",
+    "factor of unknown type": "def f(a, p):\n    r = 1\n    for x in a:\n        r *= p\n    return r",
     "polynomial": "def f(a, x):\n    r = 0\n    for c in a:\n        r = r * x + c\n    return r",
     "back-off": "def f(tries):\n    d = 1\n    for i in range(tries):\n        wait(d)\n        d *= 2\n    return d",
     "fixed count": "def f(a):\n    r = 1\n    for i in range(1, 20):\n        r *= i\n    return r",
@@ -58,7 +58,7 @@ def test_growing_int_costs_its_digits(name):
     air, whys = bound_and_whys(GROWING[name])
     assert degree(air.bound) == 2, air
     assert whys == {INT_GROWTH_WHY}
-    assert any("math.prod" in h for h in air.hints)
+    assert any("combine halves" in h for h in air.hints)
 
 
 @pytest.mark.parametrize("name", BOUNDED)
@@ -103,6 +103,58 @@ def test_own_factorial_is_not_a_big_int_builtin():
     assert degree(airs["f"].bound) == 0
 
 
+LIST_PRODUCTS = {
+    "elements": "def f(a):\n    r = 1\n    for x in a:\n        r *= x\n    return r",
+    "written out": "def f(a):\n    r = 1\n    for x in a:\n        r = x * r\n    return r",
+    "by index": "def f(a):\n    r = 1\n    for i in range(len(a)):\n        r *= a[i]\n    return r",
+    "enumerate": "def f(a):\n    r = 1\n    for i, x in enumerate(a):\n        r *= x\n    return r",
+    "zip": "def f(a, b):\n    r = 1\n    for x, y in zip(a, b):\n        r *= x * y\n    return r",
+    "read as ints": "def f(a):\n    r = 1\n    for x in a:\n        r *= int(x)\n    return r",
+    "annotated": "def f(a: list[int]) -> int:\n    r = 1\n    for x in a:\n        r *= x\n    return r",
+    "math.prod": "def f(a):\n    return math.prod(a)",
+    "reduce": "def f(a):\n    return functools.reduce(operator.mul, a, 1)",
+    "prod of a generator": "def f(a):\n    return math.prod(x + 1 for x in a)",
+    "reduce with a lambda": "def f(a):\n    return reduce(lambda x, y: x * y, a)",
+}  # fmt: skip
+
+OTHER_PRODUCTS = {
+    "annotated floats": "def f(a: list[float]):\n    r = 1\n    for x in a:\n        r *= x\n    return r",
+    "read as floats": "def f(a):\n    r = 1\n    for x in a:\n        r *= float(x)\n    return r",
+    "float start": "def f(a):\n    r = 1.0\n    for x in a:\n        r *= x\n    return r",
+    "reduced": "def f(a, m):\n    r = 1\n    for x in a:\n        r = r * x % m\n    return r",
+    "attribute": "def f(a):\n    r = 1\n    for x in a:\n        r *= x.scale\n    return r",
+    "array shape": "def f(arr):\n    r = 1\n    for d in arr.shape:\n        r *= d\n    return r",
+    "prod of a shape": "def f(arr):\n    return math.prod(arr.shape)",
+    "prod of floats": "def f(a: list[float]):\n    return math.prod(a)",
+    "prod of a literal": "def f(x, y):\n    return math.prod((x, y))",
+    "prod of counts": "def f(a):\n    return math.prod(len(x) for x in a)",
+    "prod of quotients": "def f(a, m):\n    return math.prod(x / m for x in a)",
+    "numpy prod": "def f(a):\n    return np.prod(a)",
+    "reduce with +": "def f(a):\n    return reduce(lambda x, y: x + y, a)",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", LIST_PRODUCTS)
+def test_product_of_a_list_costs_its_digits(name):
+    air, whys = bound_and_whys(LIST_PRODUCTS[name])
+    assert degree(air.bound) == 2, air
+    assert whys == {INT_GROWTH_WHY}
+    assert any(INT_FACTOR_CAVEAT in u for u in air.uncertainties)  # floats would be linear
+
+
+@pytest.mark.parametrize("name", OTHER_PRODUCTS)
+def test_falsification_other_products_stay_linear(name):
+    air, whys = bound_and_whys(OTHER_PRODUCTS[name])
+    assert INT_GROWTH_WHY not in whys, air
+    assert degree(air.bound) <= 1
+    assert not any(INT_FACTOR_CAVEAT in u for u in air.uncertainties)
+
+
+def test_product_inside_a_loop_is_cubic():
+    src = "def f(a):\n    return [math.prod(a[: i + 1]) for i in range(len(a))]\n"
+    assert degree(bound_and_whys(src)[0].bound) == 3
+
+
 def _digit_work(step, start: int, n: int) -> int:
     """Bits read by n steps, from the values themselves."""
     total, value = 0, start
@@ -117,9 +169,10 @@ def _digit_work(step, start: int, n: int) -> int:
     [
         (lambda r, i: r * 10 + 7, 4),
         (lambda r, i: (r << 3) + (r << 1), 4),
+        (lambda r, i: r * (i % 50 + 2), 4),  # a product of small ints
         (lambda r, i: (r * 10 + 7) % 1009, 2),  # control: reduced, so linear
     ],
-    ids=["digits", "shifts", "reduced"],
+    ids=["digits", "shifts", "product", "reduced"],
 )
 def test_the_claim_digits_read(step, ratio):
     assert _digit_work(step, 1, 2000) / _digit_work(step, 1, 1000) == pytest.approx(ratio, rel=0.1)
