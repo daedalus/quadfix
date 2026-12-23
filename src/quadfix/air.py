@@ -1030,6 +1030,7 @@ UNDERCOUNT_CAVEATS = (
     REPEAT_CAVEAT,
     PARAM_SCAN_CAVEAT,
 )
+MAPPERS = ("map", "filter")  # call their first argument once per item
 MAX_POWER = 16  # `n**e`, `repeat=e`: a larger literal counts as this many factors
 MIN_ENUMERATION = 2  # factors for an enumeration of unknown width: a lower bound
 MAX_BRANCHES = 20  # self-calls compared pairwise per function
@@ -2737,6 +2738,7 @@ class AIRExtractor:
         if func.type == "identifier":
             name = ts_text(func)
             self._module_call(name, call)
+            self._mapped_self_call(name, args)
             if name in LINEAR_BUILTINS and len(args) == 1 and args[0].type not in COMPREHENSIONS:
                 self._hidden(call, f"{name}() walks its whole argument", args[0])
         elif func.type == "attribute":
@@ -2990,6 +2992,16 @@ class AIRExtractor:
                 self.looped_calls.add(call.id)
             return
         self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), target))
+
+    def _mapped_self_call(self, name: str, args: list) -> None:
+        """`any(map(f, x))` inside `f` recurses like `any(f(y) for y in x)`. Only the caveat:
+        how often f runs is unknown."""
+        if name not in MAPPERS or not args or ts_text(args[0]) != self.short_name:
+            return
+        if _is_method(self.root) or self.graph.lookup(self.root, name) is not None:
+            return
+        if self.graph.lookup(self.root, self.short_name) is not None:
+            self.recursive = True
 
     def _recursion_names(self) -> dict[str, tuple[str, list]]:
         """Name -> (kind, binding nodes) for names always bound the same way: `xs` of

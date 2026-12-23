@@ -100,6 +100,7 @@ from .specs import (
 from .targets import (
     BudgetExceeded,
     TargetFunction,
+    as_caller,
     discover_functions,
     held_tracer,
     load_target,
@@ -107,6 +108,7 @@ from .targets import (
     parse_errors,
     required_arity,
     restore_stdio,
+    sandboxed_calls,
     save_stdio,
     stdout_to_stderr,
     suppression_reason,
@@ -1064,6 +1066,12 @@ def _runnable(t: TargetFunction, namespace: dict, path: str) -> tuple[Callable |
 
 
 def analyze_program(path: str, src: str, opts) -> dict:
+    """The report on one program; under --run its functions are called sandboxed."""
+    with sandboxed_calls() if opts.run else nullcontext():
+        return _analyze_program(path, src, opts)
+
+
+def _analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
     # budgeted runs it triggers are separate costs.
@@ -1307,6 +1315,14 @@ def _with_imports(src: str, replacements: list[str]) -> str:
     return ensure_imports(src, needed)
 
 
+@as_caller()
+def _write_out(out: str, src: str) -> None:
+    """Write the --rewrite copy; a relative path is relative to the caller's directory."""
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write(src)
+
+
 def write_rewrite(
     path: str,
     src: str,
@@ -1324,12 +1340,10 @@ def write_rewrite(
     # on its own spec's fixed cases: linear in the number of edits.
     if not edits:
         return []
-    os.makedirs(os.path.dirname(opts.rewrite) or ".", exist_ok=True)
     new_src = _rewritten_source(src, edits)
     ts_parse(new_src)  # must parse cleanly
     compile(new_src, opts.rewrite, "exec")  # and compile
-    with open(opts.rewrite, "w", encoding="utf-8") as fh:
-        fh.write(new_src)
+    _write_out(opts.rewrite, new_src)
     results = []
     try:
         namespace = load_target(opts.rewrite, new_src, opts.budget, None, path)
@@ -2065,8 +2079,7 @@ def _withhold_failed(src: str, edits: list, results: list[dict], opts) -> None:
 
     kept = surviving_edits(edits, failed)
     final_src = _rewritten_source(src, kept) if kept else src
-    with open(opts.rewrite, "w", encoding="utf-8") as fh:
-        fh.write(final_src)
+    _write_out(opts.rewrite, final_src)
     kept_keys = {e[3] for e in kept}
     for r in results:
         r["applied"] = r["function"] in kept_keys
@@ -2075,8 +2088,7 @@ def _withhold_failed(src: str, edits: list, results: list[dict], opts) -> None:
 def _withhold_all(src: str, edits: list, opts, error: str) -> list[dict]:
     """The rewritten file failed to import: write the original back and report
     every edited function as failed and not applied."""
-    with open(opts.rewrite, "w", encoding="utf-8") as fh:
-        fh.write(src)
+    _write_out(opts.rewrite, src)
 
     # one row per edited function, as the verified path reports them
     rows = {}

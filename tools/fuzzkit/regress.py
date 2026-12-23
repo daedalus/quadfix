@@ -859,6 +859,28 @@ def nested_defs(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── a function mapped over its own parts (tests/test_recursion_cost.py MAPPED) ────
+
+FOLDS = ("any", "all", "sum", "list", "max")
+
+
+def mapped_self(rng: random.Random) -> RegressionCheck:
+    """`any(map(f, x))` inside `f` was not seen as a recursion: O(1), no caveat.
+    Oracle: the caveat is there exactly when the mapped function is `f` itself."""
+    name = rng.choice(("f", "walk", "has_bool"))
+    mapped = rng.choice((name, "str", "helper"))
+    call = f"{rng.choice(FOLDS)}({rng.choice(('map', 'filter'))}({mapped}, x))"
+    src = f"def {name}(x):\n    if isinstance(x, list):\n        return {call}\n    return x\n"
+
+    def check() -> str | None:
+        from quadfix.air import RECURSION_CAVEAT, extract_air
+
+        seen = any(RECURSION_CAVEAT in u for u in extract_air(src).uncertainties)
+        return None if seen == (mapped == name) else f"recursion caveat {seen} on\n{src}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
@@ -878,6 +900,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "ratchet_crash": ratchet_crash,
     "foreign_suffix": foreign_suffix,
     "nested_defs": nested_defs,
+    "mapped_self": mapped_self,
 }
 
 
