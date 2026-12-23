@@ -134,9 +134,10 @@ with syntax errors, because tree-sitter recovers and the report says where.
   with no literal width (`combinations(a, k)`) counts as `n^2` with a caveat that
   this is a lower bound.
 - **Exponential code.** `O(2^n)` ranks above every power of n. It covers `range(1 << n)`,
-  `range(2 ** n)`, `permutations(a)`, `product(a, repeat=n)`, the recursions that call
-  themselves more than once per level and power towers. The exponent must come from a
-  parameter or a `len(...)`: `range(1 << level)` with a local `level` counts as one pass.
+  `range(2 ** n)`, `while m < 1 << n` with `m += 1`, `permutations(a)`,
+  `product(a, repeat=n)`, the recursions that call themselves more than once per level
+  and power towers. The exponent must come from a parameter or a `len(...)`:
+  `range(1 << level)` with a local `level` counts as one pass.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,
   `insert`, `index`/`count`/`remove`/`rindex`/`rfind`, `sum`/`max`/`min`/`sorted` over a
   sequence, and slices, also in the condition of a `while`. Membership on sets and

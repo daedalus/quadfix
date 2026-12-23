@@ -480,6 +480,10 @@ def _is_pure_bound(bound) -> bool:
     return True
 
 
+LIMIT_OPS = {"<", "<=", "!="}
+ASSIGNMENTS = ("assignment", "augmented_assignment")
+
+
 def _counting_condition(cond):
     """`i < n`, `i <= n`, `n > i`, `n >= i` -> (i, n, offset), else None."""
     parts = comparison_parts(cond) if cond is not None else None
@@ -677,6 +681,64 @@ def counting_while(node) -> CountingWhile | None:
     if _body_changes_bound(stmts, var, bound, step) or _read_afterwards(node, var, start.parent):
         return None
     return CountingWhile(var, start, _stop_text(bound, offset), ts_text(step))
+
+
+def _counted_limit(node):
+    """`L` of `while i < L:` (also `i != L`, `ok and i < L`) when the body only steps `i` on
+    by literals: the loop runs up to L times. None when the body changes L, or steps `i` in
+    an inner loop."""
+    # quadfix false positive: reports O(n^2), but a condition has a few parts.
+    body = node.child_by_field_name("body")
+    tests = _conjuncts(node.child_by_field_name("condition"))
+    found = next((c for c in map(_upper_limit, tests) if c is not None), None)
+    if found is None or body is None:
+        return None
+    var, limit = found
+    steps, changed = 0, set()
+    for n in own_walk(body):
+        names = set(_bound_names(n))
+        if var in names:
+            step = _added_operand(n, var) if n.type in ASSIGNMENTS else None
+            if step is None or not POSITIVE_INT_RE.fullmatch(ts_text(step)):
+                return None
+            steps += _innermost_loop(n).id == node.id
+        changed |= names - {var}
+    return limit if steps and not changed & identifiers_in(limit) else None
+
+
+def _conjuncts(cond) -> list:
+    """`a and (b and c)` -> [a, b, c], in any order."""
+    found, work = [], [cond]
+    while work:
+        node = _strip_parens(work.pop())
+        if (
+            node.type == "boolean_operator"
+            and ts_text(node.child_by_field_name("operator")) == "and"
+        ):
+            work += [node.child_by_field_name("left"), node.child_by_field_name("right")]
+        else:
+            found.append(node)
+    return found
+
+
+def _upper_limit(test):
+    """`i < n`, `n >= i`, `i != n` -> (i, n), else None."""
+    if test.type != "comparison_operator" or len(test.children) != 3:
+        return None
+    left, op, right = test.children[0], test.children[1].type, test.children[2]
+    if op in (">", ">="):
+        left, op, right = right, MIRROR[op], left
+    return (ts_text(left), right) if left.type == "identifier" and op in LIMIT_OPS else None
+
+
+def _innermost_loop(node):
+    while node.type not in ("for_statement", "while_statement"):
+        node = node.parent
+    return node
+
+
+def _counts_to_power(loop) -> bool:
+    return loop.kind == "while" and any(_is_power_of(f) for f in loop.factors)
 
 
 def _loop_var(loop) -> str:
@@ -2010,7 +2072,7 @@ class AIRExtractor:
     def _factors(self, header, kind: str) -> tuple[str, ...]:
         """One extent per size the loop multiplies: `range(n * k)` -> ("n", "k")."""
         if kind == "while":
-            return (self._extent(header),)
+            return self._while_factors(header)
 
         # `for p in combinations(a, 2)`: as many iterations as tuples
         if self.enumerators:
@@ -2020,10 +2082,25 @@ class AIRExtractor:
         # most headers hold no product: one substring test skips the walks
         power = self._has_powers()
         limit = _range_limit(header) if power or b"*" in header.text else None
+        if power and limit is not None and (sizes := self._power_factors(limit)):
+            return sizes
         terms = product_terms(limit) if limit is not None else []
-        sizes = [self._power_size(t) if power else None for t in terms]
-        if len(terms) < 2 and not any(sizes):
+        if len(terms) < 2:
             return (self._extent(header),)
+        return tuple(self._extent(t) for t in terms if not is_constant(t))
+
+    def _while_factors(self, condition) -> tuple[str, ...]:
+        """~n iterations, or 2^n when it counts up to `1 << n`."""
+        limit = _counted_limit(condition.parent) if self._has_powers() else None
+        sizes = self._power_factors(limit) if limit is not None else ()
+        return sizes or (self._extent(condition),)
+
+    def _power_factors(self, limit) -> tuple[str, ...]:
+        """`k * (1 << n)` -> ("k", "2^n"); () for a limit with no such power."""
+        terms = product_terms(limit)
+        sizes = [self._power_size(t) for t in terms]
+        if not any(sizes):
+            return ()
         return tuple(
             size or self._extent(t)
             for t, size in zip(terms, sizes, strict=True)
@@ -2989,7 +3066,9 @@ class AIRExtractor:
 
     def _loop_sizes(self, loop: LoopInfo) -> list[Factor]:
         header = loop.node.child_by_field_name("condition" if loop.kind == "while" else "right")
-        if _is_fixed_size(header) or (loop.kind == "while" and loop.counting is None):
+        if _is_fixed_size(header) or (
+            loop.kind == "while" and loop.counting is None and not _counts_to_power(loop)
+        ):
             return []
         stop = _range_stop(header)
         names = self._sources(stop if stop is not None else header)
@@ -3362,7 +3441,9 @@ class AIRExtractor:
             uncertain.append("heap operations cost O(log n) each")
         if any(f.removeprefix(EXPONENTIAL) != "n" for l in self.loops for f in l.factors):
             uncertain.append("some loop extents are bounded by a non-sequence parameter")
-        if any(l.kind == "while" and not l.amortized for l in self.loops):
+        if any(
+            l.kind == "while" and not l.amortized and not _counts_to_power(l) for l in self.loops
+        ):
             uncertain.append(WHILE_CAVEAT)
         if self.nested_parts:
             uncertain.append(

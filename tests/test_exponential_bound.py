@@ -8,7 +8,7 @@ import time
 import pytest
 
 import quadfix.acl as acl
-from quadfix.air import ENUMERATION_CAVEAT, CallGraph, ts_parse
+from quadfix.air import ENUMERATION_CAVEAT, WHILE_CAVEAT, CallGraph, ts_parse
 from quadfix.growth import bound_rank, degree, hides_work, is_exponential
 from quadfix.sarif import RULE_QUADRATIC, to_sarif_many
 from quadfix.targets import discover_functions
@@ -88,6 +88,67 @@ def test_exponential_code_is_labelled(name):
 def test_falsification_polynomial_code_is_not(name):
     air = bounds(POLYNOMIAL[name])["f"]
     assert not is_exponential(air.bound), air
+
+
+WHILE = "def f(a, n, ok):\n    full = 1 << n\n    m = 0\n    while {test}:\n        g(m)\n        {step}\n    return m\n"
+COUNTS_TO_A_POWER = [
+    ("m < 1 << n", "m += 1"),
+    ("m < (1 << n)", "m = m + 1"),
+    ("m <= (1 << n) - 1", "m += 1"),
+    ("(1 << n) > m", "m += 2"),
+    ("m != 2 ** n", "m += 1"),
+    ("m < full", "m += 1"),
+    ("ok and m < 1 << n", "m += 1"),
+    ("m < 1 << n", "if ok:\n            m += 1\n            continue\n        m += 2"),
+]
+OTHER_WHILES = [
+    ("m < 1 << n", "m <<= 1"),  # n steps
+    ("m < 1 << n", "m *= 2"),
+    ("m < 1 << n", "m += m + 1"),
+    ("m < 1 << n", "m += n"),  # a step of unknown size
+    ("m < 1 << n", "m += 1\n        m *= 2"),
+    ("m < 1 << n", "m += 1\n        n -= 1"),  # the limit comes closer
+    ("m < full", "m += 1\n        full >>= 1"),
+    ("m < 1 << n", "m = g(m)"),
+    ("m < 1 << 16", "m += 1"),
+    ("m < 1 << n.bit_length()", "m += 1"),
+    ("1 << m < n", "m += 1"),  # log n steps
+    ("ok or m < 1 << n", "g(n)"),
+]
+
+
+@pytest.mark.parametrize(("test", "step"), COUNTS_TO_A_POWER)
+def test_while_that_counts_to_a_power(test, step):
+    air = bounds(WHILE.format(test=test, step=step))["f"]
+    assert air.bound == "O(2^n)"
+    assert not any(WHILE_CAVEAT in u for u in air.uncertainties)  # the count is known
+
+
+@pytest.mark.parametrize(("test", "step"), OTHER_WHILES)
+def test_falsification_other_whiles_are_not(test, step):
+    air = bounds(WHILE.format(test=test, step=step))["f"]
+    assert not is_exponential(air.bound), air
+
+
+@pytest.mark.parametrize(
+    ("step", "ratio"), [("m += 1", 2.0), ("m += m + 1", 1.0)], ids=["flagged", "control"]
+)
+def test_the_claim_one_more_bit_doubles_the_steps(step, ratio):
+    src = WHILE.format(test="m < 1 << n", step=step).replace("g(m)", "a[0]")
+    fn = acl.load(src, "test:while")
+    lines = [acl.line_cost(fn, ([0], n, True)) for n in (10, 11)]
+    assert lines[1] / lines[0] == pytest.approx(ratio, rel=0.15)
+    assert is_exponential(bounds(src)["f"].bound) == (ratio > 1)
+
+
+def test_a_while_over_masks_reaches_its_caller():
+    src = WHILE.format(test="m < 1 << n", step="m += 1") + "def g2(k):\n    return f([], k, 1)\n"
+    assert bounds(src)["g2"].bound == "O(2^k)"
+
+
+def test_a_nested_while_on_the_same_counter_counts_once():
+    src = WHILE.format(test="m < full", step="while m < full and a[m]:\n            m += 1")
+    assert bounds(src)["f"].bound == "O(n*2^n)"
 
 
 def test_factorials_and_towers_say_lower_bound():
