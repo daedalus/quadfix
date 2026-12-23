@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import itertools
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -242,6 +243,34 @@ class _Caller:
 
 
 _CALLERS: list[_Caller] = []  # one per active sandboxed_calls
+# signals whose default is to die on the spot, without the `finally` blocks
+KILLING_SIGNALS = ("SIGTERM", "SIGHUP")
+
+
+@contextmanager
+def _clean_when_killed() -> Iterator[None]:
+    """`timeout 50 quadfix ...` left the temporary directory behind. Remove it, then die
+    of the same signal. An exception instead could be caught by the target running."""
+    owner = os.getpid()
+
+    def on_kill(signum, _frame):
+        if os.getpid() == owner:  # a target's forked child does not own them
+            for caller in _CALLERS:
+                shutil.rmtree(caller.scratch, ignore_errors=True)
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+    present = [getattr(signal, name) for name in KILLING_SIGNALS if hasattr(signal, name)]
+    on_main = threading.current_thread() is threading.main_thread()
+    # a handler set by the caller, or by an outer sandboxed_calls, stays
+    replaced = [s for s in present if on_main and signal.getsignal(s) is signal.SIG_DFL]
+    for sig in replaced:
+        signal.signal(sig, on_kill)
+    try:
+        yield
+    finally:
+        for sig in replaced:
+            signal.signal(sig, signal.SIG_DFL)
 
 
 def _dup_onto_stdin(fd: int | None) -> None:
@@ -270,7 +299,10 @@ def sandboxed_calls() -> Iterator[None]:
         return
 
     # a target may have changed the directory's permissions
-    with tempfile.TemporaryDirectory(prefix="quadfix-", ignore_cleanup_errors=True) as scratch:
+    with (
+        _clean_when_killed(),
+        tempfile.TemporaryDirectory(prefix="quadfix-", ignore_cleanup_errors=True) as scratch,
+    ):
         caller = _Caller(home, scratch, *_empty_stdin())
         _CALLERS.append(caller)
         try:

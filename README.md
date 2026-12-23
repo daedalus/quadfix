@@ -104,9 +104,10 @@ with syntax errors, because tree-sitter recovers and the report says where.
   analysed once. Not counted: an argument that is new data on every pass
   (`total(row) for row in rows` is linear in the data), constants, a callee's
   non-counting `while` (often a short walk, as in union-find), and callees that are
-  decorated (they may be cached) or suppressed. `map(f, xs)` and
-  `filter(f, xs)` count like `[f(x) for x in xs]`. Methods, other callbacks and imports
-  are not followed. A function that only passes on a callee's quadratic bound shows
+  decorated (they may be cached) or suppressed. `map(f, xs)`,
+  `filter(f, xs)`, `sorted(xs, key=f)`, `min`, `max` and `xs.sort(key=f)` count like
+  `[f(x) for x in xs]`, also when `f` is a lambda or a scan (`ys.index`). Other methods,
+  other callbacks and imports are not followed. A function that only passes on a callee's quadratic bound shows
   it as `(from ...)`, `inherited_from` in JSON; `--fail-on`, `short` and SARIF report
   the callee alone.
 - **Recursion.** The bound ignores it, and a caveat says so: on the recursive

@@ -362,6 +362,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- AIR: `sorted(xs, key=f)`, `min`, `max`, `xs.sort(key=f)`, and `map`/`filter` with a lambda or a scanning method did not count `f`: `sorted(xs, key=lambda x: ys.index(x))` was `O(1)`, now `O(n^2)` like its comprehension
+- A `--run` killed by SIGTERM or SIGHUP (`timeout 50 quadfix ...`) left its `quadfix-*` temporary directory behind
+- Counterexample texts held memory addresses (`<function f at 0x7f...>`), so two reports of one file differed
 - AIR: `map(f, v)` and `filter(f, v)` over one iterable are a part of `v`: `[list(map(int, r)) for r in rows]` is O(n), was O(n^2). Only for one iterable and an `f` that is a cheap builtin (`int`, `str.strip`, `None`) the module does not redefine: `map(a.index, r)`, lambdas and other functions stay O(n^2)
 - `--run` called functions with guessed paths in the current directory: `open(path, "w")` left files there, `os.remove(path)` could delete yours. Calls now run in an empty temporary directory; relative paths in functions no longer find your files, imports still do
 - `--rewrite OUT` with a relative path was written elsewhere, and reported as written, when the program called `os.chdir`

@@ -8,6 +8,7 @@ import itertools
 import math
 import operator
 import random
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
@@ -20,6 +21,10 @@ from .common import copy_args, lists, run_safe, same_behaviour
 # ============================================================================
 
 
+# `<function f at 0x7f...>`: differs from run to run, and says nothing
+ADDRESS_RE = re.compile(r"(?<=[<\w]) at 0x[0-9a-fA-F]+(?=>)")
+
+
 @dataclass
 class Counterexample:
     args: tuple
@@ -30,10 +35,11 @@ class Counterexample:
     def __str__(self) -> str:
         shown = ", ".join(repr(a) for a in self.args)
         if self.note:
-            return f"f({shown}) inconclusive: {self.note}"
-        return f"f({shown}) expected {self.expected!r}, got {self.actual[1]!r}" + (
-            "" if self.actual[0] == "ok" else " (raised)"
-        )
+            text = f"f({shown}) inconclusive: {self.note}"
+        else:
+            raised = "" if self.actual[0] == "ok" else " (raised)"
+            text = f"f({shown}) expected {self.expected!r}, got {self.actual[1]!r}{raised}"
+        return ADDRESS_RE.sub("", text)
 
 
 @dataclass(frozen=True)

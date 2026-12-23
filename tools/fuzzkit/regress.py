@@ -913,6 +913,32 @@ def mapped_helper(rng: random.Random) -> RegressionCheck:
     return check
 
 
+def item_function(rng: random.Random) -> RegressionCheck:
+    """`sorted(xs, key=f)` and `map(lambda x: ..., xs)` did not count f: O(1).
+    Oracle: the bound of the comprehension that makes the same calls."""
+    call = rng.choice(["ys.index({})", "g({}, ys)", "sum(v < {} for v in ys)", "sum({})"])
+    var = rng.choice(["x", "row", "ys_item"])
+    body = call.format(var)
+    forms = ["sorted(xs, key={})", "max(xs, key={})", "xs.sort(key={})", "list(map({}, xs))"]
+    called = rng.choice(forms).format(f"lambda {var}: {body}")
+    comprehension = f"[{body} for {var} in xs]"
+    if rng.random() < 0.3:  # one loop further out
+        called, comprehension = f"[{called} for _ in ys]", f"[{comprehension} for _ in ys]"
+    helper = "def g(x, b):\n    for i in b:\n        h(i, x)\n"
+
+    def check() -> str | None:
+        from quadfix.air import CallGraph, ts_parse
+
+        def cost(expr: str) -> str:
+            root = ts_parse(f"{helper}def f(xs, ys):\n    return {expr}\n").root_node
+            return CallGraph(root).air(root.named_children[-1], "f").bound
+
+        got, want = cost(called), cost(comprehension)
+        return None if got == want else f"{called} is {got}, {comprehension} is {want}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
@@ -934,6 +960,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "nested_defs": nested_defs,
     "mapped_self": mapped_self,
     "mapped_helper": mapped_helper,
+    "item_function": item_function,
 }
 
 
