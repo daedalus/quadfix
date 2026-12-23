@@ -233,7 +233,7 @@ BYTES_TEXT = "latin-1"  # bytes -> str of the same code points, order kept
 
 class Widening(Enum):
     STR = "str"  # 3 -> "100000000000000000003": total order, hashable
-    NAN = "float/NaN"  # 0 -> nan, 3 -> 3.0: NaN breaks the total order
+    NAN = "float/NaN"  # 0 -> nan, 1 -> 1.5, 3 -> 3.0: NaN breaks the total order
     TUPLE = "tuple"  # 3 -> (3,): total order, hashable, no arithmetic
     SET = "set"  # 0 -> frozenset(), 3 -> frozenset({3}): a partial order
     LIST = "list"  # 3 -> [3]: total order, unhashable
@@ -261,11 +261,14 @@ class Nodes(Enum):
     LISTS_AND_TUPLES = (list, tuple)
 
 
+FRACTION = 1.5  # no whole float: `i + a[i]` steps past an index it is compared with
+
+
 def _widen_item(v: int, kind: Widening):
     if kind is Widening.STR:
         return str(v + STR_SHIFT).zfill(STR_DIGITS)
     if kind is Widening.NAN:
-        return NAN if v == 0 else float(v)
+        return NAN if v == 0 else FRACTION if v == 1 else float(v)
     if kind is Widening.TUPLE:
         return (v,)
     if kind is Widening.SET:
@@ -507,6 +510,8 @@ def scalar_orders(spec) -> list[tuple[int, int]]:
     """Pairs (i, j) of int scalar arguments with args[i] <= args[j] in every case and not
     always equal: ncr(n, r) -> [(1, 0)]. What a user's function does for r > n (return
     0, raise) was never compared; analysis.queue_whole_edit guards it if a probe differs."""
+    # quadfix false positive: reports O(n^3) for argument pairs x cases, but a spec has at most
+    # a few int scalars: one pass over its fixed cases per pair.
     ex, rd = spec.cases()
     every = [args for args, _ in ex + rd]
     scalars = [i for i, shapes_ in widened_shapes(spec).items() if ArgShape.SCALAR in shapes_]
@@ -522,6 +527,8 @@ def scalar_orders(spec) -> list[tuple[int, int]]:
 def broken_order_cases(spec, i: int, j: int) -> list[tuple]:
     """The widen base with args[i] < args[j] swapped, above both floors:
     ncr(3, 1) -> ncr(1, 3)."""
+    # quadfix false positive: a spec input generator: one copy of the few arguments per fixed
+    # case, never run on the analysed program.
     floors = scalar_floors(spec)
     out = []
     for args in _widen_base(spec):
@@ -533,13 +540,54 @@ def broken_order_cases(spec, i: int, j: int) -> list[tuple]:
     return out
 
 
+def _is_rows(x) -> bool:
+    return type(x) is list and all(type(r) in (list, tuple) for r in x)
+
+
+def row_widths(spec) -> dict[int, int]:
+    """Arguments that are lists of rows, every row of every case equally wide: points
+    [[0, 1], [2, 0]] -> {0: 2}. What a function does with [[0, 1, 2]] was never compared."""
+    # quadfix false positive: reports O(n^2) for arguments x cases x rows: one pass over the
+    # spec's fixed cases per argument.
+    ex, rd = spec.cases()
+    every = [args for args, _ in ex + rd]
+    out = {}
+    for i in range(min(map(len, every), default=0)):
+        if all(_is_rows(args[i]) for args in every):
+            widths = {len(row) for args in every for row in args[i]}
+            if len(widths) == 1:
+                out[i] = widths.pop()
+    return out
+
+
+def other_width_cases(spec, i: int) -> list[tuple]:
+    """Cases with every row of argument i one item shorter, and one longer (its index):
+    [[3, 1], [3, 1]] -> [[3], [3]] and [[3, 1, 0], [3, 1, 1]]."""
+    # quadfix false positive: a spec input generator: one copy of the rows per fixed case,
+    # never run on the analysed program.
+    out = []
+    for args in _widen_base(spec)[::CONTAINER_STEP]:
+        shorter = [row[:-1] for row in args[i]]
+        longer = [type(row)((*row, k)) for k, row in enumerate(args[i])]
+        out += [(*args[:i], rows, *args[i + 1 :]) for rows in (shorter, longer)]
+    return out
+
+
 CONTAINER_STEP = 4
+
+
+def argument_cases(spec) -> list[tuple]:
+    """Cases that show what a function leaves in its arguments, a CONTAINER_STEP-th of
+    the widen base: an in-place sort changes nearly every list."""
+    return _widen_base(spec)[::CONTAINER_STEP]
 
 
 def container_cases(spec) -> list[tuple[int, tuple]]:
     """(argument position, args) with one int list as another sequence: `[2, 0]` as
     `(2, 0)`, and as `range(2)`, which has no `+`, no `.copy()` and a stricter `.index()`.
     Every CONTAINER_STEP-th case: what a container lacks shows on almost any of them."""
+    # quadfix false positive: a spec input generator: two copies of a list per fixed case,
+    # never run on the analysed program.
     out = []
     for args in _widen_base(spec)[::CONTAINER_STEP]:
         for i, x in enumerate(args):
@@ -644,11 +692,21 @@ def above_margin_cases(spec, i: int, margin: int) -> list[tuple]:
     return _edited_cases(spec, i, lambda xs: _with_item(xs, len(xs) + margin + 1))
 
 
+HALF = 0.5
+
+
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
     """(kind, args) for the spec's widen base (exhaustive, then random), per kind."""
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
-    base = _shaped_base(spec)
+    # a target is of the items' type, a window size stays an int: each case tries one of
+    # the two, drawn at random, since k often alternates from case to case
+    rng = random.Random(0)
+    base = [
+        (args, items if any(items) and rng.random() < HALF else found)
+        for args, found in _shaped_base(spec)
+        for items in [[None if s is ArgShape.SCALAR else s for s in found]]
+    ]
     out = []
     for kind in Widening:
         for args, found in base:
@@ -9579,8 +9637,6 @@ SPECS: dict[str, Spec] = {
         # stays linear because the target is fixed
         lambda n, rng: [([2] * n, 3)],
         ProofDomain(nested=True, with_target=True),
-        # the bitset sketch holds one bit per sum; the library form also takes a huge target
-        guarded=True,
     ),
     "is_isomorphic": Spec(
         "is_isomorphic",

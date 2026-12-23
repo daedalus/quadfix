@@ -282,6 +282,12 @@ def bitset_template(h: dict) -> str:
         "\n".join(
             [
                 "def synth(a, t):",
+                "    if t > 1_000_000:",  # a set of sums: one bit each overflows at 10**20
+                "        sums = {0}",
+                "        for x in a:",
+                "            if x >= 0:",
+                "                sums |= {s + x for s in sums if s + x <= t}",
+                "        return t in sums",
                 "    bits = 1",
                 "    for x in a:",
                 "        if 0 <= x <= t:",  # a larger item fits no subset, and its shift overflows

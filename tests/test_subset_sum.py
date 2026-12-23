@@ -157,7 +157,7 @@ def test_run_rewrites_the_recursion_to_the_bitset_dp(tmp_path):
     report = acl.analyze_program("t.py", SOURCE_RECURSIVE, opts(rewrite=str(out)))
     dyn = report["functions"][0]["dynamic"]
     assert dyn["identified_as"] == SPEC
-    assert dyn["replacement"]["origin"] == "library subset_sum_dp"
+    assert dyn["replacement"]["origin"] == "synthesized by CEGIS"  # the bitset-state sketch
     namespace = namespace_of(out.read_text())
     assert namespace["can"]([6, 5, 5], 10) is True
     assert namespace["can"]([2, 4, 6, 8], 5) is False
@@ -245,7 +245,7 @@ def test_run_still_rewrites_to_a_bitset_form(tmp_path):
     out = tmp_path / "fast.py"
     report = acl.analyze_program("t.py", SOURCE_RECURSIVE, opts(rewrite=str(out)))
     origin = report["functions"][0]["dynamic"]["replacement"]["origin"]
-    assert origin == "library subset_sum_dp"  # the sketch has no form for a huge target
+    assert origin == "synthesized by CEGIS"  # the bitset-state sketch, not the library DP
     can = namespace_of(out.read_text())["can"]
     assert can([10**20, 7], 10**20 + 7) is True  # one bit per sum: OverflowError
     assert can([10**20, 7], 7) is True

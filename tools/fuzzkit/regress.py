@@ -14,6 +14,7 @@ reproducer is just that pair.
 
 from __future__ import annotations
 
+import copy
 import functools
 import importlib.util
 import itertools
@@ -986,12 +987,27 @@ def _beside_original(src: str, name: str, cases: list[tuple]) -> RegressionCheck
     def check() -> str | None:
         old, new = _compile_fn(src, name), _compile_fn(_rewritten_text(src, name), name)
         for args in cases:
-            want, got = _outcome(old, args), _outcome(new, args)
+            left, right = copy.deepcopy(args), copy.deepcopy(args)
+            want, got = (_outcome(old, left), left), (_outcome(new, right), right)
             if want != got:
                 return f"{name}{args} was {want}, rewritten {got}:\n{src}"
         return None
 
     return check
+
+
+def rewritten_in_place(rng: random.Random) -> RegressionCheck:
+    """An in-place sort that returns its list left the caller's list unsorted after
+    --rewrite. Oracle: the original's result and what it leaves in the list."""
+    # quadfix false positive: the lists are the eight fuzz cases, at most seven items each.
+    first = rng.choice(["", "    a = list(a)\n", "    a = a[:]\n"])
+    src = (
+        f"def order(a):\n{first}    for i in range(1, len(a)):\n        j = i\n"
+        "        while j > 0 and a[j - 1] > a[j]:\n"
+        "            a[j - 1], a[j] = a[j], a[j - 1]\n            j -= 1\n    return a\n"
+    )
+    cases = [([rng.randint(-9, 9) for _ in range(n)],) for n in range(8)]
+    return _beside_original(src, "order", cases)
 
 
 def rewritten_twice(rng: random.Random) -> RegressionCheck:
@@ -1013,7 +1029,9 @@ def rewritten_twice(rng: random.Random) -> RegressionCheck:
 
 
 # These run --rewrite, about a second per case: the campaign draws the others more often.
-SLOW_MUTATORS = frozenset({"rewritten_container", "rewritten_scalar_order", "rewritten_twice"})
+SLOW_MUTATORS = frozenset(
+    {"rewritten_container", "rewritten_in_place", "rewritten_scalar_order", "rewritten_twice"}
+)
 COMMON_WEIGHT = 10
 
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
@@ -1040,6 +1058,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "item_function": item_function,
     "rewritten_container": rewritten_container,
     "rewritten_scalar_order": rewritten_scalar_order,
+    "rewritten_in_place": rewritten_in_place,
     "rewritten_twice": rewritten_twice,
 }
 
