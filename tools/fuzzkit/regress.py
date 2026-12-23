@@ -983,9 +983,14 @@ def rewritten_scalar_order(rng: random.Random) -> RegressionCheck:
     return _beside_original(src, "choose", cases)
 
 
-def _beside_original(src: str, name: str, cases: list[tuple]) -> RegressionCheck:
+def _beside_original(
+    src: str, name: str, cases: list[tuple], called: str | None = None
+) -> RegressionCheck:
+    """`name` is rewritten, `called` (default: name) is run and compared."""
+    called = called or name
+
     def check() -> str | None:
-        old, new = _compile_fn(src, name), _compile_fn(_rewritten_text(src, name), name)
+        old, new = _compile_fn(src, called), _compile_fn(_rewritten_text(src, name), called)
         for args in cases:
             left, right = copy.deepcopy(args), copy.deepcopy(args)
             want, got = (_outcome(old, left), left), (_outcome(new, right), right)
@@ -1008,6 +1013,25 @@ def rewritten_in_place(rng: random.Random) -> RegressionCheck:
     )
     cases = [([rng.randint(-9, 9) for _ in range(n)],) for n in range(8)]
     return _beside_original(src, "order", cases)
+
+
+def rewritten_extras(rng: random.Random) -> RegressionCheck:
+    """--rewrite dropped a log entry, ignored an option and lost the case of a constant
+    of the function's own. Oracle: the original's results, and what it logs."""
+    # quadfix false positive: the lists are the few fuzz cases, at most seven items each.
+    special = rng.randint(50, 99)
+    first = rng.choice(
+        ["LOG.append(len(a))", f"if {special} in a: return None", "if flip: return None"]
+    )
+    src = (
+        f"LOG = []\ndef twice(a, flip=False):\n    {first}\n    for i in range(len(a)):\n"
+        "        for j in range(i):\n            if a[i] == a[j]:\n"
+        "                return True\n    return False\n"
+    )
+    src += "def logged(a, flip):\n    return twice(a, flip), len(LOG)\n"
+    lists = [[rng.randint(0, 9) for _ in range(n)] for n in range(7)] + [[1, special]]
+    cases = [(a, flip) for a in lists for flip in (False, True)]
+    return _beside_original(src, "twice", cases, "logged")
 
 
 def rewritten_twice(rng: random.Random) -> RegressionCheck:
@@ -1054,6 +1078,7 @@ SLOW_MUTATORS = frozenset(
         "rewritten_clash",
         "rewritten_container",
         "rewritten_in_place",
+        "rewritten_extras",
         "rewritten_scalar_order",
         "rewritten_twice",
     }
@@ -1086,6 +1111,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "rewritten_container": rewritten_container,
     "rewritten_scalar_order": rewritten_scalar_order,
     "rewritten_in_place": rewritten_in_place,
+    "rewritten_extras": rewritten_extras,
     "rewritten_twice": rewritten_twice,
 }
 

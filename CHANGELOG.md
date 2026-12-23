@@ -364,6 +364,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- `--rewrite` dropped effects outside the function: `CALLS.append(1)`, `print(x)`, a rebound global. Such a function is not rewritten.
+- `--rewrite` ignored optional parameters its replacement does not take: `has_dup(a, negate=True)` answered as with `negate=False`. The guard asks for the default.
+- `--rewrite` lost cases only the function's own code mentions: `if 99 in a: return None`, `if len(a) > 500`, and a wildcard matcher became `s == p`. Its constants are tried now.
+- A fragment's replacement was never compared on floats, texts, tuples or sizes below the specification's; it gets the guards of a whole function.
 - `--rewrite` withheld a replacement whose local had the name of one of your parameters (`seen = set()` in `duplicate`, a parameter `seen`): `FAILED`, `NOT APPLIED`. Such locals, nested functions, lambda parameters and comprehension variables now get a fresh name (`seen_2`). Fuzz mutator `rewritten_clash`
 - Items were widened only together with an int size: `best([0.5, 1.5], 1)` was never probed, `best([1.5], 1.5)` raised on both sides. Now both are tried.
 - "All rows distinct" was rewritten to the closest pair of points, wrong for rows of 1 or 3 items (`IndexError`, `False` for `True`). Row width is probed and guarded.

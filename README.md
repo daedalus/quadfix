@@ -403,6 +403,14 @@ A function that already calls its `_quadfix_` helper is not rewritten again.
 If your function changes a list argument and returns that list (an in-place sort), the
 result is written back: `a[:] = _quadfix_sort(a)`, then `return a`. If it changes an
 argument in any other way that the rewrite does not, the rewrite is refused.
+A function with an effect outside itself (`LOG.append(x)`, `print(x)`, `global n; n += 1`,
+also through a function of the same file) is not rewritten: the effect would be lost.
+Optional parameters the replacement does not take must have their defaults:
+`has_dup(a, negate=False)` gets `if negate is False:`, any other value keeps your body; a
+default that is no plain number, text, bool or None refuses the rewrite, unless the
+parameter is unused. The ints and texts your code mentions and the specification's cases do
+not (`if 99 in a`, `if len(a) > 500`) are tried too, an int with its neighbours, and a different answer refuses the
+rewrite; if only a text such as `"*"` makes the difference, lists of ints are rewritten.
 Where every case has rows of one width (points `[x, y]`), rows one shorter and one longer
 are tried too; if the rewrite answers otherwise, the guard adds `len(_v) == 2` per row.
 The body kept below a guard gets the mechanical rewrites except prefix sums (a list used as a queue becomes a
@@ -423,6 +431,8 @@ difference. A one-line function has no line to put the guard on, so its
 rewrite is refused. After the rewrite, the same comparison runs again, and a
 difference withholds it.
 
+All of this holds for a matched fragment too: where a guard is needed, its helper
+(`_quadfix_<spec>_<line>`) holds the guard and the fragment's own statements.
 A matched fragment is replaced by `out = _quadfix_<spec>(inputs)`, and the
 verified replacement is added once per spec before the first function that uses
 it. A fragment rewrite is checked on the library replacement (specification) and
@@ -618,9 +628,10 @@ shortest one.
 ```
 
 This catches bugs that testing cannot reach. `samples/sentinel.py` initializes a
-running maximum with `-1000`. It matches the window-maximum spec on all 7,408
+running maximum with `-width * 1000`. It matches the window-maximum spec on all 7,408
 test inputs (values in [-10, 10]), so it is identified and a rewrite is
-proposed. The proof then shows that the original and the rewrite disagree:
+proposed. (A plain `-1000` is found without `--prove`: the constants in your code are
+tried.) The proof then shows that the original and the rewrite disagree:
 
 ```text
    rewrote window_peak (window, synthesized by CEGIS): FAILED: original and rewrite differ: COUNTEREXAMPLE f([-1001], 1): [-1000] vs [-1001] [3 paths, 0.0s]; now ~n (slope 1.0)
@@ -1496,6 +1507,7 @@ src/quadfix/        the tool, split by concern
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function (partial matches)
+  effects.py        what a function does besides returning (print, a changed global)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership, prefix sums)
   sarif.py          SARIF 2.1.0 export of the report
   tensor.py         bilinear maps as tensors: Brent check, Z3 synthesis of low-rank decompositions
