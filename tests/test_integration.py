@@ -79,7 +79,7 @@ def test_analyze_missing_file():
 
 @pytest.mark.timeout(180)  # the demo is an integration test, not a 15 s unit
 def test_demo_quick():
-    out = _run("demo", "--quick")
+    out = _run("demo", "--quick", timeout=170)
     assert out.returncode == 0
     assert "All self-checks passed" in out.stdout
 

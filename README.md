@@ -110,15 +110,26 @@ with syntax errors, because tree-sitter recovers and the report says where.
   functions of the file. Copies are counted, once per
   level, when the recursion shrinks its input by a constant: `f(a[1:])`,
   `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
-  `f(n - 1, acc + [x])`. Each is `n^2` in all. Recursions that halve their input
-  or call themselves twice for one result (merge sort, a tree walk) are not flagged.
+  `f(n - 1, acc + [x])`. Each is `n^2` in all. A function that calls itself more than
+  once per level, each call one step on (`f(n - 1) + f(n - 2)`, `f(a, i + 1)` in a
+  loop), makes about `2^n` calls: counted as `n^2`, with a caveat that this is a lower
+  bound. Asking for the same result twice per level (`if f(t.left) > f(t.right):
+  return f(t.left)`) counts as `n^2` too. So does passing on what a search left over,
+  `f(s[j:])` with `j` from `s.find(x)` or a stepping loop. Not flagged: recursions that
+  halve their input or walk a tree once, calls in exclusive branches, parsers that
+  consume a stream, and functions that are decorated or keep results
+  (`memo[n] = ...`, `seen.add(n)`).
+- **Indices that walk back.** A `while` whose index steps on in one branch and back
+  beside a swap in another (gnome sort) runs up to `n^2` times.
 - **Products and enumerators.** `range(n * n)` and `range(n**2)` count two
   factors. `combinations(a, 2)` and `product(a, a)` count `n^2`; an enumerator
   with no literal width (`permutations(a)`) counts as `n^2` with a caveat that
   this is a lower bound.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,
-  `insert`, `index`/`count`/`remove`, `sum`/`max`/`min`/`sorted` over a
-  sequence, and slices. Membership on sets and dicts is not flagged.
+  `insert`, `index`/`count`/`remove`/`rindex`/`rfind`, `sum`/`max`/`min`/`sorted` over a
+  sequence, and slices, also in the condition of a `while`. Membership on sets and
+  dicts is not flagged. `x in ys` on a parameter of unknown type gets a caveat, and
+  `--run` times the function.
 - **Accumulation by `+`.** `out += piece` on `bytes` or a tuple, and
   `out = out + piece` / `out = piece + out`, copy everything accumulated so far:
   flagged when the type is visible (`out = b""`, `out + [x]`) and an enclosing
@@ -143,7 +154,7 @@ with syntax errors, because tree-sitter recovers and the report says where.
   step empties the `range`. Aliases and
   calls that mutate the bound's sequence are not tracked. Where the library
   corpus decides a fix direction, the hint carries the evidence
-  (`library corpus: 8/9 rewrites resolved by an indexed set/dict pass`); a
+  (`library corpus: 10/11 rewrites resolved by an indexed set/dict pass`); a
   pattern whose tagged specs spread over several fix families — the generic
   pairwise scan, `shift`, `copy` — stays silent rather than guess.
 
@@ -252,8 +263,19 @@ with syntax errors, because tree-sitter recovers and the report says where.
    above). Overlapping matches keep the largest run.
 
 Functions that match no specification still get growth measurements. They use a
-default input model (a list of ints, plus `k = n/4` for a second argument), or
-your own:
+default input model: a list of ints, plus `k = n/4` for a second argument. If the
+function raises on that, the first combination it runs on is used, for up to four
+arguments: lists of ints, permutations, ints, square matrices, int pairs, adjacency
+lists, lists of strings, strings. The report names it:
+
+```text
+   run: guessed inputs of size n: square int matrix, n cells
+```
+
+`n` is the total size of a guessed input (a matrix has `n` cells, not `n` rows), or
+the value of an int. A guess may not be what the function means: a string function
+may be measured on lists. Guessed inputs are only measured on, never used to verify
+a rewrite. In `--json` it is `dynamic.input_model`. Or pass your own:
 
 ```bash
 python -m quadfix prog.py --run -f two_sum --input-gen 'lambda n, rng: [(list(range(n)), -1)]'
@@ -1329,7 +1351,7 @@ Not established:
 - **General algorithm discovery.** The specifications and the sketches are
   written by hand; CEGIS fills holes in them but does not invent new skeletons.
 - **Exact static bounds.** The static analysis is a heuristic: `while` trip
-  counts are assumed to be about `n`, recursion is not modelled, and only
+  counts are assumed to be about `n`, recursion is modelled only by the shapes above, and only
   module-level functions and methods that ignore their receiver are executed.
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`, `repeated_item`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
@@ -1421,6 +1443,7 @@ src/quadfix/        the tool, split by concern
   growth.py         cost growth
   cegis.py          sketch synthesis
   views.py          methods without self, items[i].price as a list of prices
+  inputs.py         guessed growth inputs for functions that do not take a list of ints
   adapters.py       known specs under another parameter order or result format
   oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures

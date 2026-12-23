@@ -30,6 +30,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "amortized_refill",
     "helper_cost",
     "concat_copies",
+    "while_scan",
     "spaced_aggregate",
     "deep_nesting",
     "glob_symlink",
@@ -234,6 +235,16 @@ def test_falsification_concat_copies_dropped(fuzzkit, monkeypatch):
     monkeypatch.setattr(air, "extract_air", lambda src: argparse.Namespace(bound="O(n)"))
     failures = [run_regression("concat_copies", s) for s in CONTROL_SEEDS]
     assert any(f and f.startswith("concatenation cost wrong") for f in failures)
+
+
+def test_falsification_while_scan_dropped(fuzzkit, monkeypatch):
+    from fuzzkit.regress import run_regression
+
+    import quadfix.air as air
+
+    monkeypatch.setattr(air, "extract_air", lambda src: argparse.Namespace(bound="O(n)"))
+    failures = [run_regression("while_scan", s) for s in CONTROL_SEEDS]
+    assert any(f and f.startswith("while condition cost wrong") for f in failures)
 
 
 def test_falsification_spacing_drops_advice(fuzzkit, monkeypatch):

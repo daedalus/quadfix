@@ -29,6 +29,7 @@ from .adapters import (
     types_agree,
 )
 from .air import (
+    PARAM_SCAN_CAVEAT,
     CallGraph,
     extract_air,
     fast_form_certificate,
@@ -59,6 +60,7 @@ from .common import (
 from .config import ConfigError, config_defaults, find_pyproject, load_table
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, measure_growth
+from .inputs import guess_model
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
 from .mechanical import (
     ACCUMULATE,
@@ -1200,6 +1202,9 @@ def analyze_program(path: str, src: str, opts) -> dict:
         model = spec_named(spec_name).worst if spec_name else user_model or guess_inputs(fn)
         if user_model is not None:
             model = user_model
+        if model is None and (guess := guess_model(fn)) is not None:
+            # measured on only: frag_model above, which verifies edits, stays None
+            dyn["input_model"], model = guess
         # with a replacement on the same worst-case model, both are timed
         # interleaved below: load drift on the machine then hits both alike
         paired = bool(spec_name) and user_model is None
@@ -1209,9 +1214,16 @@ def analyze_program(path: str, src: str, opts) -> dict:
         else:
             dyn["growth"] = measure_target(measured, model, opts.sizes, opts.budget)
             g = dyn["growth"]
-            if g["slope"] is not None and needs_timing(spec_name, air.bound, g["label"]):
+            exceeds = needs_timing(spec_name, air.bound, g["label"])
+            unsure = any(PARAM_SCAN_CAVEAT in u for u in air.uncertainties)
+            if g["slope"] is not None and (exceeds or unsure):
+                reason = (
+                    "static estimate exceeds the line counts"
+                    if exceeds
+                    else "a search of a parameter may be a pass over a list"
+                )
                 dyn["note"] = (
-                    "static estimate exceeds the line counts: work inside "
+                    f"{reason}: work inside "
                     "C builtins is invisible to line counting, so timing "
                     "at larger sizes too"
                 )
@@ -2152,6 +2164,8 @@ def print_report(report: dict) -> None:
         for param, name in d.get("columns", {}).items():
             print(f"   run: reads only `.{name}` of the items of `{param}`: run on those values")
         print(f"   run: {d['identification']}")
+        if "input_model" in d:
+            print(f"   run: guessed inputs of size n: {d['input_model']}")
         g = d.get("growth")
         if isinstance(g, dict):
             slope = "-" if g["slope"] is None else g["slope"]

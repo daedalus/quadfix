@@ -148,6 +148,7 @@ src/quadfix/        the tool, split by concern
   growth.py         cost growth from executed lines
   cegis.py          sketch synthesis
   views.py          methods without self, items[i].price as a list of prices
+  inputs.py         guessed growth inputs for functions that do not take a list of ints
   adapters.py       known specs under another parameter order or result format
   oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures

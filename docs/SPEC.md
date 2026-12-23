@@ -62,6 +62,7 @@ All public names are exported from `src/quadfix/__init__.py` and available as at
 | `format_bound` | `air.format_bound` | function | str | Renders a static bound. |
 | `identify` | `analysis.identify` | function | tuple[str, int, str] | Identifies a function against `SPECS`. |
 | `guess_inputs` | `analysis.guess_inputs` | function | callable or None | Probes input shapes via `trace_run`. |
+| `guess_model` | `inputs.guess_model` | function | Guess(domain, model) or None | Growth inputs for what `guess_inputs` does not fit. |
 | `trace_run` | `targets.trace_run` | function | tuple[tuple, int] | Runs fn under line tracer and wall clock, returns behaviour (`ok`, `raise` or `unknown`) & line count. |
 | `wall_clock` | `targets.wall_clock` | context manager | — | Aborts the block with `BudgetExceeded` after `CALL_SECONDS` (SIGALRM, main thread). |
 | `is_unknown` | `common.is_unknown` | function | bool | True for a call aborted over budget; `same_behaviour` never matches it. |

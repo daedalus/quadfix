@@ -300,7 +300,7 @@ PATTERN_AFFINITY = {
     "backward_scan": {
         RUNNING_STATE: 3,
         REORDER: 3,
-        MONOTONIC: 1,
+        MONOTONIC: 2,
         INDEXED_STATE: 1,
         ALGEBRAIC_IDENTITY: 1,
     },
@@ -308,13 +308,13 @@ PATTERN_AFFINITY = {
     "copy": {
         RUNNING_STATE: 24,
         INDEXED_STATE: 14,
-        MONOTONIC: 4,
+        MONOTONIC: 5,
         OUTPUT_BOUND: 4,
         REORDER: 4,
         ALGEBRAIC_IDENTITY: 3,
     },
     "enumeration": {ALGEBRAIC_IDENTITY: 4, RUNNING_STATE: 2, INDEXED_STATE: 1},
-    "membership": {INDEXED_STATE: 9, RUNNING_STATE: 1},
+    "membership": {INDEXED_STATE: 10, RUNNING_STATE: 1},
     "pair_eq": {INDEXED_STATE: 2, RUNNING_STATE: 2, MONOTONIC: 1},
     "pair_generic": {
         INDEXED_STATE: 15,
@@ -325,7 +325,7 @@ PATTERN_AFFINITY = {
         OUTPUT_BOUND: 1,
     },
     "pair_sum": {INDEXED_STATE: 5, RUNNING_STATE: 4, ALGEBRAIC_IDENTITY: 2, OUTPUT_BOUND: 1},
-    "scan": {INDEXED_STATE: 9, OUTPUT_BOUND: 1, RUNNING_STATE: 2, ALGEBRAIC_IDENTITY: 1},
+    "scan": {INDEXED_STATE: 10, OUTPUT_BOUND: 1, RUNNING_STATE: 2, ALGEBRAIC_IDENTITY: 1},
     "shift": {RUNNING_STATE: 4, REORDER: 3, INDEXED_STATE: 2, MONOTONIC: 1, ALGEBRAIC_IDENTITY: 1},
 }
 
