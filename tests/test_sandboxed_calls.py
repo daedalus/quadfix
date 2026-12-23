@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
+
+from quadfix.targets import sandboxed_calls
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
@@ -144,3 +148,64 @@ def test_import_still_reads_the_callers_stdin(tmp_path):
         check=False,
     )
     assert json.loads(got.stdout)["import_error"] is None
+
+
+# -- a killed run (`timeout 50 quadfix ...`, a CI job cancelled) --------------------
+def _kill_mid_call(tmp_path: Path, sig: int, prefix: str = "") -> int:
+    """Send `sig` while a call runs, its temporary files under tmp_path/tmp; exit code."""
+    (tmp_path / "tmp").mkdir()
+    src = (
+        "import time\nfrom pathlib import Path\n\nHERE = Path(__file__).parent\n\n"
+        f"def nap(a):\n{prefix}    (HERE / 'started').touch()\n    time.sleep(30)\n"
+    )
+    (tmp_path / "prog.py").write_text(src)
+    run = subprocess.Popen(
+        [sys.executable, "-m", "quadfix", "prog.py", "--run"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        cwd=tmp_path,
+        env={**ENV, "TMPDIR": str(tmp_path / "tmp")},
+    )
+    try:
+        deadline = time.monotonic() + 12
+        while not (tmp_path / "started").exists():
+            assert run.poll() is None and time.monotonic() < deadline, "no call started"
+            time.sleep(0.02)
+        assert list((tmp_path / "tmp").iterdir())  # control: there is a directory to remove
+        run.send_signal(sig)
+        return run.wait(timeout=10)
+    finally:
+        run.kill()
+        run.wait()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_regression_killed_run_leaves_no_temp_dir(name, tmp_path):
+    sig = getattr(signal, name)
+    assert _kill_mid_call(tmp_path, sig) == -sig  # still reported as killed
+    assert not list((tmp_path / "tmp").iterdir())
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="os.fork")
+def test_adversarial_killed_child_keeps_the_parents_directory(tmp_path):
+    """A target's own forked child inherits the handler: its death removes nothing."""
+    child = (
+        "    import os, signal\n    ready, tell = os.pipe()\n    pid = os.fork()\n"
+        "    if not pid:\n        os.write(tell, b'x')\n        time.sleep(30)\n"
+        "    os.read(ready, 1)\n"  # a signal during the fork itself is lost
+        "    os.kill(pid, signal.SIGTERM)\n    os.waitpid(pid, 0)\n"
+        "    (HERE / 'kept').write_text(str(os.path.isdir(os.getcwd())))\n"
+    )
+    _kill_mid_call(tmp_path, signal.SIGTERM, child)
+    assert (tmp_path / "kept").read_text() == "True"
+
+
+def test_signal_handlers_are_restored():
+    before = signal.getsignal(signal.SIGTERM)
+    with sandboxed_calls():
+        assert signal.getsignal(signal.SIGTERM) is not before
+        with sandboxed_calls():
+            pass
+        assert signal.getsignal(signal.SIGTERM) is not before
+    assert signal.getsignal(signal.SIGTERM) is before

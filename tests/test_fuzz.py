@@ -20,6 +20,7 @@ import quadfix.acl as acl
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 CONTROL_SEEDS = range(40)
+RUN_SEEDS = range(4)  # for the mutators that run --rewrite: seconds per case
 MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_has_a_control
     "counting_while",
     "queue_list",
@@ -41,6 +42,10 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "nested_defs",
     "mapped_self",
     "mapped_helper",
+    "item_function",
+    "rewritten_container",
+    "rewritten_scalar_order",
+    "rewritten_twice",
 )
 FALSIFY_SEEDS = range(6)
 LINK_DEPTH = 3
@@ -75,7 +80,8 @@ def _rewrite_text(monkeypatch, old, new):
 def test_control_regression_mutators_pass(fuzzkit, name):
     from fuzzkit.regress import run_regression
 
-    assert [s for s in CONTROL_SEEDS if run_regression(name, s)] == []
+    seeds = RUN_SEEDS if name in fuzzkit.regress.SLOW_MUTATORS else CONTROL_SEEDS
+    assert [s for s in seeds if run_regression(name, s)] == []
 
 
 def test_every_regression_mutator_has_a_control(fuzzkit):
@@ -91,7 +97,7 @@ def test_falsification_counting_while_off_by_one(fuzzkit, monkeypatch):
     assert run_regression("counting_while", 0).startswith("counting_while rewrite changed")
 
 
-@pytest.mark.parametrize("name", ["mapped_self", "mapped_helper"])
+@pytest.mark.parametrize("name", ["mapped_self", "mapped_helper", "item_function"])
 def test_falsification_mappers_unseen(fuzzkit, monkeypatch, name):
     from fuzzkit.regress import run_regression
 
@@ -99,6 +105,23 @@ def test_falsification_mappers_unseen(fuzzkit, monkeypatch, name):
 
     monkeypatch.setattr(air, "MAPPERS", ())
     assert any(run_regression(name, s) for s in CONTROL_SEEDS)
+
+
+@pytest.mark.parametrize(
+    "name, guard, off",
+    [
+        ("rewritten_container", "container_differences", {}),
+        ("rewritten_scalar_order", "_broken_orders", []),
+        ("rewritten_twice", "_is_rewritten", False),
+    ],
+)
+def test_falsification_rewrite_guard_removed(fuzzkit, monkeypatch, name, guard, off):
+    from fuzzkit.regress import run_regression
+
+    import quadfix.analysis as analysis
+
+    monkeypatch.setattr(analysis, guard, lambda *_a: off)
+    assert any(run_regression(name, s) for s in RUN_SEEDS)
 
 
 def test_falsification_nested_defs_collapsed(fuzzkit, monkeypatch):

@@ -104,9 +104,10 @@ with syntax errors, because tree-sitter recovers and the report says where.
   analysed once. Not counted: an argument that is new data on every pass
   (`total(row) for row in rows` is linear in the data), constants, a callee's
   non-counting `while` (often a short walk, as in union-find), and callees that are
-  decorated (they may be cached) or suppressed. `map(f, xs)` and
-  `filter(f, xs)` count like `[f(x) for x in xs]`. Methods, other callbacks and imports
-  are not followed. A function that only passes on a callee's quadratic bound shows
+  decorated (they may be cached) or suppressed. `map(f, xs)`,
+  `filter(f, xs)`, `sorted(xs, key=f)`, `min`, `max` and `xs.sort(key=f)` count like
+  `[f(x) for x in xs]`, also when `f` is a lambda or a scan (`ys.index`). Other methods,
+  other callbacks and imports are not followed. A function that only passes on a callee's quadratic bound shows
   it as `(from ...)`, `inherited_from` in JSON; `--fail-on`, `short` and SARIF report
   the callee alone.
 - **Recursion.** The bound ignores it, and a caveat says so: on the recursive
@@ -331,7 +332,8 @@ by `repr`, so `1` and `True` differ. In `--json` it is `dynamic.synthesis`.
 ### `--rewrite OUT`
 
 `--rewrite` writes a copy of the file in which each identified function, where
-the replacement is measurably faster, gets the replacement body. The original
+the replacement is measurably faster (a lower slope and, by the clock, no slower at
+the largest size timed), gets the replacement body. The original
 signature, annotations, decorators, docstring and indentation are kept. The
 replacement's variables are renamed to your parameter names, and missing imports
 (`from collections import deque`) are added. The new file is then imported, and
@@ -392,6 +394,11 @@ k >= 1, a count's n >= 0) is also guarded by that value: `width.__class__ in
 (raise on `max([])`, sum negative slices) was never compared; a rewrite that
 otherwise replaces the whole body goes in behind this guard alone
 (`floor-guarded`). Scalars checked at negative values (a search target) get no floor.
+Where every case keeps one scalar at or below another (`ncr`'s `r <= n`) and your
+function answers differently from the rewrite above it (0, not an exception), the guard adds `r <= n`.
+A flat int list is also tried as a tuple and as a `range`: if your function takes it and
+the rewrite answers otherwise, `nums.__class__ is list` guards it (`list-guarded`).
+A function that already calls its `_quadfix_` helper is not rewritten again.
 Lists get the same treatment. Where the specification checks sorted lists only
 (`merge_two_sorted_lists`, `binary_search`, `median_two_sorted`) the guard adds
 `a == sorted(a)`; where it checks no item below 0 (or 1) and the rewrite differs
@@ -737,7 +744,7 @@ the file (or the `.cache` directory) to start over.
 | `palindrome_radii` | odd/even palindrome radii per centre (Manacher d1/d2 counts) | Manacher (library); O(n) |
 | `lcs_length` | length of the longest common subsequence of two texts | bit-parallel LCS, one big-int step per character (library); O((n/word)·m) |
 | `distinct_substrings` | number of distinct non-empty substrings of a text | suffix automaton, lengths minus suffix-link lengths (library); O(n) |
-| `expectiminimax` | value of a game tree with chance nodes under optimal play (root max, alternating levels, chance nodes take weighted averages) | star-minimax bound pruning (library); far fewer nodes than the full scan |
+| `expectiminimax` | value of a game tree with chance nodes under optimal play (root max, alternating levels, chance nodes take weighted averages) | alpha-beta at the max/min nodes, chance children in full (library); fewer nodes than the full scan |
 | `minimax` | value of a game tree under optimal play (root max, alternating levels) | alpha-beta pruning (library); far fewer nodes than the full scan |
 | `alpha_beta` | alpha-beta return value within [alpha, beta] (game-tree value clamped to the window) | fail-hard alpha-beta with best-first child ordering and principal variation search (library); far fewer nodes on ordered trees |
 | `unique_intersection` | distinct items of `a` also in the list `b`, in order of first appearance in `a`, under list membership | guarded hash sets of `b` and of the output (CEGIS; library `unique_intersection_guarded`) |
@@ -1054,7 +1061,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `unique_intersection`: hash-only version raises on unhashable elements (`[[0]]`); `list(set(a) & set(b))` drops the order of `a` (`[1, 0]` in `[0, 1]`); filtering without dropping repeats keeps both of `[0, 0]` in `[0]`; the nested-loop spelling with `==` alone ignores identity, so a shared NaN is dropped and `--run` does not rewrite it.
 - `integer_period`: comparing only the first half of the blocks (`[0, 0, 1]` gives 1, not `None`); whole repetitions only (`[0, 1, 0]` gives `None`, not 2); the length returned when nothing repeats (`[0, 1]` gives 2, not `None`).
 - `euler_quadratic_primes`: ranges one too high (`l = 2` reaches `b = 2` and gives a run); taking the last pair of a tie instead of the first (`l = 3`); counting 1 as prime (`l = 2`: `b = 1` starts a run).
-- `expectiminimax`: chance nodes treated as max (`[((1, 0), (1, 2))]` gives 2, not 1); weights never normalised (`((1, 3), (1, 3))` gives 6, not 3).
+- `expectiminimax`: chance nodes treated as max (`[((1, 0), (1, 2))]` gives 2, not 1); weights never normalised (`((1, 3), (1, 3))` gives 6, not 3); leaf bounds of ±3 written in (`[4]` gives 3, not 4).
 - `ncr`: division truncated before the next factor (`C(4, 2)` gives 4, not 6); numerator one factor too long (`C(2, 0)` gives 2, not 1).
 - `factorial`: an odd leftover factor dropped when pairing (`4!` gives 6, not 24); range one short (`2!` gives 1, not 2).
 - `fibonacci`: seeds `(1, 1)` instead of `(0, 1)` (`f(0)` gives 1, not 0).
@@ -1076,7 +1083,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `binary_search`: last occurrence instead of the first ([1, 1] for 1 gives 1, not 0).
 - `max_non_adjacent_sum`: largest-first greedy ([5, 9, 6] takes 9, optimum 5 + 6 = 11).
 - `word_break`: longest-word-first greedy ("aaaa" with ["aaa", "aa"] strands the last "a": False, not True).
-- `subset_sum`: largest-first greedy fit ([6, 5, 5] for 10 takes 6 and strands 4: False, not True); sparse sums that let an element repeat (`[2]` for 4 is False, not True); meet in the middle without the empty subset on one side (`[]` for 0 is True, not False).
+- `subset_sum`: largest-first greedy fit ([6, 5, 5] for 10 takes 6 and strands 4: False, not True); sparse sums that let an element repeat (`[2]` for 4 is False, not True); meet in the middle without the empty subset on one side (`[]` for 0 is True, not False); an item above the target shifted into the bitset (`[10**20]` for 1 raises `OverflowError`, not False).
 - `is_isomorphic`: forward map only, no inverse check ("ab" / "aa" gives True, not False).
 - `h_index`: strict `<` in the sorted scan ([1, 1] falls through to 2, not 1).
 - `optimal_merge_cost`: merge neighbouring pairs in the given order ([1, 2, 3, 4] merges (1+2) and (3+4) first: 20, not 19).
@@ -1334,7 +1341,9 @@ Established for each accepted replacement:
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
   sends every other item to your original body; a scalar below its smallest
   checked value (when that is 0 or more) always runs your original body, and so
-  does an unsorted list where only sorted ones were checked. An item below the
+  does an unsorted list where only sorted ones were checked. A tuple or `range` for a
+  list, and a scalar above one it never exceeded in the cases, do too if a probe
+  shows a difference there. An item below the
   smallest checked one, a repeated item or one above the list's length does too, if
   none was checked and a probe shows a difference there.
 
@@ -1353,7 +1362,9 @@ Not established:
   checked. Lists mixing ints with `str` or `float` subclasses, bools or
   other items are not widened. Where your original does not finish on
   an item type within the widened budget, that type is not compared at all.
-- **Relations between inputs.** Beyond the list conditions above, what a
+- **Other containers.** Only a flat int list is tried as a tuple and a `range`. A
+  `deque`, an array, a `list` subclass or a tuple of rows is not.
+- **Relations between inputs.** Beyond the list and scalar conditions above, what a
   specification's cases have in common is not guarded:
   `tree_distance_sums` checks valid parent lists, `max_flow` edges to existing nodes. On other inputs a rewrite may differ from your original.
 - **Calls that do not finish.** A call stopped by the line budget (`--budget`), the

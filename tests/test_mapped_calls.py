@@ -1,4 +1,4 @@
-"""`map(helper, xs)` and `filter(helper, xs)` cost what the comprehension costs.
+"""`map(f, xs)`, `filter(f, xs)` and `sorted(xs, key=f)` cost what the comprehension costs.
 
 Dogfooding: `list(map(tri, range(n)))` was O(1) where `[tri(k) for k in range(n)]` is
 O(n^2). The reference of each case is its comprehension, whose own rules are tested in
@@ -60,6 +60,47 @@ PAIRS = {
     "cached helper": ("list(map(kept, range(n)))", "[kept(k) for k in range(n)]", "O(n)"),
 }  # fmt: skip
 
+# the same for a lambda, a scanning method and `key=`: the second dogfooding
+ITEM_PAIRS = {
+    "key helper": ("max(range(n), key=tri)", "max([tri(k) for k in range(n)])", "O(n^2)"),
+    "key lambda, helper": ("sorted(xs, key=lambda x: cnt(x, ys))", "[cnt(x, ys) for x in xs]", "O(n^2)"),
+    "key lambda, counter": ("min(range(n), key=lambda k: tri(k))", "[tri(k) for k in range(n)]", "O(n^2)"),
+    "key lambda, scan": ("sorted(xs, key=lambda x: ys.index(x))", "[ys.index(x) for x in xs]", "O(n^2)"),
+    "key lambda, loop": (
+        "sorted(xs, key=lambda x: [y for y in ys if y < x])",
+        "[[y for y in ys if y < x] for x in xs]",
+        "O(n^2)",
+    ),
+    "key method": ("sorted(xs, key=ys.index)", "[ys.index(x) for x in xs]", "O(n^2)"),
+    "sort key": ("xs.sort(key=lambda x: ys.count(x))", "[ys.count(x) for x in xs]", "O(n^2)"),
+    "map lambda": ("list(map(lambda x: cnt(x, ys), xs))", "[cnt(x, ys) for x in xs]", "O(n^2)"),
+    "map method": ("list(map(ys.index, xs))", "[ys.index(x) for x in xs]", "O(n^2)"),
+    "filter lambda": ("list(filter(lambda x: ys.count(x) > 1, xs))", "[x for x in xs if ys.count(x) > 1]", "O(n^2)"),
+    "map lambda, repeated list": (
+        "list(map(lambda x, b: sum(b), xs, repeat(ys)))",
+        "[sum(ys) for x in xs]",
+        "O(n^2)",
+    ),
+    "in a for loop": (
+        "[sorted(xs, key=lambda x: ys.index(x)) for _ in ys]",
+        "[[ys.index(x) for x in xs] for _ in ys]",
+        "O(n^3)",
+    ),
+    "lambda in a lambda": (
+        "sorted(xs, key=lambda x: min(ys, key=lambda y: zs.index(y)))",
+        "[[zs.index(y) for y in ys] for x in xs]",
+        "O(n^3)",
+    ),
+    "cheap key": ("sorted(xs, key=lambda x: x[1])", "[x[1] for x in xs]", "O(n)"),
+    "key walks the row": ("sorted(xs, key=lambda r: sum(r))", "[sum(r) for r in xs]", "O(n)"),
+    "key loops over the row": (
+        "sorted(xs, key=lambda r: sum(v * v for v in r))",
+        "[sum(v * v for v in r) for r in xs]",
+        "O(n)",
+    ),
+    "key helper walks the row": ("sorted(xs, key=lambda r: total(r))", "[total(r) for r in xs]", "O(n)"),
+}  # fmt: skip
+
 
 def airs(src: str) -> dict:
     tree = ts_parse(src)
@@ -76,6 +117,19 @@ def test_regression_mapped_call_costs_its_comprehension(name):
     mapped, comprehension, want = PAIRS[name]
     assert bound(comprehension) == want  # control
     assert bound(mapped) == want
+
+
+@pytest.mark.parametrize("name", ITEM_PAIRS)
+def test_regression_item_function_costs_its_comprehension(name):
+    called, comprehension, want = ITEM_PAIRS[name]
+    assert bound(comprehension) == want  # control
+    assert bound(called) == want
+
+
+def test_lambda_cost_reaches_the_caller():
+    src = "def g(xs, o):\n    return sorted(xs, key=lambda x: o.index(x))\n"
+    src += "def f(rows, o):\n    return [g(o, o) for _ in rows]\n"
+    assert airs(src)["f"].bound == "O(n^3)"
 
 
 def test_constant_range_does_not_size_the_helper():
@@ -100,7 +154,13 @@ def test_hint_and_caveat_name_the_helper():
 
 UNCOUNTED = {
     "builtin": "list(map(str, xs))",
-    "attribute": "list(map(xs.index, ys))",
+    "cheap method": "list(map(xs.append, ys))",
+    "builtin key": "sorted(xs, key=len)",
+    "no key": "sorted(xs)",
+    "key of another function": "h(xs, key=lambda x: ys.index(x))",
+    "a lambda that is not called per item": "h(lambda x: ys.index(x))",
+    "key over written arguments": "max(xs, ys, key=lambda x: ys.index(x))",
+    "starred key": "max(*xs, key=lambda x: ys.index(x))",
     "no iterable": "map(tri)",
     "None": "list(filter(None, xs))",
     "method named map": "pool.map(tri, range(n))",
@@ -126,6 +186,13 @@ def test_shadowed_names_add_no_loop():
 def test_falsification_without_mappers_the_cost_is_lost(monkeypatch):
     monkeypatch.setattr(air, "MAPPERS", ())
     assert bound(PAIRS["counter"][0]) == "O(1)"
+
+
+def test_adversarial_deeply_nested_lambdas_finish():
+    body = "x0"
+    for i in range(60):
+        body = f"min(xs, key=lambda x{i}: {body})"
+    assert bound(body).startswith("O(n^")
 
 
 def test_adversarial_many_and_nested_maps_finish():

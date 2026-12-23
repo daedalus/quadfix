@@ -913,6 +913,109 @@ def mapped_helper(rng: random.Random) -> RegressionCheck:
     return check
 
 
+def item_function(rng: random.Random) -> RegressionCheck:
+    """`sorted(xs, key=f)` and `map(lambda x: ..., xs)` did not count f: O(1).
+    Oracle: the bound of the comprehension that makes the same calls."""
+    call = rng.choice(["ys.index({})", "g({}, ys)", "sum(v < {} for v in ys)", "sum({})"])
+    var = rng.choice(["x", "row", "ys_item"])
+    body = call.format(var)
+    forms = ["sorted(xs, key={})", "max(xs, key={})", "xs.sort(key={})", "list(map({}, xs))"]
+    called = rng.choice(forms).format(f"lambda {var}: {body}")
+    comprehension = f"[{body} for {var} in xs]"
+    if rng.random() < 0.3:  # one loop further out
+        called, comprehension = f"[{called} for _ in ys]", f"[{comprehension} for _ in ys]"
+    helper = "def g(x, b):\n    for i in b:\n        h(i, x)\n"
+
+    def check() -> str | None:
+        from quadfix.air import CallGraph, ts_parse
+
+        def cost(expr: str) -> str:
+            root = ts_parse(f"{helper}def f(xs, ys):\n    return {expr}\n").root_node
+            return CallGraph(root).air(root.named_children[-1], "f").bound
+
+        got, want = cost(called), cost(comprehension)
+        return None if got == want else f"{called} is {got}, {comprehension} is {want}"
+
+    return check
+
+
+# ── a rewrite beside its original (tests/test_rewrite_guards.py) ──────────────────
+
+
+def _rewritten_text(src: str, name: str) -> str:
+    """The --rewrite output of a program, only its function `name` analysed, or the program when nothing is rewritten."""
+    from quadfix.analysis import analyze_program
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path, out = Path(tmp, "prog.py"), Path(tmp, "out.py")
+        path.write_text(src)
+        opts = static_opts()
+        opts.run, opts.rewrite, opts.function = True, str(out), [name]
+        opts.sizes, opts.time_sizes, opts.budget = [50, 100, 200], [250, 500, 1000], 3_000_000
+        analyze_program(str(path), src, opts)
+        return out.read_text() if out.exists() else src
+
+
+def rewritten_container(rng: random.Random) -> RegressionCheck:
+    """`two_sum(range(5), 1)` raised TypeError after --rewrite.
+    Oracle: the original on the same range or tuple."""
+    a, t = rng.choice(["nums", "xs"]), rng.choice(["t", "goal"])
+    src = (
+        f"def pair({a}, {t}):\n    for i in range(len({a})):\n"
+        f"        for j in range(i + 1, len({a})):\n            if {a}[i] + {a}[j] == {t}:\n"
+        "                return i, j\n    return None\n"
+    )
+    cases = [(range(rng.randint(2, 9)), rng.randint(1, 9)) for _ in range(4)]
+    cases += [(tuple(xs), goal) for xs, goal in cases]
+    return _beside_original(src, "pair", cases)
+
+
+def rewritten_scalar_order(rng: random.Random) -> RegressionCheck:
+    """An ncr that returns a value for r > n raised ValueError after --rewrite.
+    Oracle: the original on the same n and r."""
+    above = rng.choice(["0", "-1", "None"])
+    src = (
+        f"def choose(n, r):\n    if r > n:\n        return {above}\n    out = 1\n"
+        "    for i in range(1, r + 1):\n        out = out * (n - r + i) // i\n    return out\n"
+    )
+    cases = [(rng.randint(0, 9), rng.randint(0, 30)) for _ in range(12)]
+    return _beside_original(src, "choose", cases)
+
+
+def _beside_original(src: str, name: str, cases: list[tuple]) -> RegressionCheck:
+    def check() -> str | None:
+        old, new = _compile_fn(src, name), _compile_fn(_rewritten_text(src, name), name)
+        for args in cases:
+            want, got = _outcome(old, args), _outcome(new, args)
+            if want != got:
+                return f"{name}{args} was {want}, rewritten {got}:\n{src}"
+        return None
+
+    return check
+
+
+def rewritten_twice(rng: random.Random) -> RegressionCheck:
+    """A rewritten sort was rewritten again: two guards, every helper twice.
+    Oracle: rewriting the output changes nothing."""
+    name, op = rng.choice(["bubble", "order", "arrange"]), rng.choice([">", "<"])
+    left, right = ("j", "j + 1") if op == ">" else ("j + 1", "j")
+    src = (
+        f"def {name}(a):\n    a = list(a)\n    for i in range(len(a)):\n"
+        f"        for j in range(len(a) - 1 - i):\n            if a[{left}] {op} a[{right}]:\n"
+        "                a[j], a[j + 1] = a[j + 1], a[j]\n    return a\n"
+    )
+
+    def check() -> str | None:
+        once = _rewritten_text(src, name)
+        return None if _rewritten_text(once, name) == once else f"rewritten twice:\n{src}"
+
+    return check
+
+
+# These run --rewrite, about a second per case: the campaign draws the others more often.
+SLOW_MUTATORS = frozenset({"rewritten_container", "rewritten_scalar_order", "rewritten_twice"})
+COMMON_WEIGHT = 10
+
 REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
@@ -934,6 +1037,10 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "nested_defs": nested_defs,
     "mapped_self": mapped_self,
     "mapped_helper": mapped_helper,
+    "item_function": item_function,
+    "rewritten_container": rewritten_container,
+    "rewritten_scalar_order": rewritten_scalar_order,
+    "rewritten_twice": rewritten_twice,
 }
 
 

@@ -87,11 +87,14 @@ from .specs import (
     Widening,
     above_margin_cases,
     below_floor_cases,
+    broken_order_cases,
+    container_cases,
     distinct_args,
     item_floors,
     item_margins,
     repeated_cases,
     scalar_floors,
+    scalar_orders,
     shapes,
     sorted_args,
     widened_cases,
@@ -1259,9 +1262,12 @@ def _analyze_program(path: str, src: str, opts) -> dict:
                 else:
                     rep_time = time_growth(rep_fn, worst, opts.time_sizes)
                 dyn["replacement"]["timing"] = rep_time
-                if dyn["timing"]["slope"] is not None and rep_time["slope"] is not None:
-                    faster |= rep_time["slope"] < dyn["timing"]["slope"] - SLOPE_MARGIN
-            if not faster:
+                faster |= _timed_faster(dyn["timing"], rep_time)
+            if _is_rewritten(t):
+                # line counts put the bare helper ahead of the guard in front of it
+                faster = False
+                dyn["rewrite_skipped"] = "already rewritten by quadfix"
+            elif not faster:
                 dyn["rewrite_skipped"] = "replacement is not measurably faster"
             if prove_n is not None and not opts.rewrite:
                 dyn["proof"] = _prove(fn, rep_fn, spec_name, prove_n, prove_timeout).as_dict()
@@ -1424,10 +1430,14 @@ def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> 
     """Fail the row when the rewrite differs from the original on wider items."""
     cex, kind, checked = widened_difference(original, fn, spec_named(spec_name), budget)
     entry["checked"] += checked
+    what = f"{kind.value} items" if kind else "a tuple or range"
+    if cex is None:
+        others = container_differences(original, fn, spec_named(spec_name), budget)
+        cex = next(iter(others.values()), None)
     if cex is None:
         return
     entry["verified"] = False
-    entry["counterexample"] = f"original and rewrite differ on {kind.value} items: {cex}"
+    entry["counterexample"] = f"original and rewrite differ on {what}: {cex}"
 
 
 INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original body
@@ -1439,6 +1449,9 @@ COLUMN_GUARD_NOTE = "attribute-guarded"
 FLOOR_GUARD_NOTE = (
     "floor-guarded"  # origin suffix: scalars below the verified floor run the original
 )
+LIST_GUARD_NOTE = "list-guarded"  # origin suffix: a tuple or range runs the original
+LIST_ONLY = "{{args[{i}]}}.__class__ is list"  # guard condition for a container difference
+SCALAR_ORDER = "{{args[{i}]}} <= {{args[{j}]}}"  # and for specs.scalar_orders
 GUARD_ITEM = "_v"  # loop name inside the generated guard
 GUARD_ROW = "_r"  # row name inside a nested-list guard
 INT_ITEMS = f"all({GUARD_ITEM}.__class__ in (int, bool) for {GUARD_ITEM} in {{}})"
@@ -1800,6 +1813,31 @@ def _checker_sources(name: str, guarded: list[tuple], items: ItemOrder) -> str:
     return "".join(source + "\n\n" for source in sources)
 
 
+def _timed_faster(old: dict, new: dict) -> bool:
+    """By the clock: a lower slope, and no slower at the largest size both reached.
+    Prefix doubling has the lower slope against sorted rotation copies, whose cost is
+    in C, but takes 3 times as long at 4,000 characters and wins from about 16,000."""
+    if old["slope"] is None or new["slope"] is None:
+        return False
+    if new["slope"] >= old["slope"] - SLOPE_MARGIN:
+        return False
+    sizes = set(old["sizes"]) & set(new["sizes"])
+    if not sizes:
+        return True
+    n = max(sizes)
+    return new["seconds"][new["sizes"].index(n)] <= old["seconds"][old["sizes"].index(n)]
+
+
+def _own_helper(t) -> str:
+    """The helper guarded_edits adds for a function: `Box.f` -> `_quadfix_Box__f`."""
+    return HELPER_PREFIX + t.qualname.replace(".", "__")
+
+
+def _is_rewritten(t) -> bool:
+    """A helper --rewrite made, or a function that calls its own."""
+    return t.qualname.startswith(HELPER_PREFIX) or f"{_own_helper(t)}(" in ts_text(t.node)
+
+
 def guarded_edits(
     src: str,
     t,
@@ -1808,21 +1846,23 @@ def guarded_edits(
     origin: str,
     items: ItemOrder = ItemOrder.EXACT_INT,
     facts: dict[int, list[str]] | None = None,
+    relations: list[str] | None = None,
 ) -> list[tuple]:
     """The replacement as a module-level helper, plus above the original body
     `if <every list, row list, tree, bytes or scalar argument holds exact ints>:
     return helper(...)`.
     Spec cases are ints: other items (NaN, sets, str) run the original, unchanged;
     ItemOrder.TOTAL also admits NaN-free floats and str (TOTAL_ORDER_GUARD).
-    `facts` (from _list_facts) are further conditions per list argument."""
+    `facts` (from _list_facts) are further conditions per list argument, `relations`
+    (LIST_ONLY, SCALAR_ORDER) come last, over all arguments: "{args[1]} <= {args[0]}"."""
     first = _first_statement(t.node)
     args = caller_params(t)[: len(param_names(ts_function(ts_parse(rep_src))))]
-    name = HELPER_PREFIX + t.qualname.replace(".", "__")
+    name = _own_helper(t)
     pad = " " * first.start_point[1]
     args, readers, before, conditions = _column_edits(t, args, name, pad)
     positions = widened_shapes(spec_named(spec_name))
     guarded, floors = _guarded_params(spec_named(spec_name), args, positions, items)
-    if not guarded and not conditions:
+    if not guarded and not conditions and not relations:
         raise ValueError("no list argument to guard")
 
     check = name + INT_TREE_SUFFIX
@@ -1845,10 +1885,13 @@ def guarded_edits(
         min_len=spec_named(spec_name).min_len,
         facts={args[i]: [c.format(p=args[i]) for c in cs] for i, cs in (facts or {}).items()},
     )
-    cond = " and ".join([*conditions, cond] if cond else conditions)
+    last = [r.format(args=args) for r in relations or []]
+    cond = " and ".join([*conditions, *([cond] if cond else []), *last])
     guard = f"{before}if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
     pos = top_level_start(t.node)
-    origin = f"{origin}, {_guard_note(items, conditions)}"
+    list_only = bool(last) and not guarded and not conditions
+    note = LIST_GUARD_NOTE if list_only else _guard_note(items, conditions)
+    origin = f"{origin}, {note}"
 
     helpers = readers + helper_source(rep_src, name) + "\n\n"
     helpers += _checker_sources(name, guarded, items)
@@ -1898,6 +1941,35 @@ def _probed_facts(spec) -> list[tuple[int, str, list[tuple]]]:
     return floors + distinct + margins
 
 
+def _broken_orders(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> list[str]:
+    """SCALAR_ORDER conditions the rewrite needs: `r <= n` for an ncr that returns 0
+    above n, where math.factorial raises."""
+    return [
+        SCALAR_ORDER.format(i=i, j=j)
+        for i, j in scalar_orders(spec)
+        if max(i, j) < n_args and cases_differ(fn, rep_fn, broken_order_cases(spec, i, j), budget)
+    ]
+
+
+@held_tracer()
+def container_differences(old_fn: Callable, new_fn: Callable, spec, budget: int) -> dict:
+    """List argument -> first case where the original takes a tuple or range there and
+    the rewrite answers otherwise: `two_sum(range(5), 1)` raised TypeError. A container
+    the original itself fails on is not compared: no caller can rely on it."""
+    budget = min(budget, WIDEN_BUDGET)
+    found: dict[int, Counterexample] = {}
+    for i, args in container_cases(spec):
+        if i in found:
+            continue
+        old, _ = trace_run(old_fn, args, budget)
+        if old[0] != "ok":
+            continue
+        new, _ = trace_run(new_fn, args, budget)
+        if not same_behaviour(new, old):
+            found[i] = Counterexample(args, old[1], new)
+    return found
+
+
 def _list_facts(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> dict:
     """List argument position -> guard conditions for what the spec's cases imply
     and the rewrite needs, e.g. {0: ["{p} == sorted({p})"]} for binary_search.
@@ -1916,7 +1988,7 @@ def _measured_linear(dyn: dict) -> bool:
     return bool(labels) and all(degree(label) <= 1 for label in labels)
 
 
-def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]]) -> str:
+def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]], orders: list[str]) -> str:
     """Where a rewrite guarded by list facts applies, in the caller's names."""
     # quadfix false positive: reports O(n^2), but it lists each argument's few facts once.
     params = [
@@ -1926,6 +1998,7 @@ def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]]) -> str:
     needs = [c.format(p=params[i]) for i, cs in facts.items() for c in cs]
     if spec.min_len:
         needs += [f"len({params[i]}) >= {spec.min_len}" for i in facts]
+    needs += [c.format(args=params) for c in orders]
     return f"rewritten only where {' and '.join(needs)}; the rest keep the original"
 
 
@@ -1938,22 +2011,16 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     if _measured_linear(dyn) and any(i < n_args for i in sorted_args(spec)):
         raise ValueError("the replacement needs a sorted list; checking that is O(n), no gain here")
     facts = _list_facts(fn, rep_fn, spec, n_args, opts.budget)
-    if facts:
-        edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, facts=facts))
-        dyn["int_guard"] = _facts_note(t, spec, facts)
+    orders = _broken_orders(fn, rep_fn, spec, n_args, opts.budget)
+    if facts or orders:
+        edits.extend(
+            guarded_edits(src, t, spec_name, rep_src, origin, facts=facts, relations=orders)
+        )
+        dyn["int_guard"] = _facts_note(t, spec, facts, orders)
         return
     cex, kind, _checked = widened_difference(fn, rep_fn, spec, opts.budget)
-    # a scalar the spec never verified below its floor (window's k >= 1) keeps the
-    # original body there: the rewrite goes behind a floor-only guard
-    floored = any(i < n_args for i in scalar_floors(spec))
-    if cex is None and (floored or t.columns):
-        edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, ItemOrder.ANY))
-        return
     if cex is None:
-        new_text = splice_function(src, t.node, rep_src, t.receivers)
-        edits.append(
-            (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
-        )
+        edits.extend(_any_item_edits(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn))
         return
     # a total-order spec admits floats, str, tuples and lists too, unless str,
     # tuple or list items show a difference
@@ -1962,6 +2029,26 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
         items = ItemOrder.EXACT_INT
     edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, items))
     dyn["int_guard"] = f"replacement differs on {kind.value} items: {cex}; those keep the original"
+
+
+def _any_item_edits(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn) -> list[tuple]:
+    """Edits of a rewrite that agrees on every item type: the whole body, or a guard on
+    what else differs. A scalar the spec never verified below its floor (window's k >= 1)
+    and a tuple or range that changes the result keep the original body."""
+    spec = spec_named(spec_name)
+    n_args = len(param_names(ts_function(ts_parse(rep_src))))
+    others = container_differences(fn, rep_fn, spec, opts.budget)
+    if others:
+        first = next(iter(others.values()))
+        dyn["int_guard"] = f"replacement differs: {first}; only a list takes it"
+
+    floored = any(i < n_args for i in scalar_floors(spec))
+    if floored or t.columns or others:
+        lists = [LIST_ONLY.format(i=i) for i in sorted(others) if i < n_args]
+        return guarded_edits(src, t, spec_name, rep_src, origin, ItemOrder.ANY, relations=lists)
+    new_text = splice_function(src, t.node, rep_src, t.receivers)
+    whole = (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
+    return [whole]
 
 
 def total_order_holds(old_fn: Callable, new_fn: Callable, spec, budget: int) -> bool:
