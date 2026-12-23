@@ -87,6 +87,11 @@ LAZY_LINEAR = {
     "map over filter": "def f(rows): return [set(map(int, filter(None, r))) for r in rows]",
     "slice of a mapped list": "def f(rows): return [sum(list(map(int, r))[1:]) for r in rows]",
     "item of a filtered list": "def f(rows): return [sum(list(filter(None, r))[0]) for r in rows]",
+    "method of str": "def f(rows): return [list(map(str.strip, r)) for r in rows]",
+    "int read elsewhere": (
+        "def f(rows, k: int = int(3)):\n    assert isinstance(k, (int, str))\n"
+        "    return [list(map(int, r)) for r in rows]"
+    ),
     "for loop": "def f(rows):\n    t = 0\n    for r in rows:\n        for x in map(int, r):\n            t += x\n    return t",
     "methods named map": (
         "class Box:\n    def map(self, g):\n        return self.pool.map(g, self.v)\n\n"
@@ -98,9 +103,13 @@ LAZY_QUADRATIC = {
     "another sequence": "def f(a): return [list(map(int, a)) for _ in a]",
     "another sequence, filter": "def f(a): return [list(filter(None, a)) for _ in a]",
     "loop variable is the function": "def f(a): return [list(map(g, a)) for g in a]",
-    "two iterables": "def f(a): return [list(map(max, r, a)) for r in a]",
-    "starred iterables": "def f(a): return [list(map(max, *r)) for r in a]",
+    "two iterables": "def f(a): return [list(map(int, r, a)) for r in a]",
+    "starred iterables": "def f(a): return [list(map(int, *r)) for r in a]",
     "starred function": "def f(a, fs): return [list(map(*fs, r)) for r in a]",
+    # f runs once per item, so its own cost counts: a.index scans all of a
+    "map(a.index)": "def f(a): return [list(map(a.index, r)) for r in a]",
+    "filter by a scan": "def f(a): return [list(filter(lambda x: x in a, r)) for r in a]",
+    "unknown function": "def f(a, g): return [list(map(g, r)) for r in a]",
     # an item of map(g, r) is whatever g returns, here all of a
     "item of a mapped list": "def f(a): return [sum(list(map(lambda _: a, r))[0]) for r in a]",
 }
@@ -115,6 +124,12 @@ MAP_REDEFINED = {
     "class": "class map(list): pass\n" + ONE_ROW_EACH,
     "parameter": ONE_ROW_EACH.replace("(rows)", "(rows, map)"),
     "with target": "with pool() as map: pass\n" + ONE_ROW_EACH,
+    "int by def": "def int(x): return x * 99\n" + ONE_ROW_EACH,
+    "int by import": "from slow import parse as int\n" + ONE_ROW_EACH,
+    "int by unpacking": "int, k = slow, 3\n" + ONE_ROW_EACH,
+    "int by parameter": ONE_ROW_EACH.replace("(rows)", "(rows, int=None)"),
+    "int by lambda": "g = lambda int: int\n" + ONE_ROW_EACH,
+    "int by except": "try: pass\nexcept E as int: pass\n" + ONE_ROW_EACH,
 }
 
 

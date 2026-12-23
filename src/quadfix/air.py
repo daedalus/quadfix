@@ -935,14 +935,15 @@ PART_WRAPPERS = {"enumerate", "reversed", "sorted", "list", "tuple", "set", "ite
 PART_METHODS = {"items", "keys", "values", "copy", "split", "rsplit", "splitlines"}
 # Builtins that walk their one iterable once: map(f, v), filter(f, v).
 PART_ITERATORS = frozenset({"map", "filter"})
-# The one whose items are not v's own: map(f, v) yields what f returns.
-ITEM_MAKERS = frozenset({"map"})
+# An f that costs at most one walk of its item: map(int, v), not map(a.index, v).
+CHEAP_CONVERTERS = {"int", "float", "str", "bool", "repr", "hash", "abs", "ord", "chr"}
+CHEAP_FUNCTIONS = frozenset(CHEAP_CONVERTERS | LINEAR_BUILTINS | {"len"})
 
 
 def part_root(node, iterators: frozenset[str] = frozenset()) -> str | None:
     """The variable `node` is a part of: `v`, `v.attr`, `v[i]`, `v[i:]`,
     `v.items()`, `enumerate(v)`, `range(len(v))`; None if it is not clearly one.
-    With `iterators`, the PART_ITERATORS that are still builtins here, also `map(f, v)`.
+    With `iterators`, from CallGraph.iterators(), also `map(int, v)`.
     Conservative: an unknown call or operator means "not a part"."""
     while node is not None:
         kind = node.type
@@ -951,9 +952,6 @@ def part_root(node, iterators: frozenset[str] = frozenset()) -> str | None:
         if kind == "attribute":
             node = node.child_by_field_name("object")
         elif kind == "subscript":
-            # list(map(f, v))[0] is what f returned, of any size; [1:] is still a part
-            if node.child_by_field_name("subscript").type != "slice":
-                iterators -= ITEM_MAKERS
             node = node.child_by_field_name("value")
         elif kind == "parenthesized_expression" and node.named_child_count == 1:
             node = node.named_children[0]
@@ -964,18 +962,26 @@ def part_root(node, iterators: frozenset[str] = frozenset()) -> str | None:
     return None
 
 
+def _is_cheap(func, iterators: frozenset[str]) -> bool:
+    """Whether calling `func` on an item costs at most a walk of it: `None` (filter),
+    `int`, `str.strip`. An unknown function may scan anything: not cheap."""
+    if func.type == "attribute":
+        return ts_text(func.child_by_field_name("object")) == "str" and "str" in iterators
+    return func.type == "none" or ts_text(func) in CHEAP_FUNCTIONS & iterators
+
+
 def _call_part(node, iterators: frozenset[str]):
     """The node a part-preserving call is a part of: `v.items()` -> v,
-    `enumerate(v)` -> v, `range(len(v))` -> len(v), `map(f, v)` -> v; None for any
-    other call."""
+    `enumerate(v)` -> v, `range(len(v))` -> len(v), `map(int, v)` -> v; None for
+    any other call."""
     func, args = node.child_by_field_name("function"), positional_args(node)
     if func.type == "attribute" and ts_text(func.child_by_field_name("attribute")) in PART_METHODS:
         return func.child_by_field_name("object")
 
     # map(f, v) only: map(f, v, w) also walks w, and a `*` hides how many there are
-    if func.type == "identifier" and ts_text(func) in iterators:
-        starred = any("splat" in a.type for a in args)
-        return args[1] if len(args) == 2 and not starred else None
+    if func.type == "identifier" and ts_text(func) in PART_ITERATORS & iterators:
+        single = len(args) == 2 and args[1].type != "list_splat"
+        return args[1] if single and _is_cheap(args[0], iterators) else None
 
     if not (func.type == "identifier" and ts_text(func) in PART_WRAPPERS and args):
         return None
@@ -3962,15 +3968,34 @@ def _module_functions(root) -> dict[str, object]:
     return found
 
 
-def _may_rebind(node) -> bool:
-    """Whether an identifier may give its name another meaning: `def map`, `map = g`, an
-    import, a parameter. Not `map(..)`, `pool.map`, `g(map=1)` nor a method `def map`."""
+# parents under which an identifier names a parameter, an import or an `as` target
+NAMING_PARENTS = {
+    "parameters",
+    "lambda_parameters",
+    "typed_parameter",
+    "dotted_name",
+    "aliased_import",
+    "as_pattern_target",
+    "list_splat_pattern",
+    "dictionary_splat_pattern",
+}
+NAMED_PARENTS = {"default_parameter", "typed_default_parameter", "class_definition"}
+
+
+def _rebinds_name(node) -> bool:
+    """Whether an identifier gives its name another meaning: `def map`, `map = g`, an
+    import, a parameter. A method `def map` does not."""
     parent = node.parent
-    if parent.type == "call":
-        return False
-    if parent.type == "function_definition" and is_field(node, "name"):
-        return not _is_method(parent)
-    return is_variable(node)
+    if parent.type == "function_definition":
+        return is_field(node, "name") and not _is_method(parent)
+    if parent.type in NAMED_PARENTS:
+        return is_field(node, "name")
+
+    # `with g() as (map, k)`: the target is around the tuple
+    around = parent
+    while around.type in PATTERN_TYPES and around.type not in NAMING_PARENTS:
+        around = around.parent
+    return around.type in NAMING_PARENTS or is_store(node)
 
 
 class CallGraph:
@@ -4018,18 +4043,19 @@ class CallGraph:
         return self._functions.get(name)
 
     def iterators(self) -> frozenset[str]:
-        """The PART_ITERATORS that nothing in this module may redefine."""
+        """The PART_ITERATORS and CHEAP_FUNCTIONS that nothing in this module redefines;
+        empty when it names no PART_ITERATORS."""
         if self._iterators is None:
             text = ts_text(self.module)
-            used = {name for name in PART_ITERATORS if name in text}
             # most modules name neither: skip the walk
+            used = any(name in text for name in PART_ITERATORS)
+            names = PART_ITERATORS | CHEAP_FUNCTIONS if used else frozenset()
             nodes = ts_walk(self.module) if used else ()
-            rebound = {
+            self._iterators = names - {
                 ts_text(n)
                 for n in nodes
-                if n.type == "identifier" and ts_text(n) in used and _may_rebind(n)
+                if n.type == "identifier" and ts_text(n) in names and _rebinds_name(n)
             }
-            self._iterators = frozenset(used - rebound)
         return self._iterators
 
     def local_names(self, fn) -> set[str]:
