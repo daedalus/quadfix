@@ -41,6 +41,7 @@ LAYER = {
     "views": 3,
     "proof": 4,
     "oracle": 4,
+    "inputs": 4,
     "analysis": 5,
     "demo": 5,
     "cli": 6,

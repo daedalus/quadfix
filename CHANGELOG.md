@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
+- `--run` measures functions the default input model (a list of ints, plus an int) does not fit: `inputs.py` tries ints, permutations, square matrices, int pairs, adjacency lists, lists of strings and strings, for up to four arguments, within 2 s. The report names the guess (`dynamic.input_model`). Measured only: no rewrite is verified on a guess. Slow library impls with a measurement, specs removed: 110 to 276 of 302
 - `tools/library_ablation.py`: feeds the library impls to quadfix as user code with the library emptied. Specs kept: 299 of 302 slow impls identified, 23 with a replacement (CEGIS), no decoy passes as its spec. Specs removed too: 241 flagged by the static bound (as are 229 of 332 fast impls), 22 with a sketch suggested (1 differs from the spec, on floats), 3 rewritten mechanically
 - `prefix_sums` windows may have their ends in locals: `lo = max(0, i - k)`, `lo, hi = i, i + k`, `sum(a[lo:hi])`
 - `prefix_sums` window bounds may mix `k` and `k // 2`: `sum(a[i - k // 2 : i - k // 2 + k])`

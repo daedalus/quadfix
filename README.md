@@ -252,8 +252,19 @@ with syntax errors, because tree-sitter recovers and the report says where.
    above). Overlapping matches keep the largest run.
 
 Functions that match no specification still get growth measurements. They use a
-default input model (a list of ints, plus `k = n/4` for a second argument), or
-your own:
+default input model: a list of ints, plus `k = n/4` for a second argument. If the
+function raises on that, the first combination it runs on is used, for up to four
+arguments: lists of ints, permutations, ints, square matrices, int pairs, adjacency
+lists, lists of strings, strings. The report names it:
+
+```text
+   run: guessed inputs of size n: square int matrix, n cells
+```
+
+`n` is the total size of a guessed input (a matrix has `n` cells, not `n` rows), or
+the value of an int. A guess may not be what the function means: a string function
+may be measured on lists. Guessed inputs are only measured on, never used to verify
+a rewrite. In `--json` it is `dynamic.input_model`. Or pass your own:
 
 ```bash
 python -m quadfix prog.py --run -f two_sum --input-gen 'lambda n, rng: [(list(range(n)), -1)]'
@@ -1421,6 +1432,7 @@ src/quadfix/        the tool, split by concern
   growth.py         cost growth
   cegis.py          sketch synthesis
   views.py          methods without self, items[i].price as a list of prices
+  inputs.py         guessed growth inputs for functions that do not take a list of ints
   adapters.py       known specs under another parameter order or result format
   oracle.py         the analysed function as CEGIS oracle, for code no spec matches
   signatures.py     behavioural signatures
