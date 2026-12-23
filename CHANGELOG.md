@@ -351,6 +351,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- The original body kept below a guard gets its mechanical rewrites (not prefix sums) in the same pass, not only when the output is rewritten again.
 - A spec's cases are drawn on first need, not all before the first check: 72% of a wrong probe went into cases it never reached. Same cases in the same order, also after an interrupted draw. `identify` total CPU time -15.2% (95% CI -21.8% to -9.2%) on 154 held-out library impls, cold caches, same answers.
 - `copy_args`, run before every harness call, no longer makes a Python call per plain item: 2x faster over the specs' cases
 - Error messages, the text report header (`quadfix analysis of`) and `--help` say `quadfix`, not the old name `acl`
@@ -362,6 +363,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- Items were widened only together with an int size: `best([0.5, 1.5], 1)` was never probed, `best([1.5], 1.5)` raised on both sides. Now both are tried.
+- "All rows distinct" was rewritten to the closest pair of points, wrong for rows of 1 or 3 items (`IndexError`, `False` for `True`). Row width is probed and guarded.
+- Rewriting an in-place sort that returns its list left the caller's list unsorted. The result is now written back; a rewrite that leaves any argument different otherwise is refused.
+- Float items were probed as whole floats and NaN only: a `min_jumps` rewrite returned -1 instead of 4 on `[1.5, 2.5, 2.5, 1.5, 2.5, 0.5]`. 1.5 is probed too.
+- A function that is the replacement already was reported as rewritten.
 - A replacement with the lower timed slope that is slower at the largest size timed is not applied (prefix doubling for sorted rotation copies: 3 times slower at 4,000 characters).
 - `--rewrite` on its own output no longer rewrites a function again (a second guard, duplicate helpers).
 - A rewrite no longer changes what a tuple or `range` argument does: `two_sum(range(5), 1)` raised `TypeError`.

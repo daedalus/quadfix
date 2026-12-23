@@ -44,6 +44,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "mapped_helper",
     "item_function",
     "rewritten_container",
+    "rewritten_in_place",
     "rewritten_scalar_order",
     "rewritten_twice",
 )
@@ -111,6 +112,7 @@ def test_falsification_mappers_unseen(fuzzkit, monkeypatch, name):
     "name, guard, off",
     [
         ("rewritten_container", "container_differences", {}),
+        ("rewritten_in_place", "argument_differences", []),
         ("rewritten_scalar_order", "_broken_orders", []),
         ("rewritten_twice", "_is_rewritten", False),
     ],

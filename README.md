@@ -351,7 +351,7 @@ random) with the ints of every flat list, list of rows, deeper list tree (a game
 tree `[1, [2, [0]]]`), list of ints beside strings, floats or both (`[1, "a", 0.5]`, those kept),
 list of int tuples or ints (`[(0, 1), 2]`), tuple tree
 (`[((1, 0),), [2]]`), `bytes` and scalar int argument (a window size, a target,
-`n`) turned into `str`, float with NaN,
+`n`) turned into `str`, float with NaN and 1.5,
 `tuple`, `frozenset` (a partial order) and `list` (unhashable). Under `str`, a
 `bytes` argument becomes the same text as a `str`; under the others, a list of
 the mapped byte values. A string becomes the list of its characters, or of its mapped
@@ -399,6 +399,13 @@ function answers differently from the rewrite above it (0, not an exception), th
 A flat int list is also tried as a tuple and as a `range`: if your function takes it and
 the rewrite answers otherwise, `nums.__class__ is list` guards it (`list-guarded`).
 A function that already calls its `_quadfix_` helper is not rewritten again.
+If your function changes a list argument and returns that list (an in-place sort), the
+result is written back: `a[:] = _quadfix_sort(a)`, then `return a`. If it changes an
+argument in any other way that the rewrite does not, the rewrite is refused.
+Where every case has rows of one width (points `[x, y]`), rows one shorter and one longer
+are tried too; if the rewrite answers otherwise, the guard adds `len(_v) == 2` per row.
+The body kept below a guard gets the mechanical rewrites except prefix sums (a list used as a queue becomes a
+`deque`) if it then still agrees with your function on all of the above without the guard.
 Lists get the same treatment. Where the specification checks sorted lists only
 (`merge_two_sorted_lists`, `binary_search`, `median_two_sorted`) the guard adds
 `a == sorted(a)`; where it checks no item below 0 (or 1) and the rewrite differs

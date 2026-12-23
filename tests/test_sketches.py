@@ -123,9 +123,9 @@ def test_bitset_sketch_solves_subset_sum():
     # reachable sums as bits of one integer: CEGIS synthesizes the DP shape
     result = cegis(acl.SPECS["subset_sum"], SKETCHES)
     assert "bitset" in {s.sketch for s in result.solutions}
-    # guarded: the library form also takes a target too large for one bit per sum
+    # subset_sum is unguarded: the synthesized form takes over the replacement
     _src, origin = acl.replacement_for("subset_sum")
-    assert origin == "library subset_sum_dp"
+    assert origin == "synthesized by CEGIS"
 
 
 def test_merge_scan_sketch_solves_merge_two_sorted_lists():
