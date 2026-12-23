@@ -490,6 +490,38 @@ def concat_copies(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── scans in a while condition (tests/test_branching_recursion.py) ────────────────
+
+WHILE_TESTS = {  # condition -> does each test walk the list?
+    "k in b": True,
+    "sum(b) > k": True,
+    "b.count(k)": True,
+    "k in set_b": False,
+    "k < len(b)": False,
+    "b[k]": False,
+}
+
+
+def while_scan(rng: random.Random) -> RegressionCheck:
+    test = rng.choice(sorted(WHILE_TESTS))
+    pad = "".join(f"        v{i} = {i}\n" for i in range(rng.randint(0, 3)))
+    src = (
+        "def f(a):\n    b = list(a)\n    set_b = set(a)\n    k = 0\n"
+        f"    while {test}:\n{pad}        k += 1\n    return k\n"
+    )
+
+    def check() -> str | None:
+        from quadfix.air import extract_air
+        from quadfix.growth import degree
+
+        bound = extract_air(src).bound
+        if (degree(bound) > 1) != WHILE_TESTS[test]:
+            return f"while condition cost wrong ({bound}):\n{src}"
+        return None
+
+    return check
+
+
 # ── aggregate spacing (tests/test_acl.py spaced_aggregate_gets_aggregate_advice) ─
 
 AGGREGATES = ("max", "min", "sum", "sorted", "any", "all")
@@ -837,6 +869,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "amortized_refill": amortized_refill,
     "helper_cost": helper_cost,
     "concat_copies": concat_copies,
+    "while_scan": while_scan,
     "spaced_aggregate": spaced_aggregate,
     "deep_nesting": deep_nesting,
     "glob_symlink": glob_symlink,

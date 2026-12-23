@@ -29,6 +29,7 @@ from .adapters import (
     types_agree,
 )
 from .air import (
+    PARAM_SCAN_CAVEAT,
     CallGraph,
     extract_air,
     fast_form_certificate,
@@ -1213,9 +1214,16 @@ def analyze_program(path: str, src: str, opts) -> dict:
         else:
             dyn["growth"] = measure_target(measured, model, opts.sizes, opts.budget)
             g = dyn["growth"]
-            if g["slope"] is not None and needs_timing(spec_name, air.bound, g["label"]):
+            exceeds = needs_timing(spec_name, air.bound, g["label"])
+            unsure = any(PARAM_SCAN_CAVEAT in u for u in air.uncertainties)
+            if g["slope"] is not None and (exceeds or unsure):
+                reason = (
+                    "static estimate exceeds the line counts"
+                    if exceeds
+                    else "a search of a parameter may be a pass over a list"
+                )
                 dyn["note"] = (
-                    "static estimate exceeds the line counts: work inside "
+                    f"{reason}: work inside "
                     "C builtins is invisible to line counting, so timing "
                     "at larger sizes too"
                 )

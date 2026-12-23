@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import itertools
 import random
 import re
 import sys
@@ -800,10 +801,13 @@ def is_part_of_loop_var(expr, loop) -> str | None:
 RECURSION_CAVEAT = "the bound ignores the recursion"
 WHILE_CAVEAT = "while-loop trip counts are assumed to be ~n"
 ENUMERATION_CAVEAT = "a lower bound"
+BRANCH_CAVEAT = "calls itself more than once per level"
+PARAM_SCAN_CAVEAT = "a pass each if it is a list"
 # caveats that say the bound may be too low (tools/tree_pipeline/crosscheck.py)
-UNDERCOUNT_CAVEATS = (RECURSION_CAVEAT, WHILE_CAVEAT, ENUMERATION_CAVEAT)
+UNDERCOUNT_CAVEATS = (RECURSION_CAVEAT, WHILE_CAVEAT, ENUMERATION_CAVEAT, PARAM_SCAN_CAVEAT)
 MAX_POWER = 16  # `n**e`, `repeat=e`: a larger literal counts as this many factors
 MIN_ENUMERATION = 2  # factors for an enumeration of unknown width: a lower bound
+MAX_BRANCHES = 20  # self-calls compared pairwise per function
 MAX_CHAINS = 8  # costs kept per function for its callers, the longest first
 CALLEE_HINT = (
     "{callee} (line {at}) walks the same data on every pass -> call it once before the "
@@ -1038,6 +1042,11 @@ RECURSION_FIXES = {
     REST_COPY_WHY: "pass an index instead of a shorter copy, or use a loop",
     GROWN_COPY_WHY: "append to one list passed along, or use a loop",
 }
+
+BRANCH_HINT = (
+    "`{call}`: the function calls itself more than once per level, about 2^n calls -> "
+    "keep each result by its arguments (functools.cache) or fill a table bottom-up"
+)
 
 # itertools enumerators: walking every arrangement is what a counting identity
 # replaces (det_leibniz, nthperm_scan). `product` alone is too common a name to
@@ -1333,6 +1342,64 @@ def _enclosing_sum(node, tops: dict):
     return top
 
 
+# ---- recursions that branch: `f(n - 1) + f(n - 2)` ------------------------------
+
+LEAVING = {"return_statement", "raise_statement", "continue_statement", "break_statement"}
+ALTERNATIVES = {"if_statement", "conditional_expression", "try_statement"}
+UNDO_METHODS = {"remove", "discard", "pop"}
+
+
+def _sum_head(node) -> tuple[object, str]:
+    """The first term of a sum and the sign after it: `i + len(w)` -> (`i`, "+"). No sign
+    when something else is added, it may build a string or a list: `path + "." + name`."""
+    sign, counts = "", True
+    while node.type == "binary_operator":
+        op = ts_text(node.child_by_field_name("operator"))
+        if op not in ("+", "-"):
+            break
+        term = node.child_by_field_name("right")
+        counts &= op == "-" or term.type == "integer" or ts_text(term).startswith("len(")
+        node, sign = _strip_parens(node.child_by_field_name("left")), op
+    return node, sign if counts else ""
+
+
+def _exclusive(parent, one, other) -> bool:
+    """Whether two children of `parent` are alternatives: `if` and `else`, two `case`s."""
+    if one.type == other.type == "case_clause":
+        return True
+    if parent.type not in ALTERNATIVES:
+        return False
+    if parent.type == "conditional_expression":  # `x if c else y`: c runs with either
+        return parent.named_children[1].id not in (one.id, other.id)
+    if parent.type == "try_statement":
+        return "except_clause" in (one.type, other.type)
+    condition = parent.child_by_field_name("condition")
+    return condition is None or condition.id not in (one.id, other.id)
+
+
+def _both_run(first, second) -> bool:
+    """Whether one pass through the function can reach both nodes, `first` earlier in the
+    source: not in two branches, and nothing leaves between them."""
+    above = {}
+    node = first
+    while node is not None:
+        above[node.id] = node
+        node = node.parent
+    other = second
+    while other.parent.id not in above:
+        other = other.parent
+    shared = other.parent
+
+    node = first
+    while True:
+        last = node.named_children[-1] if node.type == "block" else node
+        if last.type in LEAVING:
+            return False
+        if node.parent.id == shared.id:
+            return not _exclusive(shared, node, other)
+        node = node.parent
+
+
 def _pow2_exponent(node):
     """Exponent text `y` when `node` is `1 << y` or `2 ** y` (parens allowed), else None."""
     node = _strip_parens(node)
@@ -1545,6 +1612,8 @@ class AIRExtractor:
         self._drawn: set[str] | None = None
         self._varying: dict[int, set[str]] = {}  # loop index -> names it rebinds
         self.self_calls: list = []
+        self.looped_calls: set[int] = set()  # node ids of self-calls a loop repeats
+        self.branching: Any = None  # a self-call that is not the only one of its level
         self.level_copies: set[tuple[int, str]] = set()  # (node id, why) already in hidden
         self.calls_recursive: list[str] = []  # functions called that recurse
         self.called: list[tuple[list[LoopInfo], list[Factor]]] = []  # (loops, factors) per call
@@ -1789,9 +1858,12 @@ class AIRExtractor:
         return info
 
     def _loop(self, work, node, kind, header, bodies, alternative, var=""):
-        # in order: the header outside the loop, the bodies inside it, the else after it
+        # in order: the header (a `while` tests it on every iteration, a `for` reads it
+        # once), the bodies inside the loop, the else after it
         info = self._new_loop(node, kind, header, var)
         steps = [header, functools.partial(self.stack.append, info)]
+        if kind == "while":
+            steps.reverse()
         steps += [body for body in bodies if body is not None]
         steps.append(self.stack.pop)
         if alternative is not None:
@@ -1965,7 +2037,9 @@ class AIRExtractor:
             obj = func.child_by_field_name("object")
             kind = self.kinds.get(ts_text(obj)) if obj.type == "identifier" else None
             if kind != "hash":
-                if attr in ("index", "count", "remove"):
+                # with a start position the scans may share one pass: s.rfind(x, 0, i)
+                whole = attr in ("rindex", "rfind") and len(args) == 1
+                if whole or attr in ("index", "count", "remove"):
                     self._hidden(call, f".{attr}() scans the sequence", obj)
                 elif attr == "insert":
                     self._hidden(call, ".insert() shifts every later element", obj)
@@ -1996,6 +2070,16 @@ class AIRExtractor:
             right.type == "identifier" and self.kinds.get(ts_text(right)) == "list"
         ):
             self._hidden(node, "membership test on a list scans it", right)
+        elif (
+            ts_text(right) in self.size_params
+            and ts_text(right) not in self.kinds
+            and self._repeated_loops(node)
+        ):
+            # a set, a dict or a short string for most callers: no cost, but say so
+            self.caveats.append(
+                f"line {line_of(node)}: `{ts_text(node)[:60]}` in a loop is counted as "
+                f"O(1): {PARAM_SCAN_CAVEAT}"
+            )
 
     # -- accumulation by concatenation ----------------------------------------
     def _bindings(self) -> dict[str, list]:
@@ -2069,6 +2153,8 @@ class AIRExtractor:
         if name == self.short_name and not _is_method(self.root):
             self.recursive = True
             self.self_calls.append(call)
+            if self._repeated_loops(call):
+                self.looped_calls.add(call.id)
             return
         self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), target))
 
@@ -2135,6 +2221,98 @@ class AIRExtractor:
         """A parameter passed on as it came, or a literal."""
         name = ts_text(arg)
         return is_constant(arg) or (name in self.params and not names[name][1])
+
+    def _find_branching(self) -> None:
+        """A self-call that another one joins on the same level, or that a loop repeats:
+        2^n calls and more when each moves on by a step. Counted as n^MIN_ENUMERATION."""
+        # quadfix false positive: reports O(n^3), but the pairs are of at most MAX_BRANCHES calls.
+        if self.graph.is_free(self.root) or self._keeps_results():
+            return
+        names = self._recursion_names()
+        stepping, signs = [], defaultdict(set)
+        for call in self.self_calls:
+            steps = self._call_steps(call, names)
+            for param, sign in steps.items():
+                signs[param].add(sign)
+            if steps:
+                stepping.append(call)
+        if any(len(found) > 1 for found in signs.values()):
+            return  # `i + 1` and `i - 1`: a walk over a grid, finite only if it marks cells
+
+        looped = (c for c in stepping if c.id in self.looped_calls)
+        pairs = itertools.combinations(stepping[:MAX_BRANCHES], 2)
+        joined = (second for first, second in pairs if _both_run(first, second))
+        self.branching = next(itertools.chain(looped, joined), None)
+        if self.branching is None:
+            return
+        outer = self.graph.enclosing_names(self.root) - self.graph.local_names(self.root)
+        read = {ts_text(n) for n in self._walk() if n.type == "identifier"}
+        size = Factor("n", frozenset(self.params) | (read & outer))
+        self.called.append(([], [size] * MIN_ENUMERATION))
+
+    def _branch_hints(self) -> list[str]:
+        if self.branching is None:
+            return []
+        call = ts_text(self.branching)[:60]
+        return [f"line {line_of(self.branching)}: {BRANCH_HINT.format(call=call)}"]
+
+    def _keeps_results(self) -> bool:
+        """`memo[n] = ...`, `seen.add(n)`: calls may be answered from what is kept. Not
+        `best[0] = ...`, nor `used.add(r)` undone by `used.remove(r)`."""
+        added, undone = set(), set()
+        for n in self._walk():
+            if n.type in ("assignment", "augmented_assignment"):
+                left = n.child_by_field_name("left")
+                index = left.child_by_field_name("subscript") if left.type == "subscript" else None
+                if index is not None and not is_constant(index):
+                    return True
+            elif n.type == "call" and n.child_by_field_name("function").type == "attribute":
+                func = n.child_by_field_name("function")
+                method = ts_text(func.child_by_field_name("attribute"))
+                owner = ts_text(func.child_by_field_name("object"))
+                if method in ("add", "update", "setdefault"):
+                    added.add(owner)
+                elif method in UNDO_METHODS:
+                    undone.add(owner)
+        return bool(added - undone)
+
+    def _call_steps(self, call, names: dict) -> dict[str, str]:
+        """Parameter -> "+" or "-" for those a self-call moves on by a step: {"i": "+"} for
+        `f(a, i + 1)`. Empty when a parameter is replaced by a part of itself: `f(t.left,
+        d + 1)`, `f(lo, mid)` walk a tree or halve, and the step only counts levels."""
+        steps = {}
+        for param, arg in _bound_arguments(self, call).items():
+            if names.get(param, (CAPTURE,))[0] == OTHER:
+                continue  # rebound: `sub, i = parse(i + 1)` moves on past what it read
+            arg = _strip_parens(arg)
+            head, sign = _sum_head(arg)
+            name = ts_text(head)
+            if name == param and sign:
+                steps[param] = sign
+            elif names.get(name, (OTHER,))[0] == STEP:  # k = n - 1
+                steps[param] = "-"
+            elif name == param or is_constant(arg):
+                continue
+            elif self._ranged_from(name, param):  # for j in range(i, n): f(j + 1)
+                if sign:
+                    steps[param] = sign
+            elif param in self._parameters_of(arg):
+                return {}
+        return steps
+
+    def _ranged_from(self, name: str, param: str) -> bool:
+        """`name` is only the variable of a loop over `range(...)` that reads `param`."""
+        nodes = self._bindings().get(name, [])
+        if len(nodes) != 1 or nodes[0].type not in ("for_statement", "for_in_clause"):
+            return False
+        header = nodes[0].child_by_field_name("right")
+        ranged = header.type == "call" and ts_text(header.child_by_field_name("function"))
+        return ranged == "range" and param in identifiers_in(header)
+
+    def _parameters_of(self, node) -> frozenset[str]:
+        """The parameters an expression's value is made from."""
+        origins = self.origins()
+        return frozenset().union(*(origins.get(v, ()) for v in identifiers_in(node)))
 
     def _level_copy(self, node, why: str) -> None:
         key = (node.id, why)
@@ -2526,6 +2704,7 @@ class AIRExtractor:
                 hints.append(
                     f"line {h['line']}: `{h['code']}` {where} -> {fix}{pattern_evidence(pattern)}"
                 )
+        hints.extend(self._branch_hints())
         hints.extend(self.callee_hints)
         hints.extend(self._swap_hints())
         hints.extend(self._mask_hints())
@@ -2560,6 +2739,7 @@ class AIRExtractor:
                 self.visit(child)
         if self.self_calls:
             self._recursion_copies()
+            self._find_branching()
         self._amortize()
 
     def run(self) -> AIR:
@@ -2597,7 +2777,12 @@ class AIRExtractor:
                 "n counts the total size of nested data: work on a part of a loop's "
                 "variable is linear in the data walked, not a pass per iteration"
             )
-        if self.recursive:
+        if self.branching is not None:
+            uncertain.append(
+                f"recursive: {BRANCH_CAVEAT}, about 2^n calls: counted as "
+                f"n^{MIN_ENUMERATION}, {ENUMERATION_CAVEAT}"
+            )
+        elif self.recursive:
             copies = any(h["why"] in RECURSION_FIXES for h in self.hidden)
             counted = "only copies are counted, one per level; otherwise " if copies else ""
             uncertain.append(f"recursive: {counted}{RECURSION_CAVEAT}")

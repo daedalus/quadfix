@@ -1462,6 +1462,8 @@ def _game_trees(max_depth, values):
 
 
 def _random_game_tree(rng, depth):
+    # quadfix false positive: a spec input generator: the depth is a small constant and the
+    # calls are the nodes of the tree it returns.
     if depth == 0 or rng.random() < 0.35:
         return rng.randint(-2, 3)
     return [_random_game_tree(rng, depth - 1) for _ in range(rng.randint(1, 3))]
@@ -1549,6 +1551,8 @@ def _exp_trees(max_depth, leaves):
 
 
 def _random_exp_tree(rng, depth):
+    # quadfix false positive: a spec input generator: the depth is a small constant and the
+    # calls are the nodes of the tree it returns.
     # small random expectiminimax tree: leaves in [-3, 3], list/chance nodes
     # with 1-2 children (chance weights 1..3)
     if depth == 0 or rng.random() < 0.35:
@@ -1602,6 +1606,7 @@ def _alpha_beta_cases():
 
 
 def _random_alpha_beta_cases(rng):
+    # quadfix false positive: a spec input generator: the trees have a constant depth.
     cases = []
     for _ in range(300):
         alpha = rng.randint(-3, 2)
@@ -2549,6 +2554,8 @@ def oracle_minimum_cost_path(m):
     rows, cols = len(m), len(m[0])
 
     def rec(i, j):
+        # quadfix false positive: an oracle is the brute-force reference definition
+        # by design: it is the slow side everything else is checked against.
         if i == 0 and j == 0:
             return m[0][0]
         if i == 0:
@@ -2616,6 +2623,8 @@ def oracle_partition_count(n):
     count = 0
 
     def rec(remaining, largest):
+        # quadfix false positive: an oracle is the brute-force reference definition
+        # by design: it is the slow side everything else is checked against.
         nonlocal count
         if remaining == 0:
             count += 1
@@ -4316,6 +4325,8 @@ def clean_interpolation_cases(rng: random.Random) -> list[tuple]:
 
 
 def clean_interpolation_worst(n, rng):
+    # quadfix false positive: a spec input generator: the trial divisions of the few
+    # candidates up to the next prime.
     # the smallest odd prime above n + 1, so a degree n - 1 polynomial fits
     p = n + 2
     while p % 2 == 0 or any(p % d == 0 for d in range(3, int(p**0.5) + 1, 2)):
@@ -4353,6 +4364,8 @@ def clean_product_cases(rng: random.Random) -> list[tuple]:
 
 
 def clean_product_worst(n, rng):
+    # quadfix false positive: a spec input generator: the trial divisions of the few
+    # candidates up to the next prime.
     # the smallest odd prime above n + 1, so t = n factors fit Lemma 7's guard
     p = n + 2
     while p % 2 == 0 or any(p % d == 0 for d in range(3, int(p**0.5) + 1, 2)):
@@ -5015,7 +5028,10 @@ def encoded_strings(depth):
 
 
 def decode_string_cases(rng: random.Random) -> list[tuple]:
+    # quadfix false positive: a spec input generator: the strings nest at most 3 deep.
     def gen(depth):
+        # quadfix false positive: a spec input generator: the depth is a small constant and the
+        # calls are the nodes of the tree it returns.
         if depth == 0 or rng.random() < 0.4:
             return "".join(rng.choice("ab") for _ in range(rng.randint(0, 3)))
         return "".join(
@@ -5888,6 +5904,8 @@ def oracle_restricted_strings_count(days):
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
     def grow(left, lates, run):
+        # quadfix false positive: an oracle is the brute-force reference definition
+        # by design: it is the slow side everything else is checked against.
         if lates > 1 or run > 2:
             return 0
         if left == 0:

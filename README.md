@@ -110,15 +110,21 @@ with syntax errors, because tree-sitter recovers and the report says where.
   functions of the file. Copies are counted, once per
   level, when the recursion shrinks its input by a constant: `f(a[1:])`,
   `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
-  `f(n - 1, acc + [x])`. Each is `n^2` in all. Recursions that halve their input
-  or call themselves twice for one result (merge sort, a tree walk) are not flagged.
+  `f(n - 1, acc + [x])`. Each is `n^2` in all. A function that calls itself more than
+  once per level, each call one step on (`f(n - 1) + f(n - 2)`, `f(a, i + 1)` in a
+  loop), makes about `2^n` calls: counted as `n^2`, with a caveat that this is a lower
+  bound. Not flagged: recursions that halve their input or walk a tree, calls in
+  exclusive branches, and functions that are decorated or keep results
+  (`memo[n] = ...`, `seen.add(n)`).
 - **Products and enumerators.** `range(n * n)` and `range(n**2)` count two
   factors. `combinations(a, 2)` and `product(a, a)` count `n^2`; an enumerator
   with no literal width (`permutations(a)`) counts as `n^2` with a caveat that
   this is a lower bound.
 - **Hidden linear work inside loops.** It flags `x in some_list`, `list.pop(0)`,
-  `insert`, `index`/`count`/`remove`, `sum`/`max`/`min`/`sorted` over a
-  sequence, and slices. Membership on sets and dicts is not flagged.
+  `insert`, `index`/`count`/`remove`/`rindex`/`rfind`, `sum`/`max`/`min`/`sorted` over a
+  sequence, and slices, also in the condition of a `while`. Membership on sets and
+  dicts is not flagged. `x in ys` on a parameter of unknown type gets a caveat, and
+  `--run` times the function.
 - **Accumulation by `+`.** `out += piece` on `bytes` or a tuple, and
   `out = out + piece` / `out = piece + out`, copy everything accumulated so far:
   flagged when the type is visible (`out = b""`, `out + [x]`) and an enclosing
@@ -143,7 +149,7 @@ with syntax errors, because tree-sitter recovers and the report says where.
   step empties the `range`. Aliases and
   calls that mutate the bound's sequence are not tracked. Where the library
   corpus decides a fix direction, the hint carries the evidence
-  (`library corpus: 8/9 rewrites resolved by an indexed set/dict pass`); a
+  (`library corpus: 10/11 rewrites resolved by an indexed set/dict pass`); a
   pattern whose tagged specs spread over several fix families — the generic
   pairwise scan, `shift`, `copy` — stays silent rather than guess.
 
@@ -1340,7 +1346,7 @@ Not established:
 - **General algorithm discovery.** The specifications and the sketches are
   written by hand; CEGIS fills holes in them but does not invent new skeletons.
 - **Exact static bounds.** The static analysis is a heuristic: `while` trip
-  counts are assumed to be about `n`, recursion is not modelled, and only
+  counts are assumed to be about `n`, recursion is modelled only by the shapes above, and only
   module-level functions and methods that ignore their receiver are executed.
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`, `repeated_item`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
