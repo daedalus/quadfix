@@ -7,7 +7,15 @@ import time
 
 import pytest
 
-from quadfix.air import INT_FACTOR_CAVEAT, INT_GROWTH_WHY, INT_QUOTIENT_WHY, extract_air
+from quadfix.air import (
+    ENUMERATION_CAVEAT,
+    INT_FACTOR_CAVEAT,
+    INT_GROWTH_WHY,
+    INT_QUOTIENT_WHY,
+    INT_TOWER_CAVEAT,
+    INT_TOWER_WHY,
+    extract_air,
+)
 from quadfix.growth import degree
 
 
@@ -28,7 +36,6 @@ GROWING = {
     "digits, other order": "def f(a):\n    r = 0\n    for d in a:\n        r = d + 256 * r\n    return r",
     "bytes": "def f(a):\n    r = 0\n    for b in a:\n        r = (r << 8) | b\n    return r",
     "shifts": "def f(x, p):\n    for _ in range(p):\n        x = (x << 3) + (x << 1)\n    return x",
-    "power tower": "def f(a, k):\n    t = a\n    for _ in range(k):\n        t = a ** t\n    return t",
 }  # fmt: skip
 
 BOUNDED = {
@@ -101,6 +108,45 @@ def test_own_factorial_is_not_a_big_int_builtin():
     graph = CallGraph(tree.root_node)
     airs = {t.qualname: graph.air(t.node, t.qualname) for t in discover_functions(tree)}
     assert degree(airs["f"].bound) == 0
+
+
+TOWER = "def f(a, k):\n    t = a\n    for _ in range(k):\n        t = {step}\n    return t"
+
+
+@pytest.mark.parametrize("step", ["a ** t", "2 ** t", "(a + 1) ** (t)"])
+def test_power_tower_is_a_lower_bound(step):
+    air, whys = bound_and_whys(TOWER.format(step=step))
+    assert degree(air.bound) == 2, air
+    assert whys == {INT_TOWER_WHY}
+    assert any(INT_TOWER_CAVEAT in u and ENUMERATION_CAVEAT in u for u in air.uncertainties)
+    assert any("pow(a, e, m)" in h for h in air.hints)
+
+
+@pytest.mark.parametrize(
+    "step", ["a ** t % m", "pow(a, t, m)", "t ** 0.5", "a ** (t % 7)", "a ** 2", "1.5 ** t"]
+)
+def test_falsification_other_powers_are_no_tower(step):
+    air, whys = bound_and_whys(TOWER.format(step=step))
+    assert INT_TOWER_WHY not in whys, air
+    assert not any(INT_TOWER_CAVEAT in u for u in air.uncertainties)
+
+
+def test_polynomial_growth_has_no_tower_caveat():
+    air, _whys = bound_and_whys(GROWING["factorial"])
+    assert not any(INT_TOWER_CAVEAT in u for u in air.uncertainties)
+
+
+def test_adversarial_tower_rebuilt_in_a_loop():
+    # a fixed height is constant work per item, however large the constant
+    src = "def f(a):\n    for x in a:\n        t = x\n        for _ in range(3):\n            t = x ** t\n"
+    assert INT_TOWER_WHY not in bound_and_whys(src)[1]
+
+
+def test_the_claim_each_step_has_as_many_digits_as_the_last_value():
+    tower = [2]
+    for _ in range(4):  # 2, 4, 16, 65536, 2 ** 65536
+        tower.append(2 ** tower[-1])
+    assert [t.bit_length() - 1 for t in tower[1:]] == tower[:-1]
 
 
 LIST_PRODUCTS = {

@@ -126,6 +126,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
   factorial(r)` counts as `n^2`. Not flagged: ints reduced in the loop (`%`, `//`, `&`),
   float starts, `d *= 2` alone, array shapes, and a non-counting `while`. Items of
   unknown type are taken as ints, and a caveat says so; `list[float]` is not flagged.
+  The power tower `t = a ** t` grows faster than `2^n`: its bound is a lower bound,
+  and a caveat says so.
 - **Indices that walk back.** A `while` whose index steps on in one branch and back
   beside a swap in another (gnome sort) runs up to `n^2` times.
 - **Products and enumerators.** `range(n * n)` and `range(n**2)` count two

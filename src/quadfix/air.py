@@ -1165,7 +1165,7 @@ def _place_and_fix(why: str, pattern: str | None) -> tuple[str, str]:
         return "at every recursive call", RECURSION_FIXES[why]
     if why == INT_QUOTIENT_WHY:
         return "on ints of about n digits", BIG_INT_FIXES[why]
-    if why == INT_GROWTH_WHY:
+    if why in (INT_GROWTH_WHY, INT_TOWER_WHY):
         return "on an int longer at every step", BIG_INT_FIXES[why]
     return "inside a loop", HIDDEN_FIXES.get(pattern or "", HIDDEN_FALLBACK_FIX)
 
@@ -1258,13 +1258,19 @@ def _concat_of(node) -> Concat | None:
 
 INT_GROWTH_WHY = "works on every digit of an int that keeps growing"
 INT_QUOTIENT_WHY = "divides factorials, ints of about n digits"
+INT_TOWER_WHY = "builds a power tower, each value as long as the last one is large"
 BIG_INT_FIXES = {
     INT_GROWTH_WHY: (
         "one power or shift where it fits, else combine halves (divide and conquer); "
         "math.prod is no faster"
     ),
     INT_QUOTIENT_WHY: "math.comb(n, r) or math.perm(n, r)",
+    INT_TOWER_WHY: (
+        "for the result mod m, pow(a, e, m) at each level with the exponent reduced mod phi(m) "
+        "(generalized Euler theorem); the exact value is out of reach beyond a few levels"
+    ),
 }
+INT_TOWER_CAVEAT = "a power tower grows faster than 2^n"
 INT_FACTOR_CAVEAT = "the factors are taken as ints; a product of floats is linear"
 # an array has a few axes, whatever its size: `for d in x.shape: size *= d`
 AXES_RE = re.compile(r"(?:.*[._])?(?:shape|dims)", re.S)
@@ -1318,7 +1324,8 @@ def _int_expression(name: str, right) -> tuple[str, list, bool] | None:
         return None
     base, op, exponent = _operands(right)
     if op == "**":  # t = a ** t
-        tower = ts_text(exponent) == name and name not in identifiers_in(base)
+        tower = ts_text(_strip_parens(exponent)) == name and name not in identifiers_in(base)
+        tower &= base.type != "float" and ts_text(base) not in ("0", "1")
         return (name, [right], False) if tower else None
 
     terms = _sum_terms(right)
@@ -1372,6 +1379,10 @@ def _is_int_only(node) -> bool:
     return node.type == "augmented_assignment" or (
         node.type == "binary_operator" and _operands(node)[1] in ("<<", "**")
     )
+
+
+def _is_tower(node) -> bool:
+    return node.type == "binary_operator" and _operands(node)[1] == "**"
 
 
 def _starts_as_int(nodes: list) -> bool:
@@ -2412,7 +2423,7 @@ class AIRExtractor:
         ):
             return
         if self._outgrows(name, resets + self._shrinks().get(name, [])):
-            self._hidden(node, INT_GROWTH_WHY)
+            self._hidden(node, INT_TOWER_WHY if _is_tower(multipliers[0]) else INT_GROWTH_WHY)
             if any(self._reads_elements(m) for m in products):
                 self._assume_ints(node)
 
@@ -3250,6 +3261,10 @@ class AIRExtractor:
             uncertain.append(
                 "n counts the total size of nested data: work on a part of a loop's "
                 "variable is linear in the data walked, not a pass per iteration"
+            )
+        if any(h["why"] == INT_TOWER_WHY for h in self.hidden):
+            uncertain.append(
+                f"{INT_TOWER_CAVEAT}: counted as one more pass per loop, {ENUMERATION_CAVEAT}"
             )
         if self.branching is not None:
             uncertain.append(
