@@ -84,8 +84,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
   and `[list(x) for x in args]` walk the loop's data once, so the inner loop (or
   the copy, slice, `.index`, `in` test on the variable) adds no factor: the bound
   is linear in the *total size* of the nested data. This holds for `v`, `v.attr`,
-  `v[i]`, `v.items()`, `enumerate(v)` and `range(len(v))` of the *direct* parent
-  loop's variable, provided the body does not rebind it. `range(i)` is not a part
+  `v[i]`, `v.items()`, `enumerate(v)`, `range(len(v))`, `map(f, v)` and
+  `filter(f, v)` of the *direct* parent loop's variable, provided the body does not
+  rebind it. `map` and `filter` count with one iterable and an `f` that is a cheap
+  builtin (`int`, `str.strip`, `None`) the module does not redefine; any other `f`
+  may scan (`map(a.index, v)`) and stays quadratic. `range(i)` is not a part
   of `i`: it counts to the value, so `for j in range(i)` stays quadratic. The
   report carries a caveat when this rule fired; it assumes the elements are
   distinct pieces of the input (a shared element repeated n times is not).

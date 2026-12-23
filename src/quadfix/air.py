@@ -933,11 +933,17 @@ def _scan_body(loop) -> str:
 PART_WRAPPERS = {"enumerate", "reversed", "sorted", "list", "tuple", "set", "iter", "len", "range"}
 # Methods whose result is made of v's own elements (not something larger).
 PART_METHODS = {"items", "keys", "values", "copy", "split", "rsplit", "splitlines"}
+# Builtins that walk their one iterable once: map(f, v), filter(f, v).
+PART_ITERATORS = frozenset({"map", "filter"})
+# An f that costs at most one walk of its item: map(int, v), not map(a.index, v).
+CHEAP_CONVERTERS = {"int", "float", "str", "bool", "repr", "hash", "abs", "ord", "chr"}
+CHEAP_FUNCTIONS = frozenset(CHEAP_CONVERTERS | LINEAR_BUILTINS | {"len"})
 
 
-def part_root(node) -> str | None:
+def part_root(node, iterators: frozenset[str] = frozenset()) -> str | None:
     """The variable `node` is a part of: `v`, `v.attr`, `v[i]`, `v[i:]`,
     `v.items()`, `enumerate(v)`, `range(len(v))`; None if it is not clearly one.
+    With `iterators`, from CallGraph.iterators(), also `map(int, v)`.
     Conservative: an unknown call or operator means "not a part"."""
     while node is not None:
         kind = node.type
@@ -950,18 +956,32 @@ def part_root(node) -> str | None:
         elif kind == "parenthesized_expression" and node.named_child_count == 1:
             node = node.named_children[0]
         elif kind == "call":
-            node = _call_part(node)
+            node = _call_part(node, iterators)
         else:
             return None
     return None
 
 
-def _call_part(node):
+def _is_cheap(func, iterators: frozenset[str]) -> bool:
+    """Whether calling `func` on an item costs at most a walk of it: `None` (filter),
+    `int`, `str.strip`. An unknown function may scan anything: not cheap."""
+    if func.type == "attribute":
+        return ts_text(func.child_by_field_name("object")) == "str" and "str" in iterators
+    return func.type == "none" or ts_text(func) in CHEAP_FUNCTIONS & iterators
+
+
+def _call_part(node, iterators: frozenset[str]):
     """The node a part-preserving call is a part of: `v.items()` -> v,
-    `enumerate(v)` -> v, `range(len(v))` -> len(v); None for any other call."""
+    `enumerate(v)` -> v, `range(len(v))` -> len(v), `map(int, v)` -> v; None for
+    any other call."""
     func, args = node.child_by_field_name("function"), positional_args(node)
     if func.type == "attribute" and ts_text(func.child_by_field_name("attribute")) in PART_METHODS:
         return func.child_by_field_name("object")
+
+    # map(f, v) only: map(f, v, w) also walks w, and a `*` hides how many there are
+    if func.type == "identifier" and ts_text(func) in PART_ITERATORS & iterators:
+        single = len(args) == 2 and args[1].type != "list_splat"
+        return args[1] if single and _is_cheap(args[0], iterators) else None
 
     if not (func.type == "identifier" and ts_text(func) in PART_WRAPPERS and args):
         return None
@@ -1002,7 +1022,7 @@ def _rebinds(loop, name: str) -> bool:
     return False
 
 
-def is_part_of_loop_var(expr, loop) -> str | None:
+def is_part_of_loop_var(expr, loop, iterators: frozenset[str] = frozenset()) -> str | None:
     """The loop variable `expr` is a part of, if `expr` is a part of the element
     the loop is currently on (and the body never rebinds that variable).
 
@@ -1010,7 +1030,7 @@ def is_part_of_loop_var(expr, loop) -> str | None:
     the loop walks, not one full pass per iteration."""
     if loop is None or loop.kind not in ("for", "comprehension") or not loop.var:
         return None
-    root = part_root(expr)
+    root = part_root(expr, iterators)
     if root is None or root not in _loop_vars(loop) or _rebinds(loop, root):
         return None
     return root
@@ -2446,7 +2466,7 @@ class AIRExtractor:
 
         # pairs within each row: the rows' sizes sum to n, so one factor is the walk
         loop = self.stack[-1] if self.stack else None
-        if factors and is_part_of_loop_var(sized[0], loop) is not None:
+        if factors and is_part_of_loop_var(sized[0], loop, self.graph.iterators()) is not None:
             self.nested_parts = True
             factors.pop()
         return factors
@@ -2548,7 +2568,8 @@ class AIRExtractor:
             counting=counting_while(node) if kind == "while" else None,
             factors=factors,
         )
-        root = is_part_of_loop_var(header, info.parent) if kind != "while" else None
+        iterators = self.graph.iterators()
+        root = is_part_of_loop_var(header, info.parent, iterators) if kind != "while" else None
         if root is not None:
             info.amortized = True
             info.reason = (
@@ -2694,7 +2715,10 @@ class AIRExtractor:
                 self.passes.append(dict(names=self._sources(operand)))
             return
         runs = self._exits_after(node)
-        root = is_part_of_loop_var(operand, self.stack[-1]) if operand is not None else None
+        iterators = self.graph.iterators()
+        root = (
+            is_part_of_loop_var(operand, self.stack[-1], iterators) if operand is not None else None
+        )
         if root is not None and runs == "repeat":
             # costs |part of the element| per iteration: the data walked, once overall
             self.paid.append(
@@ -4012,6 +4036,36 @@ def _module_functions(root) -> dict[str, object]:
     return found
 
 
+# parents under which an identifier names a parameter, an import or an `as` target
+NAMING_PARENTS = {
+    "parameters",
+    "lambda_parameters",
+    "typed_parameter",
+    "dotted_name",
+    "aliased_import",
+    "as_pattern_target",
+    "list_splat_pattern",
+    "dictionary_splat_pattern",
+}
+NAMED_PARENTS = {"default_parameter", "typed_default_parameter", "class_definition"}
+
+
+def _rebinds_name(node) -> bool:
+    """Whether an identifier gives its name another meaning: `def map`, `map = g`, an
+    import, a parameter. A method `def map` does not."""
+    parent = node.parent
+    if parent.type == "function_definition":
+        return is_field(node, "name") and not _is_method(parent)
+    if parent.type in NAMED_PARENTS:
+        return is_field(node, "name")
+
+    # `with g() as (map, k)`: the target is around the tuple
+    around = parent
+    while around.type in PATTERN_TYPES and around.type not in NAMING_PARENTS:
+        around = around.parent
+    return around.type in NAMING_PARENTS or is_store(node)
+
+
 class CallGraph:
     """The functions of one module and who calls whom, by name; methods, callbacks and
     imports are not followed.
@@ -4032,6 +4086,7 @@ class CallGraph:
         self._extractors: dict[int, AIRExtractor] = {}
         self._resolved: set[int] = set()
         self._free: dict[int, bool] = {}
+        self._iterators: frozenset[str] | None = None
 
     # -- names ----------------------------------------------------------------
     def _scope(self, fn) -> tuple[dict[str, object], set[str]]:
@@ -4054,6 +4109,22 @@ class CallGraph:
         if self._functions is None:
             self._functions = _module_functions(self.module)
         return self._functions.get(name)
+
+    def iterators(self) -> frozenset[str]:
+        """The PART_ITERATORS and CHEAP_FUNCTIONS that nothing in this module redefines;
+        empty when it names no PART_ITERATORS."""
+        if self._iterators is None:
+            text = ts_text(self.module)
+            # most modules name neither: skip the walk
+            used = any(name in text for name in PART_ITERATORS)
+            names = PART_ITERATORS | CHEAP_FUNCTIONS if used else frozenset()
+            nodes = ts_walk(self.module) if used else ()
+            self._iterators = names - {
+                ts_text(n)
+                for n in nodes
+                if n.type == "identifier" and ts_text(n) in names and _rebinds_name(n)
+            }
+        return self._iterators
 
     def local_names(self, fn) -> set[str]:
         return self._scope(fn)[1] if fn.type == "function_definition" else set()
