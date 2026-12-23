@@ -482,6 +482,8 @@ def _is_pure_bound(bound) -> bool:
 
 LIMIT_OPS = {"<", "<=", "!="}
 FLOOR_OPS = {">", ">=", "!="}
+OPPOSITE = {"<": ">=", ">=": "<", ">": "<=", "<=": ">", "==": "!=", "!=": "=="}
+LOOP_EXITS = {"break_statement", "return_statement", "raise_statement"}
 ASSIGNMENTS = ("assignment", "augmented_assignment")
 
 
@@ -684,19 +686,18 @@ def counting_while(node) -> CountingWhile | None:
     return CountingWhile(var, start, _stop_text(bound, offset), ts_text(step))
 
 
-def _counted_limit(node):
-    """`L` of `while i < L:` (also `i != L`, `ok and i < L`) when the body only steps `i` on
-    by literals: the loop runs up to L times. None when the body changes L, or steps `i` in
-    an inner loop."""
-    # quadfix false positive: reports O(n^2), but a condition has a few parts.
-    body = node.child_by_field_name("body")
-    tests = _conjuncts(node.child_by_field_name("condition"))
-    found = next((c for c in map(_upper_limit, tests) if c is not None), None)
-    if found is None or body is None:
+def _counted_limit(node, test):
+    """`L` of `while i < L:` (also `i != L`) when the body only steps `i` on by literals:
+    the loop runs up to L times. None when the body changes L, or steps `i` in an inner
+    loop."""
+    # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
+    found = _upper_limit(test)
+    if found is None:
         return None
     var, limit = found
-    changed = {name for n in own_walk(body) for name in _bound_names(n)}
-    fixed = var not in identifiers_in(limit) and not changed & identifiers_in(limit)
+    names = identifiers_in(limit)
+    changed = {name for n in own_walk(node.child_by_field_name("body")) for name in _bound_names(n)}
+    fixed = var not in names and not changed & names
     return limit if fixed and _steps_by_literals(node, var, "+") else None
 
 
@@ -712,27 +713,12 @@ def _steps_by_literals(node, var: str, op: str) -> bool:
     return any(_innermost_loop(n).id == node.id for n in binds)
 
 
-def _counted_down(node) -> str | None:
-    """`i` of `while i:`, `while i > 0:` (also `ok and i >= 0`, `i != 0`) when the body only
-    steps `i` down by literals: the loop runs up to as often as `i` is large at the start."""
-    # quadfix false positive: reports O(n^2), but a condition has a few parts.
-    tests = _conjuncts(node.child_by_field_name("condition"))
-    var = next((v for v in map(_tested_above, tests) if v is not None), None)
-    if var is None or node.child_by_field_name("body") is None:
-        return None
-    return var if _steps_by_literals(node, var, "-") else None
-
-
 def _tested_above(test) -> str | None:
     """`i` of `i`, `i > 0`, `0 <= i`, `i != 0`: true until `i` comes down to a constant."""
-    if test.type == "identifier":
-        return ts_text(test)
-    if test.type != "comparison_operator" or len(test.children) != 3:
-        return None
-    left, op, right = test.children[0], test.children[1].type, test.children[2]
+    left, op, right = test
     if op in ("<", "<="):
         left, op, right = right, MIRROR[op], left
-    above = left.type == "identifier" and op in FLOOR_OPS and is_constant(right)
+    above = left.type == "identifier" and op in FLOOR_OPS and (right is None or is_constant(right))
     return ts_text(left) if above else None
 
 
@@ -788,29 +774,64 @@ def _counter_names(loop) -> set[str]:
     return _loop_vars(loop)
 
 
-def _conjuncts(cond) -> list:
-    """`a and (b and c)` -> [a, b, c], in any order."""
-    found, work = [], [cond]
+def _stay_tests(loop) -> list[tuple]:
+    """Comparisons that all hold as long as a `while` goes on, as (left, operator, right):
+    those of its condition, and the opposite of `if i >= n: break` in its body."""
+    # quadfix false positive: reports O(n^2), but a condition has a few parts.
+    held = [(loop.child_by_field_name("condition"), True)]
+    body = loop.child_by_field_name("body")
+    held += [e for e in map(_exit_test, body.named_children if body else ()) if e is not None]
+    return [t for cond, holds in held for t in _held_tests(cond, holds)]
+
+
+def _exit_test(stmt) -> tuple | None:
+    """What `if c: break` says about the iterations that go on: (c, False). (c, True) for
+    `if c: ... else: break`; None for other statements."""
+    if stmt.type != "if_statement":
+        return None
+    cond = stmt.child_by_field_name("condition")
+    if _leaves_loop(stmt.child_by_field_name("consequence")):
+        return cond, False
+    others = stmt.children_by_field_name("alternative")
+    if len(others) == 1 and others[0].type == "else_clause":
+        return (cond, True) if _leaves_loop(others[0].child_by_field_name("body")) else None
+    return None
+
+
+def _leaves_loop(block) -> bool:
+    last = next((c for c in reversed(block.named_children) if c.type != "comment"), None)
+    return last is not None and last.type in LOOP_EXITS
+
+
+def _held_tests(cond, holds: bool) -> list[tuple]:
+    """Comparisons that hold when `cond` is true (`a and i < n`) or false (`a or i >= n`):
+    both give (i, "<", n). A plain `i` that is true gives (i, "!=", None)."""
+    found, work = [], [(cond, holds)]
     while work:
-        node = _strip_parens(work.pop())
-        if (
-            node.type == "boolean_operator"
-            and ts_text(node.child_by_field_name("operator")) == "and"
-        ):
-            work += [node.child_by_field_name("left"), node.child_by_field_name("right")]
-        else:
-            found.append(node)
+        node, holds = work.pop()
+        node = _strip_parens(node)
+        if node.type == "not_operator":
+            work.append((node.child_by_field_name("argument"), not holds))
+        elif node.type == "boolean_operator":
+            if ts_text(node.child_by_field_name("operator")) == ("and" if holds else "or"):
+                work.append((node.child_by_field_name("left"), holds))
+                work.append((node.child_by_field_name("right"), holds))
+        elif node.type == "comparison_operator" and len(node.children) == 3:
+            left, op, right = node.children
+            op = op.type if holds else OPPOSITE.get(op.type)
+            found.append((left, op, right))
+        elif node.type == "identifier" and holds:
+            found.append((node, "!=", None))
     return found
 
 
 def _upper_limit(test):
     """`i < n`, `n >= i`, `i != n` -> (i, n), else None."""
-    if test.type != "comparison_operator" or len(test.children) != 3:
-        return None
-    left, op, right = test.children[0], test.children[1].type, test.children[2]
+    left, op, right = test
     if op in (">", ">="):
         left, op, right = right, MIRROR[op], left
-    return (ts_text(left), right) if left.type == "identifier" and op in LIMIT_OPS else None
+    limits = right is not None and left.type == "identifier" and op in LIMIT_OPS
+    return (ts_text(left), right) if limits else None
 
 
 def _innermost_loop(node):
@@ -2209,21 +2230,41 @@ class AIRExtractor:
         """~n iterations, or 2^n when it counts up to `1 << n`, down from it, or walks
         submasks."""
         loop = condition.parent
-        limit = self._while_limit(loop) if self._has_powers() else None
-        sizes = self._power_factors(limit) if limit is not None else ()
+        limits = self._while_limits(loop)
+        sizes = self._power_factors(limits[0]) if limits else ()
         if not sizes and (mask := _submask_of(loop)) is not None:
             submasks = self._submask_size(mask)
             sizes = (submasks,) if submasks is not None else ()
         return sizes or (self._extent(condition),)
 
-    def _while_limit(self, loop):
-        """What a counting `while` runs up to, or starts from when it counts down."""
-        limit = _counted_limit(loop)
+    def _while_limits(self, loop) -> list:
+        """The powers a counting `while` runs up to, or starts from when it counts down.
+        Empty when it also counts to something else, `i < len(a)`: that may be smaller."""
+        # quadfix false positive: reports O(n^2), but a loop has a few tests.
+        if not self._has_powers() or loop.child_by_field_name("body") is None:
+            return []
+        powers = []
+        for test in _stay_tests(loop):
+            limit, counts = self._test_limit(loop, test)
+            if limit is not None and self._power_factors(limit):
+                powers.append(limit)
+            elif counts:
+                return []
+        return powers
+
+    def _test_limit(self, loop, test) -> tuple[Any, bool]:
+        """How often `test` lets the loop run, None if unknown, and whether it surely stops
+        a counter: `i != k` may never do so."""
+        limit = _counted_limit(loop, test)
         if limit is not None:
-            return limit
-        var = _counted_down(loop)
-        if var is None:
-            return None
+            return limit, test[1] != "!=" or is_constant(limit)
+        var = _tested_above(test)
+        if var is None or not _steps_by_literals(loop, var, "-"):
+            return None, False
+        return self._start_before(loop, var), True
+
+    def _start_before(self, loop, var: str):
+        """The one value `var` is set to outside the loop, else None."""
         body = loop.child_by_field_name("body")
         starts = [
             n
@@ -3272,6 +3313,8 @@ class AIRExtractor:
         names, mask = self._sources(condition), _submask_of(loop.node)
         if mask is not None:
             names |= self._sources(mask)  # `while True:` names nothing
+        for limit in self._while_limits(loop.node):
+            names |= self._sources(limit)
         number = not names & self.seq_params
         return self._sized([Factor(f, names & {f} or names, number) for f in loop.factors])
 

@@ -233,6 +233,93 @@ def test_the_claim_one_more_bit_doubles_the_countdown(step, ratio):
     assert is_exponential(bounds(src)["f"].bound) == (ratio > 1)
 
 
+ENDLESS = "def f(a, n, k, ok):\n    full = (1 << n) - 1\n    m = {start}\n    while True:\n        {body}\n"
+STOPS = [
+    ("0", "if m >= 1 << n:\n            break\n        g(m)\n        m += 1"),
+    ("0", "g(m)\n        m += 1\n        if m == 1 << n:\n            break"),
+    ("0", "if m > full:\n            return a\n        m += 1"),
+    ("0", "if full < m:\n            raise ValueError\n        m += 1"),
+    ("0", "if not m < 1 << n:\n            break\n        m += 1"),
+    ("0", "if ok or m >= 1 << n:\n            g(m)\n            break\n        m += 1"),
+    ("0", "if m < 1 << n:\n            m += 1\n        else:\n            break"),
+    (
+        "0",
+        "if m == k:\n            return m\n        if m > full:\n            break\n        m += 1",
+    ),
+    ("full", "if not m:\n            break\n        m -= 1"),
+    ("full", "m -= 1\n        if m == 0:\n            break"),
+    ("full", "if m < 0:\n            break\n        m -= 1"),
+    ("full", "if m <= 0 or ok:\n            break\n        m -= 1"),
+]
+OTHER_STOPS = [
+    ("0", "g(m)\n        m += 1"),  # nothing says when it stops
+    ("0", "if ok:\n            break\n        m += 1"),
+    ("0", "if m >= 1 << n:\n            g(m)\n        m += 1"),  # a test, but no exit
+    ("0", "if m >= 1 << n:\n            continue\n        m += 1"),
+    ("0", "if ok and m >= 1 << n:\n            break\n        m += 1"),  # may run past it
+    ("0", "if ok:\n            if m > full:\n                break\n        m += 1"),
+    ("0", "for i in a:\n            if m > full:\n                break\n        m += 1"),
+    ("0", "if m < 1 << n:\n            break\n        m += 1"),  # stops at once
+    ("0", "if m >= 1 << n:\n            break\n        m += m + 1"),  # n steps
+    ("0", "if m >= 1 << 16:\n            break\n        m += 1"),
+    ("0", "if m >= n:\n            break\n        m += 1"),
+    ("0", "if m > full:\n            break\n        m += 1\n        full >>= 1"),
+    ("0", "if m > full:\n            break\n        if m > 99:\n            break\n        m += 1"),
+    (
+        "0",
+        "if m > full:\n            break\n        if m >= len(a):\n            break\n        m += 1",
+    ),
+    ("full", "if m:\n            break\n        m -= 1"),
+    ("full", "if not m:\n            break\n        m >>= 1"),
+    ("full", "if m < k:\n            break\n        m -= 1"),  # k may be close
+    ("n", "if not m:\n            break\n        m -= 1"),
+]
+
+
+@pytest.mark.parametrize(("start", "body"), STOPS)
+def test_endless_loop_that_stops_at_a_power(start, body):
+    air = bounds(ENDLESS.format(start=start, body=body))["f"]
+    assert air.bound == "O(2^n)"
+    assert not any(WHILE_CAVEAT in u for u in air.uncertainties)
+
+
+@pytest.mark.parametrize(("start", "body"), OTHER_STOPS)
+def test_falsification_other_endless_loops_are_not(start, body):
+    air = bounds(ENDLESS.format(start=start, body=body))["f"]
+    assert not is_exponential(air.bound), air
+
+
+@pytest.mark.parametrize(("start", "body"), [STOPS[0], STOPS[8]], ids=["up", "down"])
+def test_endless_loop_reaches_its_caller(start, body):
+    src = ENDLESS.format(start=start, body=body)
+    src += "def g2(size):\n    f([], size, 1, 1)\ndef g3(x):\n    f([], 9, x, 1)\n"
+    found = bounds(src)
+    assert found["g2"].bound == "O(2^size)"
+    assert degree(found["g3"].bound) == 0  # control: a constant width
+
+
+@pytest.mark.parametrize("small", ["m < 99", "i < len(a)"])
+def test_regression_smaller_limit_wins_in_any_order(small):
+    step = "m += 1\n        i += 1"
+    for test in (f"{small} and m < full", f"m < full and {small}"):
+        src = WHILE.format(test=test, step=step).replace("    while", "    i = 0\n    while")
+        assert not is_exponential(bounds(src)["f"].bound), test
+    src = WHILE.format(test="m < full", step=step)
+    assert is_exponential(bounds(src)["f"].bound)  # control: no smaller limit
+
+
+@pytest.mark.parametrize(
+    ("step", "ratio"), [("m += 1", 2.0), ("m += m + 1", 1.0)], ids=["flagged", "control"]
+)
+def test_the_claim_one_more_bit_doubles_the_endless_loop(step, ratio):
+    body = f"if m >= 1 << n:\n            break\n        {step}"
+    src = ENDLESS.format(start="0", body=body)
+    fn = acl.load(src, "test:endless")
+    lines = [acl.line_cost(fn, ([0], n, 1, 1)) for n in (10, 11)]
+    assert lines[1] / lines[0] == pytest.approx(ratio, rel=0.15)
+    assert is_exponential(bounds(src)["f"].bound) == (ratio > 1)
+
+
 SUBMASKS = "def f(a, n, mask, k):\n    {setup}\n    while sub:\n        g(sub)\n        {step}\n"
 ALL_MASKS = (
     "def f(a, n):\n    full = (1 << n) - 1\n    for mask in {masks}:\n        rest = {rest}\n"
