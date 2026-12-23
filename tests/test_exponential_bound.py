@@ -376,6 +376,73 @@ def test_falsification_other_mask_loops_are_not(setup, step):
     assert not is_exponential(air.bound), air
 
 
+SPLIT_STEPS = [
+    ("sub -= 1", "sub &= mask"),
+    ("sub = sub - 1", "sub = sub & mask"),
+    ("sub -= 1", "sub = mask & sub"),
+    ("sub -= 1", "if sub < 0:\n            break\n        sub &= mask"),
+    ("sub -= mask", "sub &= mask"),
+    ("less = sub - 1", "sub = less & mask"),
+    ("less = (sub - mask)", "sub = mask & less"),
+    ("sub &= mask", "sub -= 1"),
+]
+OTHER_SPLITS = [
+    ("less = sub - 1", "sub &= less"),  # one step per bit set
+    ("sub -= 2", "sub &= mask"),
+    ("sub -= k", "sub &= mask"),
+    ("sub += 1", "sub &= mask"),
+    ("sub -= 1", "sub |= mask"),
+    ("sub -= 1", "sub &= 255"),
+    ("sub -= 1", "sub &= mask\n        sub >>= 1"),
+    ("sub -= 1", "sub &= mask\n        mask >>= 1"),
+    ("sub -= 1", "if k:\n            sub &= mask"),  # not on every step
+    ("sub -= 1", "for i in a:\n            sub &= mask"),
+    ("less = sub - 1", "less >>= 1\n        sub = less & mask"),
+    ("less = k - 1", "sub = less & mask"),
+    ("k -= 1", "sub &= mask"),
+]
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_STEPS)
+def test_submask_step_over_two_lines(first, second):
+    step = f"{first}\n        {second}"
+    air = bounds(SUBMASKS.format(setup="sub = mask", step=step))["f"]
+    assert air.bound == "O(2^n)"
+    assert any(SUBMASK_CAVEAT in u for u in air.uncertainties)
+
+    pairs = ALL_MASKS.format(masks="{masks}", rest="mask").replace("rest", "mask")
+    pairs = pairs.replace("sub = (sub - 1) & mask", step.replace("\n", "\n    "))
+    pairs = pairs.replace("def f(a, n)", "def f(a, n, k)")
+    assert bounds(pairs.format(masks="range(1 << n)"))["f"].bound == "O(3^n)"
+    assert bounds(pairs.format(masks="range(n)"))["f"].bound == "O(n^2)"  # control
+
+
+@pytest.mark.parametrize(("first", "second"), OTHER_SPLITS)
+def test_falsification_other_split_steps_are_not(first, second):
+    step = f"{first}\n        {second}"
+    air = bounds(SUBMASKS.format(setup="sub = mask", step=step))["f"]
+    assert not is_exponential(air.bound), air
+
+
+@pytest.mark.parametrize(
+    ("second", "ratio"), [("sub &= mask", 2.0), ("sub &= sub + 1", 1.0)], ids=["flagged", "control"]
+)
+def test_the_claim_one_more_bit_doubles_the_split_step(second, ratio):
+    # n & (n - 1), written the long way round, clears one bit per step
+    step = f"sub -= 1\n        {second}"
+    src = SUBMASKS.format(setup="sub = mask", step=step).replace("g(sub)", "a[0]")
+    fn = acl.load(src, "test:split")
+    lines = [acl.line_cost(fn, ([0], 1, (1 << bits) - 1, 1)) for bits in (10, 11)]
+    assert lines[1] / lines[0] == pytest.approx(ratio, rel=0.15)
+    assert is_exponential(bounds(src)["f"].bound) == (ratio > 1)
+
+
+def test_submasks_of_masks_from_an_endless_loop():
+    step = "sub = m\n        while sub:\n            sub = (sub - 1) & m\n        m += 1"
+    body = f"if m >= 1 << n:\n            break\n        {step}"
+    assert bounds(ENDLESS.format(start="0", body=body))["f"].bound == "O(3^n)"
+
+
 @pytest.mark.parametrize("masks", ["range(len(a))", "range(n)"])
 def test_submasks_of_list_indices_stay_quadratic(masks):
     # 3^b for n = 2^b masks is n^1.58

@@ -723,8 +723,8 @@ def _tested_above(test) -> str | None:
 
 
 def _submask_of(node):
-    """`mask` of a `while` that steps through its submasks, `sub = (sub - 1) & mask`, and
-    binds neither name to anything else; None for other loops."""
+    """`mask` of a `while` that steps through its submasks, `sub = (sub - 1) & mask`, on one
+    line or two, and binds neither name to anything else; None for other loops."""
     # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
     body = node.child_by_field_name("body")
     if body is None or b"&" not in body.text:
@@ -733,11 +733,62 @@ def _submask_of(node):
     steps = [(n, mask) for n, names in bound if names and (mask := _submask_step(n)) is not None]
     step, mask = next(((n, m) for n, m in steps if _innermost_loop(n).id == node.id), (None, None))
     if step is None:
-        return None
+        return _split_submask_of(body, bound)
     var = ts_text(step.child_by_field_name("left"))
     fixed = identifiers_in(mask) | {var}
     same = {n.id for n, m in steps if ts_text(m) == ts_text(mask)}
     return mask if all(n.id in same or not names & fixed for n, names in bound) else None
+
+
+def _split_submask_of(body, bound):
+    """`mask` when two lines of the body make the step: `sub -= 1` and `sub &= mask`, or
+    `less = sub - 1` and `sub = less & mask`. `bound`: the body's nodes and the names each
+    binds. None when a name of the step is bound anywhere else."""
+    # quadfix false positive: reports O(n^2), but a node binds a few names: linear in the body.
+    binds = defaultdict(list)
+    for n, names in bound:
+        for name in names:
+            binds[name].append(n)
+    for n, _names in bound:
+        for less, mask in _masked(n):
+            var, fixed = ts_text(n.child_by_field_name("left")), identifiers_in(mask)
+            pair = {b.id: b for name in (var, less) for b in binds.get(name, ())[:3]}
+            if len(pair) != 2 or any(b.parent.parent.id != body.id for b in pair.values()):
+                continue  # bound elsewhere too, or not on every iteration
+            if {var, less} & fixed or any(name in binds for name in fixed):
+                continue
+            if any(_takes_one(b, less, var, mask) for b in pair.values()):
+                return mask
+    return None
+
+
+def _masked(node) -> list[tuple[str, Any]]:
+    """`sub &= mask` -> [("sub", mask)]; `sub = less & mask` -> [("less", mask), ("mask",
+    less)]: either side may be the mask."""
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if node.type == "augmented_assignment":
+        op = ts_text(node.child_by_field_name("operator"))
+        return [(ts_text(left), right)] if op == "&=" else []
+    right = _strip_parens(right) if node.type == "assignment" and right is not None else None
+    if right is None or right.type != "binary_operator" or _operands(right)[1] != "&":
+        return []
+    one, _op, other = _operands(right)
+    return [(ts_text(one), other), (ts_text(other), one)]
+
+
+def _takes_one(node, less: str, var: str, mask) -> bool:
+    """`less = sub - 1`, or `sub -= 1` when `less` is `sub`. Taking off `mask` works too."""
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if ts_text(left) != less or right is None:
+        return False
+    right = _strip_parens(right)
+    if node.type == "augmented_assignment":
+        base, op, taken = left, ts_text(node.child_by_field_name("operator"))[:-1], right
+    elif right.type == "binary_operator":
+        base, op, taken = _operands(right)
+    else:
+        return False
+    return op == "-" and ts_text(base) == var and ts_text(taken) in ("1", ts_text(mask))
 
 
 def _submask_step(node):
@@ -770,7 +821,9 @@ def _only_narrows(source) -> bool:
 
 def _counter_names(loop) -> set[str]:
     if loop.kind == "while":
-        return identifiers_in(loop.node.child_by_field_name("condition"))
+        names = identifiers_in(loop.node.child_by_field_name("condition"))
+        # `while True:` names its counter in `if m >= n: break`
+        return names.union(*(identifiers_in(t[0]) for t in _stay_tests(loop.node)))
     return _loop_vars(loop)
 
 
