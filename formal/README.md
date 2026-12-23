@@ -118,7 +118,7 @@ two ways:
 | `BinarySearch` | `binary_search_log` / `binary_search_last_decoy` (`BinarySearch_decoy.cfg`) | bracket invariant (before lo < t, from hi on ≥ t), bracket inside array, output = oracle, termination |
 | `MaxNonAdjacent` | `max_non_adjacent_sum_pair` / `max_non_adjacent_sum_greedy_decoy` (`MaxNonAdjacent_decoy.cfg`) | running pair = sweep over processed prefix, counter ≤ prefix considered, output = oracle, termination |
 | `WordBreak` | `word_break_dp` / `word_break_longest_decoy` (`WordBreak_decoy.cfg`) | marked positions genuinely reachable, counter ≤ string length, output = oracle, termination |
-| `SubsetSum` | `subset_sum_dp` / `subset_sum_greedy_decoy` (`SubsetSum_decoy.cfg`) | marked sums are exactly the subset sums of elements seen, counter ≤ array length, output = oracle, termination |
+| `SubsetSum` | `subset_sum_dp` / `subset_sum_greedy_decoy` (`SubsetSum_decoy.cfg`), `subset_sum_hugeshift_decoy` (`SubsetSum_hugeshift_decoy.cfg`) | marked sums are exactly the subset sums of elements seen up to the target, no shift past twice the target, counter ≤ array length, output = oracle, termination |
 | `SubsetSumSparse` | `subset_sum_mitm` (H = 1), `subset_sum_sparse` (H = 3) / `subset_sum_mitm_nonempty_decoy` (`SubsetSumSparse_decoy.cfg`), `subset_sum_sparse_reuse_decoy` (`SubsetSumSparse_reuse_decoy.cfg`) | each side holds exactly the subset sums of its elements, counter ≤ array length, output = oracle, termination |
 | `IsIsomorphic` | `is_isomorphic_dicts` / `is_isomorphic_one_way_decoy` (`IsIsomorphic_decoy.cfg`) | the two maps are inverses on recorded characters, counter ≤ string length, output = oracle, termination |
 | `HIndex` | `h_index_sorted` / `h_index_strict_decoy` (`HIndex_decoy.cfg`) | counter ≤ array length, output = oracle (largest h with ≥ h entries ≥ h), termination |
@@ -247,7 +247,7 @@ two ways:
 | `Minimax` | `minimax_pruned` / `minimax_badprune_decoy` (`Minimax_decoy.cfg`) | pruned value = plain minimax value, termination; the always-max decoy (`minimax_alwaysmax_decoy`) is a plain scan, checked in Python |
 | `Alphabeta` | `alphabeta_plain` / `alphabeta_badbound_decoy` (`Alphabeta_decoy.cfg`) | fail-hard result = clamped value, termination; `alphabeta_ordered` returns the same values (ordering only saves work), checked in Python |
 | `PrincipalVariationSearch` | `pvs_plain` / `pvs_no_research_decoy` (`PrincipalVariationSearch_decoy.cfg`) | PVS result = clamped value, termination; `pvs_search` returns the same values (ordering only saves work), checked in Python |
-| `Expectiminimax` | `expectiminimax_pruned` / `expectiminimax_chancemax_decoy` (`Expectiminimax_decoy.cfg`) | *-minimax result = plain expectiminimax value (doubled integers, leaves in -3..3), termination; `expectiminimax_unnormalized_decoy` is a plain scan, checked in Python |
+| `Expectiminimax` | `expectiminimax_pruned` / `expectiminimax_chancemax_decoy` (`Expectiminimax_decoy.cfg`), `expectiminimax_fixedbounds_decoy` (`Expectiminimax_fixedbounds_decoy.cfg`) | alpha-beta result = plain expectiminimax value (doubled integers, leaves in -4..4), termination; `expectiminimax_unnormalized_decoy` is a plain scan, checked in Python |
 | `Mulmod` | `mulmod_double_add` / `mulmod_unreduced_sum_decoy` (`Mulmod_decoy.cfg`) | product kept: (sum + a * remaining bits) = a * b mod m, sum below the modulus, result = oracle, termination; the ranked replacement is `a * b % m`, so the model checks the double-and-add form; the shift-first decoy (`mulmod_shift_first_decoy`) is checked in Python |
 | `WeightedIntervalScheduling` | `weighted_interval_scheduling_dp` / `weighted_interval_scheduling_strict_decoy` (`WeightedIntervalScheduling_decoy.cfg`) | every filled entry = oracle over that prefix of the sorted jobs, result = oracle, termination; bounds: <= 4 jobs, times 0..3, profits 0..2 |
 | `MinRotation` | `min_rotation_two_pointer` / `min_rotation_last_tie_decoy` (`MinRotation_decoy.cfg`) | no index below min(i, j) is the answer, result = oracle, termination; binary strings of length <= 8 |
@@ -587,6 +587,7 @@ java -cp tla2tools.jar tlc2.TLC -config BinarySearch_decoy.cfg BinarySearch.tla 
 java -cp tla2tools.jar tlc2.TLC -config MaxNonAdjacent_decoy.cfg MaxNonAdjacent.tla # FinalCorrect, upto = 3 on ⟨5, 9, 6⟩ (greedy 9, oracle 11)
 java -cp tla2tools.jar tlc2.TLC -config WordBreak_decoy.cfg WordBreak.tla # FinalCorrect, "aaaa" with ["aaa", "aa"] (greedy False, oracle True)
 java -cp tla2tools.jar tlc2.TLC -config SubsetSum_decoy.cfg SubsetSum.tla # FinalCorrect, required sum 10 on ⟨6, 5, 5⟩ (greedy False, oracle True)
+java -cp tla2tools.jar tlc2.TLC -config SubsetSum_hugeshift_decoy.cfg SubsetSum.tla # WidthBounded, required sum 0 on ⟨6, 5, 5⟩
 java -cp tla2tools.jar tlc2.TLC -config SubsetSumSparse_decoy.cfg SubsetSumSparse.tla # FinalCorrect, required sum 3 on ⟨3, 4, 5⟩ (no empty right subset False, oracle True)
 java -cp tla2tools.jar tlc2.TLC -config SubsetSumSparse_reuse_decoy.cfg SubsetSumSparse.tla # SideExact, ⟨2, 5, 7⟩ (an element repeats: 4 reached)
 java -cp tla2tools.jar tlc2.TLC -config IsIsomorphic_decoy.cfg IsIsomorphic.tla # FinalCorrect, t = ⟨0, 0, 0⟩ on ⟨0, 1, 0⟩ (forward True, oracle False)
@@ -702,7 +703,8 @@ java -cp tla2tools.jar tlc2.TLC -config DistinctSubstrings_decoy.cfg DistinctSub
 java -cp tla2tools.jar tlc2.TLC -config Minimax_decoy.cfg Minimax.tla # FinalCorrect, s = <<0,0,0,0,1,1,1,1>>
 java -cp tla2tools.jar tlc2.TLC -config Alphabeta_decoy.cfg Alphabeta.tla # FinalCorrect, s = <<2>> in window [0, 1]
 java -cp tla2tools.jar tlc2.TLC -config PrincipalVariationSearch_decoy.cfg PrincipalVariationSearch.tla # FinalCorrect, s = <<-1,-1,2,2>> in window [0, 2]
-java -cp tla2tools.jar tlc2.TLC -config Expectiminimax_decoy.cfg Expectiminimax.tla # FinalCorrect, a=0,b=2,c=0,d=0
+java -cp tla2tools.jar tlc2.TLC -config Expectiminimax_decoy.cfg Expectiminimax.tla # FinalCorrect, a=b=c=d=-4,e=f=-1
+java -cp tla2tools.jar tlc2.TLC -config Expectiminimax_fixedbounds_decoy.cfg Expectiminimax.tla # FinalCorrect, every leaf -4
 java -cp tla2tools.jar tlc2.TLC -config UniqueIntersection_decoy.cfg UniqueIntersection.tla # NoRaise, b = <<U>>
 java -cp tla2tools.jar tlc2.TLC -config Mulmod_decoy.cfg Mulmod.tla # FinalCorrect, a = 1, b = 3, m = 3
 java -cp tla2tools.jar tlc2.TLC -config TreeEval_swap_decoy.cfg TreeEval.tla # NodeExact, children exchanged

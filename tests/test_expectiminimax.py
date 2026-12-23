@@ -163,6 +163,20 @@ def test_decoys_fail_on_their_counterexamples():
     assert lib("expectiminimax_unnormalized_decoy")(t) != acl.oracle_expectiminimax(t)
 
 
+def test_regression_leaves_beyond_three(tmp_path):
+    # the bounds [-3, 3] of the spec's own leaves were written into the replacement
+    t = [4]
+    assert acl.oracle_expectiminimax(t) == 4  # control
+    assert lib("expectiminimax_fixedbounds_decoy")(t) == 3
+
+    out = tmp_path / "fast.py"
+    acl.analyze_program("t.py", SOURCE, opts(rewrite=str(out)))
+    namespace = {}
+    exec(compile(out.read_text(), str(out), "exec"), namespace)  # noqa: S102
+    for t in ([4], [[-50, 9], ((1, 100), (3, 7))], [((1, 10**20), (1, 0)), [5, 8]]):
+        assert namespace["expecti_value"](t) == acl.oracle_expectiminimax(t), t
+
+
 # -- adversarial: deep chains and best-first trees, where pruning bites ------
 @pytest.mark.parametrize("n", [2, 3, 10, 65])
 def test_adversarial_shapes(n):

@@ -257,3 +257,32 @@ def test_rewrite_fixed_point_still_identified(tmp_path, name):
     for function, spec in applied.items():
         assert dynamic[function]["identified_as"] == spec, function
         assert "rewrite_skipped" in dynamic[function], function
+
+
+# -- a rewrite of a rewrite -------------------------------------------------------
+BUBBLE = (
+    "def bubble(a):\n    a = list(a)\n    for i in range(len(a)):\n"
+    "        for j in range(len(a) - 1 - i):\n            if a[j] > a[j + 1]:\n"
+    "                a[j], a[j + 1] = a[j + 1], a[j]\n    return a\n"
+)
+
+
+def test_regression_guarded_sort_is_not_rewritten_again(tmp_path):
+    # the helper is one line, its guard a pass over the list: "measurably faster" again,
+    # with a second copy of every helper and a second guard
+    first, second = tmp_path / "first.py", tmp_path / "second.py"
+    (tmp_path / "prog.py").write_text(BUBBLE)
+    report = _rewrite(tmp_path / "prog.py", first)
+    assert [r["applied"] for r in report["rewrites"]] == [True]  # control: rewritten once
+
+    again = _rewrite(first, second)
+    assert again["rewrites"] == []
+    skipped = {f["name"]: f["dynamic"].get("rewrite_skipped") for f in again["functions"]}
+    assert skipped["bubble"] == "already rewritten by quadfix"
+
+
+def test_helper_of_another_function_does_not_block(tmp_path):
+    """Falsification: only the function's own helper marks it as rewritten."""
+    (tmp_path / "prog.py").write_text(f"def _quadfix_other(a):\n    return a\n\n\n{BUBBLE}")
+    report = _rewrite(tmp_path / "prog.py", tmp_path / "out.py")
+    assert [r["function"] for r in report["rewrites"]] == ["bubble"]

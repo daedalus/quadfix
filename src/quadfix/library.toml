@@ -9336,15 +9336,10 @@ def expectiminimax_plain(t):
     return rec(t, True)
 '''
 
-# *-minimax: Ballard's bound pruning (Wikipedia, "Expectiminimax"). Every leaf
-# lies in [LO, HI] = [-3, 3] (the spec's leaf domain), so at a chance node the
-# unsearched children contribute at most HI (or at least LO) each: child i with
-# weight w gets the window [ai, bi] solving
-#   ai = (W*a - total - HI*rest)/w,  bi = (W*b - total - LO*rest)/w,
-# and a fail-low/high on that child decides the chance node outright. Max/min
-# nodes fail-hard alpha-beta as usual. Leaves outside [-3, 3] are outside the
-# spec, hence outside what this impl must handle. Preferred: its timed slope (0.34 to
-# 0.75) at times passed the plain form's line-counted 0.91 on loaded machines.
+# Alpha-beta at the max/min nodes. A chance node evaluates each child in full: cutting it
+# short needs bounds on the leaves (*-minimax), and finding them reads every leaf. Example:
+# [3, [2, x]] never reads x. Preferred: its timed slope at times passed the plain form's
+# line-counted 0.91 on loaded machines.
 [[impl]]
 name = "expectiminimax_pruned"
 spec = "expectiminimax"
@@ -9352,6 +9347,41 @@ decoy = false
 prefer = true
 src = '''
 def expectiminimax_pruned(t):
+    from fractions import Fraction
+
+    LO, HI = float("-inf"), float("inf")
+
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        if isinstance(node, tuple):
+            total = sum(w for w, _c in node)
+            return sum(Fraction(w) * rec(c, is_max, LO, HI) for w, c in node) / total
+        if is_max:
+            best = a
+            for c in node:
+                best = max(best, rec(c, False, best, b))
+                if best >= b:
+                    return b
+            return best
+        best = b
+        for c in node:
+            best = min(best, rec(c, True, a, best))
+            if best <= a:
+                return a
+        return best
+
+    return rec(t, True, LO, HI)
+'''
+
+# *-minimax with the leaf bounds written in, [-3, 3]: a larger leaf is cut to them.
+# [4] gives 3, not 4.
+[[impl]]
+name = "expectiminimax_fixedbounds_decoy"
+spec = "expectiminimax"
+decoy = true
+src = '''
+def expectiminimax_fixedbounds_decoy(t):
     from fractions import Fraction
 
     LO, HI = -3, 3
@@ -9986,6 +10016,8 @@ def subset_sum_rec(arr, required_sum):
 
 # Achievable sums as bits of one integer, masked to required_sum: bit s set
 # iff some subset sums to s.
+# An item above required_sum fits no subset: shifting by it
+# overflows at 10**20. Above 1,000,000 the sums go in a set, not one bit each.
 [[impl]]
 name = "subset_sum_dp"
 spec = "subset_sum"
@@ -9993,6 +10025,29 @@ decoy = false
 prefer = true
 src = '''
 def subset_sum_dp(arr, required_sum):
+    if required_sum < 0:
+        return False
+    if required_sum > 1_000_000:
+        sums = {0}
+        for x in arr:
+            if x >= 0:
+                sums |= {s + x for s in sums if s + x <= required_sum}
+        return required_sum in sums
+    bits = 1
+    mask = (1 << (required_sum + 1)) - 1
+    for x in arr:
+        if 0 <= x <= required_sum:
+            bits = (bits | (bits << x)) & mask
+    return (bits >> required_sum) & 1 == 1
+'''
+
+# The bitset without the filter on large items: [10**20] for 1 raises OverflowError, not False.
+[[impl]]
+name = "subset_sum_hugeshift_decoy"
+spec = "subset_sum"
+decoy = true
+src = '''
+def subset_sum_hugeshift_decoy(arr, required_sum):
     if required_sum < 0:
         return False
     bits = 1

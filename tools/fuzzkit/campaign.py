@@ -18,7 +18,7 @@ from .mutators import (
     run_mechanical_target,
     save_crash,
 )
-from .regress import REGRESSION_MUTATORS, run_regression
+from .regress import COMMON_WEIGHT, REGRESSION_MUTATORS, SLOW_MUTATORS, run_regression
 
 if TYPE_CHECKING:
     import argparse
@@ -58,7 +58,9 @@ class _Campaign:
         }[kind]()
 
     def _regress_case(self) -> _Case:
-        name = self.rng.choice(sorted(REGRESSION_MUTATORS))
+        names = sorted(REGRESSION_MUTATORS)
+        weights = [1 if name in SLOW_MUTATORS else COMMON_WEIGHT for name in names]
+        name = self.rng.choices(names, weights)[0]
         case_seed = self.rng.randrange(2**SEED_BITS)
         self.regress_counts[name] = self.regress_counts.get(name, 0) + 1
         data = json.dumps({"mutator": name, "case_seed": case_seed}).encode()

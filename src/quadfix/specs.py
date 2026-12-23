@@ -503,6 +503,51 @@ def scalar_floors(spec) -> dict[int, int]:
     return floors
 
 
+def scalar_orders(spec) -> list[tuple[int, int]]:
+    """Pairs (i, j) of int scalar arguments with args[i] <= args[j] in every case and not
+    always equal: ncr(n, r) -> [(1, 0)]. What a user's function does for r > n (return
+    0, raise) was never compared; analysis.queue_whole_edit guards it if a probe differs."""
+    ex, rd = spec.cases()
+    every = [args for args, _ in ex + rd]
+    scalars = [i for i, shapes_ in widened_shapes(spec).items() if ArgShape.SCALAR in shapes_]
+    return [
+        (i, j)
+        for i, j in itertools.permutations(sorted(scalars), 2)
+        if all(len(a) > max(i, j) and type(a[i]) is type(a[j]) is int for a in every)
+        and all(a[i] <= a[j] for a in every)
+        and any(a[i] < a[j] for a in every)
+    ]
+
+
+def broken_order_cases(spec, i: int, j: int) -> list[tuple]:
+    """The widen base with args[i] < args[j] swapped, above both floors:
+    ncr(3, 1) -> ncr(1, 3)."""
+    floors = scalar_floors(spec)
+    out = []
+    for args in _widen_base(spec):
+        low, high = args[i], args[j]
+        if low < high and low >= floors.get(j, low) and high >= floors.get(i, high):
+            swapped = list(args)
+            swapped[i], swapped[j] = high, low
+            out.append(tuple(swapped))
+    return out
+
+
+CONTAINER_STEP = 4
+
+
+def container_cases(spec) -> list[tuple[int, tuple]]:
+    """(argument position, args) with one int list as another sequence: `[2, 0]` as
+    `(2, 0)`, and as `range(2)`, which has no `+`, no `.copy()` and a stricter `.index()`.
+    Every CONTAINER_STEP-th case: what a container lacks shows on almost any of them."""
+    out = []
+    for args in _widen_base(spec)[::CONTAINER_STEP]:
+        for i, x in enumerate(args):
+            if type(x) is list and _int_items(x):
+                out += [(i, (*args[:i], y, *args[i + 1 :])) for y in (tuple(x), range(len(x)))]
+    return out
+
+
 def _flat_lists(spec) -> dict[int, list[list]]:
     """Argument position -> every flat int list the spec's cases hold there."""
     ex, rd = spec.cases()
@@ -1556,18 +1601,19 @@ def _exp_trees(max_depth, leaves):
     return trees
 
 
-def _random_exp_tree(rng, depth):
+def _random_exp_tree(rng, depth, top=3):
     # quadfix false positive: a spec input generator: the depth is a small constant and the
     # calls are the nodes of the tree it returns.
-    # small random expectiminimax tree: leaves in [-3, 3], list/chance nodes
+    # small random expectiminimax tree: leaves in [-top, top], list/chance nodes
     # with 1-2 children (chance weights 1..3)
     if depth == 0 or rng.random() < 0.35:
-        return rng.randint(-3, 3)
+        return rng.randint(-top, top)
     if rng.random() < 0.45:
         return tuple(
-            (rng.randint(1, 3), _random_exp_tree(rng, depth - 1)) for _ in range(rng.randint(1, 2))
+            (rng.randint(1, 3), _random_exp_tree(rng, depth - 1, top))
+            for _ in range(rng.randint(1, 2))
         )
-    return [_random_exp_tree(rng, depth - 1) for _ in range(rng.randint(1, 2))]
+    return [_random_exp_tree(rng, depth - 1, top) for _ in range(rng.randint(1, 2))]
 
 
 def _worst_exp_tree(leaves, rng):
@@ -3464,6 +3510,8 @@ def subset_sum_cases(rng: random.Random) -> list[tuple]:
         else:
             target = rng.randint(0, 30)
         cases.append((arr, target))
+    # an item far above the target: no bit or table row can stand for it
+    cases += [([10**20], 1), ([1, 10**20, 2], 3), ([10**20, 2], 3)]
     return cases
 
 
@@ -9218,7 +9266,8 @@ SPECS: dict[str, Spec] = {
         "expectiminimax value of a game tree with chance nodes under optimal play (root maximises, levels alternate, chance nodes take the weighted average of their children by integer weights)",
         oracle_expectiminimax,
         lambda: ((t,) for t in _exp_trees(2, (0, 1))),
-        lambda rng: [(_random_exp_tree(rng, 5),) for _ in range(300)],
+        # no bound on the leaves: a form that assumes one must fail
+        lambda rng: [(_random_exp_tree(rng, 5, top),) for top in (3, 1000) for _ in range(300)],
         lambda n, rng: [(_worst_exp_tree(n, rng),)],
         ProofDomain(nested=True),
     ),
@@ -9530,6 +9579,8 @@ SPECS: dict[str, Spec] = {
         # stays linear because the target is fixed
         lambda n, rng: [([2] * n, 3)],
         ProofDomain(nested=True, with_target=True),
+        # the bitset sketch holds one bit per sum; the library form also takes a huge target
+        guarded=True,
     ),
     "is_isomorphic": Spec(
         "is_isomorphic",

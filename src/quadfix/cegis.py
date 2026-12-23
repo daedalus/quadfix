@@ -284,7 +284,8 @@ def bitset_template(h: dict) -> str:
                 "def synth(a, t):",
                 "    bits = 1",
                 "    for x in a:",
-                f"        bits = (bits | (bits << {h['shift']})) & {h['mask']}",
+                "        if 0 <= x <= t:",  # a larger item fits no subset, and its shift overflows
+                f"            bits = (bits | (bits << {h['shift']})) & {h['mask']}",
                 f"    return (bits {h['extract']}) & 1 == 1",
             ]
         )
