@@ -1,0 +1,133 @@
+"""Static bounds for ints that outgrow a machine word: each step costs the digits so far,
+which AIR read as O(1)."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from quadfix.air import INT_GROWTH_WHY, INT_QUOTIENT_WHY, extract_air
+from quadfix.growth import degree
+
+
+def bound_and_whys(src: str):
+    air = extract_air(src)
+    return air, {h["why"] for h in air.hidden}
+
+
+GROWING = {
+    "factorial": "def f(n):\n    r = 1\n    for i in range(2, n + 1):\n        r *= i\n    return r",
+    "written out": "def f(n):\n    r = 1\n    for i in range(n):\n        r = r * (i + 1)\n    return r",
+    "falling": "def f(n, k):\n    r = 1\n    for i in range(k):\n        r *= n - i\n    return r",
+    "counting while": (
+        "def f(n):\n    r = 1\n    i = 2\n    while i < n:\n        r *= i\n        i += 1\n"
+        "    return r"
+    ),
+    "digits": "def f(a):\n    r = 0\n    for d in a:\n        r = r * 10 + d\n    return r",
+    "digits, other order": "def f(a):\n    r = 0\n    for d in a:\n        r = d + 256 * r\n    return r",
+    "bytes": "def f(a):\n    r = 0\n    for b in a:\n        r = (r << 8) | b\n    return r",
+    "shifts": "def f(x, p):\n    for _ in range(p):\n        x = (x << 3) + (x << 1)\n    return x",
+    "power tower": "def f(a, k):\n    t = a\n    for _ in range(k):\n        t = a ** t\n    return t",
+}  # fmt: skip
+
+BOUNDED = {
+    "reduced": "def f(a, m):\n    r = 0\n    for d in a:\n        r = (r * 10 + d) % m\n    return r",
+    "reduced after": "def f(a, m):\n    r = 0\n    for d in a:\n        r = r * 31 + d\n        r %= m\n    return r",
+    "masked after": "def f(a):\n    r = 0\n    for d in a:\n        r = r * 31 + d\n        r &= 65535\n    return r",
+    "divided": "def f(n, k):\n    r = 1\n    for i in range(k):\n        r *= n - i\n        r //= i + 1\n    return r",
+    "restarted": (
+        "def f(a):\n    out = []\n    r = 0\n    for d in a:\n        if d < 0:\n"
+        "            out.append(r)\n            r = 0\n        else:\n            r = r * 10 + d\n    return out"
+    ),
+    "float start": "def f(n):\n    r = 1.0\n    for i in range(1, n):\n        r *= i\n    return r",
+    "float factor": "def f(n):\n    r = 1\n    for i in range(1, n):\n        r *= i / n\n    return r",
+    "factors of unknown type": "def f(a):\n    r = 1\n    for p in a:\n        r *= p\n    return r",
+    "polynomial": "def f(a, x):\n    r = 0\n    for c in a:\n        r = r * x + c\n    return r",
+    "back-off": "def f(tries):\n    d = 1\n    for i in range(tries):\n        wait(d)\n        d *= 2\n    return d",
+    "fixed count": "def f(a):\n    r = 1\n    for i in range(1, 20):\n        r *= i\n    return r",
+    "fixed slice": "def f(a):\n    r = 0\n    for b in a[:4]:\n        r = (r << 8) | b\n    return r",
+    "tested size": "def f(n):\n    b = 1\n    while b < n:\n        b <<= 1\n    return b",
+    "list repeated": "def f(n):\n    r = []\n    for i in range(n):\n        r = r * i\n    return r",
+    "outside a loop": "def f(x, k):\n    x = (x << 3) + (x << 1)\n    return x",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", GROWING)
+def test_growing_int_costs_its_digits(name):
+    air, whys = bound_and_whys(GROWING[name])
+    assert degree(air.bound) == 2, air
+    assert whys == {INT_GROWTH_WHY}
+    assert any("math.prod" in h for h in air.hints)
+
+
+@pytest.mark.parametrize("name", BOUNDED)
+def test_falsification_bounded_ints_stay_linear(name):
+    air, whys = bound_and_whys(BOUNDED[name])
+    assert INT_GROWTH_WHY not in whys, air
+    assert degree(air.bound) <= 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "factorial(n) // factorial(r) // factorial(n - r)",
+        "math.factorial(n) // (math.factorial(r) * math.factorial(n - r))",
+        "factorial(n) / factorial(n - r)",
+    ],
+)
+def test_quotient_of_factorials_is_superlinear(body):
+    air, whys = bound_and_whys(f"def f(n, r):\n    return {body}\n")
+    assert air.bound == "O(n^2)"
+    assert whys == {INT_QUOTIENT_WHY}
+    assert any("math.comb" in h for h in air.hints)
+
+
+@pytest.mark.parametrize(
+    "body", ["factorial(n)", "factorial(n) // r", "factorial(9) // factorial(4)", "comb(n, r)"]
+)
+def test_falsification_other_factorials(body):
+    air, whys = bound_and_whys(f"def f(n, r):\n    return {body}\n")
+    assert not whys
+    assert degree(air.bound) == 0
+
+
+def test_own_factorial_is_not_a_big_int_builtin():
+    src = "def factorial(n):\n    return table[n]\n\ndef f(n, r):\n    return factorial(n) // factorial(r)"
+    from quadfix.air import CallGraph, ts_parse
+    from quadfix.targets import discover_functions
+
+    tree = ts_parse(src)
+    graph = CallGraph(tree.root_node)
+    airs = {t.qualname: graph.air(t.node, t.qualname) for t in discover_functions(tree)}
+    assert degree(airs["f"].bound) == 0
+
+
+def _digit_work(step, start: int, n: int) -> int:
+    """Bits read by n steps, from the values themselves."""
+    total, value = 0, start
+    for i in range(1, n + 1):
+        total += value.bit_length()
+        value = step(value, i)
+    return total
+
+
+@pytest.mark.parametrize(
+    ("step", "ratio"),
+    [
+        (lambda r, i: r * 10 + 7, 4),
+        (lambda r, i: (r << 3) + (r << 1), 4),
+        (lambda r, i: (r * 10 + 7) % 1009, 2),  # control: reduced, so linear
+    ],
+    ids=["digits", "shifts", "reduced"],
+)
+def test_the_claim_digits_read(step, ratio):
+    assert _digit_work(step, 1, 2000) / _digit_work(step, 1, 1000) == pytest.approx(ratio, rel=0.1)
+
+
+def test_adversarial_many_updates_finish():
+    body = "".join(f"        r{i} = r{i} * 10 + d\n        r{i} %= 7\n" for i in range(2000))
+    start = time.perf_counter()
+    air, whys = bound_and_whys(f"def f(a):\n    for d in a:\n{body}")
+    assert not whys and degree(air.bound) == 1
+    assert time.perf_counter() - start < 10

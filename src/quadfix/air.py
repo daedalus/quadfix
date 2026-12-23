@@ -1159,6 +1159,16 @@ def hidden_pattern(h: dict) -> str | None:
     return None
 
 
+def _place_and_fix(why: str, pattern: str | None) -> tuple[str, str]:
+    """Where a hidden cost repeats and what removes it, for its hint."""
+    if why in RECURSION_FIXES:
+        return "at every recursive call", RECURSION_FIXES[why]
+    if why == INT_QUOTIENT_WHY:
+        return "on ints of about n digits", BIG_INT_FIXES[why]
+    general = HIDDEN_FIXES.get(pattern or "", HIDDEN_FALLBACK_FIX)
+    return "inside a loop", BIG_INT_FIXES.get(why, general)
+
+
 def pattern_evidence(pattern: str | None) -> str:
     """' (library corpus: ...)' suffix for a hint, from the mechanism matrix;
     empty when the library evidence is too spread to name a direction."""
@@ -1241,6 +1251,98 @@ def _concat_of(node) -> Concat | None:
     if any(name in identifiers_in(p) for p in found.pieces):
         return None
     return found
+
+
+# ---- ints that outgrow a machine word: `r *= i`, `r = r * 10 + d` ----------------
+
+INT_GROWTH_WHY = "works on every digit of an int that keeps growing"
+INT_QUOTIENT_WHY = "divides factorials, ints of about n digits"
+BIG_INT_FIXES = {
+    INT_GROWTH_WHY: "one power or shift, math.prod, or combine halves (divide and conquer)",
+    INT_QUOTIENT_WHY: "math.comb(n, r) or math.perm(n, r)",
+}
+SHRINKING = {"%=", "//=", "&=", ">>=", "/="}
+
+
+def _sum_terms(node) -> list:
+    """`(x << 3) + (x << 1) | b` -> [x << 3, x << 1, b]."""
+    terms, work = [], [node]
+    while work:
+        n = _strip_parens(work.pop())
+        if n.type == "binary_operator" and _operands(n)[1] in ("+", "-", "|"):
+            work += [_operands(n)[2], _operands(n)[0]]
+        else:
+            terms.append(n)
+    return terms
+
+
+def _multiplier(term, name: str):
+    """What a term multiplies `name` by: `x * 10` -> `10`, `x << k` -> the whole term, which
+    only an int allows; None for any other term."""
+    if term.type != "binary_operator":
+        return None
+    left, op, right = _operands(term)
+    left, right = _strip_parens(left), _strip_parens(right)
+    if op == "*" and ts_text(right) == name:
+        left, right = right, left
+    if ts_text(left) != name or name in identifiers_in(right):
+        return None
+    return {"*": right, "<<": term}.get(op)
+
+
+def _int_growth(node) -> tuple[str, list, bool] | None:
+    """(name, multipliers, whether something is added) of an update that makes an int longer
+    by a constant factor or more, None for any other statement."""
+    left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+    if left is None or right is None or left.type != "identifier":
+        return None
+    name = ts_text(left)
+    if node.type == "augmented_assignment":
+        op = ts_text(node.child_by_field_name("operator"))
+        grows = op in ("*=", "<<=") and name not in identifiers_in(right)
+        return (name, [right if op == "*=" else node], False) if grows else None
+    return _int_expression(name, _strip_parens(right))
+
+
+def _int_expression(name: str, right) -> tuple[str, list, bool] | None:
+    """_int_growth for the right side of `name = ...`."""
+    if right.type != "binary_operator" or name not in identifiers_in(right):
+        return None
+    base, op, exponent = _operands(right)
+    if op == "**":  # t = a ** t
+        tower = ts_text(exponent) == name and name not in identifiers_in(base)
+        return (name, [right], False) if tower else None
+
+    terms = _sum_terms(right)
+    own = [t for t in terms if name in identifiers_in(t)]
+    multipliers = [_multiplier(t, name) for t in own]
+    return None if None in multipliers else (name, multipliers, len(own) < len(terms))
+
+
+def _is_growth(node) -> bool:
+    return node.type == "assignment" and _int_growth(node) is not None
+
+
+def _is_int_only(node) -> bool:
+    """`x << 3`, `x <<= 1`, `a ** t`: grows whatever int it starts from."""
+    return node.type == "augmented_assignment" or (
+        node.type == "binary_operator" and _operands(node)[1] in ("<<", "**")
+    )
+
+
+def _starts_as_int(nodes: list) -> bool:
+    """Bound to an int literal, and to nothing else."""
+    values = [n.child_by_field_name("right") for n in nodes if n.type == "assignment"]
+    return (
+        bool(nodes)
+        and len(values) == len(nodes)
+        and all(v is not None and v.type == "integer" for v in values)
+    )
+
+
+def _is_factorial(node) -> bool:
+    func = node.child_by_field_name("function") if node.type == "call" else None
+    return func is not None and ts_text(func) in ("factorial", "math.factorial")
 
 
 def _bound_names(node):
@@ -1717,6 +1819,7 @@ class AIRExtractor:
         self.called: list[tuple[list[LoopInfo], list[Factor]]] = []  # (loops, factors) per call
         self.caveats: list[str] = []
         self._starts: dict[str, list] | None = None  # name -> its bindings, see _bindings
+        self._shrunk: dict[str, list] | None = None  # name -> `name %= m`, `name //= k`, ...
         self._exit_tails: dict[tuple[int, int], tuple[dict[int, int], list]] = {}
 
     # -- pre-passes -----------------------------------------------------------
@@ -1918,6 +2021,7 @@ class AIRExtractor:
         elif t in ("assignment", "augmented_assignment"):
             self.states.update(target_identifiers(node.child_by_field_name("left")))
             self._concat(node)
+            self._big_int(node)
         elif t == "call":
             self._record_call(node)
         elif t == "comparison_operator":
@@ -2125,6 +2229,8 @@ class AIRExtractor:
     def _record_call(self, call):
         func = call.child_by_field_name("function")
         args = positional_args(call)
+        if _is_factorial(call):
+            self._factorial_quotient(call)
         if call.id in self.enumerators:
             sources = self._sources(call)
             factors = [Factor(f, sources) for f in self._enumerator_factors(call)]
@@ -2245,6 +2351,90 @@ class AIRExtractor:
             elif not is_constant(node.child_by_field_name("right")):
                 return True
         return False
+
+    # -- ints that keep growing -----------------------------------------------
+    def _big_int(self, node) -> None:
+        """`r *= i`, `r = r * 10 + d`: n steps on an int of up to n digits."""
+        found = _int_growth(node) if self.stack else None
+        if found is None:
+            return
+        name, multipliers, adds = found
+        # what else binds it: `r = 0`, `r %= m`
+        resets = [n for n in self._bindings().get(name, []) if not _is_growth(n)]
+        products = [m for m in multipliers if not _is_int_only(m)]
+        if products and not (
+            all(self._is_int_factor(m, adds) for m in products) and _starts_as_int(resets)
+        ):
+            return
+        if self._outgrows(name, resets + self._shrinks().get(name, [])):
+            self._hidden(node, INT_GROWTH_WHY)
+
+    def _is_int_factor(self, node, adds: bool) -> bool:
+        """`i`, `n - i` with `i` from a `range`, or the base of `r * 10 + d`. A bare
+        `r *= 2` is mostly a delay or a size that stops early."""
+        if node.type == "integer":
+            return adds and ts_text(node) not in ("0", "1")
+        counters = {_loop_var(l) for l in self.stack if _range_view(l) is not None}
+        return not counters.isdisjoint(identifiers_in(node)) and all(
+            n.type in ("identifier", "integer", "parenthesized_expression")
+            or (n.type == "binary_operator" and _operands(n)[1] in ("+", "-", "*"))
+            for n in ts_walk(node)
+            if n.is_named
+        )
+
+    def _shrinks(self) -> dict[str, list]:
+        """Name -> the statements that cut it down in place. Built once."""
+        if self._shrunk is None:
+            self._shrunk = {}
+            for n in self._walk():
+                if n.type == "augmented_assignment" and (
+                    ts_text(n.child_by_field_name("operator")) in SHRINKING
+                ):
+                    name = ts_text(n.child_by_field_name("left"))
+                    self._shrunk.setdefault(name, []).append(n)
+        return self._shrunk
+
+    def _outgrows(self, name: str, resets: list) -> bool:
+        """Whether a loop over the input grows `name`: a `for`, or a `while` that counts.
+        Any other `while` may run once per digit: `while n: r = r * 10 + n % 10; n //= 10`."""
+        # quadfix false positive: reports O(n^2), but the stack is at most the nesting depth
+        # (CPython allows at most 100 indentation levels): linear in the bindings.
+        for loop in reversed(self.stack):
+            node: Any = loop.node
+            if any(node.start_byte <= s.start_byte < node.end_byte for s in resets):
+                return False
+            if loop.counting is not None:
+                return True
+            if loop.kind == "while":
+                return False
+            if not _is_fixed_size(node.child_by_field_name("right")):
+                return True
+        return False
+
+    def _factorial_quotient(self, call) -> None:
+        """`factorial(n) // factorial(r)`: long division of two ints of about n digits."""
+        parent = call.parent
+        if parent.type != "binary_operator" or _operands(parent)[1] not in ("//", "/"):
+            return
+        left, _op, right = _operands(parent)
+        if left.id != call.id or is_constant(call.child_by_field_name("arguments")):
+            return
+        if not any(_is_factorial(n) for n in own_walk(right)):
+            return
+        if self.graph.lookup(self.root, "factorial") is not None:
+            return
+        names = self._sources(call.child_by_field_name("arguments"))
+        loops = self._repeated_loops(call)
+        self.hidden.append(
+            dict(
+                line=line_of(parent),
+                code=ts_text(parent)[:60],
+                why=INT_QUOTIENT_WHY,
+                loops=tuple(l.index for l in loops),
+                names=names,
+            )
+        )
+        self.called.append((loops, [Factor("n", names)] * 2))
 
     # -- recursion ------------------------------------------------------------
     def _module_call(self, name: str, call) -> None:
@@ -2894,9 +3084,7 @@ class AIRExtractor:
             ):
                 continue  # max(a[i:j]): one hint covers both
             pattern = hidden_pattern(h)
-            level_fix = RECURSION_FIXES.get(h["why"])
-            fix = level_fix or HIDDEN_FIXES.get(pattern, HIDDEN_FALLBACK_FIX)
-            where = "at every recursive call" if level_fix else "inside a loop"
+            where, fix = _place_and_fix(h["why"], pattern)
             key = (h["line"], fix)
             if key not in seen_fixes:
                 seen_fixes.add(key)

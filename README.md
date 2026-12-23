@@ -119,6 +119,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
   halve their input or walk a tree once, calls in exclusive branches, parsers that
   consume a stream, and functions that are decorated or keep results
   (`memo[n] = ...`, `seen.add(n)`).
+- **Ints that keep growing.** Python ints have no fixed size, so each step on one costs
+  its digits. Counted once more per loop: `r *= i` with `i` from a `range`,
+  `r = r * 10 + d`, `x = (x << 3) + (x << 1)`, `t = a ** t`. `factorial(n) //
+  factorial(r)` counts as `n^2`. Not flagged: ints reduced in the loop (`%`, `//`, `&`),
+  float starts, factors of unknown type, `d *= 2` alone, and a non-counting `while`.
 - **Indices that walk back.** A `while` whose index steps on in one branch and back
   beside a swap in another (gnome sort) runs up to `n^2` times.
 - **Products and enumerators.** `range(n * n)` and `range(n**2)` count two
