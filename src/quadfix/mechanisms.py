@@ -232,6 +232,7 @@ SPEC_MECHANISM = {
     "difference_array": RUNNING_STATE,
     "k_way_merge": REORDER,
     "sum_over_subsets": INDEXED_STATE,
+    "walsh_hadamard_transform": INDEXED_STATE,
     "max_points_on_line": INDEXED_STATE,
     "coin_change_ways": INDEXED_STATE,
     "stock_k_transactions": RUNNING_STATE,
@@ -317,7 +318,7 @@ PATTERN_AFFINITY = {
     "membership": {INDEXED_STATE: 10, RUNNING_STATE: 1},
     "pair_eq": {INDEXED_STATE: 2, RUNNING_STATE: 2, MONOTONIC: 1},
     "pair_generic": {
-        INDEXED_STATE: 15,
+        INDEXED_STATE: 16,
         RUNNING_STATE: 12,
         ALGEBRAIC_IDENTITY: 11,
         MONOTONIC: 5,
@@ -325,7 +326,7 @@ PATTERN_AFFINITY = {
         OUTPUT_BOUND: 1,
     },
     "pair_sum": {INDEXED_STATE: 5, RUNNING_STATE: 4, ALGEBRAIC_IDENTITY: 2, OUTPUT_BOUND: 1},
-    "scan": {INDEXED_STATE: 10, OUTPUT_BOUND: 1, RUNNING_STATE: 2, ALGEBRAIC_IDENTITY: 1},
+    "scan": {INDEXED_STATE: 11, OUTPUT_BOUND: 1, RUNNING_STATE: 2, ALGEBRAIC_IDENTITY: 1},
     "shift": {RUNNING_STATE: 4, REORDER: 3, INDEXED_STATE: 2, MONOTONIC: 1, ALGEBRAIC_IDENTITY: 1},
 }
 

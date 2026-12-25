@@ -467,6 +467,7 @@ HAND = [
     ("difference_array", (4, [[0, 2, 1], [1, 4, -2]]), [1, -1, -2, -2]),
     ("k_way_merge", ([[1, 4], [2, 3], [5]],), [1, 2, 3, 4, 5]),
     ("sum_over_subsets", ([1, 2, 3, 4],), [1, 3, 4, 10]),
+    ("walsh_hadamard_transform", ([1, 2, 3, 4],), [10, -2, -4, 0]),  # Sylvester H_4 rows
     ("max_points_on_line", ([(0, 0), (1, 1), (2, 2), (0, 1)],), 3),
     ("coin_change_ways", ([1, 2, 5], 5), 4),
     ("stock_k_transactions", ([1, 4, 2, 5], 2), 6),
