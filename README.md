@@ -992,6 +992,7 @@ the file (or the `.cache` directory) to start over.
 | `pslq` | shortest primitive integer relation of a list of ints (squared norm, then lexicographic), `None` if none | PSLQ's reduction loop in exact integers retires a spanning set of kernel rows, then Fincke–Pohst enumeration certifies the shortest (library); exponential box scan replaced, exact int/bool only |
 | `connected_components` | component label per node (the smallest node of its component) after linking the edges | union-find: path halving, union by rank, then each component labelled by its smallest node (library); `O(α(n))` per union instead of `O(n)` |
 | `repeated_item` | is some item in the list of the items before it (`if x in seen: return True; seen.append(x)`)? | hash set, from 24 items; a list again from the first unhashable item on (library) |
+| `walsh_hadamard_transform` | for every `a < n`, the sum of `f[x] · (-1)^popcount(a & x)` over `x < n` (the Walsh spectrum; any `n`, as if zero-padded) | butterfly over a zero-padded power-of-two copy, exact int/bool (library); O(n log n) instead of O(n²) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate`, `unique` and `repeated_item` inputs include `1 == True`, a
@@ -1296,6 +1297,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `pslq`: the first relation the reduction retires, not the shortest (`[1, 2, 3]` gives `[0, 3, -2]`, norm 13, not `[1, 1, -1]`); no sign normalization (`[-1, -1]` gives `[-1, 1]`, not `[1, -1]`); only the first two entries (`[1, 2, 3]` gives `[2, -1, 0]`, norm 5, not `[1, 1, -1]`).
 - `connected_components`: b takes a's label with no union, so the rest of b's set keeps theirs (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`); each component labelled by its last node, not its smallest (`(2, [[0, 1]])` gives `[1, 1]`); raw union-find roots as labels (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`).
 - `repeated_item`: NaN skipped as for `duplicate` (`[nan, nan]`, one object, gives `False`, not `True`); `len(set(a)) != len(a)` raises on an unhashable item (`[[0]]`).
+- `walsh_hadamard_transform`: the difference taken the other way round (`[1, 0]` gives `[1, -1]`, not `[1, 1]`); a partner past the end skipped instead of padded with zero (`[0, 0, 1]` gives `[1, 0, -1]`, not `[1, 1, -1]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic

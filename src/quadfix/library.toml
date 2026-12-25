@@ -26189,3 +26189,100 @@ src = '''
 def repeated_item_set_decoy(a):
     return len(set(a)) != len(a)
 '''
+
+# ---- walsh_hadamard_transform ---------------------------------------
+# Every a correlates f with the sign pattern (-1)^popcount(a & x): O(n^2).
+[[impl]]
+name = "wht_scan"
+spec = "walsh_hadamard_transform"
+decoy = false
+src = '''
+def wht_scan(f):
+    n = len(f)
+    out = []
+    for a in range(n):
+        total = 0
+        for x in range(n):
+            if bin(a & x).count("1") & 1:
+                total -= f[x]
+            else:
+                total += f[x]
+        out.append(total)
+    return out
+'''
+
+# Butterfly over a zero-padded power-of-two copy, one pass per bit, then cut
+# to n: O(n log n). Exact int/bool only: floats round differently in another
+# order; anything else takes the scan.
+[[impl]]
+name = "wht_butterfly"
+spec = "walsh_hadamard_transform"
+decoy = false
+src = '''
+def wht_butterfly(f):
+    n = len(f)
+    # exact int/bool only: a subclass may redefine +, floats round differently
+    if not all(x.__class__ in (int, bool) for x in f):
+        out = []
+        for a in range(n):
+            total = 0
+            for x in range(n):
+                if bin(a & x).count("1") & 1:
+                    total -= f[x]
+                else:
+                    total += f[x]
+            out.append(total)
+        return out
+    size = 1
+    while size < n:
+        size <<= 1
+    w = list(f) + [0] * (size - n)
+    h = 1
+    while h < size:
+        for i in range(0, size, 2 * h):
+            for j in range(i, i + h):
+                a, b = w[j], w[j + h]
+                w[j], w[j + h] = a + b, a - b
+        h <<= 1
+    return w[:n]
+'''
+
+# The difference taken the other way round ([1, 0] gives [1, -1], not [1, 1]).
+[[impl]]
+name = "wht_sign_decoy"
+spec = "walsh_hadamard_transform"
+decoy = true
+src = '''
+def wht_sign_decoy(f):
+    w = list(f)
+    n = len(w)
+    h = 1
+    while h < n:
+        for i in range(0, n, 2 * h):
+            for j in range(i, i + h):
+                a, b = w[j], w[j + h]
+                w[j], w[j + h] = a + b, b - a
+        h <<= 1
+    return w
+'''
+
+# No zero padding: a partner past the end is skipped, so a non power of two
+# loses terms ([0, 0, 1] gives [1, 0, -1], not [1, 1, -1]).
+[[impl]]
+name = "wht_no_pad_decoy"
+spec = "walsh_hadamard_transform"
+decoy = true
+src = '''
+def wht_no_pad_decoy(f):
+    w = list(f)
+    n = len(w)
+    h = 1
+    while h < n:
+        for i in range(0, n, 2 * h):
+            for j in range(i, i + h):
+                if j + h < n:
+                    a, b = w[j], w[j + h]
+                    w[j], w[j + h] = a + b, a - b
+        h <<= 1
+    return w
+'''

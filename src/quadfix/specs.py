@@ -7638,6 +7638,33 @@ def repeated_item_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def oracle_walsh_hadamard_transform(f):
+    # W[a] = sum of f[x] * (-1)^popcount(a & x) over x < n, for every a < n:
+    # [1, 2] -> [3, -1]; any length, as if padded with zeros to a power of two
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(f)
+    out = []
+    for a in range(n):
+        total = 0
+        for x in range(n):
+            if bin(a & x).count("1") & 1:
+                total -= f[x]
+            else:
+                total += f[x]
+        out.append(total)
+    return out
+
+
+def walsh_hadamard_cases(rng: random.Random) -> list[tuple]:
+    # lengths 0..20 over ints, bools, floats and an int whose + is off by one:
+    # the butterfly adds in another order, so only exact ints may take it
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-10, -1, 0, 3, True, 0.5, 0.1, OffsetInt(1))
+    return [([rng.choice(pool) for _ in range(rng.randint(0, 20))],) for _ in range(300)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -12322,5 +12349,20 @@ SPECS: dict[str, Spec] = {
         # no repeat: every item is compared with all the items before it
         lambda n, rng: [(list(range(n)),), (rng.sample(range(10 * n), n),)],
         timed=True,  # `x in seen` hides the scan in C
+    ),
+    "walsh_hadamard_transform": Spec(
+        "walsh_hadamard_transform",
+        1,
+        "for every a < n, the sum of f[x] * (-1)^popcount(a & x) over x < n (the Walsh spectrum)",
+        oracle_walsh_hadamard_transform,
+        lambda: ((a,) for a in lists((-1, 0, 1), 0, 5)),
+        walsh_hadamard_cases,
+        # +-1 vectors (a Boolean function's signs), a ramp and a non power of two
+        lambda n, rng: [
+            ([rng.choice((-1, 1)) for _ in range(n)],),
+            (list(range(n)),),
+            ([rng.randint(-5, 5) for _ in range(n + 1)],),
+        ],
+        guarded=True,
     ),
 }
