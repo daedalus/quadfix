@@ -2,6 +2,8 @@
 
 ![quadfix logo](logo.jpeg)
 
+I, Darío Clavijo can only take credit for prompting several LLMs to make this piece of work.
+
 Formerly acl-sair, acl stands for Algorithmic Convergence Laboratory.
 
 `quadfix` finds quadratic code in Python programs, explains why it is quadratic,
