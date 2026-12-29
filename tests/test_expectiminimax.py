@@ -163,6 +163,20 @@ def test_decoys_fail_on_their_counterexamples():
     assert lib("expectiminimax_unnormalized_decoy")(t) != acl.oracle_expectiminimax(t)
 
 
+def test_regression_leaves_beyond_three(tmp_path):
+    # the bounds [-3, 3] of the spec's own leaves were written into the replacement
+    t = [4]
+    assert acl.oracle_expectiminimax(t) == 4  # control
+    assert lib("expectiminimax_fixedbounds_decoy")(t) == 3
+
+    out = tmp_path / "fast.py"
+    acl.analyze_program("t.py", SOURCE, opts(rewrite=str(out)))
+    namespace = {}
+    exec(compile(out.read_text(), str(out), "exec"), namespace)  # noqa: S102
+    for t in ([4], [[-50, 9], ((1, 100), (3, 7))], [((1, 10**20), (1, 0)), [5, 8]]):
+        assert namespace["expecti_value"](t) == acl.oracle_expectiminimax(t), t
+
+
 # -- adversarial: deep chains and best-first trees, where pruning bites ------
 @pytest.mark.parametrize("n", [2, 3, 10, 65])
 def test_adversarial_shapes(n):
@@ -209,3 +223,16 @@ def test_replacement_is_faster_on_a_long_input():
 def test_fast_growth_is_linear():
     g = acl.measure_growth(lib("expectiminimax_pruned"), acl.SPECS[SPEC], [50, 100, 200, 400])
     assert g.label == "~n"
+
+
+def test_regression_pruned_wins_a_noisy_timed_ranking():
+    # plain ranks by lines (0.91), pruned by the clock: 0.34 to 0.75, past 0.91 on a loaded
+    # CI machine, which then found no faster replacement
+    from quadfix.analysis import SLOPE_MARGIN, _pick_ranked
+
+    plain = (0.91, 0, "expectiminimax_plain", "")
+    noisy = (0.95, 0, "expectiminimax_pruned", "")
+    steep = (0.91 + SLOPE_MARGIN, 0, "expectiminimax_pruned", "")
+    assert _pick_ranked([plain, plain]) == plain  # control
+    assert _pick_ranked([plain, noisy]) == noisy
+    assert _pick_ranked([plain, steep]) == plain  # clearly steeper: no preference

@@ -20,6 +20,8 @@ import quadfix.acl as acl
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 CONTROL_SEEDS = range(40)
+RUN_SEEDS = range(4)  # for the mutators that run --rewrite: seconds per case
+EXTRA_SEEDS = range(8)  # each extra of rewritten_extras is drawn
 MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_has_a_control
     "counting_while",
     "queue_list",
@@ -40,6 +42,15 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "ratchet_crash",
     "foreign_suffix",
     "nested_defs",
+    "mapped_self",
+    "mapped_helper",
+    "item_function",
+    "rewritten_clash",
+    "rewritten_container",
+    "rewritten_in_place",
+    "rewritten_extras",
+    "rewritten_scalar_order",
+    "rewritten_twice",
 )
 FALSIFY_SEEDS = range(6)
 LINK_DEPTH = 3
@@ -74,7 +85,8 @@ def _rewrite_text(monkeypatch, old, new):
 def test_control_regression_mutators_pass(fuzzkit, name):
     from fuzzkit.regress import run_regression
 
-    assert [s for s in CONTROL_SEEDS if run_regression(name, s)] == []
+    seeds = RUN_SEEDS if name in fuzzkit.regress.SLOW_MUTATORS else CONTROL_SEEDS
+    assert [s for s in seeds if run_regression(name, s)] == []
 
 
 def test_every_regression_mutator_has_a_control(fuzzkit):
@@ -88,6 +100,52 @@ def test_falsification_counting_while_off_by_one(fuzzkit, monkeypatch):
 
     _rewrite_text(monkeypatch, "range(", "range(1 + ")
     assert run_regression("counting_while", 0).startswith("counting_while rewrite changed")
+
+
+@pytest.mark.parametrize("name", ["mapped_self", "mapped_helper", "item_function"])
+def test_falsification_mappers_unseen(fuzzkit, monkeypatch, name):
+    from fuzzkit.regress import run_regression
+
+    import quadfix.air as air
+
+    monkeypatch.setattr(air, "MAPPERS", ())
+    assert any(run_regression(name, s) for s in CONTROL_SEEDS)
+
+
+@pytest.mark.parametrize(
+    "name, guard, off",
+    [
+        ("rewritten_clash", "_fresh_locals", {}),
+        ("rewritten_container", "container_differences", {}),
+        ("rewritten_in_place", "argument_differences", []),
+        ("rewritten_scalar_order", "_broken_orders", []),
+        ("rewritten_twice", "_is_rewritten", False),
+    ],
+)
+def test_falsification_rewrite_guard_removed(fuzzkit, monkeypatch, name, guard, off):
+    from fuzzkit.regress import run_regression
+
+    import quadfix.analysis as analysis
+
+    monkeypatch.setattr(analysis, guard, lambda *_a: off)
+    assert any(run_regression(name, s) for s in RUN_SEEDS)
+
+
+@pytest.mark.parametrize(
+    "guard, off",
+    [
+        ("_refuse_outside_effect", None),
+        ("_optional_conditions", []),
+        ("_refuse_own_constants", None),
+    ],
+)
+def test_falsification_extras_unseen(fuzzkit, monkeypatch, guard, off):
+    from fuzzkit.regress import run_regression
+
+    import quadfix.analysis as analysis
+
+    monkeypatch.setattr(analysis, guard, lambda *_a: off)
+    assert any(run_regression("rewritten_extras", s) for s in EXTRA_SEEDS)
 
 
 def test_falsification_nested_defs_collapsed(fuzzkit, monkeypatch):

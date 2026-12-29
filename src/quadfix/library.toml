@@ -230,8 +230,12 @@ def dup_set_decoy(a):
     return len(set(a)) != len(a)
 '''
 
-# Guarded rewrite: skip NaN-like values (x != x never equal anything under ==),
-# and fall back to the exact pairwise scan if any element is unhashable.
+# Guarded rewrite: skip NaN-like values (x != x never equal anything under ==).
+# If an item is unhashable, hash flat lists as tuples: both compare cells by
+# identity, then ==. Rows and tuples keep separate sets, as [1] != (1,). Any other
+# item (nested, a subclass, a class that may equal a list) and rows wider than
+# the list is long, costly to hash, fall back to the exact pairwise scan.
+# The rewrite keeps local names: a parameter called `rows` or `key` must not clash.
 # Preconditions: hash consistent with ==, == reflexive for non-NaN values,
 # and == free of side effects (the number/order of == calls changes).
 [[impl]]
@@ -250,11 +254,54 @@ def dup_guarded(a):
             seen.add(x)
         return False
     except TypeError:
-        for i in range(len(a)):
-            for j in range(i + 1, len(a)):
-                if a[i] == a[j]:
+        n = len(a)
+    if n >= 16:
+        seen, row_keys = set(), set()
+        plain_types = (int, str, float, tuple, bool, type(None))
+        try:
+            for x in a:
+                if type(x) is list and len(x) <= n:
+                    x_key, key_set = tuple(x), row_keys
+                elif type(x) in plain_types:
+                    x_key, key_set = x, seen
+                else:
+                    break
+                if x_key != x_key:
+                    continue
+                if x_key in key_set:
                     return True
+                key_set.add(x_key)
+            else:
+                return False
+        except TypeError:
+            pass
+    for i in range(n):
+        for j in range(i + 1, n):
+            if a[i] == a[j]:
+                return True
+    return False
+'''
+
+# Rows and tuples in one set: [[0], (0,)] gives True, but a list never equals a
+# tuple.
+[[impl]]
+name = "dup_rows_tuple_decoy"
+spec = "duplicate"
+decoy = true
+src = '''
+def dup_rows_tuple_decoy(a):
+    seen = set()
+    try:
+        for x in a:
+            key = tuple(x) if type(x) is list else x
+            if key != key:
+                continue
+            if key in seen:
+                return True
+            seen.add(key)
         return False
+    except TypeError:
+        return any(a[i] == a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
 '''
 
 # ---- pair with a given sum ------------------------------------------
@@ -9357,20 +9404,52 @@ def expectiminimax_plain(t):
     return rec(t, True)
 '''
 
-# *-minimax: Ballard's bound pruning (Wikipedia, "Expectiminimax"). Every leaf
-# lies in [LO, HI] = [-3, 3] (the spec's leaf domain), so at a chance node the
-# unsearched children contribute at most HI (or at least LO) each: child i with
-# weight w gets the window [ai, bi] solving
-#   ai = (W*a - total - HI*rest)/w,  bi = (W*b - total - LO*rest)/w,
-# and a fail-low/high on that child decides the chance node outright. Max/min
-# nodes fail-hard alpha-beta as usual. Leaves outside [-3, 3] are outside the
-# spec, hence outside what this impl must handle.
+# Alpha-beta at the max/min nodes. A chance node evaluates each child in full: cutting it
+# short needs bounds on the leaves (*-minimax), and finding them reads every leaf. Example:
+# [3, [2, x]] never reads x. Preferred: its timed slope at times passed the plain form's
+# line-counted 0.91 on loaded machines.
 [[impl]]
 name = "expectiminimax_pruned"
 spec = "expectiminimax"
 decoy = false
+prefer = true
 src = '''
 def expectiminimax_pruned(t):
+    from fractions import Fraction
+
+    LO, HI = float("-inf"), float("inf")
+
+    def rec(node, is_max, a, b):
+        if isinstance(node, int):
+            return node
+        if isinstance(node, tuple):
+            total = sum(w for w, _c in node)
+            return sum(Fraction(w) * rec(c, is_max, LO, HI) for w, c in node) / total
+        if is_max:
+            best = a
+            for c in node:
+                best = max(best, rec(c, False, best, b))
+                if best >= b:
+                    return b
+            return best
+        best = b
+        for c in node:
+            best = min(best, rec(c, True, a, best))
+            if best <= a:
+                return a
+        return best
+
+    return rec(t, True, LO, HI)
+'''
+
+# *-minimax with the leaf bounds written in, [-3, 3]: a larger leaf is cut to them.
+# [4] gives 3, not 4.
+[[impl]]
+name = "expectiminimax_fixedbounds_decoy"
+spec = "expectiminimax"
+decoy = true
+src = '''
+def expectiminimax_fixedbounds_decoy(t):
     from fractions import Fraction
 
     LO, HI = -3, 3
@@ -10005,6 +10084,8 @@ def subset_sum_rec(arr, required_sum):
 
 # Achievable sums as bits of one integer, masked to required_sum: bit s set
 # iff some subset sums to s.
+# An item above required_sum fits no subset: shifting by it
+# overflows at 10**20. Above 1,000,000 the sums go in a set, not one bit each.
 [[impl]]
 name = "subset_sum_dp"
 spec = "subset_sum"
@@ -10012,6 +10093,29 @@ decoy = false
 prefer = true
 src = '''
 def subset_sum_dp(arr, required_sum):
+    if required_sum < 0:
+        return False
+    if required_sum > 1_000_000:
+        sums = {0}
+        for x in arr:
+            if x >= 0:
+                sums |= {s + x for s in sums if s + x <= required_sum}
+        return required_sum in sums
+    bits = 1
+    mask = (1 << (required_sum + 1)) - 1
+    for x in arr:
+        if 0 <= x <= required_sum:
+            bits = (bits | (bits << x)) & mask
+    return (bits >> required_sum) & 1 == 1
+'''
+
+# The bitset without the filter on large items: [10**20] for 1 raises OverflowError, not False.
+[[impl]]
+name = "subset_sum_hugeshift_decoy"
+spec = "subset_sum"
+decoy = true
+src = '''
+def subset_sum_hugeshift_decoy(arr, required_sum):
     if required_sum < 0:
         return False
     bits = 1
@@ -26662,4 +26766,101 @@ def first_true_exclusive_decoy(lo, hi, predicate):
         else:
             lo = mid + 1
     return lo
+'''
+
+# ---- walsh_hadamard_transform ---------------------------------------
+# Every a correlates f with the sign pattern (-1)^popcount(a & x): O(n^2).
+[[impl]]
+name = "wht_scan"
+spec = "walsh_hadamard_transform"
+decoy = false
+src = '''
+def wht_scan(f):
+    n = len(f)
+    out = []
+    for a in range(n):
+        total = 0
+        for x in range(n):
+            if bin(a & x).count("1") & 1:
+                total -= f[x]
+            else:
+                total += f[x]
+        out.append(total)
+    return out
+'''
+
+# Butterfly over a zero-padded power-of-two copy, one pass per bit, then cut
+# to n: O(n log n). Exact int/bool only: floats round differently in another
+# order; anything else takes the scan.
+[[impl]]
+name = "wht_butterfly"
+spec = "walsh_hadamard_transform"
+decoy = false
+src = '''
+def wht_butterfly(f):
+    n = len(f)
+    # exact int/bool only: a subclass may redefine +, floats round differently
+    if not all(x.__class__ in (int, bool) for x in f):
+        out = []
+        for a in range(n):
+            total = 0
+            for x in range(n):
+                if bin(a & x).count("1") & 1:
+                    total -= f[x]
+                else:
+                    total += f[x]
+            out.append(total)
+        return out
+    size = 1
+    while size < n:
+        size <<= 1
+    w = list(f) + [0] * (size - n)
+    h = 1
+    while h < size:
+        for i in range(0, size, 2 * h):
+            for j in range(i, i + h):
+                a, b = w[j], w[j + h]
+                w[j], w[j + h] = a + b, a - b
+        h <<= 1
+    return w[:n]
+'''
+
+# The difference taken the other way round ([1, 0] gives [1, -1], not [1, 1]).
+[[impl]]
+name = "wht_sign_decoy"
+spec = "walsh_hadamard_transform"
+decoy = true
+src = '''
+def wht_sign_decoy(f):
+    w = list(f)
+    n = len(w)
+    h = 1
+    while h < n:
+        for i in range(0, n, 2 * h):
+            for j in range(i, i + h):
+                a, b = w[j], w[j + h]
+                w[j], w[j + h] = a + b, b - a
+        h <<= 1
+    return w
+'''
+
+# No zero padding: a partner past the end is skipped, so a non power of two
+# loses terms ([0, 0, 1] gives [1, 0, -1], not [1, 1, -1]).
+[[impl]]
+name = "wht_no_pad_decoy"
+spec = "walsh_hadamard_transform"
+decoy = true
+src = '''
+def wht_no_pad_decoy(f):
+    w = list(f)
+    n = len(w)
+    h = 1
+    while h < n:
+        for i in range(0, n, 2 * h):
+            for j in range(i, i + h):
+                if j + h < n:
+                    a, b = w[j], w[j + h]
+                    w[j], w[j + h] = a + b, a - b
+        h <<= 1
+    return w
 '''

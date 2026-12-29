@@ -933,11 +933,17 @@ def _scan_body(loop) -> str:
 PART_WRAPPERS = {"enumerate", "reversed", "sorted", "list", "tuple", "set", "iter", "len", "range"}
 # Methods whose result is made of v's own elements (not something larger).
 PART_METHODS = {"items", "keys", "values", "copy", "split", "rsplit", "splitlines"}
+# Builtins that walk their one iterable once: map(f, v), filter(f, v).
+PART_ITERATORS = frozenset({"map", "filter"})
+# An f that costs at most one walk of its item: map(int, v), not map(a.index, v).
+CHEAP_CONVERTERS = {"int", "float", "str", "bool", "repr", "hash", "abs", "ord", "chr"}
+CHEAP_FUNCTIONS = frozenset(CHEAP_CONVERTERS | LINEAR_BUILTINS | {"len"})
 
 
-def part_root(node) -> str | None:
+def part_root(node, iterators: frozenset[str] = frozenset()) -> str | None:
     """The variable `node` is a part of: `v`, `v.attr`, `v[i]`, `v[i:]`,
     `v.items()`, `enumerate(v)`, `range(len(v))`; None if it is not clearly one.
+    With `iterators`, from CallGraph.iterators(), also `map(int, v)`.
     Conservative: an unknown call or operator means "not a part"."""
     while node is not None:
         kind = node.type
@@ -950,18 +956,32 @@ def part_root(node) -> str | None:
         elif kind == "parenthesized_expression" and node.named_child_count == 1:
             node = node.named_children[0]
         elif kind == "call":
-            node = _call_part(node)
+            node = _call_part(node, iterators)
         else:
             return None
     return None
 
 
-def _call_part(node):
+def _is_cheap(func, iterators: frozenset[str]) -> bool:
+    """Whether calling `func` on an item costs at most a walk of it: `None` (filter),
+    `int`, `str.strip`. An unknown function may scan anything: not cheap."""
+    if func.type == "attribute":
+        return ts_text(func.child_by_field_name("object")) == "str" and "str" in iterators
+    return func.type == "none" or ts_text(func) in CHEAP_FUNCTIONS & iterators
+
+
+def _call_part(node, iterators: frozenset[str]):
     """The node a part-preserving call is a part of: `v.items()` -> v,
-    `enumerate(v)` -> v, `range(len(v))` -> len(v); None for any other call."""
+    `enumerate(v)` -> v, `range(len(v))` -> len(v), `map(int, v)` -> v; None for
+    any other call."""
     func, args = node.child_by_field_name("function"), positional_args(node)
     if func.type == "attribute" and ts_text(func.child_by_field_name("attribute")) in PART_METHODS:
         return func.child_by_field_name("object")
+
+    # map(f, v) only: map(f, v, w) also walks w, and a `*` hides how many there are
+    if func.type == "identifier" and ts_text(func) in PART_ITERATORS & iterators:
+        single = len(args) == 2 and args[1].type != "list_splat"
+        return args[1] if single and _is_cheap(args[0], iterators) else None
 
     if not (func.type == "identifier" and ts_text(func) in PART_WRAPPERS and args):
         return None
@@ -1002,15 +1022,15 @@ def _rebinds(loop, name: str) -> bool:
     return False
 
 
-def is_part_of_loop_var(expr, loop) -> str | None:
+def is_part_of_loop_var(expr, loop, iterators: frozenset[str] = frozenset()) -> str | None:
     """The loop variable `expr` is a part of, if `expr` is a part of the element
     the loop is currently on (and the body never rebinds that variable).
 
     Work over such a part, summed over every iteration, is the size of the data
     the loop walks, not one full pass per iteration."""
-    if loop is None or loop.kind not in ("for", "comprehension") or not loop.var:
+    if loop is None or loop.kind not in ("for", "comprehension", MAPPED) or not loop.var:
         return None
-    root = part_root(expr)
+    root = part_root(expr, iterators)
     if root is None or root not in _loop_vars(loop) or _rebinds(loop, root):
         return None
     return root
@@ -1030,6 +1050,12 @@ UNDERCOUNT_CAVEATS = (
     REPEAT_CAVEAT,
     PARAM_SCAN_CAVEAT,
 )
+MAPPERS = ("map", "filter")  # call their first argument once per item
+KEYED = ("sorted", "min", "max")  # call their `key=` once per item
+ITEM_CALLERS = frozenset(MAPPERS + KEYED)
+MAPPED = "map"  # LoopInfo.kind of either's loop; its node is the iterable
+SCANNERS = ("index", "count")  # methods that walk the sequence: `map(a.index, xs)`
+REPEATERS = ("repeat", "itertools.repeat")  # `map(f, xs, repeat(ys))`: ys on every call
 MAX_POWER = 16  # `n**e`, `repeat=e`: a larger literal counts as this many factors
 MIN_ENUMERATION = 2  # factors for an enumeration of unknown width: a lower bound
 MAX_BRANCHES = 20  # self-calls compared pairwise per function
@@ -1158,12 +1184,14 @@ class Factor:
 
 @dataclass
 class HelperCall:
-    """A call to a function of the same module: `rec(0)`, `[find(x) for x in a]`."""
+    """A call to a function of the same module: `rec(0)`, `[find(x) for x in a]`,
+    `map(find, a)`, `sorted(a, key=find)`."""
 
     name: str
     node: object
     loops: list  # the enclosing loops it runs once per iteration of
     target: Any  # the definition it calls
+    items: list | None = None  # the iterables of `map(f, xs, ys)`, one per parameter
 
 
 @dataclass
@@ -2103,9 +2131,10 @@ class AIRExtractor:
     """AIR for one function (or the top-level code of a module) from its
     tree-sitter node: loop nest with extents (comprehensions included), state
     variables, container push/pop sites, the amortization rule, hidden linear
-    work inside loops, and pattern-based optimization hints. Nested functions,
-    classes and lambdas are not entered; they are analyzed on their own, and the
-    cost of a function of the same module also counts where this one calls it."""
+    work inside loops, and pattern-based optimization hints. Nested functions
+    and classes are not entered; they are analyzed on their own, and the
+    cost of a function of the same module also counts where this one calls it.
+    A lambda is entered only where it runs once per item: `sorted(a, key=lambda x: ...)`."""
 
     def __init__(self, node, name: str | None = None, graph: CallGraph | None = None):
         self.root = node
@@ -2138,6 +2167,7 @@ class AIRExtractor:
         self._updated: set[str] | None = None  # names changed in place, once asked for
         self._powers: bool | None = None  # whether the code holds `<<` or `**`
         self.helper_calls: list[HelperCall] = []
+        self.item_names: list[tuple[str, Any]] = []  # a mapped lambda's parameter -> its iterable
         self.reaches_cycle = False  # recurses, or calls a function that does
         self.passes: list[dict] = []  # one linear pass over an argument, outside any loop
         self.inherited: list[tuple[int, str]] = []  # (factors, callee) of calls outside loops
@@ -2165,10 +2195,26 @@ class AIRExtractor:
             if child.type not in DEF_TYPES:
                 yield from own_walk(child)
 
+    def _walk_entered(self):
+        """`_walk`, and the bodies of the lambdas that run once per item."""
+        # quadfix false positive: reports O(n^2), but each lambda body is walked once:
+        # linear in the function.
+        if "lambda" not in ts_text(self.root):
+            yield from self._walk()
+            return
+        stack = [self._walk()]
+        while stack:
+            for n in stack.pop():
+                yield n
+                func = _called_per_item(n)[0] if n.type == "call" else None
+                if func is not None and func.type == "lambda":
+                    stack.append(own_walk(func.child_by_field_name("body")))
+
     def _sequence_params(self) -> set[str]:
-        """Parameters used as sequences: len(p), enumerate(p), p[...], `for x in p`."""
+        """Parameters used as sequences: len(p), enumerate(p), p[...], `for x in p`,
+        `map(f, p)`."""
         seq = set()
-        for n in self._walk():
+        for n in self._walk_entered():
             if n.type == "call":
                 func = n.child_by_field_name("function")
                 if func.type == "attribute":  # p.append(...): a method called on p
@@ -2179,14 +2225,7 @@ class AIRExtractor:
                     ):
                         seq.add(ts_text(obj))
                     continue
-                args = positional_args(n)
-                if (
-                    func.type == "identifier"
-                    and ts_text(func) in ("len", "enumerate")
-                    and args
-                    and args[0].type == "identifier"
-                ):
-                    seq.add(ts_text(args[0]))
+                seq |= _walked_names(n)
             elif n.type == "subscript":
                 value = n.child_by_field_name("value")
                 if value.type == "identifier":
@@ -2457,7 +2496,7 @@ class AIRExtractor:
 
         # pairs within each row: the rows' sizes sum to n, so one factor is the walk
         loop = self.stack[-1] if self.stack else None
-        if factors and is_part_of_loop_var(sized[0], loop) is not None:
+        if factors and is_part_of_loop_var(sized[0], loop, self.graph.iterators()) is not None:
             self.nested_parts = True
             factors.pop()
         return factors
@@ -2532,6 +2571,7 @@ class AIRExtractor:
             self._big_int(node)
         elif t == "call":
             self._record_call(node)
+            self._item_function(node, work)
         elif t == "comparison_operator":
             self._membership(node)
         elif t == "subscript":
@@ -2559,7 +2599,8 @@ class AIRExtractor:
             counting=counting_while(node) if kind == "while" else None,
             factors=factors,
         )
-        root = is_part_of_loop_var(header, info.parent) if kind != "while" else None
+        iterators = self.graph.iterators()
+        root = is_part_of_loop_var(header, info.parent, iterators) if kind != "while" else None
         if root is not None:
             info.amortized = True
             info.reason = (
@@ -2613,6 +2654,8 @@ class AIRExtractor:
         means "repeat"; one that may `break` it weakens "once" to "entry"; a
         raise inside a `try` with handlers below the loop is caught, not an exit.
         """
+        if self.stack[-1].kind == MAPPED:
+            return "repeat"  # a function called once per item
         stop = self.stack[-1].node
         weakest = "once"
         while node is not None and not same_node(node, stop):
@@ -2705,7 +2748,10 @@ class AIRExtractor:
                 self.passes.append(dict(names=self._sources(operand)))
             return
         runs = self._exits_after(node)
-        root = is_part_of_loop_var(operand, self.stack[-1]) if operand is not None else None
+        iterators = self.graph.iterators()
+        root = (
+            is_part_of_loop_var(operand, self.stack[-1], iterators) if operand is not None else None
+        )
         if root is not None and runs == "repeat":
             # costs |part of the element| per iteration: the data walked, once overall
             self.paid.append(
@@ -3003,6 +3049,51 @@ class AIRExtractor:
             return
         self.helper_calls.append(HelperCall(name, call, self._repeated_loops(call), target))
 
+    def _item_function(self, call, work: list) -> None:
+        """`map(f, xs)` and `sorted(xs, key=f)` call `f` once per item, like
+        `[f(x) for x in xs]`: a loop over the first iterable that is not a `repeat(...)`."""
+        func, items = _called_per_item(call)
+        if func is None or self.graph.lookup(self.root, _called_name(call)) is not None:
+            return
+        walked = next((i for i in items if _repeated(i) is None), None)
+        if walked is None or any("splat" in i.type for i in items):
+            return
+
+        if func.type == "identifier":
+            self._mapped_helper(ts_text(func), call, walked, items)
+        elif func.type == "lambda":
+            self._mapped_lambda(func, walked, items, work)
+        elif func.type == "attribute" and _called_name(func) in SCANNERS:
+            self.stack.append(self._new_loop(walked, MAPPED, walked))
+            why = f".{_called_name(func)}() scans the sequence"
+            self._hidden(func, why, func.child_by_field_name("object"))
+            self.stack.pop()
+
+    def _mapped_lambda(self, func, walked, items: list, work: list) -> None:
+        """Visit the lambda's body inside a loop over the items; its parameters are the
+        loop's variables, but for `repeat(ys)`: the same ys on every call."""
+        params = func.child_by_field_name("parameters")
+        names = [ts_text(p) for p in params.named_children] if params is not None else []
+        pairs = list(zip(names, items, strict=False))
+        self.item_names += [(name, _repeated(item) or item) for name, item in pairs]
+
+        var = ", ".join(name for name, item in pairs if _repeated(item) is None)
+        loop = self._new_loop(walked, MAPPED, walked, var)
+        # the last pushed runs first: open the loop, the body, close it
+        work += [self.stack.pop, func.child_by_field_name("body")]
+        work.append(functools.partial(self.stack.append, loop))
+
+    def _mapped_helper(self, helper: str, call, walked, items: list) -> None:
+        target = self.graph.lookup(self.root, helper)
+        if target is None:
+            return
+        loop = self._new_loop(walked, MAPPED, walked)
+        if helper == self.short_name and not _is_method(self.root):
+            self.recursive = True  # only the caveat: how often f runs is unknown
+            return
+        loops = [*self._repeated_loops(call), loop]
+        self.helper_calls.append(HelperCall(helper, call, loops, target, items))
+
     def _recursion_names(self) -> dict[str, tuple[str, list]]:
         """Name -> (kind, binding nodes) for names always bound the same way: `xs` of
         `case [x, *xs]` is REST, `k` of `k = n - 1` is STEP."""
@@ -3298,6 +3389,10 @@ class AIRExtractor:
             for name in set(names) - fixed:
                 made_of = [found.get(v, frozenset([v]) & outer) for v in self._sources(value)]
                 found[name] = found.get(name, frozenset()).union(*made_of)
+        for name, item in self.item_names:  # `sorted(a, key=lambda x: ...)`: x is from a
+            if name not in fixed:
+                made_of = [found.get(v, frozenset([v]) & outer) for v in self._sources(item)]
+                found[name] = found.get(name, frozenset()).union(*made_of)
         self._origins = found
         return self._origins
 
@@ -3318,6 +3413,8 @@ class AIRExtractor:
 
     def _is_local(self, name: str) -> bool:
         if name in self.graph.enclosing_names(self.root):
+            return True
+        if any(name == n for n, _item in self.item_names):
             return True
         if self.root.type == "function_definition":
             return name in self.graph.local_names(self.root)
@@ -3353,7 +3450,7 @@ class AIRExtractor:
         return [f for f in traced if f.sources]
 
     def _loop_sizes(self, loop: LoopInfo) -> list[Factor]:
-        header = loop.node.child_by_field_name("condition" if loop.kind == "while" else "right")
+        header = _loop_header(loop)
         if _counts_to_power(loop):
             return self._power_sizes(loop, header)
         if _is_fixed_size(header) or (loop.kind == "while" and loop.counting is None):
@@ -3415,12 +3512,19 @@ class AIRExtractor:
             )
         if outer:
             code = ts_text(call.node)[:60]
+            where = "inside a loop" if call.items is None else f"runs `{call.name}` once per item"
             fix = CALLEE_HINT.format(callee=f"`{call.name}`", at=line_of(callee.root))
-            self.callee_hints.append(f"line {line_of(call.node)}: `{code}` inside a loop: {fix}")
+            self.callee_hints.append(f"line {line_of(call.node)}: `{code}` {where}: {fix}")
 
     def _in_caller(self, callee: AIRExtractor, chain, call: HelperCall) -> list[Factor]:
         """A callee's cost in this function's names: `spin(k)` over `range(m)` -> [k]."""
-        bound = _bound_arguments(callee, call.node)
+        if call.items is None:
+            bound = _bound_arguments(callee, call.node)
+        else:
+            bound, items = _bound_items(callee, call.items)
+            kept = [f for f in chain if not f.sources & items]
+            self.nested_parts |= len(kept) < len(chain)
+            chain = kept
         placed = [self._factor_at(f, callee, bound, call.loops) for f in chain]
         return [f for f in placed if f is not None]
 
@@ -3455,7 +3559,7 @@ class AIRExtractor:
         for loop in loops:
             if loop.index not in self._varying:
                 names = _loop_vars(loop)
-                if loop.kind != "comprehension":
+                if loop.kind in ("for", "while"):
                     for n in own_walk(loop.node.child_by_field_name("body")):
                         names.update(_bound_names(n))
                 self._varying[loop.index] = names
@@ -3876,6 +3980,84 @@ def _is_fixed_size(expr) -> bool:
     return is_constant(expr) or _is_fixed_literal(expr) or _is_window(expr)
 
 
+def _walked_names(call) -> set[str]:
+    """The names a builtin call uses as sequences: `len(p)`, `enumerate(p)`, `map(f, p)`,
+    `sorted(p, key=f)`."""
+    name, args = ts_text(call.child_by_field_name("function")), positional_args(call)
+    if name in ("len", "enumerate"):
+        walked = args[:1]
+    elif name in MAPPERS:
+        walked = args[1:]
+    else:
+        walked = _called_per_item(call)[1]
+    return {ts_text(a) for a in walked if a.type == "identifier"}
+
+
+def _called_name(node) -> str:
+    """`sort` of the call `xs.sort(...)` or the method `xs.sort`, `map` of `map(...)`."""
+    func = node.child_by_field_name("function") if node.type == "call" else node
+    return ts_text(func.child_by_field_name("attribute") if func.type == "attribute" else func)
+
+
+def _called_per_item(call) -> tuple[Any, list]:
+    """(function, iterables) of a call that runs the function once per item: `map(f, xs)`,
+    `sorted(xs, key=f)`, `xs.sort(key=f)`; (None, []) for any other call."""
+    func = call.child_by_field_name("function")
+    if func.type == "attribute":
+        if ts_text(func.child_by_field_name("attribute")) != "sort":
+            return None, []
+        items = [func.child_by_field_name("object")]
+    else:
+        name = ts_text(func)
+        if name not in ITEM_CALLERS:  # most calls
+            return None, []
+        items = positional_args(call)
+        if name in MAPPERS:
+            return (items[0], items[1:]) if len(items) > 1 else (None, [])
+        if len(items) != 1:  # max(a, b, key=f) compares the arguments written
+            return None, []
+
+    key = _keyword(call, "key")
+    return (key, items) if key is not None else (None, [])
+
+
+def _keyword(call, name: str):
+    """The value of `name=value` in a call, or None."""
+    for arg in call.child_by_field_name("arguments").named_children:
+        if arg.type == "keyword_argument" and ts_text(arg.child_by_field_name("name")) == name:
+            return arg.child_by_field_name("value")
+    return None
+
+
+def _loop_header(loop: LoopInfo):
+    """What decides how often the loop runs: the iterable, or a `while` condition."""
+    if loop.kind == MAPPED:
+        return loop.node
+    node: Any = loop.node
+    return node.child_by_field_name("condition" if loop.kind == "while" else "right")
+
+
+def _repeated(item):
+    """ys of `repeat(ys)`, None for any other iterable."""
+    if item.type != "call" or ts_text(item.child_by_field_name("function")) not in REPEATERS:
+        return None
+    return next(iter(positional_args(item)), None)
+
+
+def _bound_items(callee, items: list) -> tuple[dict[str, object], set[str]]:
+    """The arguments of `map(f, *items)`: (parameter -> a node that sizes it, parameters
+    that get a new item per call). `range(n)` sizes its parameter by n, a counter."""
+    found, fresh = {}, set()
+    for name, item in zip(callee.params, items, strict=False):
+        is_range = item.type == "call" and ts_text(item.child_by_field_name("function")) == "range"
+        node = (_range_stop(item) or item) if is_range else _repeated(item)
+        if node is None:
+            fresh.add(name)
+        else:
+            found[name] = node
+    return found, fresh
+
+
 def _bound_arguments(callee, call) -> dict[str, object]:
     """Parameter -> argument node of a call. Left out: those that a `*args` hides, and
     a `*parts` parameter, whose length is the number of arguments written."""
@@ -3956,6 +4138,36 @@ def _module_functions(root) -> dict[str, object]:
     return found
 
 
+# parents under which an identifier names a parameter, an import or an `as` target
+NAMING_PARENTS = {
+    "parameters",
+    "lambda_parameters",
+    "typed_parameter",
+    "dotted_name",
+    "aliased_import",
+    "as_pattern_target",
+    "list_splat_pattern",
+    "dictionary_splat_pattern",
+}
+NAMED_PARENTS = {"default_parameter", "typed_default_parameter", "class_definition"}
+
+
+def _rebinds_name(node) -> bool:
+    """Whether an identifier gives its name another meaning: `def map`, `map = g`, an
+    import, a parameter. A method `def map` does not."""
+    parent = node.parent
+    if parent.type == "function_definition":
+        return is_field(node, "name") and not _is_method(parent)
+    if parent.type in NAMED_PARENTS:
+        return is_field(node, "name")
+
+    # `with g() as (map, k)`: the target is around the tuple
+    around = parent
+    while around.type in PATTERN_TYPES and around.type not in NAMING_PARENTS:
+        around = around.parent
+    return around.type in NAMING_PARENTS or is_store(node)
+
+
 class CallGraph:
     """The functions of one module and who calls whom, by name; methods, callbacks and
     imports are not followed.
@@ -3976,6 +4188,7 @@ class CallGraph:
         self._extractors: dict[int, AIRExtractor] = {}
         self._resolved: set[int] = set()
         self._free: dict[int, bool] = {}
+        self._iterators: frozenset[str] | None = None
 
     # -- names ----------------------------------------------------------------
     def _scope(self, fn) -> tuple[dict[str, object], set[str]]:
@@ -3998,6 +4211,22 @@ class CallGraph:
         if self._functions is None:
             self._functions = _module_functions(self.module)
         return self._functions.get(name)
+
+    def iterators(self) -> frozenset[str]:
+        """The PART_ITERATORS and CHEAP_FUNCTIONS that nothing in this module redefines;
+        empty when it names no PART_ITERATORS."""
+        if self._iterators is None:
+            text = ts_text(self.module)
+            # most modules name neither: skip the walk
+            used = any(name in text for name in PART_ITERATORS)
+            names = PART_ITERATORS | CHEAP_FUNCTIONS if used else frozenset()
+            nodes = ts_walk(self.module) if used else ()
+            self._iterators = names - {
+                ts_text(n)
+                for n in nodes
+                if n.type == "identifier" and ts_text(n) in names and _rebinds_name(n)
+            }
+        return self._iterators
 
     def local_names(self, fn) -> set[str]:
         return self._scope(fn)[1] if fn.type == "function_definition" else set()

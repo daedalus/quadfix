@@ -40,7 +40,7 @@ SOURCE_BITS = (
     "    bits = 1\n"
     "    mask = (1 << (target + 1)) - 1\n"
     "    for x in arr:\n"
-    "        if x >= 0:\n"
+    "        if 0 <= x <= target:\n"
     "            bits = (bits | (bits << x)) & mask\n"
     "    return (bits >> target) & 1 == 1\n"
 )
@@ -246,3 +246,22 @@ def test_run_still_rewrites_to_a_bitset_form(tmp_path):
     report = acl.analyze_program("t.py", SOURCE_RECURSIVE, opts(rewrite=str(out)))
     origin = report["functions"][0]["dynamic"]["replacement"]["origin"]
     assert origin == "synthesized by CEGIS"  # the bitset-state sketch, not the library DP
+    can = namespace_of(out.read_text())["can"]
+    assert can([10**20, 7], 10**20 + 7) is True  # one bit per sum: OverflowError
+    assert can([10**20, 7], 7) is True
+
+
+# -- items and targets far apart ---------------------------------------------
+def test_regression_item_far_above_the_target():
+    assert acl.oracle_is_sum_subset([10**20], 1) is False  # control
+    for name in impls(False):
+        assert lib(name)([1, 10**20, 2], 3) is True, name
+    with pytest.raises(OverflowError):
+        lib("subset_sum_hugeshift_decoy")([10**20], 1)
+
+
+def test_regression_huge_target_needs_no_bit_per_sum():
+    # one bit per sum up to 10**20 raised OverflowError
+    big = 10**20
+    assert lib("subset_sum_dp")([big, 7, 5], big + 5) is True
+    assert lib("subset_sum_dp")([big, 7, 5], big + 6) is False

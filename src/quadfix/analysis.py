@@ -34,10 +34,11 @@ from .air import (
     extract_air,
     fast_form_certificate,
     function_locals,
-    is_variable,
+    identifiers_in,
     line_of,
     param_names,
     render,
+    same_node,
     ts_function,
     ts_parse,
     ts_text,
@@ -58,6 +59,7 @@ from .common import (
     short_hash,
 )
 from .config import ConfigError, config_defaults, find_pyproject, load_table
+from .effects import outside_effect
 from .fragments import WRAPPER_NAME, Fragment, discover_fragments
 from .growth import bound_rank, degree, fit_slope, growth_label, hides_work, measure_growth
 from .inputs import guess_model
@@ -79,6 +81,7 @@ from .proof import prove_equivalent, require_z3
 from .sarif import RULE_HIDDEN, RULE_QUADRATIC, is_quadratic, to_sarif_many
 from .similarity import spec_scores, tree_features
 from .specs import (
+    CONTAINER_STEP,
     SPECS,
     ArgShape,
     Counterexample,
@@ -86,21 +89,32 @@ from .specs import (
     Nodes,
     Spec,
     Widening,
+    above_floors,
     above_margin_cases,
+    argument_cases,
     below_floor_cases,
+    broken_order_cases,
+    constant_cases,
+    container_cases,
     distinct_args,
     item_floors,
     item_margins,
+    longest_case,
+    other_width_cases,
     repeated_cases,
+    row_widths,
     scalar_floors,
+    scalar_orders,
     shapes,
     sorted_args,
+    untried_constants,
     widened_cases,
     widened_shapes,
 )
 from .targets import (
     BudgetExceeded,
     TargetFunction,
+    as_caller,
     discover_functions,
     held_tracer,
     load_target,
@@ -108,6 +122,7 @@ from .targets import (
     parse_errors,
     required_arity,
     restore_stdio,
+    sandboxed_calls,
     save_stdio,
     stdout_to_stderr,
     suppression_reason,
@@ -545,21 +560,46 @@ def _pick_ranked(library: list[tuple]) -> tuple:
     return min(tied, default=best)
 
 
-def _global_names(fn_node) -> set[str]:
-    """Names fn reads that neither it nor a function nested in it binds."""
+def _bound_names(fn_node) -> set[str]:
+    """Names fn, or a function or lambda nested in it, binds; not its imports, which
+    cannot be renamed."""
     # quadfix false positive: reports O(n^2), but each nested function's parameters
     # are read once: linear in the function.
-    nodes = list(ts_walk(fn_node))
-    nested = [n for n in nodes if n.type == "function_definition"]
-    own = {*function_locals(fn_node), *(p for n in nested for p in param_names(n))}
-    return {ts_text(n) for n in nodes if is_variable(n)} - own
+    bound = set(function_locals(fn_node))
+    for n in ts_walk(fn_node):
+        if n.child_by_field_name("parameters") is not None:  # a def or a lambda
+            bound.update(param_names(n))
+        if n.type == "function_definition" and not same_node(n, fn_node):
+            bound.add(ts_text(n.child_by_field_name("name")))
+        if n.type == "as_pattern_target":  # `except E as e`, `with f() as g`
+            bound |= identifiers_in(n)
+    return bound
+
+
+def _global_names(fn_node) -> set[str]:
+    """Names fn reads that neither it nor a function nested in it binds."""
+    return identifiers_in(fn_node) - _bound_names(fn_node)
+
+
+def _fresh_locals(rep_fn, reserved: set[str]) -> dict[str, str]:
+    """New names for the replacement's locals that are `reserved` in the target:
+    `seen` -> `seen_2` when the target's parameter is `seen`."""
+    # quadfix false positive: the count() loop stops at the first free suffix.
+    clashes = (_bound_names(rep_fn) - set(param_names(rep_fn))) & reserved
+    taken = identifiers_in(rep_fn) | _bound_names(rep_fn) | reserved
+    fresh = {}
+    for name in sorted(clashes):
+        numbered = (f"{name}_{i}" for i in itertools.count(2))
+        fresh[name] = next(new for new in numbered if new not in taken)
+        taken.add(fresh[name])
+    return fresh
 
 
 def splice_function(src: str, fn_node, replacement_src: str, receivers: int = 0) -> str:
     """New text for fn_node: original header (signature, annotations, decorators
     outside the node) and docstring, with the replacement's body, its parameters
-    renamed to the target's (past its `receivers`, an ignored self), re-indented to
-    the target's body column."""
+    renamed to the target's (past its `receivers`, an ignored self), its locals that
+    clash with those renamed too, re-indented to the target's body column."""
     target_params = param_names(fn_node)
     rep_tree = ts_parse(replacement_src)
     rep_fn = ts_function(rep_tree)
@@ -571,15 +611,18 @@ def splice_function(src: str, fn_node, replacement_src: str, receivers: int = 0)
             f"shadow names the replacement uses"
         )
     rename = dict(zip(rep_params, target_params[receivers:]))
+    reserved = set(target_params)
     own = ts_text(rep_fn.child_by_field_name("name"))
     if own in used_globals and top_level_start(fn_node) != _statement_start(fn_node):
         raise ValueError("a recursive replacement cannot call itself by a method's name")
     if own in used_globals:
         # a recursive replacement calls itself by the target's name from now on
         target = ts_text(fn_node.child_by_field_name("name"))
-        if target in {*target_params, *(set(function_locals(rep_fn)) - set(rep_params))}:
-            raise ValueError(f"a parameter or local would shadow the self-call {target}")
+        if target in target_params:
+            raise ValueError(f"a parameter would shadow the self-call {target}")
         rename[own] = target
+        reserved.add(target)
+    rename |= _fresh_locals(rep_fn, reserved)
     rendered = render(replacement_src.encode(), rep_tree.root_node, rename, lambda _n: False)
     rep_body = ts_function(ts_parse(rendered)).child_by_field_name("body")
     body_text = rendered.encode()[rep_body.start_byte : rep_body.end_byte].decode()
@@ -750,17 +793,44 @@ def top_level_start(node) -> int:
     return node.start_byte
 
 
+def _guarded_fragment(m, rep_src, origin, name: str, opts) -> tuple[str, str] | None:
+    """(source, origin) of a helper that runs match m's own statements on what the
+    replacement was not verified for; None when it answers alike on every type tried.
+    ValueError where a whole function would be refused too."""
+    spec_name = m["spec"]
+    src = m["frag"].wrapper(m["params"]).replace(WRAPPER_NAME, name, 1)
+    t = discover_functions(ts_parse(src))[0]
+    _refuse_outside_effect(src, t.node, m["fn"])
+    t.qualname = f"{name.removeprefix(HELPER_PREFIX)}_fast"
+    edits: list = []
+    rep_fn = load(rep_src, f"replacement:{spec_name}")
+    t.constants = list(_own_constants(m["fn"]))[:MAX_CONSTANTS]
+    queue_whole_edit(src, t, m["fn"], rep_fn, spec_name, rep_src, origin, opts, edits, {})
+    return (_spliced(src, edits), edits[0][5]) if len(edits) > 1 else None
+
+
 def queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state) -> str:
     """Add the call-site edit (and, once per spec, the helper) for match m.
-    state = (edits, originals, models, helpers). Returns the report status."""
-    edits, originals, models, helpers = state
+    state = (edits, originals, models, helpers, opts). Returns the report status."""
+    edits, originals, models, helpers, opts = state
     frag, spec_name = m["frag"], m["spec"]
     name = HELPER_PREFIX + re.sub(r"\W+", "_", spec_name).strip("_")  # duplicate[int]
     if model is None:
         return "refused: no input model to verify the enclosing function"
     if sorted_args(spec_named(spec_name)):
         return "refused: the replacement needs a sorted list, which a fragment does not check"
-    if spec_name not in helpers:
+    own = f"{name}_{frag.line}"
+    try:
+        guarded = _guarded_fragment(m, rep_src, origin, own, opts)
+    except ValueError as exc:
+        return f"refused: {exc}"
+    if guarded:
+        # the helper holds this fragment's statements: no other fragment can share it
+        name, (text, origin) = own, guarded
+        pos = top_level_start(t.node)
+        edits.append((pos, pos, text + "\n\n", name, spec_name, origin, rep_src))
+        originals[name] = m["fn"]
+    elif spec_name not in helpers:
         helpers[spec_name] = name
         pos = top_level_start(t.node)
         text = helper_source(rep_src, name) + "\n\n"
@@ -797,7 +867,9 @@ def analyze_fragments(src, t, fn, path, opts, model, state) -> list[dict]:
         if not fragment_speedup(m["fn"], rep_fn, spec_name, frag.wrapper(m["params"]), opts):
             entry["rewrite"] = "skipped: replacement is not measurably faster"
             continue
-        entry["rewrite"] = queue_fragment_edits(src, t, m, rep_src, origin, fn, model, state)
+        entry["rewrite"] = queue_fragment_edits(
+            src, t, m, rep_src, origin, fn, model, (*state, opts)
+        )
     return found
 
 
@@ -978,6 +1050,45 @@ def analyze_mechanical(t, fn, opts, model, state) -> list[dict]:
     return rows
 
 
+def _improve_kept_body(t, fn, spec_name: str, opts, state: tuple) -> list[dict]:
+    """analyze_mechanical for the original body a guarded rewrite keeps: it still runs on
+    the items the guard turns away. Verified without the guard, which would answer the
+    ordinary inputs in its place."""
+    # quadfix false positive: reports O(n^2) for patterns x edits, but each edit is in one
+    # group, and a function matches at most the few mechanical patterns.
+    guarded = any(e[3] == t.qualname and e[0] == e[1] for e in state[0])
+    if not guarded or not t.module_level or t.columns or t.receivers:
+        return []
+    spec = spec_named(spec_name)
+    rows = []
+    for pattern, group in sorted(_mechanical_groups(mechanical_edits(t.node)).items()):
+        if pattern == PREFIX_SUMS:
+            continue  # for int lists alone, which the guard above answers
+        reason = None
+        if pattern in GUARDED_PATTERNS:
+            reason = _guarded_refusal(t, fn, group, opts, spec.worst, [])
+        if reason is None:
+            reason = _kept_body_difference(fn, _edited_function(t, fn, group), spec, opts.budget)
+        if reason is None:
+            rows.append(_queue_mechanical(t, fn, group, spec.worst, (*state, {})))
+        else:
+            rows.append(_refused_mechanical(pattern, group, reason))
+    return rows
+
+
+def _kept_body_difference(fn: Callable, edited: Callable, spec, budget: int) -> str | None:
+    """Where the kept body with its edits differs from the original, on the spec's cases,
+    other item types, containers and in the arguments afterwards."""
+    ex, rd = spec.cases()
+    if cases_differ(fn, edited, [args for args, _ in ex + rd], budget):
+        return "refused: differs on the specification's cases"
+    cex, _kind, _checked = widened_difference(fn, edited, spec, budget)
+    others = container_differences(fn, edited, spec, budget)
+    if cex is not None or others or argument_differences(fn, edited, spec, budget):
+        return "refused: differs on other items, containers or in its arguments"
+    return None
+
+
 def _steepest(*measures: dict | None) -> float:
     """The largest slope among growth and timing results. One stopped at its limit
     ranks as infinitely slow; one too fast to time says nothing."""
@@ -1066,6 +1177,12 @@ def _runnable(t: TargetFunction, namespace: dict, path: str) -> tuple[Callable |
 
 
 def analyze_program(path: str, src: str, opts) -> dict:
+    """The report on one program; under --run its functions are called sandboxed."""
+    with sandboxed_calls() if opts.run else nullcontext():
+        return _analyze_program(path, src, opts)
+
+
+def _analyze_program(path: str, src: str, opts) -> dict:
     # quadfix false positive: reports O(n^2) for the nested loops, but the only inner loop is the
     # sum over one target's air.loops, so over all targets it visits each loop once. The line-
     # budgeted runs it triggers are separate costs.
@@ -1253,9 +1370,12 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 else:
                     rep_time = time_growth(rep_fn, worst, opts.time_sizes)
                 dyn["replacement"]["timing"] = rep_time
-                if dyn["timing"]["slope"] is not None and rep_time["slope"] is not None:
-                    faster |= rep_time["slope"] < dyn["timing"]["slope"] - SLOPE_MARGIN
-            if not faster:
+                faster |= _timed_faster(dyn["timing"], rep_time)
+            if _is_rewritten(t):
+                # line counts put the bare helper ahead of the guard in front of it
+                faster = False
+                dyn["rewrite_skipped"] = "already rewritten by quadfix"
+            elif not faster:
                 dyn["rewrite_skipped"] = "replacement is not measurably faster"
             if prove_n is not None and not opts.rewrite:
                 dyn["proof"] = _prove(fn, rep_fn, spec_name, prove_n, prove_timeout).as_dict()
@@ -1263,10 +1383,15 @@ def analyze_program(path: str, src: str, opts) -> dict:
                 try:
                     if note == RETYPED:
                         _refuse_mixed_types(fn, rep_fn, spec_named(spec_name), opts.budget)
+                    _refuse_outside_effect(src, t.node, direct)
+                    t.constants = list(_own_constants(direct))[:MAX_CONSTANTS]
                     queue_whole_edit(
                         src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn
                     )
                     originals[t.qualname] = fn
+                    kept = _improve_kept_body(t, fn, spec_name, opts, (edits, originals, models))
+                    if kept:
+                        dyn["mechanical"] = kept
                 except ValueError as exc:
                     dyn["rewrite_refused"] = str(exc)
     if opts.rewrite:
@@ -1275,8 +1400,14 @@ def analyze_program(path: str, src: str, opts) -> dict:
 
 
 def _rewritten_source(src: str, edits: list) -> str:
+    return _with_imports(_spliced(src, edits), [rep_src for *_, rep_src in edits])
+
+
+def _spliced(src: str, edits: list) -> str:
+    """src with the edits' texts in place."""
     data = src.encode()
-    ordered = sorted(edits, key=lambda e: e[0], reverse=True)
+    # by end too: a guard inserted where a replaced statement starts goes in after it
+    ordered = sorted(edits, key=lambda e: (e[0], e[1]), reverse=True)
     # quadfix false positive: reports O(n^3), but the loops here are never three deep. The
     # common path is one pass plus one join, linear; only the overlap fallback below is
     # O(edits * len(src)).
@@ -1292,8 +1423,7 @@ def _rewritten_source(src: str, edits: list) -> str:
     else:
         pieces.append(data[:pos])
         pieces.reverse()
-    new_src = b"".join(pieces).decode()
-    return _with_imports(new_src, [rep_src for *_, rep_src in edits])
+    return b"".join(pieces).decode()
 
 
 def _with_imports(src: str, replacements: list[str]) -> str:
@@ -1307,6 +1437,14 @@ def _with_imports(src: str, replacements: list[str]) -> str:
         if "accumulate(" in rep_src:
             needed[ACCUMULATE] = "from itertools import accumulate"
     return ensure_imports(src, needed)
+
+
+@as_caller()
+def _write_out(out: str, src: str) -> None:
+    """Write the --rewrite copy; a relative path is relative to the caller's directory."""
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write(src)
 
 
 def write_rewrite(
@@ -1326,12 +1464,10 @@ def write_rewrite(
     # on its own spec's fixed cases: linear in the number of edits.
     if not edits:
         return []
-    os.makedirs(os.path.dirname(opts.rewrite) or ".", exist_ok=True)
     new_src = _rewritten_source(src, edits)
     ts_parse(new_src)  # must parse cleanly
     compile(new_src, opts.rewrite, "exec")  # and compile
-    with open(opts.rewrite, "w", encoding="utf-8") as fh:
-        fh.write(new_src)
+    _write_out(opts.rewrite, new_src)
     results = []
     try:
         namespace = load_target(opts.rewrite, new_src, opts.budget, None, path)
@@ -1410,12 +1546,22 @@ def widened_difference(old_fn: Callable, new_fn: Callable, spec, budget: int):
 
 def _widened_failure(entry: dict, fn, original, spec_name: str, budget: int) -> None:
     """Fail the row when the rewrite differs from the original on wider items."""
+    changed = argument_differences(original, fn, spec_named(spec_name), budget)
+    if changed:
+        args, old, new = changed[0]
+        entry["verified"] = False
+        entry["counterexample"] = f"f{args!r} left {old[1]!r}, the rewrite {new[1]!r}"
+        return
     cex, kind, checked = widened_difference(original, fn, spec_named(spec_name), budget)
     entry["checked"] += checked
+    what = f"{kind.value} items" if kind else "a tuple or range"
+    if cex is None:
+        others = container_differences(original, fn, spec_named(spec_name), budget)
+        cex = next(iter(others.values()), None)
     if cex is None:
         return
     entry["verified"] = False
-    entry["counterexample"] = f"original and rewrite differ on {kind.value} items: {cex}"
+    entry["counterexample"] = f"original and rewrite differ on {what}: {cex}"
 
 
 INT_GUARD_NOTE = "int-guarded"  # origin suffix: non-int items run the original body
@@ -1427,6 +1573,12 @@ COLUMN_GUARD_NOTE = "attribute-guarded"
 FLOOR_GUARD_NOTE = (
     "floor-guarded"  # origin suffix: scalars below the verified floor run the original
 )
+LIST_GUARD_NOTE = "list-guarded"  # origin suffix: a tuple or range runs the original
+LIST_ONLY = "{{args[{i}]}}.__class__ is list"  # guard condition for a container difference
+ROW_WIDTH = (  # and for specs.row_widths
+    "all(_v.__class__ in (list, tuple) and len(_v) == {width} for _v in {{args[{i}]}})"
+)
+SCALAR_ORDER = "{{args[{i}]}} <= {{args[{j}]}}"  # and for specs.scalar_orders
 GUARD_ITEM = "_v"  # loop name inside the generated guard
 GUARD_ROW = "_r"  # row name inside a nested-list guard
 INT_ITEMS = f"all({GUARD_ITEM}.__class__ in (int, bool) for {GUARD_ITEM} in {{}})"
@@ -1788,6 +1940,44 @@ def _checker_sources(name: str, guarded: list[tuple], items: ItemOrder) -> str:
     return "".join(source + "\n\n" for source in sources)
 
 
+def _timed_faster(old: dict, new: dict) -> bool:
+    """By the clock: a lower slope, and no slower at the largest size both reached.
+    Prefix doubling has the lower slope against sorted rotation copies, whose cost is
+    in C, but takes 3 times as long at 4,000 characters and wins from about 16,000."""
+    if old["slope"] is None or new["slope"] is None:
+        return False
+    if new["slope"] >= old["slope"] - SLOPE_MARGIN:
+        return False
+    sizes = set(old["sizes"]) & set(new["sizes"])
+    if not sizes:
+        return True
+    n = max(sizes)
+    return new["seconds"][new["sizes"].index(n)] <= old["seconds"][old["sizes"].index(n)]
+
+
+def _own_helper(t) -> str:
+    """The helper guarded_edits adds for a function: `Box.f` -> `_quadfix_Box__f`."""
+    return HELPER_PREFIX + t.qualname.replace(".", "__")
+
+
+def _is_rewritten(t) -> bool:
+    """A helper --rewrite made, or a function that calls its own."""
+    return t.qualname.startswith(HELPER_PREFIX) or f"{_own_helper(t)}(" in ts_text(t.node)
+
+
+def _helper_call(name: str, args: list[str], written: int | None, pad: str) -> str:
+    """The guarded branch: `return helper(a)`, or the list written back and returned."""
+    call = f"{name}({', '.join(args)})"
+    if written is None:
+        return f"return {call}"
+    return f"{args[written]}[:] = {call}\n{pad}    return {args[written]}"
+
+
+def _late_conditions(args: list[str], relations, optional) -> list[str]:
+    """The guard's last conditions, over all arguments: "{args[1]} <= {args[0]}"."""
+    return [r.format(args=args) for r in relations or ()] + list(optional or ())
+
+
 def guarded_edits(
     src: str,
     t,
@@ -1796,21 +1986,29 @@ def guarded_edits(
     origin: str,
     items: ItemOrder = ItemOrder.EXACT_INT,
     facts: dict[int, list[str]] | None = None,
+    relations: list[str] | None = None,
+    written: int | None = None,
+    optional: list[str] | None = None,
 ) -> list[tuple]:
     """The replacement as a module-level helper, plus above the original body
     `if <every list, row list, tree, bytes or scalar argument holds exact ints>:
     return helper(...)`.
     Spec cases are ints: other items (NaN, sets, str) run the original, unchanged;
     ItemOrder.TOTAL also admits NaN-free floats and str (TOTAL_ORDER_GUARD).
-    `facts` (from _list_facts) are further conditions per list argument."""
+    `facts` (from _list_facts) are further conditions per list argument, `relations`
+    (LIST_ONLY, SCALAR_ORDER) come last, over all arguments: "{args[1]} <= {args[0]}".
+    `written` (from _written_argument) is the list the original changes and returns:
+    `a[:] = helper(a)`, then `return a`. `optional` (from _optional_conditions) keeps the
+    original for a parameter the replacement does not take."""
     first = _first_statement(t.node)
     args = caller_params(t)[: len(param_names(ts_function(ts_parse(rep_src))))]
-    name = HELPER_PREFIX + t.qualname.replace(".", "__")
+    name = _own_helper(t)
     pad = " " * first.start_point[1]
     args, readers, before, conditions = _column_edits(t, args, name, pad)
     positions = widened_shapes(spec_named(spec_name))
     guarded, floors = _guarded_params(spec_named(spec_name), args, positions, items)
-    if not guarded and not conditions:
+    last = _late_conditions(args, relations, optional)
+    if not (guarded or conditions or last):
         raise ValueError("no list argument to guard")
 
     check = name + INT_TREE_SUFFIX
@@ -1833,10 +2031,12 @@ def guarded_edits(
         min_len=spec_named(spec_name).min_len,
         facts={args[i]: [c.format(p=args[i]) for c in cs] for i, cs in (facts or {}).items()},
     )
-    cond = " and ".join([*conditions, cond] if cond else conditions)
-    guard = f"{before}if {cond}:\n{pad}    return {name}({', '.join(args)})\n{pad}"
+    cond = " and ".join([*conditions, *([cond] if cond else []), *last])
+    guard = f"{before}if {cond}:\n{pad}    {_helper_call(name, args, written, pad)}\n{pad}"
     pos = top_level_start(t.node)
-    origin = f"{origin}, {_guard_note(items, conditions)}"
+    list_only = bool(last) and not guarded and not conditions
+    note = LIST_GUARD_NOTE if list_only else _guard_note(items, conditions)
+    origin = f"{origin}, {note}"
 
     helpers = readers + helper_source(rep_src, name) + "\n\n"
     helpers += _checker_sources(name, guarded, items)
@@ -1860,6 +2060,52 @@ def cases_differ(old_fn: Callable, new_fn: Callable, cases: list[tuple], budget:
         if not same_behaviour(new, old):
             return True
     return False
+
+
+def _with_arguments(fn: Callable) -> Callable:
+    """fn that returns (its result, its arguments after the call, which of them the
+    result is): an in-place sort of [2, 1] gives ([1, 2], ([1, 2],), [0])."""
+
+    def call(*args):
+        result = fn(*args)
+        return result, args, [i for i, x in enumerate(args) if x is result and type(x) is list]
+
+    return call
+
+
+@held_tracer()
+def argument_differences(old_fn: Callable, new_fn: Callable, spec, budget: int) -> list[tuple]:
+    """(case, the original's _with_arguments, the rewrite's) where the arguments end up
+    different. Calls that raise or run over are compared elsewhere."""
+    # quadfix false positive: reports O(n*spec) for two line-budgeted runs per case, but the
+    # cases are a fixed sample of the spec's.
+    budget = min(budget, WIDEN_BUDGET)
+    pair = _with_arguments(old_fn), _with_arguments(new_fn)
+    found = []
+    for args in argument_cases(spec):
+        (old_status, old), (new_status, new) = (trace_run(fn, args, budget)[0] for fn in pair)
+        if old_status == new_status == "ok" and not same_behaviour(new[1], old[1]):
+            found.append((args, old, new))
+    return found
+
+
+def _written_argument(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> int | None:
+    """The list argument the original changes in place and returns, None when the rewrite
+    leaves the arguments as the original does. Any other change refuses the rewrite: the
+    caller of `sort(a)` would go on with an unsorted `a`."""
+    # quadfix false positive: reports O(n^2) for cases x arguments, but both are fixed: a
+    # sample of the spec's cases, of at most four arguments each.
+    found = argument_differences(fn, rep_fn, spec, budget)
+    if not found:
+        return None
+    args, old, _new = found[0]
+    returned = set.intersection(*(set(o[2]) for _, o, _ in found))
+    for i in sorted(returned):
+        # nothing but argument i changed, and the rewrite changed nothing
+        rest = [(a[:i] + a[i + 1 :], o[1][:i] + o[1][i + 1 :], n[1], a) for a, o, n in found]
+        if i < n_args and all(same_behaviour(o, a) and same_behaviour(n, w) for a, o, n, w in rest):
+            return i
+    raise ValueError(f"the original changes its argument: f{args!r} leaves {old[1]!r}")
 
 
 def below_floor_differs(old_fn: Callable, new_fn: Callable, spec, i: int, floor: int, budget: int):
@@ -1886,6 +2132,57 @@ def _probed_facts(spec) -> list[tuple[int, str, list[tuple]]]:
     return floors + distinct + margins
 
 
+def _row_conditions(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> list[str]:
+    """ROW_WIDTH conditions the rewrite needs: "all rows distinct" passes for "the closest
+    pair of points is not 0", which reads two items of a row. A width the original
+    itself fails on is not compared."""
+    # quadfix false positive: reports O(spec^2) for arguments x cases, but a spec has at most
+    # a few arguments and a fixed sample of cases.
+    found = []
+    for i, width in row_widths(spec).items():
+        cases = [(i, args) for args in other_width_cases(spec, i)] if i < n_args else []
+        if _first_differences(fn, rep_fn, cases, budget):
+            found.append(ROW_WIDTH.format(i=i, width=width))
+    return found
+
+
+def _broken_orders(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> list[str]:
+    """SCALAR_ORDER conditions the rewrite needs: `r <= n` for an ncr that returns 0
+    above n, where math.factorial raises."""
+    return [
+        SCALAR_ORDER.format(i=i, j=j)
+        for i, j in scalar_orders(spec)
+        if max(i, j) < n_args and cases_differ(fn, rep_fn, broken_order_cases(spec, i, j), budget)
+    ]
+
+
+@held_tracer()
+def container_differences(old_fn: Callable, new_fn: Callable, spec, budget: int) -> dict:
+    """List argument -> first case where the original takes a tuple or range there and
+    the rewrite answers otherwise: `two_sum(range(5), 1)` raised TypeError. A container
+    the original itself fails on is not compared: no caller can rely on it."""
+    return _first_differences(old_fn, new_fn, container_cases(spec), budget)
+
+
+@held_tracer()
+def _first_differences(
+    old_fn: Callable, new_fn: Callable, cases: list[tuple[int, tuple]], budget: int
+) -> dict:
+    """Argument -> its first case where the original returns and the rewrite differs."""
+    budget = min(budget, WIDEN_BUDGET)
+    found: dict[int, Counterexample] = {}
+    for i, args in cases:
+        if i in found:
+            continue
+        old, _ = trace_run(old_fn, args, budget)
+        if old[0] != "ok":
+            continue
+        new, _ = trace_run(new_fn, args, budget)
+        if not same_behaviour(new, old):
+            found[i] = Counterexample(args, old[1], new)
+    return found
+
+
 def _list_facts(fn: Callable, rep_fn: Callable, spec, n_args: int, budget: int) -> dict:
     """List argument position -> guard conditions for what the spec's cases imply
     and the rewrite needs, e.g. {0: ["{p} == sorted({p})"]} for binary_search.
@@ -1904,7 +2201,7 @@ def _measured_linear(dyn: dict) -> bool:
     return bool(labels) and all(degree(label) <= 1 for label in labels)
 
 
-def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]]) -> str:
+def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]], orders: list[str]) -> str:
     """Where a rewrite guarded by list facts applies, in the caller's names."""
     # quadfix false positive: reports O(n^2), but it lists each argument's few facts once.
     params = [
@@ -1914,7 +2211,123 @@ def _facts_note(t: TargetFunction, spec, facts: dict[int, list[str]]) -> str:
     needs = [c.format(p=params[i]) for i, cs in facts.items() for c in cs]
     if spec.min_len:
         needs += [f"len({params[i]}) >= {spec.min_len}" for i in facts]
+    needs += [c.format(args=params) for c in orders]
     return f"rewritten only where {' and '.join(needs)}; the rest keep the original"
+
+
+def _refuse_outside_effect(src: str, node, fn: Callable) -> None:
+    """A replacement returns the result alone: `CALLS.append(1)` or a print would go."""
+    text = ts_text(node)
+    name = ts_text(node.child_by_field_name("name"))
+    effect = outside_effect(text, name, fn.__globals__, src)
+    if effect:
+        raise ValueError(f"the original has an effect outside itself: it {effect}")
+
+
+MAX_CONSTANTS = 16  # of a function's own constants tried
+MAX_LENGTH_CONSTANT = 2000  # `if len(a) > 500`: longer inputs cost too much to run
+MAX_CONSTANT_TEXT = 32  # a longer string is a message, not a value compared with
+
+
+def _constants_in(value) -> Iterator:
+    """The ints and texts of a constant, a text's characters too: ("ab", 7) -> ab, a, b, 7."""
+    if type(value) is int:
+        yield value
+    elif type(value) is str and 0 < len(value) <= MAX_CONSTANT_TEXT and " " not in value:
+        yield value
+        yield from value
+    elif isinstance(value, (tuple, list, set, frozenset, dict)) and len(value) <= MAX_CONSTANTS:
+        for item in sorted(value, key=repr):
+            yield from _constants_in(item)
+
+
+def _own_constants(fn: Callable, seen: set | None = None) -> dict:
+    """Every constant fn, its nested functions, the module functions it calls and the
+    globals it reads mention, in order, as dict keys."""
+    # quadfix false positive: each function and each constant is visited once: linear.
+    seen = set() if seen is None else seen
+    found: dict = {}
+    codes = [fn.__code__]
+    while codes:
+        code = codes.pop()
+        if code in seen:
+            continue
+        seen.add(code)
+        for const in code.co_consts:
+            if inspect.iscode(const):
+                codes.append(const)
+            elif const != fn.__doc__:
+                # `from itertools import permutations` keeps the name as a constant
+                values = (c for c in _constants_in(const) if c not in code.co_names)
+                found.update(dict.fromkeys(values))
+        for value in filter(None, map(fn.__globals__.get, code.co_names)):
+            if inspect.isfunction(value) and value.__globals__ is fn.__globals__:
+                found |= _own_constants(value, seen)
+            else:
+                found.update(dict.fromkeys(_constants_in(value)))
+    return found
+
+
+def _constant_difference(old_fn: Callable, new_fn: Callable, cases: list, budget: int):
+    """The first case the two answer differently, None without one. A run over budget
+    shows nothing."""
+    for args in cases:
+        old, _ = trace_run(old_fn, args, budget)
+        new, _ = trace_run(new_fn, args, budget)
+        if not is_unknown(old) and not is_unknown(new) and not same_behaviour(new, old):
+            return args
+    return None
+
+
+def _refuse_own_constants(constants: list, fn: Callable, rep_fn: Callable, spec, opts) -> None:
+    """`if 99 in a: return None`: the spec's cases hold no 99, so matching them shows
+    nothing about it. Tried among the items, and as a length: `if len(a) > 500`."""
+    # quadfix false positive: a few constants times a fixed sample of the spec's cases.
+    longest = longest_case(spec)
+    lengths = [c for c in constants if type(c) is int and longest < c <= MAX_LENGTH_CONSTANT]
+    long = [args for c in lengths for args in spec.worst(c + 1, random.Random(c))]
+    cases = constant_cases(argument_cases(spec), untried_constants(spec, constants))
+    cases = [args for args in cases if above_floors(spec, args)]
+    differs = _constant_difference(fn, rep_fn, cases, min(opts.budget, WIDEN_BUDGET))
+    differs = differs or _constant_difference(fn, rep_fn, long, opts.budget)
+    if differs:
+        call = f"f{differs!r}"[:REPR_LIMIT]
+        raise ValueError(f"the original treats a constant of its own apart: {call}")
+
+
+def _text_constant_case(constants: list, fn: Callable, rep_fn: Callable, spec, budget: int):
+    """A case with text items, one of them the function's own `"*"`, that the replacement
+    answers differently: match("ab", "a*") is not "ab" == "a*"."""
+    texts = [c for c in constants if type(c) is str]
+    if not texts:
+        return None
+    base = [args for kind, args in widened_cases(spec) if kind is Widening.STR]
+    cases = constant_cases(base[::CONTAINER_STEP], texts)
+    return _constant_difference(fn, rep_fn, cases, min(budget, WIDEN_BUDGET))
+
+
+REPR_LIMIT = 200
+
+
+def _default_condition(param: str, default) -> str:
+    """`negate is False`; `k.__class__ is int and k == 0`: 0 == False, so by type too."""
+    if default is None or isinstance(default, bool):
+        return f"{param} is {default}"
+    if type(default) in (int, float, str):
+        return f"{param}.__class__ is {type(default).__name__} and {param} == {default!r}"
+    raise ValueError(f"the replacement does not take the parameter {param}")
+
+
+def _optional_conditions(t, fn: Callable, n_args: int) -> list[str]:
+    """What the parameters past the replacement's must be: f was only compared with their
+    defaults, so `has_dup(a, negate=True)` keeps the original. Unused ones may be anything."""
+    body = t.node.child_by_field_name("body")
+    used = {ts_text(n) for n in ts_walk(body) if n.type == "identifier"}
+    extra = caller_params(t)[n_args:]
+    if not used & set(extra):
+        return []
+    params = inspect.signature(fn).parameters
+    return [_default_condition(p, params[p].default) for p in extra if p in used]
 
 
 def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits, dyn) -> None:
@@ -1923,24 +2336,34 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     A list fact the rewrite needs (sorted, items >= 0) is guarded beside them."""
     spec = spec_named(spec_name)
     n_args = len(param_names(ts_function(ts_parse(rep_src))))
+    optional = _optional_conditions(t, fn, n_args)
     if _measured_linear(dyn) and any(i < n_args for i in sorted_args(spec)):
         raise ValueError("the replacement needs a sorted list; checking that is O(n), no gain here")
+    written = _written_argument(fn, rep_fn, spec, n_args, opts.budget)
+    if written is not None and t.columns:
+        raise ValueError("the original changes a list of objects in place")
+    _refuse_own_constants(t.constants, fn, rep_fn, spec, opts)
+    splice = functools.partial(
+        guarded_edits, src, t, spec_name, rep_src, origin, written=written, optional=optional
+    )
     facts = _list_facts(fn, rep_fn, spec, n_args, opts.budget)
-    if facts:
-        edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, facts=facts))
-        dyn["int_guard"] = _facts_note(t, spec, facts)
+    orders = _broken_orders(fn, rep_fn, spec, n_args, opts.budget)
+    orders += _row_conditions(fn, rep_fn, spec, n_args, opts.budget)
+    if facts or orders:
+        edits.extend(splice(facts=facts, relations=orders))
+        dyn["int_guard"] = _facts_note(t, spec, facts, orders)
+        return
+    text = _text_constant_case(t.constants, fn, rep_fn, spec, opts.budget)
+    if text is not None:
+        edits.extend(splice(ItemOrder.EXACT_INT))
+        dyn["int_guard"] = f"replacement differs on a text of its own: f{text!r}"[:REPR_LIMIT]
         return
     cex, kind, _checked = widened_difference(fn, rep_fn, spec, opts.budget)
-    # a scalar the spec never verified below its floor (window's k >= 1) keeps the
-    # original body there: the rewrite goes behind a floor-only guard
-    floored = any(i < n_args for i in scalar_floors(spec))
-    if cex is None and (floored or t.columns):
-        edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, ItemOrder.ANY))
-        return
     if cex is None:
-        new_text = splice_function(src, t.node, rep_src, t.receivers)
-        edits.append(
-            (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
+        edits.extend(
+            _any_item_edits(
+                src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn, written, optional
+            )
         )
         return
     # a total-order spec admits floats, str, tuples and lists too, unless str,
@@ -1948,8 +2371,47 @@ def queue_whole_edit(src, t, fn, rep_fn, spec_name, rep_src, origin, opts, edits
     items = spec.items
     if items is ItemOrder.TOTAL and not total_order_holds(fn, rep_fn, spec, opts.budget):
         items = ItemOrder.EXACT_INT
-    edits.extend(guarded_edits(src, t, spec_name, rep_src, origin, items))
+    edits.extend(splice(items))
     dyn["int_guard"] = f"replacement differs on {kind.value} items: {cex}; those keep the original"
+
+
+def _any_item_edits(
+    src, t, fn, rep_fn, spec_name, rep_src, origin, opts, dyn, written, optional
+) -> list[tuple]:
+    """Edits of a rewrite that agrees on every item type: the whole body, or a guard on
+    what else differs. A scalar the spec never verified below its floor (window's k >= 1)
+    and a tuple or range that changes the result keep the original body."""
+    spec = spec_named(spec_name)
+    n_args = len(param_names(ts_function(ts_parse(rep_src))))
+    others = container_differences(fn, rep_fn, spec, opts.budget)
+    if others:
+        first = next(iter(others.values()))
+        dyn["int_guard"] = f"replacement differs: {first}; only a list takes it"
+
+    listed = set(others)
+    if written is not None:
+        listed.add(written)  # `a[:] = ...` is for a list alone
+    floored = any(i < n_args for i in scalar_floors(spec))
+    if optional:
+        dyn["int_guard"] = f"only for {' and '.join(optional)}; else the original"
+    if floored or t.columns or listed or optional:
+        lists = [LIST_ONLY.format(i=i) for i in sorted(listed) if i < n_args]
+        return guarded_edits(
+            src,
+            t,
+            spec_name,
+            rep_src,
+            origin,
+            ItemOrder.ANY,
+            relations=lists,
+            written=written,
+            optional=optional,
+        )
+    new_text = splice_function(src, t.node, rep_src, t.receivers)
+    if new_text == ts_text(t.node):
+        raise ValueError("the function is the replacement already")
+    whole = (t.node.start_byte, t.node.end_byte, new_text, t.qualname, spec_name, origin, rep_src)
+    return [whole]
 
 
 def total_order_holds(old_fn: Callable, new_fn: Callable, spec, budget: int) -> bool:
@@ -2067,8 +2529,7 @@ def _withhold_failed(src: str, edits: list, results: list[dict], opts) -> None:
 
     kept = surviving_edits(edits, failed)
     final_src = _rewritten_source(src, kept) if kept else src
-    with open(opts.rewrite, "w", encoding="utf-8") as fh:
-        fh.write(final_src)
+    _write_out(opts.rewrite, final_src)
     kept_keys = {e[3] for e in kept}
     for r in results:
         r["applied"] = r["function"] in kept_keys
@@ -2077,8 +2538,7 @@ def _withhold_failed(src: str, edits: list, results: list[dict], opts) -> None:
 def _withhold_all(src: str, edits: list, opts, error: str) -> list[dict]:
     """The rewritten file failed to import: write the original back and report
     every edited function as failed and not applied."""
-    with open(opts.rewrite, "w", encoding="utf-8") as fh:
-        fh.write(src)
+    _write_out(opts.rewrite, src)
 
     # one row per edited function, as the verified path reports them
     rows = {}

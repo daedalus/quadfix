@@ -34,6 +34,7 @@ LAYER = {
     "targets": 3,
     "mechanical": 3,
     "fragments": 3,
+    "effects": 3,
     "sarif": 3,
     "tensor": 3,
     "similarity": 3,

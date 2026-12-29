@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 301 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 308 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 351 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 359 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -118,7 +118,7 @@ two ways:
 | `BinarySearch` | `binary_search_log` / `binary_search_last_decoy` (`BinarySearch_decoy.cfg`) | bracket invariant (before lo < t, from hi on ≥ t), bracket inside array, output = oracle, termination |
 | `MaxNonAdjacent` | `max_non_adjacent_sum_pair` / `max_non_adjacent_sum_greedy_decoy` (`MaxNonAdjacent_decoy.cfg`) | running pair = sweep over processed prefix, counter ≤ prefix considered, output = oracle, termination |
 | `WordBreak` | `word_break_dp` / `word_break_longest_decoy` (`WordBreak_decoy.cfg`) | marked positions genuinely reachable, counter ≤ string length, output = oracle, termination |
-| `SubsetSum` | `subset_sum_dp` / `subset_sum_greedy_decoy` (`SubsetSum_decoy.cfg`) | marked sums are exactly the subset sums of elements seen, counter ≤ array length, output = oracle, termination |
+| `SubsetSum` | `subset_sum_dp` / `subset_sum_greedy_decoy` (`SubsetSum_decoy.cfg`), `subset_sum_hugeshift_decoy` (`SubsetSum_hugeshift_decoy.cfg`) | marked sums are exactly the subset sums of elements seen up to the target, no shift past twice the target, counter ≤ array length, output = oracle, termination |
 | `SubsetSumSparse` | `subset_sum_mitm` (H = 1), `subset_sum_sparse` (H = 3) / `subset_sum_mitm_nonempty_decoy` (`SubsetSumSparse_decoy.cfg`), `subset_sum_sparse_reuse_decoy` (`SubsetSumSparse_reuse_decoy.cfg`) | each side holds exactly the subset sums of its elements, counter ≤ array length, output = oracle, termination |
 | `IsIsomorphic` | `is_isomorphic_dicts` / `is_isomorphic_one_way_decoy` (`IsIsomorphic_decoy.cfg`) | the two maps are inverses on recorded characters, counter ≤ string length, output = oracle, termination |
 | `HIndex` | `h_index_sorted` / `h_index_strict_decoy` (`HIndex_decoy.cfg`) | counter ≤ array length, output = oracle (largest h with ≥ h entries ≥ h), termination |
@@ -247,7 +247,7 @@ two ways:
 | `Minimax` | `minimax_pruned` / `minimax_badprune_decoy` (`Minimax_decoy.cfg`) | pruned value = plain minimax value, termination; the always-max decoy (`minimax_alwaysmax_decoy`) is a plain scan, checked in Python |
 | `Alphabeta` | `alphabeta_plain` / `alphabeta_badbound_decoy` (`Alphabeta_decoy.cfg`) | fail-hard result = clamped value, termination; `alphabeta_ordered` returns the same values (ordering only saves work), checked in Python |
 | `PrincipalVariationSearch` | `pvs_plain` / `pvs_no_research_decoy` (`PrincipalVariationSearch_decoy.cfg`) | PVS result = clamped value, termination; `pvs_search` returns the same values (ordering only saves work), checked in Python |
-| `Expectiminimax` | `expectiminimax_pruned` / `expectiminimax_chancemax_decoy` (`Expectiminimax_decoy.cfg`) | *-minimax result = plain expectiminimax value (doubled integers, leaves in -3..3), termination; `expectiminimax_unnormalized_decoy` is a plain scan, checked in Python |
+| `Expectiminimax` | `expectiminimax_pruned` / `expectiminimax_chancemax_decoy` (`Expectiminimax_decoy.cfg`), `expectiminimax_fixedbounds_decoy` (`Expectiminimax_fixedbounds_decoy.cfg`) | alpha-beta result = plain expectiminimax value (doubled integers, leaves in -4..4), termination; `expectiminimax_unnormalized_decoy` is a plain scan, checked in Python |
 | `Mulmod` | `mulmod_double_add` / `mulmod_unreduced_sum_decoy` (`Mulmod_decoy.cfg`) | product kept: (sum + a * remaining bits) = a * b mod m, sum below the modulus, result = oracle, termination; the ranked replacement is `a * b % m`, so the model checks the double-and-add form; the shift-first decoy (`mulmod_shift_first_decoy`) is checked in Python |
 | `WeightedIntervalScheduling` | `weighted_interval_scheduling_dp` / `weighted_interval_scheduling_strict_decoy` (`WeightedIntervalScheduling_decoy.cfg`) | every filled entry = oracle over that prefix of the sorted jobs, result = oracle, termination; bounds: <= 4 jobs, times 0..3, profits 0..2 |
 | `MinRotation` | `min_rotation_two_pointer` / `min_rotation_last_tie_decoy` (`MinRotation_decoy.cfg`) | no index below min(i, j) is the answer, result = oracle, termination; binary strings of length <= 8 |
@@ -332,6 +332,13 @@ two ways:
 | `MinSwaps` | `swaps_cycles` / the cycle count returned (`MinSwaps_decoy.cfg`) | `seen` is closed under p except for the edge into the open end, output = n − cycles, termination; every permutation of <= 4 items |
 | `ConnectedComponents` | `components_unionfind` / raw roots as labels (`ConnectedComponents_decoy.cfg`) | every node's root is in its reachable component at every step, output = oracle (the smallest node of each component), termination; <= 2 edges between 3 nodes |
 | `RepeatedItem` | `repeated_item_hashed` / `repeated_item_nan_decoy` (`RepeatedItem_decoy.cfg`), `repeated_item_set_decoy` (`RepeatedItem_set_decoy.cfg`) | while looping, seen = the items read and none repeats; a set never holds an unhashable item; output = oracle, with two NaN objects found by identity, `True` = 1 and an unhashable item; termination; length <= 5, list scan below 3 (24 in the code) |
+| `WalshHadamard` | `wht_butterfly` / `wht_sign_decoy` (`WalshHadamard_decoy.cfg`) and `wht_no_pad_decoy` (`WalshHadamard_nopad_decoy.cfg`) | the per-bit invariant (after bits 1..k each index holds the Walsh sum over bits 1..k of the indices agreeing with it above k, zeros past `len`), output = oracle, termination; every `len <= 8`, values 0..2 |
+| `RemoveOccurrences` | `remove_occurrences_scan` / `remove_occurrences_set_decoy` (`RemoveOccurrences_decoy.cfg`) | each step consumes one item of `b` with `out` = oracle on its prefix, `len(out) <= len(a)`, output = oracle, termination; lists of length ≤ 4 and ≤ 3 over 0..2 |
+| `BfsDistances` | `bfs_distances_relax` / `bfs_distances_zero_decoy` (`BfsDistances_decoy.cfg`) | every positive distance is realised by a path of that many edges, output = oracle (−1 for unreachable), termination; every directed graph on 3 nodes with ≤ 2 successors each |
+| `LikeMatch` | `like_match_greedy` / `like_match_case_decoy` (`LikeMatch_decoy.cfg`) | the matched prefixes (no `%` remembered), the surviving star retry, and the `%`-only tail, output = oracle, termination; text ≤ 4 over {a, A}, pattern ≤ 3 over {a, A, %, _} |
+| `OrderRows` | `order_rows_sorted` / `order_rows_none_first_decoy` (`OrderRows_decoy.cfg`) | the current insertion pass is sorted under the comparator, output = oracle (nulls last, stable ties), termination; rows of length ≤ 3 over {1, 2} |
+| `FirstTrue` | `first_true_bisect` / `first_true_exclusive_decoy` (`FirstTrue_decoy.cfg`) | bracket invariant (below `lo` false, from `hi` on true), output = oracle, termination; every threshold in `0..MaxN+1` |
+| `GroupRows` | `group_rows_dict` / `group_rows_first_column_decoy` (`GroupRows_decoy.cfg`) | counts so far = the grouped prefix, output = oracle in first-appearance order, termination; rows of length ≤ 3 over {1, 2} |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
@@ -587,6 +594,7 @@ java -cp tla2tools.jar tlc2.TLC -config BinarySearch_decoy.cfg BinarySearch.tla 
 java -cp tla2tools.jar tlc2.TLC -config MaxNonAdjacent_decoy.cfg MaxNonAdjacent.tla # FinalCorrect, upto = 3 on ⟨5, 9, 6⟩ (greedy 9, oracle 11)
 java -cp tla2tools.jar tlc2.TLC -config WordBreak_decoy.cfg WordBreak.tla # FinalCorrect, "aaaa" with ["aaa", "aa"] (greedy False, oracle True)
 java -cp tla2tools.jar tlc2.TLC -config SubsetSum_decoy.cfg SubsetSum.tla # FinalCorrect, required sum 10 on ⟨6, 5, 5⟩ (greedy False, oracle True)
+java -cp tla2tools.jar tlc2.TLC -config SubsetSum_hugeshift_decoy.cfg SubsetSum.tla # WidthBounded, required sum 0 on ⟨6, 5, 5⟩
 java -cp tla2tools.jar tlc2.TLC -config SubsetSumSparse_decoy.cfg SubsetSumSparse.tla # FinalCorrect, required sum 3 on ⟨3, 4, 5⟩ (no empty right subset False, oracle True)
 java -cp tla2tools.jar tlc2.TLC -config SubsetSumSparse_reuse_decoy.cfg SubsetSumSparse.tla # SideExact, ⟨2, 5, 7⟩ (an element repeats: 4 reached)
 java -cp tla2tools.jar tlc2.TLC -config IsIsomorphic_decoy.cfg IsIsomorphic.tla # FinalCorrect, t = ⟨0, 0, 0⟩ on ⟨0, 1, 0⟩ (forward True, oracle False)
@@ -702,7 +710,8 @@ java -cp tla2tools.jar tlc2.TLC -config DistinctSubstrings_decoy.cfg DistinctSub
 java -cp tla2tools.jar tlc2.TLC -config Minimax_decoy.cfg Minimax.tla # FinalCorrect, s = <<0,0,0,0,1,1,1,1>>
 java -cp tla2tools.jar tlc2.TLC -config Alphabeta_decoy.cfg Alphabeta.tla # FinalCorrect, s = <<2>> in window [0, 1]
 java -cp tla2tools.jar tlc2.TLC -config PrincipalVariationSearch_decoy.cfg PrincipalVariationSearch.tla # FinalCorrect, s = <<-1,-1,2,2>> in window [0, 2]
-java -cp tla2tools.jar tlc2.TLC -config Expectiminimax_decoy.cfg Expectiminimax.tla # FinalCorrect, a=0,b=2,c=0,d=0
+java -cp tla2tools.jar tlc2.TLC -config Expectiminimax_decoy.cfg Expectiminimax.tla # FinalCorrect, a=b=c=d=-4,e=f=-1
+java -cp tla2tools.jar tlc2.TLC -config Expectiminimax_fixedbounds_decoy.cfg Expectiminimax.tla # FinalCorrect, every leaf -4
 java -cp tla2tools.jar tlc2.TLC -config UniqueIntersection_decoy.cfg UniqueIntersection.tla # NoRaise, b = <<U>>
 java -cp tla2tools.jar tlc2.TLC -config Mulmod_decoy.cfg Mulmod.tla # FinalCorrect, a = 1, b = 3, m = 3
 java -cp tla2tools.jar tlc2.TLC -config TreeEval_swap_decoy.cfg TreeEval.tla # NodeExact, children exchanged
@@ -770,7 +779,7 @@ cd formal/lean && lake build
 | file | main results |
 |---|---|
 | `Quadfix/Nearest.lean` | `nearestStack_correct`: the stack algorithm equals `oracle_nearest` on every input. `findBelow_some_iff` / `findBelow_none_iff`: the spec is the `max{j < i : a j < a i}` of the oracle. `nearestStack_pops_le`: the inner loop runs ≤ n times in total (the AIR amortization rule). |
-| `Quadfix/Duplicate.lean` | `guarded_correct`: `dup_guarded` equals `dup_pairs` on every list, assuming `==` is symmetric and a value unequal to itself is equal to nothing (`Lawful`), and modelling the set by "hash agrees with `==`". Unhashable elements fall back to the pairwise scan, as in the Python. Transitivity of `==` is not needed. |
+| `Quadfix/Duplicate.lean` | `guarded_correct`: `dup_guarded` equals `dup_pairs` on every list, assuming `==` is symmetric and a value unequal to itself is equal to nothing (`Lawful`), that a list row equals no plain item (`Apart`), and modelling the sets by "hash agrees with `==`". Anything the row loop gives up on falls back to the pairwise scan, as in the Python. `rows_correct`: both assumptions hold for lists and tuples whose cells compare by identity, then `==`. `one_set_wrong`: `dup_rows_tuple_decoy` answers True on `[[0], (0,)]`. Transitivity of `==` is not needed. |
 | `Quadfix/NextGreater.lean` | `ngeStack_correct`: `nge_stack` equals the next-greater spec on every input (the mirror of `Nearest.lean`). `findUp_some_iff` / `findUp_none_iff`: the spec is the smallest `j > i` with `a i < a j`. `ngeStack_pops_le`: the inner loop runs ≤ n times in total. |
 | `Quadfix/PrefixMax.lean` | `pmaxRunning_correct`: one output per element, and output `m` bounds `a 0 .. a m` and is one of them (`max`). |
 | `Quadfix/Majority.lean` | `boyer_correct`: `majority_boyer` returns `v` exactly when `v` occurs more than `len // 2` times; `boyer_none`: otherwise `None`. The key step is the vote invariant (`Inv`). Elements are `Int`. |

@@ -5,7 +5,8 @@
 (* array <<A1, A2, A3>> and every required sum in 0..12.                    *)
 (*                                                                         *)
 (*   bits = {0}                                                            *)
-(*   for x in a[:i]: bits = bits UNION {s + x : s in bits, s + x <= 12}     *)
+(*   for x in a[:i]: if x <= required_sum:                                 *)
+(*     bits = bits UNION {s + x : s in bits, s + x <= required_sum}        *)
 (*   result = required_sum in bits                                         *)
 (*                                                                         *)
 (* Each array entry is a scalar constant (the cfg parser rejects sequence  *)
@@ -17,10 +18,19 @@
 (* of the DP result. With <<6, 5, 5>> and required sum 10 the greedy takes *)
 (* 6 and strands 4: False, the oracle is True (5 + 5). TLC should report   *)
 (* a violation (SubsetSum_decoy.cfg).                                      *)
+(*                                                                         *)
+(* HugeShift = TRUE is subset_sum_hugeshift_decoy: every element is        *)
+(* shifted in, so the integer grows with the element, not the target       *)
+(* (10**20 overflows). `width` is the highest bit a shift reached;         *)
+(* WidthBounded fails (SubsetSum_hugeshift_decoy.cfg). The model had no    *)
+(* width, so it did not find that bug.                                     *)
 (***************************************************************************)
 EXTENDS Integers, FiniteSets
 
-CONSTANTS A1, A2, A3, Greedy
+CONSTANTS A1, A2, A3, Greedy, HugeShift
+
+Max(x, y) == IF x > y THEN x ELSE y
+Top(f) == CHOOSE s \in 0..12 : f[s] = 1 /\ \A u \in 0..12 : f[u] = 1 => u <= s
 
 Aval(i) == CASE i = 0 -> A1 [] i = 1 -> A2 [] i = 2 -> A3 [] OTHER -> 0
 
@@ -45,13 +55,14 @@ GreedyFrom(rem, S) ==
             THEN GreedyFrom(rem - Aval(m), S \ {m})
             ELSE GreedyFrom(rem, S \ {m})
 
-VARIABLES tt, i, reach, result, pc
-vars == <<tt, i, reach, result, pc>>
+VARIABLES tt, i, reach, width, result, pc
+vars == <<tt, i, reach, width, result, pc>>
 
 Init ==
     /\ tt \in 0..12
     /\ i = 0
     /\ reach = [s \in 0..12 |-> IF s = 0 THEN 1 ELSE 0]
+    /\ width = 0
     /\ result = 0
     /\ pc = "run"
 
@@ -59,13 +70,17 @@ Step ==
     /\ pc = "run"
     /\ IF i < 3
        THEN /\ reach' = [s \in 0..12 |->
-                 IF reach[s] = 1 \/ (s >= Aval(i) /\ reach[s - Aval(i)] = 1)
+                 IF reach[s] = 1 \/ (/\ s <= tt
+                                     /\ s >= Aval(i)
+                                     /\ reach[s - Aval(i)] = 1)
                  THEN 1 ELSE 0]
+            /\ width' = IF HugeShift \/ Aval(i) <= tt
+                        THEN Max(width, Top(reach) + Aval(i)) ELSE width
             /\ i' = i + 1
             /\ UNCHANGED <<tt, result, pc>>
        ELSE /\ pc' = "done"
             /\ result' = reach[tt]
-            /\ UNCHANGED <<tt, i, reach>>
+            /\ UNCHANGED <<tt, i, reach, width>>
 
 Done == pc = "done" /\ UNCHANGED vars
 
@@ -77,11 +92,15 @@ TypeOK ==
     /\ tt \in 0..12
     /\ i \in 0..3
     /\ reach \in [0..12 -> {0, 1}]
+    /\ width \in Nat
     /\ result \in {0, 1}
     /\ pc \in {"run", "done"}
 
 \* the marked sums are exactly the subset sums of the elements seen so far
-ReachExact == \A s \in 0..12 : (reach[s] = 1) = CanSum(i, s)
+ReachExact == \A s \in 0..tt : (reach[s] = 1) = CanSum(i, s)
+
+\* no shift needs more than twice the target's bits
+WidthBounded == width <= 2 * tt
 
 \* Same answer as the oracle; under Greedy the greedy answer must match too.
 FinalCorrect ==

@@ -1711,6 +1711,8 @@ def _growing_membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
     """`seen = []` and `if x not in seen: seen.append(x)` in one loop: keep a
     set of seen items alongside the list, guarded to lists of ints. The list
     stays the observable result; the set is only the membership index."""
+    # quadfix false positive: reports O(n^2) for the setup check per candidate list,
+    # but each candidate is one `seen = []` local of the one function being scanned.
     if fn_node.type != "function_definition":
         return
     body = fn_node.child_by_field_name("body")
@@ -1794,8 +1796,8 @@ def mechanical_edits(fn_node) -> list[MechanicalEdit]:
     edits = _counting_edits(fn_node) + _queue_edits(fn_node)
     index = span_index([(e.start, e.end) for e in edits])
     for group in _guarded_edits(fn_node):
-        # `q.insert(0, x in a)` is replaced whole by the queue edit.
+        # `q.insert(0, x in a)` is replaced whole by the queue edit. The guarded
+        # groups never overlap each other: a slice bound they accept holds no test
         if not touches_span(group, index):
             edits += group
-            index = span_index([(e.start, e.end) for e in edits])
     return sorted(edits, key=lambda e: e.start)

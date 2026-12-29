@@ -80,7 +80,7 @@ someone else's program unguarded.
 42. Empty lines between logical blocks.
 43. A short comment per block: *what* and *why*, with an example when possible.
 44. A big class with many members is preferable to a big procedure.
-45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/sarif/tensor/similarity/adapters/views → proof/oracle → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
+45. Keep the pipeline layered by module: common → specs/library → air/growth/signatures → cegis/targets/fragments/effects/sarif/tensor/similarity/adapters/views → proof/oracle → analysis/demo → cli. A module imports only from lower layers; `acl.py` is a facade and imports everything.
 
 ### Process and communication
 
@@ -155,6 +155,7 @@ src/quadfix/        the tool, split by concern
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function, as callable wrappers
+  effects.py        what a function does besides returning (print, a changed global)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership, prefix sums)
   sarif.py          SARIF 2.1.0 export of the report
   tensor.py         bilinear maps as 3-tensors: Brent check, Z3 low-rank synthesis

@@ -1314,6 +1314,13 @@ def test_sum_over_subsets_proof_is_not_vacuous():
     assert p.status == "counterexample"
 
 
+def test_walsh_hadamard_transform_proof_is_not_vacuous():
+    domain = acl.SPECS["walsh_hadamard_transform"].proof_domain
+    assert acl.prove_equivalent(lib("wht_scan"), lib("wht_butterfly"), domain, 4).status == "proved"
+    p = acl.prove_equivalent(lib("wht_scan"), lib("wht_sign_decoy"), domain, 4)
+    assert p.status == "counterexample"
+
+
 def test_max_points_on_line_proof_reports_unsupported_not_vacuous():
     # points are tuples: an integer list unpacks into nothing, so both sides
     # would raise the same TypeError, a vacuous equivalence

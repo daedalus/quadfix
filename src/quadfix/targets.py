@@ -5,8 +5,10 @@ from __future__ import annotations
 import inspect
 import itertools
 import os
+import shutil
 import signal
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -230,6 +232,111 @@ def stdout_to_stderr() -> Iterator[None]:
             os.close(keep)
 
 
+@dataclass(frozen=True)
+class _Caller:
+    """What sandboxed_calls took away: the caller's directory and stdin."""
+
+    home: str
+    scratch: str
+    stdin: int | None  # private copies of the caller's fd 0 and of /dev/null;
+    empty: int | None  # None when fd 0 is closed
+
+
+_CALLERS: list[_Caller] = []  # one per active sandboxed_calls
+# signals whose default is to die on the spot, without the `finally` blocks
+KILLING_SIGNALS = ("SIGTERM", "SIGHUP")
+
+
+@contextmanager
+def _clean_when_killed() -> Iterator[None]:
+    """`timeout 50 quadfix ...` left the temporary directory behind. Remove it, then die
+    of the same signal. An exception instead could be caught by the target running."""
+    owner = os.getpid()
+
+    def on_kill(signum, _frame):
+        if os.getpid() == owner:  # a target's forked child does not own them
+            for caller in _CALLERS:
+                shutil.rmtree(caller.scratch, ignore_errors=True)
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+    present = [getattr(signal, name) for name in KILLING_SIGNALS if hasattr(signal, name)]
+    on_main = threading.current_thread() is threading.main_thread()
+    # a handler set by the caller, or by an outer sandboxed_calls, stays
+    replaced = [s for s in present if on_main and signal.getsignal(s) is signal.SIG_DFL]
+    for sig in replaced:
+        signal.signal(sig, on_kill)
+    try:
+        yield
+    finally:
+        for sig in replaced:
+            signal.signal(sig, signal.SIG_DFL)
+
+
+def _dup_onto_stdin(fd: int | None) -> None:
+    if fd is not None:
+        os.dup2(fd, STDIO_FDS[0])
+
+
+def _empty_stdin() -> tuple[int | None, int | None]:
+    """(copy of fd 0, copy of /dev/null); fd 0 itself still names the caller's stdin."""
+    if not _is_open(STDIO_FDS[0]):
+        return None, None
+    with open(os.devnull, "rb") as null:
+        return _private_dup(STDIO_FDS[0]), _private_dup(null.fileno())
+
+
+@contextmanager
+def sandboxed_calls() -> Iterator[None]:
+    """Run the block, which calls user code on made-up inputs, in an empty temporary
+    directory with an empty stdin: `open(path, "w")` or `os.remove(path)` on a guessed
+    "a" hit the user's files, `input()` or `open(0)` waited on the terminal. A backstop,
+    not a sandbox proper: absolute paths still reach everything."""
+    try:
+        home = os.getcwd()
+    except FileNotFoundError:  # deleted under us: no file to protect, none to return to
+        yield
+        return
+
+    # a target may have changed the directory's permissions
+    with (
+        _clean_when_killed(),
+        tempfile.TemporaryDirectory(prefix="quadfix-", ignore_cleanup_errors=True) as scratch,
+    ):
+        caller = _Caller(home, scratch, *_empty_stdin())
+        _CALLERS.append(caller)
+        try:
+            os.chdir(scratch)
+            _dup_onto_stdin(caller.empty)
+            yield
+        finally:
+            _CALLERS.pop()
+            _dup_onto_stdin(caller.stdin)
+            for fd in (caller.stdin, caller.empty):
+                if fd is not None:
+                    os.close(fd)
+            os.chdir(home)
+
+
+@contextmanager
+def as_caller() -> Iterator[None]:
+    """Inside sandboxed_calls, run the block with the caller's directory and stdin: for
+    imports and output files. An `os.chdir` in the block does not outlive it."""
+    if not _CALLERS:
+        yield
+        return
+
+    caller = _CALLERS[-1]
+    os.chdir(caller.home)
+    _dup_onto_stdin(caller.stdin)
+    try:
+        yield
+    finally:
+        _dup_onto_stdin(caller.empty)
+        os.makedirs(caller.scratch, exist_ok=True)  # a target may have removed it
+        os.chdir(caller.scratch)
+
+
 def _no_trace(_frame, _event, _arg) -> None:
     """A tracer that traces nothing (see held_tracer)."""
 
@@ -307,6 +414,7 @@ class TargetFunction:
     module_level: bool
     receivers: int = 0  # leading self/cls parameters its body ignores
     columns: dict[int, str] = field(default_factory=dict)  # views.item_columns
+    constants: list = field(default_factory=list)  # its own ints and texts
 
 
 def _comment_text(node) -> str:
@@ -419,6 +527,7 @@ def _package_of(directory: str) -> tuple[str, str] | None:
     return ".".join(reversed(parts)), directory
 
 
+@as_caller()
 def load_target(
     path: str,
     src: str,
@@ -441,13 +550,14 @@ def load_target(
     while name in sys.modules:
         name = f"acl_target_{next(_TARGET_IDS)}"
     module = types.ModuleType(name)
-    module.__file__ = path
+    # absolute, as Python's own: the calls run in another directory (sandboxed_calls)
+    module.__file__ = path if path.startswith("<") else os.path.abspath(path)
     # dataclasses, typing.get_type_hints and pickle look the defining module
     # up in sys.modules; without this `@dataclass` under `from __future__
     # import annotations` fails to import.
     sys.modules[name] = module
     home = origin or path  # /out/air.py rewritten from src/quadfix/air.py -> the latter
-    directory = os.path.dirname(os.path.abspath(home)) if not home.startswith("<") else "."
+    directory = os.path.dirname(os.path.abspath(home)) if not home.startswith("<") else os.getcwd()
     # A file inside a package imports relative to it: set __package__ and put
     # the package root on sys.path (src/quadfix/air.py -> "quadfix", "src").
     package = None if home.startswith("<") else _package_of(directory)

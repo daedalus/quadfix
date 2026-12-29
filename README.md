@@ -2,6 +2,8 @@
 
 ![quadfix logo](logo.jpeg)
 
+I, Darío Clavijo can only take credit for prompting several LLMs to make this piece of work.
+
 Formerly acl-sair, acl stands for Algorithmic Convergence Laboratory.
 
 `quadfix` finds quadratic code in Python programs, explains why it is quadratic,
@@ -84,8 +86,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
   and `[list(x) for x in args]` walk the loop's data once, so the inner loop (or
   the copy, slice, `.index`, `in` test on the variable) adds no factor: the bound
   is linear in the *total size* of the nested data. This holds for `v`, `v.attr`,
-  `v[i]`, `v.items()`, `enumerate(v)` and `range(len(v))` of the *direct* parent
-  loop's variable, provided the body does not rebind it. `range(i)` is not a part
+  `v[i]`, `v.items()`, `enumerate(v)`, `range(len(v))`, `map(f, v)` and
+  `filter(f, v)` of the *direct* parent loop's variable, provided the body does not
+  rebind it. `map` and `filter` count with one iterable and an `f` that is a cheap
+  builtin (`int`, `str.strip`, `None`) the module does not redefine; any other `f`
+  may scan (`map(a.index, v)`) and stays quadratic. `range(i)` is not a part
   of `i`: it counts to the value, so `for j in range(i)` stays quadratic. The
   report carries a caveat when this rule fired; it assumes the elements are
   distinct pieces of the input (a shared element repeated n times is not).
@@ -101,13 +106,16 @@ with syntax errors, because tree-sitter recovers and the report says where.
   analysed once. Not counted: an argument that is new data on every pass
   (`total(row) for row in rows` is linear in the data), constants, a callee's
   non-counting `while` (often a short walk, as in union-find), and callees that are
-  decorated (they may be cached) or suppressed. Methods, callbacks and imports are
-  not followed. A function that only passes on a callee's quadratic bound shows
+  decorated (they may be cached) or suppressed. `map(f, xs)`,
+  `filter(f, xs)`, `sorted(xs, key=f)`, `min`, `max` and `xs.sort(key=f)` count like
+  `[f(x) for x in xs]`, also when `f` is a lambda or a scan (`ys.index`). Other methods,
+  other callbacks and imports are not followed. A function that only passes on a callee's quadratic bound shows
   it as `(from ...)`, `inherited_from` in JSON; `--fail-on`, `short` and SARIF report
   the callee alone.
 - **Recursion.** The bound ignores it, and a caveat says so: on the recursive
   function and on every function that calls it, directly or through other
-  functions of the file. Copies are counted, once per
+  functions of the file. `map(f, x)` and `filter(f, x)` inside `f` are recursion
+  too. Copies are counted, once per
   level, when the recursion shrinks its input by a constant: `f(a[1:])`,
   `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
   `f(n - 1, acc + [x])`. Each is `n^2` in all. A function that calls itself more than
@@ -253,7 +261,11 @@ with syntax errors, because tree-sitter recovers and the report says where.
    handed an int path (`open(1)` closes fd 1) or one that rebinds `sys.stdout`
    no longer kills the report. While the program runs, its output goes to stderr,
    writes to fd 1 and child processes included: stdout carries only the report,
-   so `--json` stays parseable. `sys.exit()` or any other
+   so `--json` stays parseable. The calls run in an empty temporary directory with an
+   empty stdin, so a guessed `"a"` handed to `open(path, "w")` or `os.remove(path)`
+   misses your files and `input()` does not wait. A function that opens a relative
+   path therefore does not find your file; the import still runs in your
+   directory, with your stdin. Absolute paths are not protected. `sys.exit()` or any other
    `BaseException` in a call is its behaviour (`raise SystemExit`), under `prove` too; at import
    it is an import error. `os._exit()` and
    signals still end quadfix: they never reach Python's exception handling.
@@ -322,10 +334,12 @@ by `repr`, so `1` and `True` differ. In `--json` it is `dynamic.synthesis`.
 ### `--rewrite OUT`
 
 `--rewrite` writes a copy of the file in which each identified function, where
-the replacement is measurably faster, gets the replacement body. The original
+the replacement is measurably faster (a lower slope and, by the clock, no slower at
+the largest size timed), gets the replacement body. The original
 signature, annotations, decorators, docstring and indentation are kept. The
-replacement's variables are renamed to your parameter names, and missing imports
-(`from collections import deque`) are added. The new file is then imported, and
+replacement's parameters are renamed to yours, its locals that clash with them get
+a fresh name (`seen_2`), and missing imports (`from collections import deque`) are
+added. The new file is then imported, and
 each rewritten function is checked again against its specification and its
 growth measured again:
 
@@ -340,7 +354,7 @@ random) with the ints of every flat list, list of rows, deeper list tree (a game
 tree `[1, [2, [0]]]`), list of ints beside strings, floats or both (`[1, "a", 0.5]`, those kept),
 list of int tuples or ints (`[(0, 1), 2]`), tuple tree
 (`[((1, 0),), [2]]`), `bytes` and scalar int argument (a window size, a target,
-`n`) turned into `str`, float with NaN,
+`n`) turned into `str`, float with NaN and 1.5,
 `tuple`, `frozenset` (a partial order) and `list` (unhashable). Under `str`, a
 `bytes` argument becomes the same text as a `str`; under the others, a list of
 the mapped byte values. A string becomes the list of its characters, or of its mapped
@@ -383,6 +397,26 @@ k >= 1, a count's n >= 0) is also guarded by that value: `width.__class__ in
 (raise on `max([])`, sum negative slices) was never compared; a rewrite that
 otherwise replaces the whole body goes in behind this guard alone
 (`floor-guarded`). Scalars checked at negative values (a search target) get no floor.
+Where every case keeps one scalar at or below another (`ncr`'s `r <= n`) and your
+function answers differently from the rewrite above it (0, not an exception), the guard adds `r <= n`.
+A flat int list is also tried as a tuple and as a `range`: if your function takes it and
+the rewrite answers otherwise, `nums.__class__ is list` guards it (`list-guarded`).
+A function that already calls its `_quadfix_` helper is not rewritten again.
+If your function changes a list argument and returns that list (an in-place sort), the
+result is written back: `a[:] = _quadfix_sort(a)`, then `return a`. If it changes an
+argument in any other way that the rewrite does not, the rewrite is refused.
+A function with an effect outside itself (`LOG.append(x)`, `print(x)`, `global n; n += 1`,
+also through a function of the same file) is not rewritten: the effect would be lost.
+Optional parameters the replacement does not take must have their defaults:
+`has_dup(a, negate=False)` gets `if negate is False:`, any other value keeps your body; a
+default that is no plain number, text, bool or None refuses the rewrite, unless the
+parameter is unused. The ints and texts your code mentions and the specification's cases do
+not (`if 99 in a`, `if len(a) > 500`) are tried too, an int with its neighbours, and a different answer refuses the
+rewrite; if only a text such as `"*"` makes the difference, lists of ints are rewritten.
+Where every case has rows of one width (points `[x, y]`), rows one shorter and one longer
+are tried too; if the rewrite answers otherwise, the guard adds `len(_v) == 2` per row.
+The body kept below a guard gets the mechanical rewrites except prefix sums (a list used as a queue becomes a
+`deque`) if it then still agrees with your function on all of the above without the guard.
 Lists get the same treatment. Where the specification checks sorted lists only
 (`merge_two_sorted_lists`, `binary_search`, `median_two_sorted`) the guard adds
 `a == sorted(a)`; where it checks no item below 0 (or 1) and the rewrite differs
@@ -399,6 +433,8 @@ difference. A one-line function has no line to put the guard on, so its
 rewrite is refused. After the rewrite, the same comparison runs again, and a
 difference withholds it.
 
+All of this holds for a matched fragment too: where a guard is needed, its helper
+(`_quadfix_<spec>_<line>`) holds the guard and the fragment's own statements.
 A matched fragment is replaced by `out = _quadfix_<spec>(inputs)`, and the
 verified replacement is added once per spec before the first function that uses
 it. A fragment rewrite is checked on the library replacement (specification) and
@@ -594,9 +630,10 @@ shortest one.
 ```
 
 This catches bugs that testing cannot reach. `samples/sentinel.py` initializes a
-running maximum with `-1000`. It matches the window-maximum spec on all 7,408
+running maximum with `-width * 1000`. It matches the window-maximum spec on all 7,408
 test inputs (values in [-10, 10]), so it is identified and a rewrite is
-proposed. The proof then shows that the original and the rewrite disagree:
+proposed. (A plain `-1000` is found without `--prove`: the constants in your code are
+tried.) The proof then shows that the original and the rewrite disagree:
 
 ```text
    rewrote window_peak (window, synthesized by CEGIS): FAILED: original and rewrite differ: COUNTEREXAMPLE f([-1001], 1): [-1000] vs [-1001] [3 paths, 0.0s]; now ~n (slope 1.0)
@@ -661,7 +698,7 @@ the file (or the `.cache` directory) to start over.
 | `nearest` | index of the nearest strictly smaller element to the left, or −1 | monotonic stack on exact int/bool or str items, else the scan (library); NaN and sets have no total order |
 | `window` | maximum of every window of size `k` | monotonic deque (CEGIS) |
 | `histogram` | largest rectangle under a histogram | stack, resolve on pop (CEGIS) |
-| `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set (library) |
+| `duplicate` | is there a pair `i < j` with `a[i] == a[j]`? | guarded hash set; from 16 items, flat list rows hashed as tuples (library) |
 | `two_sum` | first pair `i < j` (by `i`, then `j`) with `a[i] + a[j] == t`, or `None` | last-index dict, ints only (library) |
 | `unique` | first occurrences in order, under list membership | guarded hash set (CEGIS; library `unique_guarded`) |
 | `filter_notin` | items of `a` absent from the list `b`, in order, under list membership | guarded hash set of `b` (CEGIS; library `filter_notin_guarded`) |
@@ -728,7 +765,7 @@ the file (or the `.cache` directory) to start over.
 | `palindrome_radii` | odd/even palindrome radii per centre (Manacher d1/d2 counts) | Manacher (library); O(n) |
 | `lcs_length` | length of the longest common subsequence of two texts | bit-parallel LCS, one big-int step per character (library); O((n/word)·m) |
 | `distinct_substrings` | number of distinct non-empty substrings of a text | suffix automaton, lengths minus suffix-link lengths (library); O(n) |
-| `expectiminimax` | value of a game tree with chance nodes under optimal play (root max, alternating levels, chance nodes take weighted averages) | star-minimax bound pruning (library); far fewer nodes than the full scan |
+| `expectiminimax` | value of a game tree with chance nodes under optimal play (root max, alternating levels, chance nodes take weighted averages) | alpha-beta at the max/min nodes, chance children in full (library); fewer nodes than the full scan |
 | `minimax` | value of a game tree under optimal play (root max, alternating levels) | alpha-beta pruning (library); far fewer nodes than the full scan |
 | `alpha_beta` | alpha-beta return value within [alpha, beta] (game-tree value clamped to the window) | fail-hard alpha-beta with best-first child ordering and principal variation search (library); far fewer nodes on ordered trees |
 | `unique_intersection` | distinct items of `a` also in the list `b`, in order of first appearance in `a`, under list membership | guarded hash sets of `b` and of the output (CEGIS; library `unique_intersection_guarded`) |
@@ -957,13 +994,15 @@ the file (or the `.cache` directory) to start over.
 | `pslq` | shortest primitive integer relation of a list of ints (squared norm, then lexicographic), `None` if none | PSLQ's reduction loop in exact integers retires a spanning set of kernel rows, then Fincke–Pohst enumeration certifies the shortest (library); exponential box scan replaced, exact int/bool only |
 | `connected_components` | component label per node (the smallest node of its component) after linking the edges | union-find: path halving, union by rank, then each component labelled by its smallest node (library); `O(α(n))` per union instead of `O(n)` |
 | `repeated_item` | is some item in the list of the items before it (`if x in seen: return True; seen.append(x)`)? | hash set, from 24 items; a list again from the first unhashable item on (library) |
+| `walsh_hadamard_transform` | for every `a < n`, the sum of `f[x] · (-1)^popcount(a & x)` over `x < n` (the Walsh spectrum; any `n`, as if zero-padded) | butterfly over a zero-padded power-of-two copy, exact int/bool (library); O(n log n) instead of O(n²) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate`, `unique` and `repeated_item` inputs include `1 == True`, a
 shared NaN object, strings and unhashable lists. The usual rewrite
 `len(set(a)) != len(a)` fails on those inputs. The guarded version skips
 NaN-like values and falls back to the exact pairwise scan when an element is
-unhashable. The int-guarded specs (`two_sum`, `window_sum`, `range_sum_queries`,
+unhashable; `duplicate` first hashes flat list rows as tuples (from 16 items, rows
+no wider than the list is long). The int-guarded specs (`two_sum`, `window_sum`, `range_sum_queries`,
 `four_sum_count`) also carry `OffsetInt`, an int subclass whose `+`/`-` are off
 by one; `majority_vote` carries a shared NaN; `levenshtein` and
 `levenshtein_similarity` carry NaN and unhashable tokens; `levenshtein_coarse`
@@ -971,6 +1010,7 @@ carries lists holding `None`.
 
 Every decoy is a plausible wrong rewrite, and each one fails its spec:
 
+- `duplicate`: rows and tuples hashed into one set (`[[0], (0,)]` gives `True`, but a list never equals a tuple).
 - `two_sum`: the one-pass dict returns the pair with the smallest `j`
   (`[-1, -1, 0], -1` gives `(1, 2)`, not `(0, 2)`).
 - `affine_prefix`: a point with the same x but a different y is skipped instead of ending the prefix (`[0, 0, 1], [0, 1, 1]` gives 2, not 0); integer-quotiented slopes compare equal when they are not (`[0, 2, 3], [0, 1, 2]` gives 2, not 1).
@@ -1045,7 +1085,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `unique_intersection`: hash-only version raises on unhashable elements (`[[0]]`); `list(set(a) & set(b))` drops the order of `a` (`[1, 0]` in `[0, 1]`); filtering without dropping repeats keeps both of `[0, 0]` in `[0]`; the nested-loop spelling with `==` alone ignores identity, so a shared NaN is dropped and `--run` does not rewrite it.
 - `integer_period`: comparing only the first half of the blocks (`[0, 0, 1]` gives 1, not `None`); whole repetitions only (`[0, 1, 0]` gives `None`, not 2); the length returned when nothing repeats (`[0, 1]` gives 2, not `None`).
 - `euler_quadratic_primes`: ranges one too high (`l = 2` reaches `b = 2` and gives a run); taking the last pair of a tie instead of the first (`l = 3`); counting 1 as prime (`l = 2`: `b = 1` starts a run).
-- `expectiminimax`: chance nodes treated as max (`[((1, 0), (1, 2))]` gives 2, not 1); weights never normalised (`((1, 3), (1, 3))` gives 6, not 3).
+- `expectiminimax`: chance nodes treated as max (`[((1, 0), (1, 2))]` gives 2, not 1); weights never normalised (`((1, 3), (1, 3))` gives 6, not 3); leaf bounds of ±3 written in (`[4]` gives 3, not 4).
 - `ncr`: division truncated before the next factor (`C(4, 2)` gives 4, not 6); numerator one factor too long (`C(2, 0)` gives 2, not 1).
 - `factorial`: an odd leftover factor dropped when pairing (`4!` gives 6, not 24); range one short (`2!` gives 1, not 2).
 - `fibonacci`: seeds `(1, 1)` instead of `(0, 1)` (`f(0)` gives 1, not 0).
@@ -1067,7 +1107,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `binary_search`: last occurrence instead of the first ([1, 1] for 1 gives 1, not 0).
 - `max_non_adjacent_sum`: largest-first greedy ([5, 9, 6] takes 9, optimum 5 + 6 = 11).
 - `word_break`: longest-word-first greedy ("aaaa" with ["aaa", "aa"] strands the last "a": False, not True).
-- `subset_sum`: largest-first greedy fit ([6, 5, 5] for 10 takes 6 and strands 4: False, not True); sparse sums that let an element repeat (`[2]` for 4 is False, not True); meet in the middle without the empty subset on one side (`[]` for 0 is True, not False).
+- `subset_sum`: largest-first greedy fit ([6, 5, 5] for 10 takes 6 and strands 4: False, not True); sparse sums that let an element repeat (`[2]` for 4 is False, not True); meet in the middle without the empty subset on one side (`[]` for 0 is True, not False); an item above the target shifted into the bitset (`[10**20]` for 1 raises `OverflowError`, not False).
 - `is_isomorphic`: forward map only, no inverse check ("ab" / "aa" gives True, not False).
 - `h_index`: strict `<` in the sorted scan ([1, 1] falls through to 2, not 1).
 - `optimal_merge_cost`: merge neighbouring pairs in the given order ([1, 2, 3, 4] merges (1+2) and (3+4) first: 20, not 19).
@@ -1259,6 +1299,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `pslq`: the first relation the reduction retires, not the shortest (`[1, 2, 3]` gives `[0, 3, -2]`, norm 13, not `[1, 1, -1]`); no sign normalization (`[-1, -1]` gives `[-1, 1]`, not `[1, -1]`); only the first two entries (`[1, 2, 3]` gives `[2, -1, 0]`, norm 5, not `[1, 1, -1]`).
 - `connected_components`: b takes a's label with no union, so the rest of b's set keeps theirs (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`); each component labelled by its last node, not its smallest (`(2, [[0, 1]])` gives `[1, 1]`); raw union-find roots as labels (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`).
 - `repeated_item`: NaN skipped as for `duplicate` (`[nan, nan]`, one object, gives `False`, not `True`); `len(set(a)) != len(a)` raises on an unhashable item (`[[0]]`).
+- `walsh_hadamard_transform`: the difference taken the other way round (`[1, 0]` gives `[1, -1]`, not `[1, 1]`); a partner past the end skipped instead of padded with zero (`[0, 0, 1]` gives `[1, 0, -1]`, not `[1, 1, -1]`).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
@@ -1325,7 +1366,9 @@ Established for each accepted replacement:
   `str`, NaN float, `tuple`, `frozenset` and `list` items, or an int guard that
   sends every other item to your original body; a scalar below its smallest
   checked value (when that is 0 or more) always runs your original body, and so
-  does an unsorted list where only sorted ones were checked. An item below the
+  does an unsorted list where only sorted ones were checked. A tuple or `range` for a
+  list, and a scalar above one it never exceeded in the cases, do too if a probe
+  shows a difference there. An item below the
   smallest checked one, a repeated item or one above the list's length does too, if
   none was checked and a probe shows a difference there.
 
@@ -1344,7 +1387,9 @@ Not established:
   checked. Lists mixing ints with `str` or `float` subclasses, bools or
   other items are not widened. Where your original does not finish on
   an item type within the widened budget, that type is not compared at all.
-- **Relations between inputs.** Beyond the list conditions above, what a
+- **Other containers.** Only a flat int list is tried as a tuple and a `range`. A
+  `deque`, an array, a `list` subclass or a tuple of rows is not.
+- **Relations between inputs.** Beyond the list and scalar conditions above, what a
   specification's cases have in common is not guarded:
   `tree_distance_sums` checks valid parent lists, `max_flow` edges to existing nodes. On other inputs a rewrite may differ from your original.
 - **Calls that do not finish.** A call stopped by the line budget (`--budget`), the
@@ -1371,7 +1416,8 @@ Not established:
 - **The guarded hash rewrites in every case** (`duplicate`, `unique`, `repeated_item`,
   `two_sum`, `interleave`; `edge_components` and `subtree_shapes` use dicts
   unguarded and need hashable edges and labels; `distinct_in_windows` counts in a
-  dict where the original builds sets). They assume hash agrees with `==`, `==` is
+  dict where the original builds sets). They assume hash agrees with `==` (for
+  `duplicate`, on the cells of list rows too), `==` is
   reflexive for non-NaN values, transitive (an equivalence relation: `interleave`
   groups labels by it) and free of side effects.
 - **Float equality of `tridiagonal_solve` past the model.** `tri_thomas` performs
@@ -1465,6 +1511,7 @@ src/quadfix/        the tool, split by concern
   similarity.py     tree similarity to the library impls, for probe order (index: similarity.json)
   targets.py        target loading and parsing
   fragments.py      statement runs inside a function (partial matches)
+  effects.py        what a function does besides returning (print, a changed global)
   mechanical.py     mechanical pattern rewrites (counting while, list-as-queue, list membership, prefix sums)
   sarif.py          SARIF 2.1.0 export of the report
   tensor.py         bilinear maps as tensors: Brent check, Z3 synthesis of low-rank decompositions

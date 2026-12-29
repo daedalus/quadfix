@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
+- `walsh_hadamard_transform` problem: the Walsh spectrum, `W[a] = sum f[x] · (-1)^popcount(a & x)`, as S-box nonlinearity checks compute it. Reference `wht_scan`, every `a` against every `x`, O(n²); replacement `wht_butterfly`, one butterfly pass per bit over a zero-padded copy, O(n log n), exact int/bool only. Decoys `wht_sign_decoy` (difference reversed) and `wht_no_pad_decoy` (no zero padding). TLA+ model `WalshHadamard`
 - AIR: `estimated_bound` can be exponential, `O(2^n)`, ranked above every power of n: a recursion that calls itself more than once per level, a power tower, `permutations(a)`, `product(a, repeat=n)` (all `O(n^2)` before) and `range(1 << n)`, `range(2 ** n)` (`O(n)` before, with no caveat), and a `while m < 1 << n` that steps `m` by literals, or a countdown from `1 << n`, also as `while True` with a `break`. Submask loops, `sub = (sub - 1) & mask` on one line or two: `O(2^n)`, or `O(3^n)` over all masks; masks taken from list indices stay `O(n^2)`. Programs that parse the bound: the exponent may be a name
 - AIR hidden cost: ints that keep growing (`r *= i`, `r = r * 10 + d`, `x = (x << 3) + (x << 1)`, `t = a ** t` in a loop) and quotients of factorials, with a hint (`math.comb`, one power, or combining halves). Also products over a list: `r *= x`, `r *= a[i]`, `math.prod(a)`, `reduce(mul, a)`, with a caveat that the items are taken as ints. A power tower gets a caveat that it grows faster than 2^n, so its bound is a lower bound. Slow library impls flagged: 257 to 262 of 302, fast ones 231 to 233 (both keep the slow form as a fallback)
 - AIR: counted as n^2, before O(1) or O(n): a recursion that asks for the same result twice per level (`if f(t.left) > f(t.right): return f(t.left)`), the rest after a search passed on as a slice (`f(s[j:])`), and a `while` whose index walks back beside a swap (gnome sort). The recursion rules skip parsers that consume a stream (`toks.pop()`, `next(it)`, a nonlocal position). Slow library impls flagged: 254 to 257 of 302, fast ones unchanged
@@ -351,6 +352,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symbolic integer instead of vacuously over lists
 
 ### Changed
+- `duplicate`: `dup_guarded` hashes flat list rows as tuples (from 16 items, rows no wider than the list is long) instead of comparing all pairs: 2,000 `[x, y]` rows take 0.2 ms, not 56 ms. Nested rows, list subclasses and other unhashable items keep the pairwise scan. Decoy `dup_rows_tuple_decoy`; the spec's random cases gained long lists of rows
+- The original body kept below a guard gets its mechanical rewrites (not prefix sums) in the same pass, not only when the output is rewritten again.
 - A spec's cases are drawn on first need, not all before the first check: 72% of a wrong probe went into cases it never reached. Same cases in the same order, also after an interrupted draw. `identify` total CPU time -15.2% (95% CI -21.8% to -9.2%) on 154 held-out library impls, cold caches, same answers.
 - `copy_args`, run before every harness call, no longer makes a Python call per plain item: 2x faster over the specs' cases
 - Error messages, the text report header (`quadfix analysis of`) and `--help` say `quadfix`, not the old name `acl`
@@ -362,6 +365,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- `--rewrite` dropped effects outside the function: `CALLS.append(1)`, `print(x)`, a rebound global. Such a function is not rewritten.
+- `--rewrite` ignored optional parameters its replacement does not take: `has_dup(a, negate=True)` answered as with `negate=False`. The guard asks for the default.
+- `--rewrite` lost cases only the function's own code mentions: `if 99 in a: return None`, `if len(a) > 500`, and a wildcard matcher became `s == p`. Its constants are tried now.
+- A fragment's replacement was never compared on floats, texts, tuples or sizes below the specification's; it gets the guards of a whole function.
+- `--rewrite` withheld a replacement whose local had the name of one of your parameters (`seen = set()` in `duplicate`, a parameter `seen`): `FAILED`, `NOT APPLIED`. Such locals, nested functions, lambda parameters and comprehension variables now get a fresh name (`seen_2`). Fuzz mutator `rewritten_clash`
+- Items were widened only together with an int size: `best([0.5, 1.5], 1)` was never probed, `best([1.5], 1.5)` raised on both sides. Now both are tried.
+- "All rows distinct" was rewritten to the closest pair of points, wrong for rows of 1 or 3 items (`IndexError`, `False` for `True`). Row width is probed and guarded.
+- Rewriting an in-place sort that returns its list left the caller's list unsorted. The result is now written back; a rewrite that leaves any argument different otherwise is refused.
+- Float items were probed as whole floats and NaN only: a `min_jumps` rewrite returned -1 instead of 4 on `[1.5, 2.5, 2.5, 1.5, 2.5, 0.5]`. 1.5 is probed too.
+- A function that is the replacement already was reported as rewritten.
+- A replacement with the lower timed slope that is slower at the largest size timed is not applied (prefix doubling for sorted rotation copies: 3 times slower at 4,000 characters).
+- `--rewrite` on its own output no longer rewrites a function again (a second guard, duplicate helpers).
+- A rewrite no longer changes what a tuple or `range` argument does: `two_sum(range(5), 1)` raised `TypeError`.
+- An `ncr` that returns a value for `r > n` keeps it; the rewrite raised `ValueError`.
+- `expectiminimax`: the replacement cut leaves outside -3..3 (`[4]` gave 3). Kept as `expectiminimax_fixedbounds_decoy`.
+- `subset_sum`: an item or target too large for a bit per sum raised `OverflowError`. Kept as `subset_sum_hugeshift_decoy`.
+- AIR: `sorted(xs, key=f)`, `min`, `max`, `xs.sort(key=f)`, and `map`/`filter` with a lambda or a scanning method did not count `f`: `sorted(xs, key=lambda x: ys.index(x))` was `O(1)`, now `O(n^2)` like its comprehension
+- A `--run` killed by SIGTERM or SIGHUP (`timeout 50 quadfix ...`) left its `quadfix-*` temporary directory behind
+- Counterexample texts held memory addresses (`<function f at 0x7f...>`), so two reports of one file differed
+- AIR: `map(f, v)` and `filter(f, v)` over one iterable are a part of `v`: `[list(map(int, r)) for r in rows]` is O(n), was O(n^2). Only for one iterable and an `f` that is a cheap builtin (`int`, `str.strip`, `None`) the module does not redefine: `map(a.index, r)`, lambdas and other functions stay O(n^2)
+- `--run` called functions with guessed paths in the current directory: `open(path, "w")` left files there, `os.remove(path)` could delete yours. Calls now run in an empty temporary directory; relative paths in functions no longer find your files, imports still do
+- `--rewrite OUT` with a relative path was written elsewhere, and reported as written, when the program called `os.chdir`
+- `--run` with an open stdin (a terminal) waited up to 20 s per call on `input()` or `open(0)`; calls now read an empty stdin
+- AIR: `any(map(f, x))` inside `f` was `O(1)` without the recursion caveat
+- AIR: `map(helper, xs)` and `filter(helper, xs)` did not count the helper: `list(map(tri, range(n)))` was `O(1)`, now `O(n^2)` like its comprehension
 - A long `--run` on Python 3.12+ could end in `OverflowError: events set too many times`: tracing was switched on and off for every matched case, and the interpreter allows 2**24 switches. It now stays on for a whole match; matching and re-verification take about 40% less time
 - The ImpactGuard pre-commit hook passed commits that deleted, moved or emptied a module: pre-commit passes no deleted file. `tools/impactguard_staged.py` now lists the staged files itself and takes the directories to skip
 - `--rewrite` changed the type of an equal result: a function returning `1`/`0` returned `True`/`False` after it, a `float` count became an `int`. Such a match is now `duplicate[int]` and keeps the type (also in fragments); mixed types are refused
@@ -394,6 +422,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--run` / `prove`: `sys.exit()` in a target no longer ends quadfix with the target's status and no report. `SystemExit` is a behaviour of the call (`raise SystemExit`) in `trace_run`, `run_safe` and timed growth, and an import error at top level; `KeyboardInterrupt` still stops quadfix
 - `--run`: a target that closes or replaces stdin/stdout/stderr (an int path makes `open(1)` close fd 1; `os.dup2`, `sys.stdout = ...`) no longer makes quadfix exit 1 with no output. Each call into user code restores the three fds from private copies kept near the top of the fd range, and the stream objects. Cost: two `fstat` per fd per call, 0.3-1.8% of `--run` time on three targets
 - `--run --json`: a target that prints (at import or per call) wrote into the report and the JSON did not parse; quadfix's own `common.py` did. While user code runs, `sys.stdout` is `sys.stderr`: its prints go to stderr, stdout carries only the report. Writes to fd 1 itself (`os.write(1, ...)`, C extensions) still reach stdout
+- `expectiminimax_pruned` is `prefer = true`: its timed slope passed the plain form's line-counted one on loaded machines, and `--rewrite` found nothing faster (master CI)
 - `mult_builtin` is `prefer = true`: `mult_quarter_square` ties it at slope 0 and, timed flatter on 3.11 and 3.13 CI, took the ranking
 - `ncr_comb` is `prefer = true`: `ncr_gcd` ties it in timed slope (~1.5) and, timed 0.05 flatter on 3.14 CI, took the ranking
 - Timed ranking switches off an outer `sys.settrace` tracer (coverage on 3.11) while a call runs: it taxed Python lines but not C builtins, so timed slopes shifted and rewrite decisions flipped on 3.11 CI. `coprime_gcd` is `prefer = true`: the sieve ties it at O(n^2) and its timed slope fell either side run to run

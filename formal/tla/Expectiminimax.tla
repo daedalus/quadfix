@@ -1,72 +1,80 @@
 ----------------------------- MODULE Expectiminimax ------------------------------
 (***************************************************************************)
-(* expectiminimax_pruned (star-minimax bound pruning) on the tree          *)
-(* [((1,a),(1,b)), ((1,c),(1,d))] (root max, two chance children with     *)
-(* unit weights over leaves), checked against the plain expectiminimax     *)
-(* definition on every leaf assignment a,b,c,d in -3..3. All values here   *)
-(* are doubled (2x the true value) so chance averages stay integral;       *)
-(* windows, leaves and cutoffs scale along, comparisons included.          *)
+(* expectiminimax_pruned on the tree                                       *)
+(*   [[((1,a),(1,b)), c], [((1,d),(1,e)), f]]                              *)
+(* (root max over two min nodes, each a unit-weight chance node and a      *)
+(* leaf), checked against the plain expectiminimax definition for every    *)
+(* leaf in Leaves. All values here are doubled (2x the true value) so      *)
+(* chance averages stay integral.                                          *)
 (*                                                                         *)
-(*   chance node (window [A,B], weights 1,1, leaves x1,x2):                *)
-(*     ai = 2A - total - 6*rest, bi = 2B - total + 6*rest (per child);     *)
-(*     child value <= ai -> return A; >= bi -> return B; else accumulate;  *)
-(*     end: return total/2. 6 = 2*HI, -6 = 2*LO (impl bounds -3..3).       *)
-(*   root max: best = -6; best = max(best, C1); if best >= 6: return 6;    *)
-(*     best = max(best, C2(best, 6)); if best >= 6: return 6; return best  *)
+(*   chance node: its children in full, their average, whatever the window *)
+(*   min node (window A, B): best = B; best = min(best, child);            *)
+(*     if best <= A: return A                                              *)
+(*   root max: best = Lo; best = max(best, child(best, Hi));               *)
+(*     if best >= Hi: return Hi                                            *)
+(* Lo and Hi stand for -inf and inf: beyond every doubled leaf.            *)
 (*                                                                         *)
-(* ChanceMax = FALSE is expectiminimax_pruned. ChanceMax = TRUE is         *)
-(* expectiminimax_chancemax_decoy: a chance node returns the max child     *)
-(* (Expectiminimax_decoy.cfg). The unnormalised decoy is a plain scan,      *)
-(* checked in Python.                                                      *)
+(* ChanceMax = TRUE is expectiminimax_chancemax_decoy: a chance node       *)
+(* returns the max child (Expectiminimax_decoy.cfg). FixedBounds = TRUE is *)
+(* expectiminimax_fixedbounds_decoy: Lo = -6, Hi = 6 (leaves in -3..3) and *)
+(* a chance node cut by them (Expectiminimax_fixedbounds_decoy.cfg). The   *)
+(* model had leaves in -3..3 only, so it did not find that bug. The        *)
+(* unnormalised decoy is a plain scan, checked in Python.                  *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
 
-CONSTANTS ChanceMax
+CONSTANTS ChanceMax, FixedBounds
+
+Leaves == {-4, -1, 0, 2, 4}
+Lo == IF FixedBounds THEN -6 ELSE -100
+Hi == IF FixedBounds THEN 6 ELSE 100
 
 Max2(x, y) == IF x > y THEN x ELSE y
+Min2(x, y) == IF x < y THEN x ELSE y
 
-\* the plain definition, doubled: 2 * max(avg(a,b), avg(c,d))
-Oracle2(a, b, c, d) == Max2(a + b, c + d)
+\* the plain definition, doubled: 2 * max(min(avg(a,b), c), min(avg(d,e), f))
+Oracle2(a, b, c, d, e, f) == Max2(Min2(a + b, 2 * c), Min2(d + e, 2 * f))
 
-\* one chance node over leaves x1, x2 (already doubled), window [A, B]
-\* (doubled); the pruned impl, or chance-as-max when ChanceMax. The child
-\* windows are clamped to [-6, 6] in the impl, but leaf children ignore
-\* the window, so only the unclamped ai/bi cutoffs below matter here.
+\* one chance node over doubled leaves x1, x2, window [A, B] (doubled)
 Chance2(x1, x2, A, B) ==
     IF ChanceMax THEN Max2(x1, x2)
-    ELSE LET ai1 == 2 * A - 6
-             bi1 == 2 * B + 6
-         IN IF x1 <= ai1 THEN A
-            ELSE IF x1 >= bi1 THEN B
-            ELSE LET ai2 == 2 * A - x1
-                     bi2 == 2 * B - x1
-                 IN IF x2 <= ai2 THEN A
-                    ELSE IF x2 >= bi2 THEN B
-                    ELSE (x1 + x2) \div 2
+    ELSE IF ~FixedBounds THEN (x1 + x2) \div 2
+    ELSE IF x1 <= 2 * A - Hi THEN A
+    ELSE IF x1 >= 2 * B - Lo THEN B
+    ELSE IF x2 <= 2 * A - x1 THEN A
+    ELSE IF x2 >= 2 * B - x1 THEN B
+    ELSE (x1 + x2) \div 2
 
-\* rec at the root max node with window [-6, 6], children unrolled
-Rec(a, b, c, d) ==
-    LET best1 == Max2(-6, Chance2(2 * a, 2 * b, -6, 6))
-    IN IF best1 >= 6 THEN 6
-       ELSE LET best2 == Max2(best1, Chance2(2 * c, 2 * d, best1, 6))
-            IN IF best2 >= 6 THEN 6 ELSE best2
+\* a min node over (chance of x1, x2) and leaf y, all doubled
+MinNode(x1, x2, y, A, B) ==
+    LET best1 == Min2(B, Chance2(x1, x2, A, B))
+        best2 == Min2(best1, y)
+    IN IF best1 <= A \/ best2 <= A THEN A ELSE best2
 
-VARIABLES a, b, c, d, result, done
-vars == <<a, b, c, d, result, done>>
+Rec(a, b, c, d, e, f) ==
+    LET best1 == Max2(Lo, MinNode(2 * a, 2 * b, 2 * c, Lo, Hi))
+        best2 == Max2(best1, MinNode(2 * d, 2 * e, 2 * f, best1, Hi))
+    IN IF best1 >= Hi \/ best2 >= Hi THEN Hi ELSE best2
+
+VARIABLES a, b, c, d, e, f, result, done
+leaves == <<a, b, c, d, e, f>>
+vars == <<leaves, result, done>>
 
 Init ==
-    /\ a \in -3..3
-    /\ b \in -3..3
-    /\ c \in -3..3
-    /\ d \in -3..3
+    /\ a \in Leaves
+    /\ b \in Leaves
+    /\ c \in Leaves
+    /\ d \in Leaves
+    /\ e \in Leaves
+    /\ f \in Leaves
     /\ result = 0
     /\ done = FALSE
 
 Finish ==
     /\ ~done
-    /\ result' = Rec(a, b, c, d)
+    /\ result' = Rec(a, b, c, d, e, f)
     /\ done' = TRUE
-    /\ UNCHANGED <<a, b, c, d>>
+    /\ UNCHANGED leaves
 
 AllDone == done /\ UNCHANGED vars
 
@@ -74,14 +82,11 @@ Next == Finish \/ AllDone
 Spec == Init /\ [][Next]_vars /\ WF_vars(Finish)
 
 TypeOK ==
-    /\ a \in -3..3
-    /\ b \in -3..3
-    /\ c \in -3..3
-    /\ d \in -3..3
-    /\ result \in -6..6
+    /\ \A i \in 1..6 : leaves[i] \in Leaves
+    /\ result \in Lo..Hi
     /\ done \in BOOLEAN
 
-FinalCorrect == done => result = Oracle2(a, b, c, d)
+FinalCorrect == done => result = Oracle2(a, b, c, d, e, f)
 
 Terminates == <>(done)
 =============================================================================

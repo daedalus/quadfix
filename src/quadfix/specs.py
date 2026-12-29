@@ -8,6 +8,7 @@ import itertools
 import math
 import operator
 import random
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
@@ -20,6 +21,10 @@ from .common import copy_args, lists, run_safe, same_behaviour
 # ============================================================================
 
 
+# `<function f at 0x7f...>`: differs from run to run, and says nothing
+ADDRESS_RE = re.compile(r"(?<=[<\w]) at 0x[0-9a-fA-F]+(?=>)")
+
+
 @dataclass
 class Counterexample:
     args: tuple
@@ -30,10 +35,11 @@ class Counterexample:
     def __str__(self) -> str:
         shown = ", ".join(repr(a) for a in self.args)
         if self.note:
-            return f"f({shown}) inconclusive: {self.note}"
-        return f"f({shown}) expected {self.expected!r}, got {self.actual[1]!r}" + (
-            "" if self.actual[0] == "ok" else " (raised)"
-        )
+            text = f"f({shown}) inconclusive: {self.note}"
+        else:
+            raised = "" if self.actual[0] == "ok" else " (raised)"
+            text = f"f({shown}) expected {self.expected!r}, got {self.actual[1]!r}{raised}"
+        return ADDRESS_RE.sub("", text)
 
 
 @dataclass(frozen=True)
@@ -227,7 +233,7 @@ BYTES_TEXT = "latin-1"  # bytes -> str of the same code points, order kept
 
 class Widening(Enum):
     STR = "str"  # 3 -> "100000000000000000003": total order, hashable
-    NAN = "float/NaN"  # 0 -> nan, 3 -> 3.0: NaN breaks the total order
+    NAN = "float/NaN"  # 0 -> nan, 1 -> 1.5, 3 -> 3.0: NaN breaks the total order
     TUPLE = "tuple"  # 3 -> (3,): total order, hashable, no arithmetic
     SET = "set"  # 0 -> frozenset(), 3 -> frozenset({3}): a partial order
     LIST = "list"  # 3 -> [3]: total order, unhashable
@@ -255,11 +261,14 @@ class Nodes(Enum):
     LISTS_AND_TUPLES = (list, tuple)
 
 
+FRACTION = 1.5  # no whole float: `i + a[i]` steps past an index it is compared with
+
+
 def _widen_item(v: int, kind: Widening):
     if kind is Widening.STR:
         return str(v + STR_SHIFT).zfill(STR_DIGITS)
     if kind is Widening.NAN:
-        return NAN if v == 0 else float(v)
+        return NAN if v == 0 else FRACTION if v == 1 else float(v)
     if kind is Widening.TUPLE:
         return (v,)
     if kind is Widening.SET:
@@ -497,6 +506,165 @@ def scalar_floors(spec) -> dict[int, int]:
     return floors
 
 
+def scalar_orders(spec) -> list[tuple[int, int]]:
+    """Pairs (i, j) of int scalar arguments with args[i] <= args[j] in every case and not
+    always equal: ncr(n, r) -> [(1, 0)]. What a user's function does for r > n (return
+    0, raise) was never compared; analysis.queue_whole_edit guards it if a probe differs."""
+    # quadfix false positive: reports O(n^3) for argument pairs x cases, but a spec has at most
+    # a few int scalars: one pass over its fixed cases per pair.
+    ex, rd = spec.cases()
+    every = [args for args, _ in ex + rd]
+    scalars = [i for i, shapes_ in widened_shapes(spec).items() if ArgShape.SCALAR in shapes_]
+    return [
+        (i, j)
+        for i, j in itertools.permutations(sorted(scalars), 2)
+        if all(len(a) > max(i, j) and type(a[i]) is type(a[j]) is int for a in every)
+        and all(a[i] <= a[j] for a in every)
+        and any(a[i] < a[j] for a in every)
+    ]
+
+
+def broken_order_cases(spec, i: int, j: int) -> list[tuple]:
+    """The widen base with args[i] < args[j] swapped, above both floors:
+    ncr(3, 1) -> ncr(1, 3)."""
+    # quadfix false positive: a spec input generator: one copy of the few arguments per fixed
+    # case, never run on the analysed program.
+    floors = scalar_floors(spec)
+    out = []
+    for args in _widen_base(spec):
+        low, high = args[i], args[j]
+        if low < high and low >= floors.get(j, low) and high >= floors.get(i, high):
+            swapped = list(args)
+            swapped[i], swapped[j] = high, low
+            out.append(tuple(swapped))
+    return out
+
+
+def _is_rows(x) -> bool:
+    return type(x) is list and all(type(r) in (list, tuple) for r in x)
+
+
+def row_widths(spec) -> dict[int, int]:
+    """Arguments that are lists of rows, every row of every case equally wide: points
+    [[0, 1], [2, 0]] -> {0: 2}. What a function does with [[0, 1, 2]] was never compared."""
+    # quadfix false positive: reports O(n^2) for arguments x cases x rows: one pass over the
+    # spec's fixed cases per argument.
+    ex, rd = spec.cases()
+    every = [args for args, _ in ex + rd]
+    out = {}
+    for i in range(min(map(len, every), default=0)):
+        if all(_is_rows(args[i]) for args in every):
+            widths = {len(row) for args in every for row in args[i]}
+            if len(widths) == 1:
+                out[i] = widths.pop()
+    return out
+
+
+def other_width_cases(spec, i: int) -> list[tuple]:
+    """Cases with every row of argument i one item shorter, and one longer (its index):
+    [[3, 1], [3, 1]] -> [[3], [3]] and [[3, 1, 0], [3, 1, 1]]."""
+    # quadfix false positive: a spec input generator: one copy of the rows per fixed case,
+    # never run on the analysed program.
+    out = []
+    for args in _widen_base(spec)[::CONTAINER_STEP]:
+        shorter = [row[:-1] for row in args[i]]
+        longer = [type(row)((*row, k)) for k, row in enumerate(args[i])]
+        out += [(*args[:i], rows, *args[i + 1 :]) for rows in (shorter, longer)]
+    return out
+
+
+CONTAINER_STEP = 4
+
+
+def argument_cases(spec) -> list[tuple]:
+    """Cases that show what a function leaves in its arguments, a CONTAINER_STEP-th of
+    the widen base: an in-place sort changes nearly every list."""
+    return _widen_base(spec)[::CONTAINER_STEP]
+
+
+CONSTANT_SHARE = 0.3  # of a case's items replaced by one constant
+
+
+def _with_constant(x, c, rng: random.Random):
+    """x with some items replaced by c: `[1, [2, 0]]` and 99 -> `[1, [99, 0]]`; in a text
+    argument, some characters: `"abb"` and `"*"` -> `"a*b"`."""
+    if isinstance(x, (list, tuple)):
+        return type(x)([_with_constant(y, c, rng) for y in x])
+    return c if type(x) is type(c) and rng.random() < CONSTANT_SHARE else x
+
+
+def _argument_with(x, c, rng: random.Random):
+    if type(x) is str and type(c) is str and len(c) == 1:
+        return "".join(c if rng.random() < CONSTANT_SHARE else y for y in x)
+    return _with_constant(x, c, rng)
+
+
+def constant_cases(base: list[tuple], constants: list) -> list[tuple]:
+    """The cases with each constant among their items. A spec's own values say nothing
+    about `if 99 in a` or `p[j] == "*"`."""
+    # quadfix false positive: a spec input generator: one copy of a fixed case per constant,
+    # never run on the analysed program.
+    rng = random.Random(0)
+    pairs = [(c, args) for c in constants for args in base]
+    changed = [(args, tuple(_argument_with(x, c, rng) for x in args)) for c, args in pairs]
+    return [new for old, new in changed if new != old]
+
+
+COMMON_INT = 2  # 0, 1, -1, 2 are in any code: outside a spec's cases they are invalid input
+
+
+def _case_values(spec) -> set:
+    """Every int and text the spec's cases hold, at any depth."""
+    ex, rd = spec.cases()
+    stack: list = [args for args, _ in ex + rd]
+    found = set()
+    # quadfix false positive: a worklist: each item of the fixed cases is visited once.
+    while stack:
+        x = stack.pop()
+        if isinstance(x, (list, tuple)):
+            stack.extend(x)
+        elif type(x) in (int, str):
+            found.add(x)
+            found.update(x if type(x) is str else ())
+    return found
+
+
+def untried_constants(spec, constants: list) -> list:
+    """The constants that no case of the spec shows: 99 for a spec of items 0..3. An int
+    with its neighbours: `if x > 99` is true from 100 on."""
+    # quadfix false positive: three values per constant: linear.
+    tried = _case_values(spec)
+    tried.update(range(-COMMON_INT, COMMON_INT + 1))
+    new = [c for c in constants if c not in tried]
+    return [x for c in new for x in ((c - 1, c, c + 1) if type(c) is int else (c,))]
+
+
+def above_floors(spec, args: tuple) -> bool:
+    """Is every size and count one the spec takes: k >= 1 for window?"""
+    return all(type(args[i]) is not int or args[i] >= f for i, f in scalar_floors(spec).items())
+
+
+def longest_case(spec) -> int:
+    """Items in the longest list or text of any case."""
+    ex, rd = spec.cases()
+    sized = (x for args, _ in ex + rd for x in args if isinstance(x, (list, tuple, str, bytes)))
+    return max(map(len, sized), default=0)
+
+
+def container_cases(spec) -> list[tuple[int, tuple]]:
+    """(argument position, args) with one int list as another sequence: `[2, 0]` as
+    `(2, 0)`, and as `range(2)`, which has no `+`, no `.copy()` and a stricter `.index()`.
+    Every CONTAINER_STEP-th case: what a container lacks shows on almost any of them."""
+    # quadfix false positive: a spec input generator: two copies of a list per fixed case,
+    # never run on the analysed program.
+    out = []
+    for args in _widen_base(spec)[::CONTAINER_STEP]:
+        for i, x in enumerate(args):
+            if type(x) is list and _int_items(x):
+                out += [(i, (*args[:i], y, *args[i + 1 :])) for y in (tuple(x), range(len(x)))]
+    return out
+
+
 def _flat_lists(spec) -> dict[int, list[list]]:
     """Argument position -> every flat int list the spec's cases hold there."""
     ex, rd = spec.cases()
@@ -593,11 +761,21 @@ def above_margin_cases(spec, i: int, margin: int) -> list[tuple]:
     return _edited_cases(spec, i, lambda xs: _with_item(xs, len(xs) + margin + 1))
 
 
+HALF = 0.5
+
+
 def widened_cases(spec) -> list[tuple[Widening, tuple]]:
     """(kind, args) for the spec's widen base (exhaustive, then random), per kind."""
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
-    base = _shaped_base(spec)
+    # a target is of the items' type, a window size stays an int: each case tries one of
+    # the two, drawn at random, since k often alternates from case to case
+    rng = random.Random(0)
+    base = [
+        (args, items if any(items) and rng.random() < HALF else found)
+        for args, found in _shaped_base(spec)
+        for items in [[None if s is ArgShape.SCALAR else s for s in found]]
+    ]
     out = []
     for kind in Widening:
         for args, found in base:
@@ -1596,18 +1774,19 @@ def _exp_trees(max_depth, leaves):
     return trees
 
 
-def _random_exp_tree(rng, depth):
+def _random_exp_tree(rng, depth, top=3):
     # quadfix false positive: a spec input generator: the depth is a small constant and the
     # calls are the nodes of the tree it returns.
-    # small random expectiminimax tree: leaves in [-3, 3], list/chance nodes
+    # small random expectiminimax tree: leaves in [-top, top], list/chance nodes
     # with 1-2 children (chance weights 1..3)
     if depth == 0 or rng.random() < 0.35:
-        return rng.randint(-3, 3)
+        return rng.randint(-top, top)
     if rng.random() < 0.45:
         return tuple(
-            (rng.randint(1, 3), _random_exp_tree(rng, depth - 1)) for _ in range(rng.randint(1, 2))
+            (rng.randint(1, 3), _random_exp_tree(rng, depth - 1, top))
+            for _ in range(rng.randint(1, 2))
         )
-    return [_random_exp_tree(rng, depth - 1) for _ in range(rng.randint(1, 2))]
+    return [_random_exp_tree(rng, depth - 1, top) for _ in range(rng.randint(1, 2))]
 
 
 def _worst_exp_tree(leaves, rng):
@@ -3547,6 +3726,8 @@ def subset_sum_cases(rng: random.Random) -> list[tuple]:
         else:
             target = rng.randint(0, 30)
         cases.append((arr, target))
+    # an item far above the target: no bit or table row can stand for it
+    cases += [([10**20], 1), ([1, 10**20, 2], 3), ([10**20, 2], 3)]
     return cases
 
 
@@ -7673,6 +7854,25 @@ def connected_components_worst(n: int, rng: random.Random) -> list[tuple]:
     ]
 
 
+def duplicate_cases(rng: random.Random) -> list[tuple]:
+    # short lists over few values, then long lists of rows: a replacement may
+    # compare short lists pairwise, so only the long ones reach its row path
+    # quadfix false positive: reports O(n^3), but it builds a fixed number of short lists.
+    pool = (0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan"))
+    cases: list[tuple] = [
+        ([rng.choice(pool) for _ in range(rng.randint(0, 12))],) for _ in range(300)
+    ]
+
+    # a list never equals a tuple, and list == finds a shared NaN by identity
+    odd: tuple[object, ...] = ([1, 2], (1, 2), [True, 2], [NAN], [NAN], NAN, NAN, [[1]], [], 1)
+    for _ in range(200):
+        a: list[object] = [[i, 0] for i in range(2, rng.randint(24, 48))]
+        for x in rng.sample(odd, rng.randint(0, 3)):
+            a.insert(rng.randint(0, len(a)), x)
+        cases.append((a,))
+    return cases
+
+
 def repeated_item_cases(rng: random.Random) -> list[tuple]:
     # short lists over few values, then long mostly distinct ones: a replacement
     # may scan short lists, so only the long ones reach its hashed path
@@ -7714,6 +7914,33 @@ def remove_occurrences_cases(rng: random.Random) -> list[tuple]:
         )
         for _ in range(300)
     ]
+
+
+def oracle_walsh_hadamard_transform(f):
+    # W[a] = sum of f[x] * (-1)^popcount(a & x) over x < n, for every a < n:
+    # [1, 2] -> [3, -1]; any length, as if padded with zeros to a power of two
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(f)
+    out = []
+    for a in range(n):
+        total = 0
+        for x in range(n):
+            if bin(a & x).count("1") & 1:
+                total -= f[x]
+            else:
+                total += f[x]
+        out.append(total)
+    return out
+
+
+def walsh_hadamard_cases(rng: random.Random) -> list[tuple]:
+    # lengths 0..20 over ints, bools, floats and an int whose + is off by one:
+    # the butterfly adds in another order, so only exact ints may take it
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-10, -1, 0, 3, True, 0.5, 0.1, OffsetInt(1))
+    return [([rng.choice(pool) for _ in range(rng.randint(0, 20))],) for _ in range(300)]
 
 
 SPECS: dict[str, Spec] = {
@@ -7761,20 +7988,13 @@ SPECS: dict[str, Spec] = {
         oracle_duplicate,
         # 1 == True, a shared NaN object, a string and an unhashable list
         lambda: ((a,) for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 4)),
-        lambda rng: [
-            (
-                [
-                    rng.choice((0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan")))
-                    for _ in range(rng.randint(0, 12))
-                ],
-            )
-            for _ in range(300)
-        ],
+        duplicate_cases,
         lambda n, rng: [
             (list(range(n)),),
             (list(range(n, 0, -1)),),
             (rng.sample(range(10 * n), n),),
         ],
+        guarded=True,
     ),
     "two_sum": Spec(
         "two_sum",
@@ -9490,7 +9710,8 @@ SPECS: dict[str, Spec] = {
         "expectiminimax value of a game tree with chance nodes under optimal play (root maximises, levels alternate, chance nodes take the weighted average of their children by integer weights)",
         oracle_expectiminimax,
         lambda: ((t,) for t in _exp_trees(2, (0, 1))),
-        lambda rng: [(_random_exp_tree(rng, 5),) for _ in range(300)],
+        # no bound on the leaves: a form that assumes one must fail
+        lambda rng: [(_random_exp_tree(rng, 5, top),) for top in (3, 1000) for _ in range(300)],
         lambda n, rng: [(_worst_exp_tree(n, rng),)],
         ProofDomain(nested=True),
     ),
@@ -12503,5 +12724,20 @@ SPECS: dict[str, Spec] = {
             ([{"a": i % 7, "b": i} for i in range(n)], ["a", "b"]),
         ],
         ProofDomain(nested=True),
+    ),
+    "walsh_hadamard_transform": Spec(
+        "walsh_hadamard_transform",
+        1,
+        "for every a < n, the sum of f[x] * (-1)^popcount(a & x) over x < n (the Walsh spectrum)",
+        oracle_walsh_hadamard_transform,
+        lambda: ((a,) for a in lists((-1, 0, 1), 0, 5)),
+        walsh_hadamard_cases,
+        # +-1 vectors (a Boolean function's signs), a ramp and a non power of two
+        lambda n, rng: [
+            ([rng.choice((-1, 1)) for _ in range(n)],),
+            (list(range(n)),),
+            ([rng.randint(-5, 5) for _ in range(n + 1)],),
+        ],
+        guarded=True,
     ),
 }

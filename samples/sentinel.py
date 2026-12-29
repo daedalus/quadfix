@@ -9,7 +9,7 @@ finds the input where it is wrong and refuses the rewrite.
 def window_peak(values, width):
     peaks = []
     for start in range(len(values) - width + 1):
-        best = -1000                      # assumes values never go below -1000
+        best = -width * 1000              # assumes values never go below that
         for j in range(start, start + width):
             if values[j] > best:
                 best = values[j]
