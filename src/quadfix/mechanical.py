@@ -280,7 +280,12 @@ def _queue_edits(fn_node) -> list[MechanicalEdit]:
 
 LIST_MEMBERSHIP = "list_membership"
 PREFIX_SUMS = "prefix_sums"
-GUARDED_PATTERNS = {LIST_MEMBERSHIP, PREFIX_SUMS}  # they add work, so they must pay for it
+GROWING_MEMBERSHIP = "growing_membership"
+GUARDED_PATTERNS = {
+    LIST_MEMBERSHIP,
+    PREFIX_SUMS,
+    GROWING_MEMBERSHIP,
+}  # they add work, so they must pay for it
 SET_MIN = 16  # below it, building the set (or the sums) costs more than it saves
 ACCUMULATE = "accumulate"
 # import marker, and a runnable binding of the name
@@ -1486,9 +1491,277 @@ def _prefix_sum_edits(scan) -> Iterator[list[MechanicalEdit]]:
         ]
 
 
+def _is_empty_list_init(node) -> bool:
+    """`[]` or `list()`: the fresh list a growing `seen` starts as."""
+    if node is None:
+        return False
+    if node.type == "list":
+        return not [c for c in node.named_children if c.type != "comment"]
+    if node.type == "call":
+        func = node.child_by_field_name("function")
+        return (
+            func is not None
+            and func.type == "identifier"
+            and ts_text(func) == "list"
+            and not positional_args(node)
+        )
+    return False
+
+
+def _plain_read(node) -> bool:
+    """An identifier or attribute chain: no call, no side effect."""
+    while node is not None:
+        if node.type == "identifier":
+            return True
+        if node.type != "attribute":
+            return False
+        node = node.child_by_field_name("object")
+    return False
+
+
+def _in_return(node) -> bool:
+    parent = node.parent
+    while parent is not None and parent.type != "function_definition":
+        if parent.type == "return_statement":
+            return True
+        parent = parent.parent
+    return False
+
+
+def _seen_append(node, name: str):
+    """(call, statement, argument) of the sole `name.append(EXPR)` in an if
+    body, or None when the body is anything else."""
+    consequence = node.child_by_field_name("consequence")
+    if node.child_by_field_name("alternative") is not None or consequence is None:
+        return None
+    stmts = [c for c in consequence.named_children if c.type != "comment"]
+    if len(stmts) != 1 or stmts[0].type != "expression_statement":
+        return None
+    call = stmts[0].named_children[0] if stmts[0].named_children else None
+    if call is None or call.type != "call":
+        return None
+    func = call.child_by_field_name("function")
+    args = positional_args(call)
+    if (
+        func is None
+        or func.type != "attribute"
+        or ts_text(func.child_by_field_name("object")) != name
+        or ts_text(func.child_by_field_name("attribute")) != "append"
+        or len(args) != 1
+    ):
+        return None
+    return call, stmts[0], args[0]
+
+
+def _growing_membership_inits(body, params) -> dict[str, Any]:
+    """Local names initialised to `[]` in the function body."""
+    inits: dict[str, Any] = {}
+    for stmt in body.named_children:
+        if stmt.type != "expression_statement" or not stmt.named_children:
+            continue
+        node = stmt.named_children[0]
+        if node.type != "assignment":
+            continue
+        left = node.child_by_field_name("left")
+        right = node.child_by_field_name("right")
+        if left.type == "identifier" and _is_empty_list_init(right):
+            name = ts_text(left)
+            if name not in params:
+                inits[name] = node
+    return inits
+
+
+def _enclosing_for(node):
+    """Nearest enclosing for statement, or None when the first loop is a while."""
+    loop = node.parent
+    while loop is not None and loop.type not in ("for_statement", "while_statement"):
+        loop = loop.parent
+    return loop if loop is not None and loop.type == "for_statement" else None
+
+
+def _growing_membership_matches(body, inits: dict[str, Any]) -> dict[str, list[tuple]]:
+    """`if x not in seen: seen.append(x)` guarded checks inside for loops."""
+    found: dict[str, list[tuple]] = {}
+    for node in own_walk(body):
+        if node.type != "if_statement":
+            continue
+        condition = node.child_by_field_name("condition")
+        if condition is None or condition.type != "comparison_operator":
+            continue
+        kids = condition.children
+        if len(kids) != 3 or kids[1].type != "not in" or kids[2].type != "identifier":
+            continue
+        name = ts_text(kids[2])
+        if name not in inits:
+            continue
+        append = _seen_append(node, name)
+        if append is None:
+            continue
+        call, stmt, arg = append
+        if ts_text(arg) != ts_text(kids[0]) or not _plain_read(kids[0]):
+            continue
+        loop = _enclosing_for(node)
+        if loop is None:
+            continue
+        found.setdefault(name, []).append((node, call, stmt, kids[0], loop))
+    return found
+
+
+def _span(node) -> tuple[int, int]:
+    return (node.start_byte, node.end_byte)
+
+
+def _growing_membership_allowed(body, name: str, init, items: list[tuple]) -> set[tuple[int, int]]:
+    """Spans of the list where it is initialised, tested or appended."""
+    allowed = {_span(init.child_by_field_name("left"))}
+    for node, call, _stmt, _expr, _loop in items:
+        condition = node.child_by_field_name("condition")
+        allowed.add(_span(condition.children[2]))
+        allowed.add(_span(call.child_by_field_name("function").child_by_field_name("object")))
+    return allowed
+
+
+def _growing_membership_clean(body, name: str, allowed: set[tuple[int, int]]) -> bool:
+    """Every other use of the name is a read inside a return statement."""
+    return not any(
+        node.type == "identifier"
+        and ts_text(node) == name
+        and _span(node) not in allowed
+        and not _in_return(node)
+        for node in own_walk(body)
+    )
+
+
+def _growing_membership_facts(scan, items: list[tuple]) -> _IntFacts | None:
+    facts = _IntFacts()
+    for item in items:
+        fact = scan.int_facts(item[3])
+        if fact is None:
+            return None
+        facts.add(fact)
+    return facts
+
+
+def _append_update_edit(fn_node, scan, stmt, expr, set_name: str, name: str, note: str):
+    """Edit that inserts `set_name.add(expr)` after an append, or None to abort."""
+    line = scan.line_start(stmt)
+    if line is None:
+        return None
+    _stmt_pos, stmt_indent = line
+    text = fn_node.text
+    rel = stmt.end_byte - fn_node.start_byte
+    newline = text.find(b"\n", rel)
+    if newline < 0:
+        newline = len(text)
+    tail = text[rel:newline].strip()
+    if tail and not tail.startswith(b"#"):
+        return None
+    update = (
+        f"\n{stmt_indent}if {set_name} is not {name}:\n"
+        f"{stmt_indent}    {set_name}.add({ts_text(expr)})"
+    )
+    return MechanicalEdit(
+        fn_node.start_byte + newline,
+        fn_node.start_byte + newline,
+        update,
+        stmt.start_point[0] + 1,
+        GROWING_MEMBERSHIP,
+        note,
+        "",
+    )
+
+
+def _growing_membership_setup(scan, body, name: str, items: list[tuple], init):
+    """Set-up edit for a growing list whose membership can be indexed by a set."""
+    loop = items[0][4]
+    # the list may only be initialised, tested, appended inside the matched
+    # ifs, and read inside return statements; anything else could desynchronise the set
+    allowed = _growing_membership_allowed(body, name, init, items)
+    if not _growing_membership_clean(body, name, allowed):
+        return None
+    set_name = f"_{name}_set"
+    if set_name in scan.names or set_name in scan.params:
+        return None
+    driver_found = scan._driver(loop)
+    if driver_found is None:
+        return None
+    driver, _ = driver_found
+    facts = _growing_membership_facts(scan, items)
+    if facts is None:
+        return None
+    anchor = scan.anchor(loop)
+    if anchor is None:
+        return None
+    pos, indent = anchor
+    guard = _int_guard(driver, driver, facts, SET_MIN)
+    note = f"growing membership on `{name}` in a loop -> a set alongside, int-guarded"
+    setup = MechanicalEdit(
+        pos,
+        pos,
+        f"{set_name} = set() if {guard} else {name}\n{indent}",
+        loop.start_point[0] + 1,
+        GROWING_MEMBERSHIP,
+        note,
+        "",
+    )
+    return set_name, note, setup
+
+
+def _growing_membership_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
+    """`seen = []` and `if x not in seen: seen.append(x)` in one loop: keep a
+    set of seen items alongside the list, guarded to lists of ints. The list
+    stays the observable result; the set is only the membership index."""
+    if fn_node.type != "function_definition":
+        return
+    body = fn_node.child_by_field_name("body")
+    if body is None:
+        return
+    scan = _MembershipScan(fn_node)
+    if scan.opaque:
+        return
+    # _MembershipScan only resolves int locals when it has parameter tests;
+    # the growing list is a local, so resolve them here too.
+    if not scan.int_locals:
+        scan.int_locals = scan._resolve_ints()
+
+    inits = _growing_membership_inits(body, scan.params)
+    if not inits:
+        return
+    found = _growing_membership_matches(body, inits)
+
+    for name, items in found.items():
+        if len({(item[4].start_byte, item[4].end_byte) for item in items}) != 1:
+            continue
+        candidate = _growing_membership_setup(scan, body, name, items, inits[name])
+        if candidate is None:
+            continue
+        set_name, note, setup = candidate
+        edits = [setup]
+        for node, _call, stmt, expr, _loop in items:
+            target = node.child_by_field_name("condition").children[2]
+            edits.append(
+                MechanicalEdit(
+                    target.start_byte,
+                    target.end_byte,
+                    set_name,
+                    target.start_point[0] + 1,
+                    GROWING_MEMBERSHIP,
+                    note,
+                    "",
+                )
+            )
+            update = _append_update_edit(fn_node, scan, stmt, expr, set_name, name, note)
+            if update is None:
+                break
+            edits.append(update)
+        else:
+            yield edits
+
+
 def _guarded_edits(fn_node) -> Iterator[list[MechanicalEdit]]:
     if fn_node.type != "function_definition":  # module-level code has no parameters
         return
+    yield from _growing_membership_edits(fn_node)
     scan = _MembershipScan(fn_node)
     if (scan.tests or scan.sums) and scan.immutable():
         yield from _membership_edits(scan)
@@ -1521,8 +1794,8 @@ def mechanical_edits(fn_node) -> list[MechanicalEdit]:
     edits = _counting_edits(fn_node) + _queue_edits(fn_node)
     index = span_index([(e.start, e.end) for e in edits])
     for group in _guarded_edits(fn_node):
-        # `q.insert(0, x in a)` is replaced whole by the queue edit. The guarded
-        # groups never overlap each other: a slice bound they accept holds no test
+        # `q.insert(0, x in a)` is replaced whole by the queue edit.
         if not touches_span(group, index):
             edits += group
+            index = span_index([(e.start, e.end) for e in edits])
     return sorted(edits, key=lambda e: e.start)

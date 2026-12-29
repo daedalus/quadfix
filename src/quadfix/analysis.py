@@ -64,6 +64,7 @@ from .inputs import guess_model
 from .library import LIBRARY_SOURCES, PREFERRED_IMPLS
 from .mechanical import (
     ACCUMULATE,
+    GROWING_MEMBERSHIP,
     GUARDED_PATTERNS,
     LIST_MEMBERSHIP,
     MEMBERSHIP_BUILTINS,
@@ -870,6 +871,7 @@ MECHANICAL_ORIGINS = {
     "queue_list": "mechanical: list-as-queue -> collections.deque",
     LIST_MEMBERSHIP: "mechanical: membership tests on a list -> on a set, int-guarded",
     PREFIX_SUMS: "mechanical: sums of slices -> prefix sums, int-guarded",
+    GROWING_MEMBERSHIP: "mechanical: growing seen-list membership -> on a set, int-guarded",
 }
 
 

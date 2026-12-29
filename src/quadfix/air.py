@@ -1288,9 +1288,17 @@ PAIRWISE_HINTS = {
         "pairwise scan: consider sorting + two pointers, hashing, or a monotonic stack/deque"
     ),
 }
+SHIFT_QUEUE_WHY = ".pop(0) / .insert(0, ...) shifts every later element"
+SHIFT_INDEX_WHY = ".pop(i) / .insert(i, ...) shifts every later element"
 HIDDEN_FIXES = {
     "membership": "keep a set alongside (or instead of) the list",
+    # Only pop(0) / insert(0, ...) is a queue. An arbitrary index needs a
+    # position structure or a rebuild; a deque does not make it O(1).
     "shift": "use collections.deque (popleft/appendleft)",
+    "shift_index": (
+        "deque only helps at index 0; at an arbitrary index keep a "
+        "position dict/set or rebuild the list once"
+    ),
     "aggregate": (
         "maintain the aggregate incrementally (running total, prefix "
         "sums, or a monotonic deque for max/min)"
@@ -1431,6 +1439,8 @@ def hidden_pattern(h: dict) -> str | None:
 
 def _place_and_fix(why: str, pattern: str | None) -> tuple[str, str]:
     """Where a hidden cost repeats and what removes it, for its hint."""
+    if why == SHIFT_INDEX_WHY:
+        return "inside a loop", HIDDEN_FIXES["shift_index"]
     if why in RECURSION_FIXES:
         return "at every recursive call", RECURSION_FIXES[why]
     if why == INT_QUOTIENT_WHY:
@@ -2749,9 +2759,11 @@ class AIRExtractor:
                 if whole or attr in ("index", "count", "remove"):
                     self._hidden(call, f".{attr}() scans the sequence", obj)
                 elif attr == "insert":
-                    self._hidden(call, ".insert() shifts every later element", obj)
+                    why = SHIFT_QUEUE_WHY if args and ts_text(args[0]) == "0" else SHIFT_INDEX_WHY
+                    self._hidden(call, why, obj)
                 elif attr == "pop" and len(args) == 1 and ts_text(args[0]) != "-1":
-                    self._hidden(call, ".pop(i) shifts every later element", obj)
+                    why = SHIFT_QUEUE_WHY if ts_text(args[0]) == "0" else SHIFT_INDEX_WHY
+                    self._hidden(call, why, obj)
             if attr == "copy":
                 self._hidden(call, ".copy() copies the container", obj)
         target = call_target(call)

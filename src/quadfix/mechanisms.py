@@ -285,6 +285,12 @@ SPEC_MECHANISM = {
     "pslq": RUNNING_STATE,
     "connected_components": INDEXED_STATE,
     "repeated_item": INDEXED_STATE,
+    "remove_occurrences": INDEXED_STATE,
+    "bfs_distances": INDEXED_STATE,
+    "like_match": RUNNING_STATE,
+    "order_rows": REORDER,
+    "first_true": RUNNING_STATE,
+    "group_rows": INDEXED_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
@@ -326,7 +332,7 @@ PATTERN_AFFINITY = {
     },
     "pair_sum": {INDEXED_STATE: 5, RUNNING_STATE: 4, ALGEBRAIC_IDENTITY: 2, OUTPUT_BOUND: 1},
     "scan": {INDEXED_STATE: 10, OUTPUT_BOUND: 1, RUNNING_STATE: 2, ALGEBRAIC_IDENTITY: 1},
-    "shift": {RUNNING_STATE: 4, REORDER: 3, INDEXED_STATE: 2, MONOTONIC: 1, ALGEBRAIC_IDENTITY: 1},
+    "shift": {RUNNING_STATE: 4, REORDER: 3, INDEXED_STATE: 3, MONOTONIC: 1, ALGEBRAIC_IDENTITY: 1},
 }
 
 CONFIDENCE_MIN_SHARE = 0.5  # a pattern names a mechanism only above this share

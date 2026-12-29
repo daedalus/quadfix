@@ -162,6 +162,32 @@ def f(keys, meta, q, i):
     assert "meta.pop(k, None)" not in hints  # list.pop takes one argument
 
 
+def test_regression_pop_at_an_index_does_not_recommend_a_deque(tmp_path):
+    # only pop(0)/insert(0, ...) is a queue; an arbitrary index needs a
+    # position structure or a rebuild, not a deque
+    f = analyze_src(
+        tmp_path,
+        """
+def f(q, i):
+    for _ in range(3):
+        q.pop(0)
+        q.pop(i)
+        q.insert(0, 1)
+        q.insert(i, 1)
+""",
+    )["f"]
+    hints = hidden_codes(f)
+    queue = [h for h in hints if "q.pop(0)" in h]
+    indexed = [h for h in hints if "q.pop(i)" in h]
+    assert queue and "collections.deque (popleft/appendleft)" in queue[0]
+    assert indexed and "deque only helps at index 0" in indexed[0]
+    assert not any(
+        "collections.deque (popleft/appendleft)" in h
+        for h in hints
+        if "q.pop(i)" in h or "q.insert(i" in h
+    )
+
+
 def test_pop_with_unpacked_arguments_is_still_reported(tmp_path):
     f = analyze_src(
         tmp_path,

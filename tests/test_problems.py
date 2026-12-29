@@ -70,6 +70,15 @@ def test_oracle_values_by_hand():
 
 
 # -- decoys: the minimal counterexample each one is kept for ---------------
+def test_regression_unique_fromkeys_guarded_keeps_order_and_unhashables():
+    fn = lib("unique_fromkeys_guarded")
+    assert fn([3, 1, 3, 2, 1]) == [3, 1, 2]
+    assert fn([[0], [0], 1, True]) == [[0], 1]
+    got = fn([acl.NAN, acl.NAN, float("nan")])
+    assert len(got) == 2 and got[0] is acl.NAN and got[1] != got[1]
+    assert fn(iter([1, [2], 1, [2]])) == [1, [2]]
+
+
 def test_decoys_fail_on_their_counterexample():
     assert lib("two_sum_onepass_decoy")([0, 1, 2, 3], 3) == (1, 2)
     assert acl.run_safe(lib("unique_fromkeys_decoy"), ([[0]],)) == ("raise", "TypeError")

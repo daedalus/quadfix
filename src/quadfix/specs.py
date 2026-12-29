@@ -668,6 +668,20 @@ def oracle_filter_notin(a, b):
     return [x for x in a if not any(y is x or y == x for y in b)]
 
 
+def oracle_remove_occurrences(a, b):
+    # copy of a with one occurrence removed per item of b, in b's order, matching
+    # list membership (`is`, then ==), keeping a's order: ([1, 1, 2], [1]) is [1, 2]
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = list(a)
+    for x in b:
+        for i, y in enumerate(out):
+            if y is x or y == x:
+                out.pop(i)
+                break
+    return out
+
+
 def oracle_unique_intersection(a, b):
     # first occurrences in a (list `in`: `is` or ==) that also have an equal item in b
     # quadfix false positive: an oracle is the brute-force reference definition
@@ -818,6 +832,38 @@ def oracle_sort_by_key(rows, k):
     # quadfix false positive: an oracle is the brute-force reference definition
     # by design: it is the slow side everything else is checked against.
     return sorted(rows, key=lambda r: r[k])
+
+
+def oracle_order_rows(rows, keys):
+    # rows (dicts) sorted stably by each (column, descending) key, least
+    # significant first; rows whose value is None (or missing) sort last in
+    # either direction
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    out = [dict(r) for r in rows]
+    for column, descending in reversed(list(keys)):
+        present = [r for r in out if r.get(column) is not None]
+        absent = [r for r in out if r.get(column) is None]
+        present.sort(
+            key=lambda r: int(r[column]) if isinstance(r[column], bool) else r[column],
+            reverse=bool(descending),
+        )
+        out = present + absent
+    return out
+
+
+def oracle_group_rows(rows, columns):
+    # one row per distinct tuple of `columns` values, in first-appearance order,
+    # carrying those columns and "count": the number of grouped rows
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    groups: dict[tuple, dict] = {}
+    for row in rows:
+        key = tuple(row[c] for c in columns)
+        if key not in groups:
+            groups[key] = {c: row[c] for c in columns} | {"count": 0}
+        groups[key]["count"] += 1
+    return list(groups.values())
 
 
 def oracle_counting_sort(a):
@@ -2314,6 +2360,17 @@ def oracle_binary_search(a, t):
     return -1
 
 
+def oracle_first_true(lo, hi, predicate):
+    # smallest x in lo..hi with predicate(x) true, or None; predicate is assumed
+    # monotone (false up to some point, true after): the bisection of a root
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    for x in range(lo, hi + 1):
+        if predicate(x):
+            return x
+    return None
+
+
 def oracle_max_non_adjacent_sum(a):
     # best sum over subsets with no two adjacent (empty subset allowed):
     # [2, 7, 9, 3, 1] gives 12, all-negative gives 0
@@ -3415,6 +3472,38 @@ def binary_search_cases(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def first_true_exhaustive() -> Iterable[tuple]:
+    # every lo, hi in a small range (hi may be below lo) against threshold and
+    # constant monotone predicates
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    predicates = (
+        lambda x: x >= -2,
+        lambda x: x >= 0,
+        lambda x: x >= 2,
+        lambda x: x >= 5,
+        lambda x: True,
+        lambda x: False,
+    )
+    for lo in range(-2, 5):
+        for hi in range(-3, 5):
+            for predicate in predicates:
+                yield (lo, hi, predicate)
+
+
+def first_true_cases(rng: random.Random) -> list[tuple]:
+    # random ranges and thresholds, including thresholds outside the range
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        lo = rng.randint(-100, 100)
+        hi = lo + rng.randint(-5, 100)
+        threshold = rng.randint(lo - 10, hi + 10)
+        cases.append((lo, hi, lambda x, t=threshold: x >= t))
+    return cases
+
+
 def max_non_adjacent_sum_cases(rng: random.Random) -> list[tuple]:
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
@@ -3529,6 +3618,75 @@ def sort_by_key_exhaustive() -> list[tuple]:
         row_kinds = [(v, t) for v in alphabet for t in (0, 1)]
         for kinds in lists(row_kinds, 0, hi):
             cases.extend(([{"a": v, "b": t} for v, t in kinds], k) for k in keys)
+    return cases
+
+
+def order_rows_exhaustive() -> Iterable[tuple]:
+    # rows of length <= 2 with values in {0, 1, None}, ordered by one or two
+    # keys over {a, b} in either direction
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    universe = [{"a": a, "b": b} for a in (0, 1, None) for b in (0, 1, None)]
+    key_atoms = [(column, descending) for column in ("a", "b") for descending in (False, True)]
+    keys = [[atom] for atom in key_atoms] + [
+        [first, second] for first in key_atoms for second in key_atoms
+    ]
+    for rs in lists(universe, 0, 2):
+        for key_list in keys:
+            yield ([dict(r) for r in rs], [tuple(k) for k in key_list])
+
+
+def order_rows_cases(rng: random.Random) -> list[tuple]:
+    # int, float or str families with None mixed in, 1-2 keys
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        family = rng.choice(("int", "float", "str"))
+
+        def value(family=family):
+            if rng.random() < 0.2:
+                return None
+            if family == "int":
+                return rng.randint(-3, 3)
+            if family == "float":
+                return rng.uniform(-2, 2)
+            return rng.choice(("", "a", "b", "aa"))
+
+        rs = [{"a": value(), "b": value()} for _ in range(rng.randint(0, 15))]
+        columns = [rng.choice(("a", "b")) for _ in range(rng.randint(1, 2))]
+        keys = [(column, rng.random() < 0.5) for column in columns]
+        cases.append((rs, keys))
+    return cases
+
+
+def group_rows_exhaustive() -> Iterable[tuple]:
+    # rows of length <= 2 over a 3x3 value grid, grouped by a, b, both or nothing
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    universe = [{"a": a, "b": b} for a in (0, 1, None) for b in (0, 1, None)]
+    column_sets: list[list[str]] = [["a"], ["b"], ["a", "b"], []]
+    for rs in lists(universe, 0, 2):
+        for columns in column_sets:
+            yield ([dict(r) for r in rs], list(columns))
+
+
+def group_rows_cases(rng: random.Random) -> list[tuple]:
+    # random rows with repeated key combinations and some None values
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        rs = [
+            {
+                "a": rng.choice((0, 1, 2, None)),
+                "b": rng.choice((0, 1, None)),
+                "c": rng.randint(0, 2),
+            }
+            for _ in range(rng.randint(0, 20))
+        ]
+        columns = rng.sample(["a", "b", "c"], rng.randint(0, 3))
+        cases.append((rs, columns))
     return cases
 
 
@@ -4616,6 +4774,35 @@ def oracle_wildcard_match(s, p):
     return match(0, 0)
 
 
+def oracle_like_match(value, pattern):
+    # SQL LIKE: "%" matches any run (newlines included), "_" one character,
+    # everything else literal and case-insensitive; the whole value must match
+    # and a non-str value matches nothing
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    if not isinstance(value, str):
+        return False
+    memo: dict[tuple[int, int], bool] = {}
+
+    def match(i, j):
+        if (i, j) in memo:
+            return memo[(i, j)]
+        if j == len(pattern):
+            result = i == len(value)
+        elif pattern[j] == "%":
+            result = match(i, j + 1) or (i < len(value) and match(i + 1, j))
+        else:
+            result = (
+                i < len(value)
+                and (pattern[j] == "_" or pattern[j].lower() == value[i].lower())
+                and match(i + 1, j + 1)
+            )
+        memo[(i, j)] = result
+        return result
+
+    return match(0, 0)
+
+
 def oracle_burrows_wheeler_transform(s):
     # the last column of the rotation matrix: the rotations sorted, ties
     # (periodic s) by rotation start index: "banana" gives "nnbaaa",
@@ -5092,6 +5279,26 @@ def oracle_dijkstra(adj):
     return [-1 if d is None else d for d in dist]
 
 
+def oracle_bfs_distances(adj):
+    # shortest number of edges from node 0 to every node, -1 when unreachable;
+    # adj[u] lists u's successors. Relaxed to a fixed point.
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(adj)
+    dist: list[int | None] = [None] * n
+    if n:
+        dist[0] = 0
+    for _ in range(n):
+        for u in range(n):
+            du = dist[u]
+            if du is None:
+                continue
+            for v in adj[u]:
+                if dist[v] is None or du + 1 < dist[v]:
+                    dist[v] = du + 1
+    return [-1 if d is None else d for d in dist]
+
+
 def dijkstra_cases(rng: random.Random) -> list[tuple]:
     # quadfix false positive: a spec input generator or oracle helper: it builds the
     # fixed, small test cases the oracles check, never runs on the analysed program.
@@ -5103,6 +5310,63 @@ def dijkstra_cases(rng: random.Random) -> list[tuple]:
             for _ in range(n)
         ]
         cases.append((adj,))
+    return cases
+
+
+def bfs_distances_exhaustive() -> Iterable[tuple]:
+    # every directed graph on n <= 3 nodes, each row a list of up to 2 successors
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    for n in range(4):
+        rows = list(lists(tuple(range(n)), 0, 2))
+        for adj in itertools.product(rows, repeat=n):
+            yield (list(adj),)
+
+
+def bfs_distances_cases(rng: random.Random) -> list[tuple]:
+    # directed graphs with duplicates, self loops and unreachable nodes
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = []
+    for _ in range(300):
+        n = rng.randint(0, 25)
+        adj: list[list[int]] = [[] for _ in range(n)]
+        for _ in range(rng.randint(0, n * 3) if n else 0):
+            adj[rng.randrange(n)].append(rng.randrange(n))
+        cases.append((adj,))
+    return cases
+
+
+def like_match_exhaustive() -> Iterable[tuple]:
+    # every string of length <= 4 over {a, A} against every pattern of length
+    # <= 3 over {a, A, %, _}, plus a few non-str values
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    values = ["".join(s) for n in range(5) for s in itertools.product("aA", repeat=n)]
+    patterns = ["".join(p) for m in range(4) for p in itertools.product("aA%_", repeat=m)]
+    for value in values:
+        for pattern in patterns:
+            yield (value, pattern)
+    for item in (None, 0, True, ["a"], ("a",)):
+        for pattern in ("", "%", "_", "a%", "%_"):
+            yield (item, pattern)
+
+
+def like_match_cases(rng: random.Random) -> list[tuple]:
+    # random strings and patterns over case and wildcards, then long runs
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    cases = [
+        (
+            "".join(rng.choice("abcABC\n") for _ in range(rng.randint(0, 16))),
+            "".join(rng.choice("abcABC%_") for _ in range(rng.randint(0, 10))),
+        )
+        for _ in range(300)
+    ]
+    cases += [
+        ("a" * rng.randint(20, 80), "a" * 5 + "%" + "a" * 5),
+        ("a" * rng.randint(20, 80), "%a" * 5),
+    ]
     return cases
 
 
@@ -7436,6 +7700,20 @@ def repeated_item_cases(rng: random.Random) -> list[tuple]:
             a.insert(rng.randint(0, len(a)), x)
         cases.append((a,))
     return cases
+
+
+def remove_occurrences_cases(rng: random.Random) -> list[tuple]:
+    # 1 == True, a shared NaN object, a string and an unhashable list on either side
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (0, 1, 2, True, NAN, "a", UNHASHABLE, float("nan"))
+    return [
+        (
+            [rng.choice(pool) for _ in range(rng.randint(0, 8))],
+            [rng.choice(pool) for _ in range(rng.randint(0, 5))],
+        )
+        for _ in range(300)
+    ]
 
 
 SPECS: dict[str, Spec] = {
@@ -12128,5 +12406,102 @@ SPECS: dict[str, Spec] = {
         # no repeat: every item is compared with all the items before it
         lambda n, rng: [(list(range(n)),), (rng.sample(range(10 * n), n),)],
         timed=True,  # `x in seen` hides the scan in C
+    ),
+    "remove_occurrences": Spec(
+        "remove_occurrences",
+        2,
+        "items of a after removing one occurrence per item of b, in order "
+        "(list `in`: identity, then ==)",
+        oracle_remove_occurrences,
+        # 1 == True, a shared NaN object, a string and an unhashable list on either side
+        lambda: (
+            (a, b)
+            for a in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 3)
+            for b in lists((0, 1, True, NAN, "a", UNHASHABLE), 0, 2)
+        ),
+        remove_occurrences_cases,
+        # every request is the last remaining item: each scan walks the rest
+        lambda n, rng: [
+            (list(range(n)), list(range(n - 1, -1, -1))),
+            (list(range(n)), [0] * n),
+            (list(range(n)), [n] * n),
+        ],
+        ProofDomain(with_list=True),
+        timed=True,
+    ),
+    "bfs_distances": Spec(
+        "bfs_distances",
+        1,
+        "shortest edge counts from node 0 in an unweighted directed graph, -1 if unreachable",
+        oracle_bfs_distances,
+        bfs_distances_exhaustive,
+        bfs_distances_cases,
+        # the reverse chain makes the relaxation pass advance one node at a
+        # time: O(n) passes over O(n) edges; the BFS is one pass
+        lambda n, rng: [
+            ([[n - 1]] + [[i - 1] for i in range(1, n)] if n else [],),
+            ([[i for i in range(1, n)]] + [[] for _ in range(n - 1)] if n else [],),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "like_match": Spec(
+        "like_match",
+        2,
+        "whether value matches the SQL LIKE pattern (% any run, _ one character, "
+        "the rest literal and case-insensitive); a non-str value matches nothing",
+        oracle_like_match,
+        like_match_exhaustive,
+        like_match_cases,
+        # one % mid-pattern and many stars: the DP table pays every cell,
+        # the greedy two-pointer one step per character
+        lambda n, rng: [
+            ("a" * n, "a" * (n // 2) + "%" + "a" * (n // 2)),
+            ("a" * n, "%a" * (n // 2)),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "order_rows": Spec(
+        "order_rows",
+        2,
+        "rows (dicts) sorted stably by each (column, descending) key, least "
+        "significant first; None or missing sorts last in either direction",
+        oracle_order_rows,
+        order_rows_exhaustive,
+        order_rows_cases,
+        # reversed rows make bubble sort do every swap; the stable sorted form
+        # is O(n log n) per key
+        lambda n, rng: [
+            ([{"a": n - 1 - i, "b": i} for i in range(n)], [("a", False)]),
+            ([{"a": i % 5, "b": i} for i in range(n)], [("a", True), ("b", False)]),
+        ],
+        ProofDomain(nested=True),
+    ),
+    "first_true": Spec(
+        "first_true",
+        3,
+        "smallest integer x in lo..hi with predicate(x) true, or None "
+        "(predicate monotone: false then true)",
+        oracle_first_true,
+        first_true_exhaustive,
+        first_true_cases,
+        # the threshold sits at the far end: the scan calls the predicate n + 1
+        # times, the bisection log2(n + 1) times
+        lambda n, rng: [(0, n, lambda x: x >= n)],
+        ProofDomain(nested=True),
+    ),
+    "group_rows": Spec(
+        "group_rows",
+        2,
+        "rows (dicts) grouped by the tuple of `columns` values, groups in "
+        "first-appearance order, each with its columns and a count",
+        oracle_group_rows,
+        group_rows_exhaustive,
+        group_rows_cases,
+        # every key distinct: the linear scan pays for all earlier groups
+        lambda n, rng: [
+            ([{"a": i, "b": i} for i in range(n)], ["a"]),
+            ([{"a": i % 7, "b": i} for i in range(n)], ["a", "b"]),
+        ],
+        ProofDomain(nested=True),
     ),
 }

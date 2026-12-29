@@ -229,6 +229,48 @@ def list_membership(rng: random.Random) -> RegressionCheck:
     return lambda: _differential(src, "list_membership", "f", inputs)
 
 
+# ── growing seen list -> set alongside (tests/test_growing_membership.py) ────
+
+SEEN_ITEMS = (
+    lambda i: i,
+    lambda i: -i % 5,
+    lambda i: bool(i % 2),
+    lambda i: i / 2,
+    lambda i: [i],  # unhashable
+    lambda i: float("nan") if i % 3 else i,
+    lambda i: str(i),
+)
+SEEN_LENGTHS = (0, 1, 15, 16, 40)  # around SET_MIN
+
+
+def _growing_source(rng: random.Random) -> str:
+    init = rng.choice(("seen = []", "seen: list = []", "seen = list()"))
+    tail = rng.choice(
+        (
+            "    return len(seen)\n",
+            "    return str(seen)\n",
+            "    return (len(seen), str(seen))\n",
+        )
+    )
+    return (
+        f"def f(xs):\n    {init}\n    for x in xs:\n"
+        "        if x not in seen:\n            seen.append(x)\n" + tail
+    )
+
+
+def _growing_args(make: Callable, m: int) -> tuple:
+    return ([make(i) for i in range(m)],)
+
+
+def growing_membership(rng: random.Random) -> RegressionCheck:
+    # quadfix false positive: reports O(n^2) for the input grid, but it is a fixed grid of
+    # constants.
+    src = _growing_source(rng)
+    grid = itertools.product(SEEN_ITEMS, SEEN_LENGTHS)
+    inputs = [functools.partial(_growing_args, *case) for case in grid]
+    return lambda: _differential(src, "growing_membership", "f", inputs)
+
+
 # ── sum(a[:i]) in a loop -> prefix sums (tests/test_prefix_sums.py) ──────────
 
 SUM_BOUNDS = ("", "i", "i + 1", "i - 1", "j", "j + 1", "1 + j", "3", "n", "n - 1", "-1", "i + k")
@@ -863,6 +905,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "counting_while": counting_while,
     "queue_list": queue_list,
     "list_membership": list_membership,
+    "growing_membership": growing_membership,
     "prefix_sums": prefix_sums,
     "window_sums": window_sums,
     "slice_bounds": slice_bounds,

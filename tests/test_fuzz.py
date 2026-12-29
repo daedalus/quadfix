@@ -24,6 +24,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "counting_while",
     "queue_list",
     "list_membership",
+    "growing_membership",
     "prefix_sums",
     "window_sums",
     "slice_bounds",

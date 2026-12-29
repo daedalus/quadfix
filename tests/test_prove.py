@@ -1968,3 +1968,54 @@ def test_connected_components_proof_reports_unsupported_not_vacuous():
     slow = lib("components_quickfind")
     for other in ("components_unionfind", "components_nofind_decoy"):
         assert acl.prove_equivalent(slow, lib(other), domain, 4).status == "unsupported", other
+
+
+def test_remove_occurrences_proof_covers_the_second_list():
+    domain = acl.SPECS["remove_occurrences"].proof_domain
+    slow = lib("remove_occurrences_scan")
+    assert acl.prove_equivalent(slow, slow, domain, 3).status == "proved"  # control
+    assert (
+        acl.prove_equivalent(slow, lib("remove_occurrences_count"), domain, 3).status
+        == "unsupported"
+    )  # hashing
+    proof = acl.prove_equivalent(slow, lib("remove_occurrences_once_decoy"), domain, 3)
+    assert proof.status == "counterexample"
+    a, b = proof.counterexample
+    assert acl.run_safe(slow, (list(a), list(b))) != acl.run_safe(
+        lib("remove_occurrences_once_decoy"), (list(a), list(b))
+    )
+
+
+def test_bfs_distances_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["bfs_distances"].proof_domain
+    slow = lib("bfs_distances_relax")
+    for other in ("bfs_distances_deque", "bfs_distances_dfs_decoy", "bfs_distances_zero_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 3).status == "unsupported", other
+
+
+def test_like_match_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["like_match"].proof_domain
+    slow = lib("like_match_dp")
+    for other in ("like_match_greedy", "like_match_case_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 3).status == "unsupported", other
+
+
+def test_order_rows_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["order_rows"].proof_domain
+    slow = lib("order_rows_bubble")
+    for other in ("order_rows_sorted", "order_rows_none_first_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 3).status == "unsupported", other
+
+
+def test_first_true_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["first_true"].proof_domain
+    slow = lib("first_true_scan")
+    for other in ("first_true_bisect", "first_true_last_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 3).status == "unsupported", other
+
+
+def test_group_rows_proof_reports_unsupported_not_vacuous():
+    domain = acl.SPECS["group_rows"].proof_domain
+    slow = lib("group_rows_scan")
+    for other in ("group_rows_dict", "group_rows_sort_decoy"):
+        assert acl.prove_equivalent(slow, lib(other), domain, 3).status == "unsupported", other

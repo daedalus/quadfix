@@ -152,6 +152,8 @@ DECOY_CEX = [
     ("components_rawroot_decoy", "connected_components", (2, [[1, 0]])),
     ("repeated_item_nan_decoy", "repeated_item", ([NAN, NAN],)),
     ("repeated_item_set_decoy", "repeated_item", ([[0]],)),
+    ("remove_occurrences_set_decoy", "remove_occurrences", ([1, 1, 2], [1])),
+    ("remove_occurrences_once_decoy", "remove_occurrences", ([1, 1, 2], [1, 1])),
 ]
 
 
@@ -588,6 +590,27 @@ HAND = [
     ("repeated_item", ([1, 2, True],), True),
     ("repeated_item", ([NAN, NAN],), True),  # one object: found by identity
     ("repeated_item", ([[0], [1]],), False),
+    ("remove_occurrences", ([1, 1, 2], [1]), [1, 2]),  # one copy only
+    ("remove_occurrences", ([1, 2, 1], [1, 1]), [2]),  # multiplicity in b counts
+    ("bfs_distances", ([[1, 2], [2], [], []],), [0, 1, 1, -1]),
+    ("bfs_distances", ([[1, 3], [2], [3], []],), [0, 1, 2, 1]),
+    ("like_match", ("a\nb", "A%B"), True),  # case-insensitive and across a newline
+    ("like_match", ("abc", "a_c"), True),
+    ("like_match", (None, "%"), False),
+    ("order_rows", ([{"a": 2}, {"a": 1}], [("a", False)]), [{"a": 1}, {"a": 2}]),
+    (
+        "order_rows",
+        ([{"a": None}, {"a": 1}], [("a", True)]),
+        [{"a": 1}, {"a": None}],
+    ),  # NULL last even descending
+    ("first_true", (0, 5, lambda x: x >= 3), 3),
+    ("first_true", (5, 4, lambda x: True), None),
+    ("group_rows", ([{"a": 1, "b": 1}, {"a": 1, "b": 2}], ["a"]), [{"a": 1, "count": 2}]),
+    (
+        "group_rows",
+        ([{"a": 1, "b": 1}, {"a": 1, "b": 2}], ["a", "b"]),
+        [{"a": 1, "b": 1, "count": 1}, {"a": 1, "b": 2, "count": 1}],
+    ),
 ]
 
 

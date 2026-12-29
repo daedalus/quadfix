@@ -389,6 +389,27 @@ def unique_guarded(xs):
         return out
 '''
 
+# The same guard around dict.fromkeys, whose dedup runs in C: faster than the
+# Python set loop for hashable items, and the list scan covers unhashable ones.
+[[impl]]
+name = "unique_fromkeys_guarded"
+spec = "unique"
+decoy = false
+prefer = true
+src = '''
+def unique_fromkeys_guarded(xs):
+    if not isinstance(xs, (list, tuple)):
+        xs = list(xs)  # one-shot iterators: the fallback rereads xs
+    try:
+        return list(dict.fromkeys(xs))
+    except TypeError:
+        out = []
+        for x in xs:
+            if x not in out:
+                out.append(x)
+        return out
+'''
+
 # ---- filtering one list by membership in another ---------------------
 [[impl]]
 name = "filter_notin_scan"
@@ -26084,4 +26105,561 @@ decoy = true
 src = '''
 def repeated_item_set_decoy(a):
     return len(set(a)) != len(a)
+'''
+
+# ---- remove occurrences (multiset difference) ----
+# Scan the remaining list per requested item and pop the first match: O(n * m),
+# with pop(i) shifting the tail in C.
+[[impl]]
+name = "remove_occurrences_scan"
+spec = "remove_occurrences"
+decoy = false
+src = '''
+def remove_occurrences_scan(a, b):
+    out = list(a)
+    for x in b:
+        for i, y in enumerate(out):
+            if y is x or y == x:
+                out.pop(i)
+                break
+    return out
+'''
+
+# Count the requested items, then one filter pass over a. An unhashable item on
+# either side falls back to the scan. Precondition: hash consistent with ==.
+[[impl]]
+name = "remove_occurrences_count"
+spec = "remove_occurrences"
+decoy = false
+src = '''
+def remove_occurrences_count(a, b):
+    if not isinstance(a, (list, tuple)):
+        a = list(a)  # one-shot iterators: the fallback rereads them
+    if not isinstance(b, (list, tuple)):
+        b = list(b)
+    try:
+        wanted = {}
+        for x in b:
+            wanted[x] = wanted.get(x, 0) + 1
+        out = []
+        for x in a:
+            left = wanted.get(x, 0)
+            if left:
+                wanted[x] = left - 1
+            else:
+                out.append(x)
+        return out
+    except TypeError:
+        out = list(a)
+        for x in b:
+            for i, y in enumerate(out):
+                if y is x or y == x:
+                    out.pop(i)
+                    break
+        return out
+'''
+
+# Set difference drops every copy of a requested item: ([1, 1, 2], [1]) gives [2],
+# not [1, 2].
+[[impl]]
+name = "remove_occurrences_set_decoy"
+spec = "remove_occurrences"
+decoy = true
+src = '''
+def remove_occurrences_set_decoy(a, b):
+    drop = set(b)
+    return [x for x in a if x not in drop]
+'''
+
+# Takes only one copy per distinct requested item: ([1, 1, 2], [1, 1]) gives
+# [1, 2], not [2].
+[[impl]]
+name = "remove_occurrences_once_decoy"
+spec = "remove_occurrences"
+decoy = true
+src = '''
+def remove_occurrences_once_decoy(a, b):
+    out = list(a)
+    done = []
+    for x in b:
+        if x in done:
+            continue
+        done.append(x)
+        for i, y in enumerate(out):
+            if y is x or y == x:
+                out.pop(i)
+                break
+    return out
+'''
+
+# ---- BFS distances (unweighted single source) ----
+# Bellman-Ford relaxation passes over every edge until distances stop changing:
+# a reverse chain takes one pass per node, O(n * e).
+[[impl]]
+name = "bfs_distances_relax"
+spec = "bfs_distances"
+decoy = false
+src = '''
+def bfs_distances_relax(adj):
+    n = len(adj)
+    dist = [-1] * n
+    if not n:
+        return dist
+    dist[0] = 0
+    changed = True
+    while changed:
+        changed = False
+        for u in range(n):
+            if dist[u] < 0:
+                continue
+            for v in adj[u]:
+                if dist[v] < 0 or dist[u] + 1 < dist[v]:
+                    dist[v] = dist[u] + 1
+                    changed = True
+    return dist
+'''
+
+# A deque BFS: each node is reached once at its shortest distance, O(n + e).
+[[impl]]
+name = "bfs_distances_deque"
+spec = "bfs_distances"
+decoy = false
+src = '''
+def bfs_distances_deque(adj):
+    from collections import deque
+
+    n = len(adj)
+    dist = [-1] * n
+    if not n:
+        return dist
+    dist[0] = 0
+    queue = deque([0])
+    while queue:
+        u = queue.popleft()
+        step = dist[u] + 1
+        for v in adj[u]:
+            if dist[v] < 0:
+                dist[v] = step
+                queue.append(v)
+    return dist
+'''
+
+# Depth-first stack with first-seen depths, not shortest distances:
+# [[2, 1], [4], [5], [], [5], []] gives node 5 distance 3, not 2.
+[[impl]]
+name = "bfs_distances_dfs_decoy"
+spec = "bfs_distances"
+decoy = true
+src = '''
+def bfs_distances_dfs_decoy(adj):
+    n = len(adj)
+    dist = [-1] * n
+    if not n:
+        return dist
+    dist[0] = 0
+    stack = [0]
+    while stack:
+        u = stack.pop()
+        for v in adj[u]:
+            if dist[v] < 0:
+                dist[v] = dist[u] + 1
+                stack.append(v)
+    return dist
+'''
+
+# Unreachable nodes keep 0 instead of -1: [[1], [], []] gives [0, 1, 0],
+# not [0, 1, -1].
+[[impl]]
+name = "bfs_distances_zero_decoy"
+spec = "bfs_distances"
+decoy = true
+src = '''
+def bfs_distances_zero_decoy(adj):
+    from collections import deque
+
+    n = len(adj)
+    dist = [0] * n
+    if not n:
+        return dist
+    seen = {0}
+    queue = deque([0])
+    while queue:
+        u = queue.popleft()
+        for v in adj[u]:
+            if v not in seen:
+                seen.add(v)
+                dist[v] = dist[u] + 1
+                queue.append(v)
+    return dist
+'''
+
+# ---- SQL LIKE matching (% and _, case-insensitive) ----
+# Two-row DP over every prefix pair: O(len(value) * len(pattern)) cells.
+[[impl]]
+name = "like_match_dp"
+spec = "like_match"
+decoy = false
+src = '''
+def like_match_dp(value, pattern):
+    if not isinstance(value, str):
+        return False
+    prev = [False] * (len(value) + 1)
+    prev[0] = True
+    for ch in pattern:
+        cur = [False] * (len(value) + 1)
+        if ch == "%":
+            cur[0] = prev[0]
+        for i in range(len(value)):
+            if ch == "%":
+                cur[i + 1] = cur[i] or prev[i + 1]
+            elif ch == "_" or ch.lower() == value[i].lower():
+                cur[i + 1] = prev[i]
+        prev = cur
+    return prev[len(value)]
+'''
+
+# One % remembered: on a mismatch the last % eats one more character and the
+# scan resumes after it. Linear without pathological backtracking.
+[[impl]]
+name = "like_match_greedy"
+spec = "like_match"
+decoy = false
+src = '''
+def like_match_greedy(value, pattern):
+    if not isinstance(value, str):
+        return False
+    i = j = 0
+    star = -1
+    mark = 0
+    while i < len(value):
+        if j < len(pattern) and (pattern[j] == "_" or pattern[j].lower() == value[i].lower()):
+            i += 1
+            j += 1
+        elif j < len(pattern) and pattern[j] == "%":
+            star = j
+            mark = i
+            j += 1
+        elif star != -1:
+            j = star + 1
+            mark += 1
+            i = mark
+        else:
+            return False
+    while j < len(pattern) and pattern[j] == "%":
+        j += 1
+    return j == len(pattern)
+'''
+
+# Case-sensitive: ("a", "A") gives False, not True.
+[[impl]]
+name = "like_match_case_decoy"
+spec = "like_match"
+decoy = true
+src = '''
+def like_match_case_decoy(value, pattern):
+    if not isinstance(value, str):
+        return False
+    i = j = 0
+    star = -1
+    mark = 0
+    while i < len(value):
+        if j < len(pattern) and (pattern[j] == "_" or pattern[j] == value[i]):
+            i += 1
+            j += 1
+        elif j < len(pattern) and pattern[j] == "%":
+            star = j
+            mark = i
+            j += 1
+        elif star != -1:
+            j = star + 1
+            mark += 1
+            i = mark
+        else:
+            return False
+    while j < len(pattern) and pattern[j] == "%":
+        j += 1
+    return j == len(pattern)
+'''
+
+# re.fullmatch without re.DOTALL, so % does not cross a newline:
+# ("a\nb", "a%b") gives False, not True.
+[[impl]]
+name = "like_match_nodotall_decoy"
+spec = "like_match"
+decoy = true
+src = '''
+def like_match_nodotall_decoy(value, pattern):
+    import re
+
+    if not isinstance(value, str):
+        return False
+    regex = "".join("." if c == "_" else ".*" if c == "%" else re.escape(c)
+                    for c in pattern)
+    return re.fullmatch(regex, value, re.IGNORECASE) is not None
+'''
+
+# % required to consume at least one character: ("", "%") gives False, not True.
+[[impl]]
+name = "like_match_emptystar_decoy"
+spec = "like_match"
+decoy = true
+src = '''
+def like_match_emptystar_decoy(value, pattern):
+    if not isinstance(value, str):
+        return False
+    prev = [False] * (len(value) + 1)
+    prev[0] = True
+    for ch in pattern:
+        cur = [False] * (len(value) + 1)
+        for i in range(len(value)):
+            if ch == "%":
+                cur[i + 1] = cur[i] or prev[i]
+            elif ch == "_" or ch.lower() == value[i].lower():
+                cur[i + 1] = prev[i]
+        prev = cur
+    return prev[len(value)]
+'''
+
+# ---- multi-key row ordering (stable, NULLs last) ----
+# Bubble sort comparing every (column, descending) key in turn, O(n^2 * keys).
+[[impl]]
+name = "order_rows_bubble"
+spec = "order_rows"
+decoy = false
+src = '''
+def order_rows_bubble(rows, keys):
+    out = list(rows)
+    n = len(out)
+    for i in range(n):
+        for j in range(n - 1 - i):
+            a, b = out[j], out[j + 1]
+            swap = False
+            for column, descending in keys:
+                va, vb = a.get(column), b.get(column)
+                if va is None and vb is None:
+                    continue
+                if va is None:
+                    swap = True
+                    break
+                if vb is None:
+                    swap = False
+                    break
+                if isinstance(va, bool):
+                    va = int(va)
+                if isinstance(vb, bool):
+                    vb = int(vb)
+                if va != vb:
+                    swap = (va > vb) if not descending else (va < vb)
+                    break
+            if swap:
+                out[j], out[j + 1] = out[j + 1], out[j]
+    return out
+'''
+
+# One stable sort per key, least significant first, with None/missing held out
+# and appended last; Timsort runs in C, O(n log n) per key. Preferred:
+# line counts cannot rank it against the bubble sort.
+[[impl]]
+name = "order_rows_sorted"
+spec = "order_rows"
+decoy = false
+prefer = true
+src = '''
+def order_rows_sorted(rows, keys):
+    out = list(rows)
+    for column, descending in reversed(list(keys)):
+        present = [r for r in out if r.get(column) is not None]
+        absent = [r for r in out if r.get(column) is None]
+        present.sort(
+            key=lambda r: int(r[column]) if isinstance(r[column], bool) else r[column],
+            reverse=bool(descending),
+        )
+        out = present + absent
+    return out
+'''
+
+# NULLs first on a descending key: [{"a": None}, {"a": 1}] with the key a
+# descending gives [None, 1], not [1, None].
+[[impl]]
+name = "order_rows_none_first_decoy"
+spec = "order_rows"
+decoy = true
+src = '''
+def order_rows_none_first_decoy(rows, keys):
+    out = list(rows)
+    for column, descending in reversed(list(keys)):
+        present = [r for r in out if r.get(column) is not None]
+        absent = [r for r in out if r.get(column) is None]
+        present.sort(
+            key=lambda r: int(r[column]) if isinstance(r[column], bool) else r[column],
+            reverse=bool(descending),
+        )
+        out = (absent + present) if descending else (present + absent)
+    return out
+'''
+
+# Ignores the descending flag: [{"a": 1}, {"a": 0}] with a descending keeps
+# the ascending order [0, 1].
+[[impl]]
+name = "order_rows_ignore_direction_decoy"
+spec = "order_rows"
+decoy = true
+src = '''
+def order_rows_ignore_direction_decoy(rows, keys):
+    out = list(rows)
+    for column, _descending in reversed(list(keys)):
+        present = [r for r in out if r.get(column) is not None]
+        absent = [r for r in out if r.get(column) is None]
+        present.sort(
+            key=lambda r: int(r[column]) if isinstance(r[column], bool) else r[column],
+        )
+        out = present + absent
+    return out
+'''
+
+# ---- group rows by key columns -------------------------------------------
+# Scan the existing groups for every row: O(rows * distinct groups).
+[[impl]]
+name = "group_rows_scan"
+spec = "group_rows"
+decoy = false
+src = '''
+def group_rows_scan(rows, columns):
+    groups = []
+    for row in rows:
+        key = tuple(row[c] for c in columns)
+        for existing_key, existing in groups:
+            if existing_key == key:
+                existing["count"] += 1
+                break
+        else:
+            entry = {c: row[c] for c in columns}
+            entry["count"] = 1
+            groups.append((key, entry))
+    return [entry for _key, entry in groups]
+'''
+
+# A dict keyed by the tuple of column values: one pass, insertion order is
+# first-appearance order, O(rows * columns).
+[[impl]]
+name = "group_rows_dict"
+spec = "group_rows"
+decoy = false
+src = '''
+def group_rows_dict(rows, columns):
+    groups = {}
+    for row in rows:
+        key = tuple(row[c] for c in columns)
+        entry = groups.get(key)
+        if entry is None:
+            entry = {c: row[c] for c in columns}
+            entry["count"] = 0
+            groups[key] = entry
+        entry["count"] += 1
+    return list(groups.values())
+'''
+
+# Groups sorted by count instead of first appearance: rows (1, 2, 2)
+# come back as 2 then 1.
+[[impl]]
+name = "group_rows_sort_decoy"
+spec = "group_rows"
+decoy = true
+src = '''
+def group_rows_sort_decoy(rows, columns):
+    groups = {}
+    for row in rows:
+        key = tuple(row[c] for c in columns)
+        entry = groups.get(key)
+        if entry is None:
+            entry = {c: row[c] for c in columns}
+            entry["count"] = 0
+            groups[key] = entry
+        entry["count"] += 1
+    return sorted(groups.values(), key=lambda e: -e["count"])
+'''
+
+# Groups by the first key column only: rows (1, 1) and (1, 2) given columns
+# a, b become one group with count 2.
+[[impl]]
+name = "group_rows_first_column_decoy"
+spec = "group_rows"
+decoy = true
+src = '''
+def group_rows_first_column_decoy(rows, columns):
+    groups = {}
+    for row in rows:
+        key = tuple(row[c] for c in columns[:1])
+        entry = groups.get(key)
+        if entry is None:
+            entry = {c: row[c] for c in columns}
+            entry["count"] = 0
+            groups[key] = entry
+        entry["count"] += 1
+    return list(groups.values())
+'''
+
+# ---- first true argument of a monotone predicate (bisection) ----
+# Scan every integer in the range: O(hi - lo + 1) predicate calls.
+[[impl]]
+name = "first_true_scan"
+spec = "first_true"
+decoy = false
+src = '''
+def first_true_scan(lo, hi, predicate):
+    for x in range(lo, hi + 1):
+        if predicate(x):
+            return x
+    return None
+'''
+
+# Halve the range while keeping the leftmost true argument: O(log(hi - lo + 1))
+# predicate calls, with the monotone predicate as the only precondition.
+[[impl]]
+name = "first_true_bisect"
+spec = "first_true"
+decoy = false
+src = '''
+def first_true_bisect(lo, hi, predicate):
+    if lo > hi or not predicate(hi):
+        return None
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if predicate(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+'''
+
+# Returns the last true argument (hi when the predicate holds there):
+# (0, 5, x >= 2) gives 5, not 2.
+[[impl]]
+name = "first_true_last_decoy"
+spec = "first_true"
+decoy = true
+src = '''
+def first_true_last_decoy(lo, hi, predicate):
+    if lo <= hi and predicate(hi):
+        return hi
+    return None
+'''
+
+# Treats hi as exclusive: (0, 3, x >= 3) gives None, not 3.
+[[impl]]
+name = "first_true_exclusive_decoy"
+spec = "first_true"
+decoy = true
+src = '''
+def first_true_exclusive_decoy(lo, hi, predicate):
+    hi = hi - 1
+    if lo > hi or not predicate(hi):
+        return None
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if predicate(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
 '''
