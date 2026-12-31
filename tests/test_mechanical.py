@@ -3,6 +3,8 @@ list-as-queue -> deque."""
 
 from __future__ import annotations
 
+import pytest
+
 import quadfix.acl as acl
 from quadfix.mechanical import mechanical_edits
 
@@ -247,6 +249,24 @@ def test_regression_counting_while_init_first_in_body():
     src = "def f(n):\n    i = 0\n    while i < n:\n        print(i)\n        i += 1\n"
     rewritten = apply_edits(src, edits_of(src, "counting_while"))
     assert rewritten == "def f(n):\n    for i in range(0, n):\n        print(i)\n"
+
+
+@pytest.mark.parametrize("init_end", ["", ";", " ;", "  # c"])
+@pytest.mark.parametrize("inc_end", ["", "\n", ";", " ;\n", "  # c\n", "\r\n"])
+def test_regression_counting_while_statement_ends(init_end, inc_end):
+    # The cut took one byte past the statement: the space of `i += 1 ;`, which left
+    # `;` alone on a line, or a byte past the end of the file.
+    src = (
+        f"def f(n, out):\n    i = 0{init_end}\n    while i < n:\n"
+        f"        out.append(i)\n        i += 1{inc_end}"
+    )
+    es = edits_of(src, "counting_while")
+    assert es
+    assert all(0 <= e.start <= e.end <= len(src.encode()) for e in es)
+    scope, out = {}, []
+    exec(apply_edits(src, es), scope)
+    scope["f"](4, out)
+    assert out == [0, 1, 2, 3]
 
 
 def test_regression_counting_while_group_note_names_the_loop():

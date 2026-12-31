@@ -265,20 +265,22 @@ def _line_ok(line: object, n_lines: int) -> bool:
 
 
 def _check_function(fn: Any, n_lines: int) -> str | None:
-    """Oracle: one function entry keeps the shape the text, short and SARIF writers read."""
+    """Oracle: one function entry keeps the shape the text, short and SARIF writers read.
+    The defect goes before the colon, the function after it: campaign.problem_key."""
     if not isinstance(fn, dict) or not isinstance(fn.get("name"), str) or not fn["name"]:
         return f"malformed function entry {fn!r:.80}"
     name = fn["name"]
     if not _line_ok(fn.get("line"), n_lines):
-        return f"{name}: line {fn.get('line')!r} outside 1..{n_lines}"
+        return f"function line outside the file: {name} line {fn.get('line')!r}, 1..{n_lines}"
     for key in ("estimated_bound", "nested_loop_bound"):
         if not isinstance(fn.get(key), str) or not BOUND_RE.fullmatch(fn[key]):
-            return f"{name}: malformed {key} {fn.get(key)!r}"
+            return f"malformed {key}: {name} {fn.get(key)!r}"
     if not all(isinstance(h, str) for h in fn.get("hints", ())):
-        return f"{name}: non-string hint"
+        return f"non-string hint: {name}"
     for hidden in fn.get("hidden_costs", ()):
         if not _line_ok(hidden.get("line"), n_lines):
-            return f"{name}: hidden cost line {hidden.get('line')!r} outside 1..{n_lines}"
+            line = hidden.get("line")
+            return f"hidden cost line outside the file: {name} line {line!r}, 1..{n_lines}"
     return None
 
 
@@ -335,7 +337,8 @@ def _splice(data: bytes, ordered: list) -> str:
 def apply_edits(src: str, edits: list) -> str:
     """Apply byte-range edits (tree-sitter offsets) back to front."""
     data = src.encode("utf-8", errors="surrogatepass")
-    ordered = sorted(edits, key=lambda e: -e.start)
+    # by end too, as in analysis._spliced: an insert goes in after the replacement at its start
+    ordered = sorted(edits, key=lambda e: (e.start, e.end), reverse=True)
     if len(ordered) <= FEW_EDITS:
         return _splice(data, ordered)
 
@@ -356,14 +359,15 @@ def apply_edits(src: str, edits: list) -> str:
 def _compiles(src: str) -> bool:
     try:
         compile(src, "<fuzz>", "exec")
-    except (SyntaxError, ValueError):  # ValueError: NUL bytes
+    except (SyntaxError, ValueError, MemoryError, RecursionError):
+        # ValueError: NUL bytes; the last two: nested too deep for CPython's compiler
         return False
     return True
 
 
 def _check_edit_ranges(edits: list, size: int) -> str | None:
     end = 0
-    for e in sorted(edits, key=lambda e: e.start):
+    for e in sorted(edits, key=lambda e: (e.start, e.end)):
         if not 0 <= e.start <= e.end <= size:
             return f"edit {e.pattern} range {e.start}..{e.end} outside 0..{size}"
         if e.start < end:
@@ -391,7 +395,8 @@ def run_mechanical_target(src: str) -> str | None:
         return problem
     rewritten = apply_edits(src, edits)
     if _compiles(src) and not _compiles(rewritten):
-        return f"mechanical rewrite broke a compiling program: {[e.pattern for e in edits]}"
+        patterns = ", ".join(sorted({e.pattern for e in edits}))
+        return f"{patterns} rewrite broke a compiling program"
     return None
 
 

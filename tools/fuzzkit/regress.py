@@ -29,7 +29,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from .corpus import static_opts
-from .mutators import apply_edits
+from .mutators import _check_edit_ranges, apply_edits
 
 RegressionCheck = Callable[[], "str | None"]
 SMALL_LEN, LARGE_LEN = 40, 80  # list sizes that tell a fixed-size slice from a linear one
@@ -66,6 +66,9 @@ def _differential(
     edits = _edits(src, pattern)
     if not edits:
         return None
+    problem = _check_edit_ranges(edits, len(src.encode()))
+    if problem:
+        return f"{problem}\n{src}"
     rewritten = apply_edits(src, edits)
     try:
         old_fn, new_fn = _compile_fn(src, name), _compile_fn(rewritten, name)
@@ -91,6 +94,8 @@ COUNT_BODY = (
 COUNT_AFTER = ("", "    total += i\n")  # i used after the loop: not dead, must not rewrite
 BODY_INDENT = " " * 8
 TAB_SHARE = 0.3  # cases indented with tabs
+SEMICOLON_SHARE = 0.2  # init and increment ended by ` ;` (counting_while_statement_ends)
+NO_RETURN_SHARE = 0.2  # the loop ends the file, with no newline
 
 
 def _counting_body(rng: random.Random, step: int) -> list[str]:
@@ -121,6 +126,10 @@ def _counting_source(rng: random.Random) -> str:
         + rng.choice(COUNT_AFTER)
         + "    return total, out\n"
     )
+    if rng.random() < SEMICOLON_SHARE:
+        src = re.sub(r"(?m)^( *i \+?= .*)$", r"\1 ;", src)
+    if rng.random() < NO_RETURN_SHARE:  # checks the edit ranges and that it compiles
+        src = src.removesuffix("\n    return total, out\n")
     # tab indentation (test_regression_counting_while_tab_indent_compiles)
     return src.replace("    ", "\t") if rng.random() < TAB_SHARE else src
 
@@ -1136,6 +1145,16 @@ def rewritten_clash(rng: random.Random) -> RegressionCheck:
 
     return check
 
+
+# Programs with a mechanical rewrite in them: the `mechanical` target mutates their text.
+MECHANICAL_SOURCES: tuple[Callable[[random.Random], str], ...] = (
+    _counting_source,
+    _queue_source,
+    _membership_source,
+    _growing_source,
+    _prefix_sums_source,
+    _window_sums_source,
+)
 
 # These run --rewrite, about a second per case: the campaign draws the others more often.
 SLOW_MUTATORS = frozenset(
