@@ -365,6 +365,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `# quadfix false positive:` annotation now skips the function entirely: no static analysis (no bound, no hidden costs -- the entry reports bound `"suppressed"` with the reason) and no `--run` processing (no identification probes, growth measurement, replacement verification, fragments/mechanical pass or `--rewrite`). `--sarif` emits no result for the function; `--fail-on` still does not block on it
 
 ### Fixed
+- `demo` never finished: `like_match_nodotall_decoy` backtracked for 2^n steps on `%a%a%a`. Its regex uses atomic groups, same answers
+- AIR: a branching recursion that hands on a parameter with an item added (`f(i + 1, used | {r})`, `^`, `.union()`, `{*used, r}`, `{**used, k: v}`, `[*used, r]`, `[r] + used`) was O(1), O(n) or O(n^2), not O(2^n). Found by running quadfix on itself. Fuzz mutator `carried_set`
 - `--rewrite` dropped effects outside the function: `CALLS.append(1)`, `print(x)`, a rebound global. Such a function is not rewritten.
 - `--rewrite` ignored optional parameters its replacement does not take: `has_dup(a, negate=True)` answered as with `negate=False`. The guard asks for the default.
 - `--rewrite` lost cases only the function's own code mentions: `if 99 in a: return None`, `if len(a) > 500`, and a wildcard matcher became `s == p`. Its constants are tried now.

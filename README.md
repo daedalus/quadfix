@@ -120,7 +120,8 @@ with syntax errors, because tree-sitter recovers and the report says where.
   `x, *rest = a` or `case [x, *rest]` before `f(rest)`, `[x] + f(rest)`,
   `f(n - 1, acc + [x])`. Each is `n^2` in all. A function that calls itself more than
   once per level, each call one step on (`f(n - 1) + f(n - 2)`, `f(a, i + 1)` in a
-  loop), makes about `2^n` calls: `O(2^n)`. Asking for the same result twice per level (`if f(t.left) > f(t.right):
+  loop), makes about `2^n` calls: `O(2^n)`, also when a call carries a set, dict, list or
+  bitmask with one item added (`f(i + 1, used | {r})`). Asking for the same result twice per level (`if f(t.left) > f(t.right):
   return f(t.left)`) counts as `n^2` too. So does passing on what a search left over,
   `f(s[j:])` with `j` from `s.find(x)` or a stepping loop. Not flagged: recursions that
   halve their input or walk a tree once, calls in exclusive branches, parsers that

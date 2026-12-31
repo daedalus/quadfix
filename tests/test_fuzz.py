@@ -42,6 +42,7 @@ MUTATOR_NAMES = (  # each needs a control here; test_every_regression_mutator_ha
     "ratchet_crash",
     "foreign_suffix",
     "nested_defs",
+    "carried_set",
     "mapped_self",
     "mapped_helper",
     "item_function",
@@ -100,6 +101,15 @@ def test_falsification_counting_while_off_by_one(fuzzkit, monkeypatch):
 
     _rewrite_text(monkeypatch, "range(", "range(1 + ")
     assert run_regression("counting_while", 0).startswith("counting_while rewrite changed")
+
+
+def test_falsification_carried_set_unseen(fuzzkit, monkeypatch):
+    from fuzzkit.regress import run_regression
+
+    import quadfix.air as air
+
+    monkeypatch.setattr(air, "_carries", lambda arg, param: False)
+    assert any(run_regression("carried_set", s) for s in CONTROL_SEEDS)
 
 
 @pytest.mark.parametrize("name", ["mapped_self", "mapped_helper", "item_function"])
