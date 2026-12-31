@@ -520,6 +520,7 @@ HAND = [
     ("matrix_power", ([[2]], 0), [[1]]),  # A^0 is the identity
     ("determinant", ([[1, 2], [3, 4]],), -2),
     ("determinant", ([],), 1),  # the empty product
+    ("travelling_salesman", ([[0, 1, 9], [9, 0, 1], [1, 9, 0]],), 3),  # 0->1->2->0, not 27
     ("linear_solve", ([[2, 1], [1, 3]], [3, 5]), [Fraction(4, 5), Fraction(7, 5)]),
     ("linear_solve", ([[1, 2], [2, 4]], [1, 2]), None),  # singular
     ("tridiagonal_solve", ([0, 1], [2, 2], [1, 0], [3, 3]), [1.0, 1.0]),

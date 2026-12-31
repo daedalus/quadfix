@@ -7945,6 +7945,40 @@ def walsh_hadamard_cases(rng: random.Random) -> list[tuple]:
     return [([rng.choice(pool) for _ in range(rng.randint(0, 20))],) for _ in range(300)]
 
 
+def oracle_travelling_salesman(dist):
+    # the cheapest closed tour through every node: the minimum over every cyclic
+    # order p of dist[p[0]][p[1]] + ... + dist[p[-1]][p[0]], directed costs, no
+    # node gives 0: [[0, 1, 9], [9, 0, 1], [1, 9, 0]] gives 3 (0 -> 1 -> 2 -> 0)
+    # quadfix false positive: an oracle is the brute-force reference definition
+    # by design: it is the slow side everything else is checked against.
+    n = len(dist)
+    tours = ((0, *rest) for rest in itertools.permutations(range(1, n)))
+    return min(sum(dist[p[i - 1]][p[i]] for i in range(n)) for p in tours) if n else 0
+
+
+def travelling_salesman_exhaustive():
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    mats = [[], *square_matrices((-2, -1, 0, 1, 2), 1), *square_matrices((-1, 0, 1, 2), 2)]
+    return ((d,) for d in mats + square_matrices((0, 1), 3))
+
+
+def travelling_salesman_cases(rng: random.Random) -> list[tuple]:
+    # directed costs with any diagonal, up to 8 nodes: the subset table starts at 7
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    pool = (-3, 0, 1, 2, 5, 9, 40, True, False)
+    sizes = [rng.randint(0, 6) for _ in range(120)] + [7] * 20 + [8] * 5
+    return [([[rng.choice(pool) for _ in range(n)] for _ in range(n)],) for n in sizes]
+
+
+def travelling_salesman_worst(n: int, rng: random.Random) -> list[tuple]:
+    # (d - 1)! tours: the number of nodes grows with log n to stay runnable (n = 200 gives 8)
+    # quadfix false positive: a spec input generator or oracle helper: it builds the
+    # fixed, small test cases the oracles check, never runs on the analysed program.
+    return [(random_matrix(n.bit_length(), rng),)]
+
+
 SPECS: dict[str, Spec] = {
     "nearest": Spec(
         "nearest",
@@ -12740,6 +12774,18 @@ SPECS: dict[str, Spec] = {
             (list(range(n)),),
             ([rng.randint(-5, 5) for _ in range(n + 1)],),
         ],
+        guarded=True,
+    ),
+    "travelling_salesman": Spec(
+        "travelling_salesman",
+        1,
+        "cost of the cheapest closed tour through every node of a square int cost matrix (TSP)",
+        oracle_travelling_salesman,
+        travelling_salesman_exhaustive,
+        travelling_salesman_cases,
+        travelling_salesman_worst,
+        # a list of rows: integer lists cannot reach it, --prove reports unsupported
+        ProofDomain(nested=True),
         guarded=True,
     ),
 }

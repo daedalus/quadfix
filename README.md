@@ -996,6 +996,7 @@ the file (or the `.cache` directory) to start over.
 | `connected_components` | component label per node (the smallest node of its component) after linking the edges | union-find: path halving, union by rank, then each component labelled by its smallest node (library); `O(α(n))` per union instead of `O(n)` |
 | `repeated_item` | is some item in the list of the items before it (`if x in seen: return True; seen.append(x)`)? | hash set, from 24 items; a list again from the first unhashable item on (library) |
 | `walsh_hadamard_transform` | for every `a < n`, the sum of `f[x] · (-1)^popcount(a & x)` over `x < n` (the Walsh spectrum; any `n`, as if zero-padded) | butterfly over a zero-padded power-of-two copy, exact int/bool (library); O(n log n) instead of O(n²) |
+| `travelling_salesman` | cost of the cheapest closed tour through every node of a square cost matrix, directed costs, ints only (one node gives its diagonal cell, the empty matrix 0) | Held–Karp over the sets of visited nodes, from 7 nodes; the scan below (library); O(n² · 2^n) instead of O(n!), still exponential, memory O(√n · 2^n) |
 
 Each specification is checked with a bounded-exhaustive input set plus seeded
 random inputs. The `duplicate`, `unique` and `repeated_item` inputs include `1 == True`, a
@@ -1301,6 +1302,7 @@ Every decoy is a plausible wrong rewrite, and each one fails its spec:
 - `connected_components`: b takes a's label with no union, so the rest of b's set keeps theirs (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`); each component labelled by its last node, not its smallest (`(2, [[0, 1]])` gives `[1, 1]`); raw union-find roots as labels (`(2, [[1, 0]])` gives `[1, 1]`, not `[0, 0]`).
 - `repeated_item`: NaN skipped as for `duplicate` (`[nan, nan]`, one object, gives `False`, not `True`); `len(set(a)) != len(a)` raises on an unhashable item (`[[0]]`).
 - `walsh_hadamard_transform`: the difference taken the other way round (`[1, 0]` gives `[1, -1]`, not `[1, 1]`); a partner past the end skipped instead of padded with zero (`[0, 0, 1]` gives `[1, 0, -1]`, not `[1, 1, -1]`).
+- `travelling_salesman`: nearest neighbour first (`[[0, 0, 0], [0, 0, 0], [1, 0, 0]]` gives 1, not 0); the way home left out (`[[0, 0], [1, 0]]` gives 0, not 1).
 
 `substring_all` is identified but a rewrite is withheld at the sizes `--run` measures: a slice
 compare per start runs at `memcmp` speed in C, so the Python Z-function is slower than the quadratic
@@ -1446,8 +1448,8 @@ Not established:
   equations: `tensor.py`, TLA+, Lean for every `Int`), one level is model-checked
   on 2 x 2 matrices, and the tests compare it with `matmul_zip` at 256 to 512
   rows; the spec verifier itself never reaches it.
-- **Growth in the matrix dimension.** The slow sides of `determinant` and
-  `linear_solve` are factorial, so their worst-case input of size n has
+- **Growth in the matrix dimension.** The slow sides of `determinant`,
+  `linear_solve` and `travelling_salesman` are factorial, so their worst-case input of size n has
   dimension about log2 n: the measured growth is in n, not in the dimension.
 - **Fragment equivalence.** A fragment matches a specification on the test set;
   the enclosing function is compared with its rewrite only on the input model.
