@@ -26867,3 +26867,125 @@ def wht_no_pad_decoy(f):
         h <<= 1
     return w
 '''
+
+# ---- travelling_salesman --------------------------------------------
+# Every order of the other nodes from node 0 and back: O(n!).
+[[impl]]
+name = "tsp_scan"
+spec = "travelling_salesman"
+decoy = false
+src = '''
+def tsp_scan(dist):
+    from itertools import permutations
+
+    n = len(dist)
+    if n == 0:
+        return 0
+    best = None
+    for order in permutations(range(1, n)):
+        cost = 0
+        at = 0
+        for j in order:
+            cost += dist[at][j]
+            at = j
+        cost += dist[at][0]
+        if best is None or cost < best:
+            best = cost
+    return best
+'''
+
+# Held-Karp: per set of visited nodes and last node, the cheapest path from 0,
+# one set size at a time (only the last size is kept): O(n^2 * 2^n). Exact ints
+# on a square only (floats round differently in another order); else, and below
+# 7 nodes where the table costs more than it saves, the scan.
+[[impl]]
+name = "tsp_held_karp"
+spec = "travelling_salesman"
+decoy = false
+src = '''
+def tsp_held_karp(dist):
+    from itertools import combinations, permutations
+
+    n = len(dist)
+    if n == 0:
+        return 0
+
+    if (
+        n < 7
+        or any(len(r) != n for r in dist)
+        or not all(v.__class__ in (int, bool) for r in dist for v in r)
+    ):
+        best = None
+        for order in permutations(range(1, n)):
+            cost = 0
+            at = 0
+            for j in order:
+                cost += dist[at][j]
+                at = j
+            cost += dist[at][0]
+            if best is None or cost < best:
+                best = cost
+        return best
+
+    # layer[nodes][j]: cheapest path from 0 through all of nodes, ending in j
+    into = list(zip(*dist))
+    layer = {(j,): {j: dist[0][j]} for j in range(1, n)}
+    for size in range(2, n):
+        grown = {}
+        for nodes in combinations(range(1, n), size):
+            row = grown[nodes] = {}
+            for i, j in enumerate(nodes):
+                step = into[j]
+                before = layer[nodes[:i] + nodes[i + 1 :]]
+                row[j] = min([cost + step[k] for k, cost in before.items()])
+        layer = grown
+
+    # every node visited: the way home
+    home = into[0]
+    return min([cost + home[k] for row in layer.values() for k, cost in row.items()])
+'''
+
+# Nearest neighbour first: a cheap step can force a dear way home
+# ([[0, 0, 0], [0, 0, 0], [1, 0, 0]] gives 1, not 0).
+[[impl]]
+name = "tsp_nearest_decoy"
+spec = "travelling_salesman"
+decoy = true
+src = '''
+def tsp_nearest_decoy(dist):
+    if not dist:
+        return 0
+    left = list(range(1, len(dist)))
+    cost = 0
+    at = 0
+    while left:
+        j = min(left, key=dist[at].__getitem__)
+        left.remove(j)
+        cost += dist[at][j]
+        at = j
+    return cost + dist[at][0]
+'''
+
+# The way home left out: the cheapest path, not tour ([[0, 0], [1, 0]] gives 0, not 1).
+[[impl]]
+name = "tsp_open_path_decoy"
+spec = "travelling_salesman"
+decoy = true
+src = '''
+def tsp_open_path_decoy(dist):
+    from itertools import combinations
+
+    n = len(dist)
+    if n < 2:
+        return dist[0][0] if n else 0
+    layer = {(j,): {j: dist[0][j]} for j in range(1, n)}
+    for size in range(2, n):
+        grown = {}
+        for nodes in combinations(range(1, n), size):
+            row = grown[nodes] = {}
+            for i, j in enumerate(nodes):
+                before = layer[nodes[:i] + nodes[i + 1 :]]
+                row[j] = min([cost + dist[k][j] for k, cost in before.items()])
+        layer = grown
+    return min([cost for row in layer.values() for cost in row.values()])
+'''

@@ -174,7 +174,7 @@ Analyzer fallout: 145 static-superlinear rows had no input model under `--run` p
 
 ### Tier 5c: defer (modelling/impl cost disproportionate)
 
-`tsp` Held–Karp (`graphs/travelling_salesman_problem.py`; greedy decoy excellent, subset-DP TLA+ expensive), `scc` Kosaraju/Tarjan, lexicographically-smallest `topo_sort`, scalar `mst_weight` Kruskal, `kth_smallest` median-of-medians (long one-function impl), `articulation_points`/`bridges` (Tarjan lowlink faithfulness).
+`scc` Kosaraju/Tarjan, lexicographically-smallest `topo_sort`, scalar `mst_weight` Kruskal, `kth_smallest` median-of-medians (long one-function impl), `articulation_points`/`bridges` (Tarjan lowlink faithfulness).
 
 ### Skip from the_algorithms_python
 

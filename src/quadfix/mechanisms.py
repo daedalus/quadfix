@@ -292,6 +292,7 @@ SPEC_MECHANISM = {
     "order_rows": REORDER,
     "first_true": RUNNING_STATE,
     "group_rows": INDEXED_STATE,
+    "travelling_salesman": INDEXED_STATE,
 }
 
 # Static pattern tag (air.AIR.tags) -> how many tagged specs each mechanism resolved.
@@ -314,13 +315,13 @@ PATTERN_AFFINITY = {
     "concat": {RUNNING_STATE: 2},
     "copy": {
         RUNNING_STATE: 24,
-        INDEXED_STATE: 14,
+        INDEXED_STATE: 15,
         MONOTONIC: 5,
         OUTPUT_BOUND: 4,
         REORDER: 4,
         ALGEBRAIC_IDENTITY: 3,
     },
-    "enumeration": {ALGEBRAIC_IDENTITY: 4, RUNNING_STATE: 2, INDEXED_STATE: 1},
+    "enumeration": {ALGEBRAIC_IDENTITY: 4, RUNNING_STATE: 2, INDEXED_STATE: 2},
     "membership": {INDEXED_STATE: 10, RUNNING_STATE: 1},
     "pair_eq": {INDEXED_STATE: 2, RUNNING_STATE: 2, MONOTONIC: 1},
     "pair_generic": {

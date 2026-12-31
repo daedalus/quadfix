@@ -19,9 +19,9 @@ two ways:
   `nearest_stack` and `nge_stack` are proved, and the CEGIS loop is proved
   to return exactly the correct candidates.
 
-> **Status: machine-checked.** TLC finds no error in the 308 model cfgs (from 2
+> **Status: machine-checked.** TLC finds no error in the 309 model cfgs (from 2
 > distinct states in the smallest to 2.35M in the largest, temporal properties
-> included), and reports a violation for each of the 359 decoy cfgs. `lake build`
+> included), and reports a violation for each of the 361 decoy cfgs. `lake build`
 > with Lean 4.15.0 checks every proof without `sorry`; the main theorems use
 > only the standard axioms `propext` and `Quot.sound`. The `RootsOfUnity`
 > module checks its three finite instances with `decide +kernel`, which uses no
@@ -339,6 +339,7 @@ two ways:
 | `OrderRows` | `order_rows_sorted` / `order_rows_none_first_decoy` (`OrderRows_decoy.cfg`) | the current insertion pass is sorted under the comparator, output = oracle (nulls last, stable ties), termination; rows of length ≤ 3 over {1, 2} |
 | `FirstTrue` | `first_true_bisect` / `first_true_exclusive_decoy` (`FirstTrue_decoy.cfg`) | bracket invariant (below `lo` false, from `hi` on true), output = oracle, termination; every threshold in `0..MaxN+1` |
 | `GroupRows` | `group_rows_dict` / `group_rows_first_column_decoy` (`GroupRows_decoy.cfg`) | counts so far = the grouped prefix, output = oracle in first-appearance order, termination; rows of length ≤ 3 over {1, 2} |
+| `TravellingSalesman` | `tsp_held_karp` / `tsp_nearest_decoy` (`TravellingSalesman_decoy.cfg`) and `tsp_open_path_decoy` (`TravellingSalesman_open_decoy.cfg`) | each layer cell is the cheapest path from 0 through its set to its last node, output = the every-order oracle, termination; every directed cost matrix over {0, 1} on ≤ 4 nodes |
 
 `Cegis` picks the candidate/input pass table in its initial state, so one TLC run
 covers every 3 × 3 candidate space, every candidate order and every choice of
