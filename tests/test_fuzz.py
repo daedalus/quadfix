@@ -444,6 +444,124 @@ def test_adversarial_unknown_suite_or_kind(fuzz, argv):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["mutate", "--kinds", ""],  # IndexError
+        ["mutate", "--iterations", "-5"],  # 0 cases, exit 0
+        ["mutate", "--time-budget", "-1"],  # 0 cases, exit 0
+        ["mutate", "--time-budget", "nan"],  # no limit
+    ],
+)
+def test_regression_empty_campaign_is_a_usage_error(fuzz, argv):
+    with pytest.raises(SystemExit) as exc:
+        fuzz.main(argv)
+    assert exc.value.code == 2
+
+
+def test_regression_repeated_suite_runs_once(fuzz, capsys, monkeypatch):
+    # The second one's mkdir raised FileExistsError.
+    monkeypatch.setitem(fuzz.SUITES, "paths", lambda _workdir, _args: [])
+    assert fuzz.main(["paths", "paths"]) == 0
+    assert capsys.readouterr().out.count("[paths]") == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("regress-queue_list__0.json", "x"),
+        ("regress-queue_list__0.json", "[]"),
+        ("regress-nosuch__0.json", '{"mutator": "nosuch", "case_seed": 1}'),
+        ("analyze__0.py", None),  # no such file
+    ],
+)
+def test_regression_unreadable_replay_file(fuzz, tmp_path, name, text):
+    case = tmp_path / name
+    if text is not None:
+        case.write_text(text, encoding="utf-8")
+    assert fuzz.main(["--replay", str(case)]) == 2
+
+
+def test_regression_replay_reports_a_slow_case(fuzz, tmp_path, monkeypatch, capsys):
+    # A case saved as slow replayed as "no failure reproduced", exit 0.
+    import fuzzkit.campaign as campaign
+
+    case = tmp_path / "analyze__0.py"
+    case.write_text("x = 1\n", encoding="utf-8")
+    assert fuzz.main(["--replay", str(case)]) == 0  # control
+    monkeypatch.setattr(campaign, "SLOW_SECONDS", -1.0)
+    assert fuzz.main(["--replay", str(case)]) == 1
+    assert "slow" in capsys.readouterr().out
+
+
+def _wrong_field(monkeypatch, field, value):
+    # Break every report: `field` of each function entry is `value`.
+    import quadfix.analysis as analysis
+
+    real = analysis.analyze_program
+
+    def broken(*args, **kwargs):
+        report = real(*args, **kwargs)
+        for fn in report["functions"]:
+            fn[field] = value
+        return report
+
+    monkeypatch.setattr(analysis, "analyze_program", broken)
+
+
+def test_regression_one_defect_is_one_finding(fuzz, tmp_path, monkeypatch):
+    # Keyed by function name: one finding per function, 132 of them in 250 cases.
+    from fuzzkit.campaign import fuzz_mutate
+
+    _wrong_field(monkeypatch, "line", 0)
+    opts = argparse.Namespace(
+        seed=3, kinds="analyze", iterations=30, time_budget=0, crash_dir=str(tmp_path / "crashes")
+    )
+    assert len(fuzz_mutate(tmp_path, opts)) == 1
+
+
+def test_regression_two_defects_have_two_keys(fuzzkit):
+    # Same function name, same key: the second defect was dropped.
+    from fuzzkit.campaign import problem_key
+    from fuzzkit.mutators import _check_function
+
+    entry = {"name": "f", "line": 1, "estimated_bound": "O(n)", "nested_loop_bound": "O(n)"}
+    assert _check_function(entry, 2) is None  # control
+    bad_line = _check_function({**entry, "line": 9}, 2)
+    bad_bound = _check_function({**entry, "estimated_bound": "?"}, 2)
+    assert problem_key(bad_line) != problem_key(bad_bound)
+    assert problem_key(bad_line) == problem_key(_check_function({**entry, "line": 7}, 2))
+
+
+def test_regression_mechanical_cases_have_edits(fuzzkit, tmp_path, monkeypatch):
+    # Library sources have next to none: 2 of 1500 cases reached the compile oracle.
+    import random
+
+    import fuzzkit.campaign as campaign
+    import fuzzkit.mutators as mutators
+
+    applied = []
+    real = mutators.apply_edits
+    monkeypatch.setattr(mutators, "apply_edits", lambda *a: applied.append(a) or real(*a))
+    built = campaign._Campaign(random.Random(1), tmp_path)
+    for _ in range(100):
+        assert built.build(campaign.MECHANICAL).run() is None
+    assert len(applied) >= 3
+
+
+@pytest.mark.parametrize("error", [MemoryError, RecursionError])
+def test_regression_parser_overflow_is_not_a_finding(fuzzkit, monkeypatch, error):
+    # CPython's compile() gives up on deep nesting: a limit of the oracle, not of quadfix.
+    import fuzzkit.mutators as mutators
+
+    def overflow(*_args):
+        raise error
+
+    assert mutators._compiles("x = 1\n")  # control
+    monkeypatch.setattr(mutators, "compile", overflow, raising=False)
+    assert not mutators._compiles("x = 1\n")
+
+
 def test_default_crash_dir_outside_repo(fuzz):
     # AGENTS.md rule 14: no artifacts in the source dir.
     assert not fuzz.DEFAULT_CRASH_DIR.resolve().is_relative_to(TOOLS.parent)
@@ -482,9 +600,10 @@ def _edit(start, end, text):
 
 
 def _apply_back_to_front(src, edits):
-    # Reference: splice each edit into the whole buffer, last start first.
+    # Reference: splice each edit into the whole buffer, last start first; an insert
+    # goes in after the replacement that starts there.
     data = src.encode("utf-8", errors="surrogatepass")
-    for e in sorted(edits, key=lambda e: -e.start):
+    for e in sorted(edits, key=lambda e: (e.start, e.end), reverse=True):
         data = data[: e.start] + e.text.encode() + data[e.end :]
     return data.decode("utf-8", errors="surrogatepass")
 
@@ -520,6 +639,25 @@ def test_apply_edits_tied_inserts_keep_order(fuzzkit):
 
     assert apply_edits("ab", [_edit(1, 1, "X"), _edit(1, 1, "Y")]) == "aYXb"
     assert apply_edits("", []) == ""
+
+
+@pytest.mark.parametrize("pad", [0, 3])  # below and above FEW_EDITS
+def test_regression_apply_edits_keeps_insert_before_replace(fuzzkit, pad):
+    # The replacement overwrote the text inserted at its start: "aRb..." without the I.
+    from fuzzkit.mutators import _check_edit_ranges, apply_edits
+
+    insert, replaced = _edit(1, 1, "I"), _edit(1, 2, "R")
+    padding = [_edit(5 + i, 5 + i, "_") for i in range(pad)]
+    want = "aIRcde" + "".join("_" + ch for ch in "fgh"[:pad]) + "fgh"[pad:]
+    for pair in ([insert, replaced], [replaced, insert]):
+        assert _check_edit_ranges(pair + padding, len("abcdefgh")) is None
+        assert apply_edits("abcdefgh", pair + padding) == want
+
+
+def test_falsification_edit_ranges_still_overlap(fuzzkit):
+    from fuzzkit.mutators import _check_edit_ranges
+
+    assert "overlaps" in _check_edit_ranges([_edit(1, 3, "a"), _edit(2, 2, "b")], 5)
 
 
 def test_regression_apply_edits_linear_in_edits(fuzzkit):

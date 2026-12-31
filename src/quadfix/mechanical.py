@@ -54,9 +54,12 @@ def _drop_statement(node, line: int, note: str) -> MechanicalEdit:
     alone = (prev is None or prev.end_point[0] < node.start_point[0]) and (
         nxt is None or nxt.start_point[0] > node.end_point[0]
     )
+    # `i += 1 ;`: cutting the statement would leave `;` alone on the line
+    alone = alone and (node.next_sibling is None or node.next_sibling.type != ";")
     if alone and (prev is not None or nxt is not None):  # a statement stays in the block
-        start = node.start_byte - node.start_point[1]  # the line's indentation
-        return MechanicalEdit(start, node.end_byte + 1, "", line, "counting_while", note, "")
+        # from the line break before it: the file may end without one after it
+        start = node.start_byte - node.start_point[1] - 1
+        return MechanicalEdit(start, node.end_byte, "", line, "counting_while", note, "")
     return MechanicalEdit(node.start_byte, node.end_byte, NO_OP, line, "counting_while", note, "")
 
 

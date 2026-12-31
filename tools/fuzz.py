@@ -99,7 +99,7 @@ def _run_suites(args: argparse.Namespace) -> list[Failure]:
     # suite prints only its own failures: one pass over all failures.
     total: list[Failure] = []
     with tempfile.TemporaryDirectory(prefix="quadfix_fuzz_") as tmp:
-        for name in args.suites:
+        for name in dict.fromkeys(args.suites):  # `paths paths` is one run
             workdir = Path(tmp) / name
             workdir.mkdir()
             started = time.monotonic()
@@ -122,9 +122,17 @@ def main(argv: list[str] | None = None) -> int:
     unknown = [s for s in args.suites if s not in SUITES]
     if unknown:
         parser.error(f"unknown suite(s): {', '.join(unknown)}")
-    bad_kinds = [k for k in args.kinds.split(",") if k and k not in KIND_WEIGHTS]
+    kinds = [k for k in args.kinds.split(",") if k]
+    bad_kinds = [k for k in kinds if k not in KIND_WEIGHTS]
     if bad_kinds:
         parser.error(f"unknown --kinds: {', '.join(bad_kinds)}")
+    # a campaign of no cases would report success
+    if not kinds:
+        parser.error("--kinds names no mutation family")
+    if args.iterations < 1:
+        parser.error("--iterations must be at least 1")
+    if not args.time_budget >= 0:  # NaN too
+        parser.error("--time-budget must be 0 or more")
     total = _run_suites(args)
     print(f"TOTAL: {len(total)} failure(s)")
     return 1 if total else 0
