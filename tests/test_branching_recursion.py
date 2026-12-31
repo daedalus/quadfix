@@ -10,7 +10,7 @@ import pytest
 
 import quadfix.acl as acl
 from quadfix.air import BRANCH_CAVEAT, PARAM_SCAN_CAVEAT, CallGraph, ts_parse
-from quadfix.growth import degree
+from quadfix.growth import degree, is_exponential
 from quadfix.targets import discover_functions
 
 
@@ -140,6 +140,71 @@ def test_adversarial_many_self_calls_finish():
     body = "".join(f"    if n == {i}:\n        return f(n - 1)\n" for i in range(3000))
     start = time.perf_counter()
     assert not says(airs(f"def f(n):\n{body}    return 0\n")["f"], BRANCH_CAVEAT)
+    assert time.perf_counter() - start < 10
+
+
+# what a call hands on: the parameter whole, plus one item
+CARRIED = {
+    "set union": "used | {r}",
+    "set union, item first": "{r} | used",
+    "longer union": "(used | {r} | extra)",
+    "symmetric difference": "used ^ {r}",
+    "union method": "used.union({r})",
+    "set display": "{*used, r}",
+    "dict display": "{**used, r: 1}",
+    "list display": "[*used, r]",
+    "list, item first": "[r] + used",
+    "bitmask": "used | (1 << r)",
+}
+
+CARRYING = (
+    "def f(i, used, adj, extra):\n    if i == len(adj):\n        return 0\n"
+    "    top = f(i + 1, used, adj, extra)\n    r = adj[i]\n"
+    "    return max(top, 1 + f(i + 1, {carried}, adj, extra))\n"
+)
+
+
+@pytest.mark.parametrize("name", CARRIED)
+def test_regression_carried_set_hides_branching(name):
+    # control: the same recursion with the parameter passed on as it came
+    control = airs(CARRYING.format(carried="used"))["f"]
+    assert is_exponential(control.bound), control
+
+    air = airs(CARRYING.format(carried=CARRIED[name]))["f"]
+    assert is_exponential(air.bound), air
+    assert says(air, BRANCH_CAVEAT)
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        # one call per level
+        "def f(i, used, adj):\n    return f(i + 1, used | {adj[i]}, adj) if i < len(adj) else used",
+        # a tree walk that carries its path
+        "def f(t, path, d):\n    if t:\n        f(t.l, path | {t.v}, d + 1)\n        f(t.r, path | {t.v}, d + 1)",
+        # a heap-shaped tree: `2 * i | 1` replaces i, it does not keep it
+        "def f(t, i, d):\n    if i < len(t):\n        f(t, i << 1, d + 1)\n        f(t, i << 1 | 1, d + 1)",
+        # a part of the parameter
+        "def f(s, d):\n    if s:\n        f(s & 1, d + 1)\n        f(s & 2, d + 1)",
+    ],
+    ids=["one call", "tree", "heap", "part"],
+)  # fmt: skip
+def test_falsification_carried_set_without_branching(src):
+    air = airs(src)["f"]
+    assert not says(air, BRANCH_CAVEAT), air
+    assert not is_exponential(air.bound)
+
+
+def test_adversarial_union_function_is_not_a_method():
+    # `union(...)` has no object to read: unknown result, no crash
+    src = CARRYING.format(carried="union(used, r)")
+    assert not says(airs(src)["f"], BRANCH_CAVEAT)
+
+
+def test_adversarial_long_union_finishes():
+    union = " | ".join(["{r}"] * 3000 + ["used"])
+    start = time.perf_counter()
+    assert is_exponential(airs(CARRYING.format(carried=union))["f"].bound)
     assert time.perf_counter() - start < 10
 
 

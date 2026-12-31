@@ -5927,6 +5927,8 @@ def oracle_max_bipartite_matching(adj):
     # from the definition: every left node is matched to one free neighbour
     # or left out, every possibility tried; ([[0, 1], [0]],) gives 2
     def best(i, used):
+        # quadfix false positive: part of the oracle above: the brute-force reference
+        # definition by design.
         if i == len(adj):
             return 0
         top = best(i + 1, used)

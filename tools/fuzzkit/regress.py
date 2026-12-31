@@ -924,6 +924,29 @@ def mapped_self(rng: random.Random) -> RegressionCheck:
     return check
 
 
+# ── a set carried down a branching recursion (tests/test_branching_recursion.py) ──
+
+
+def carried_set(rng: random.Random) -> RegressionCheck:
+    """`f(i + 1, used | {r})` beside `f(i + 1, used)` was O(1), not O(2^n).
+    Oracle: exponential exactly when two calls run on one level."""
+    forms = ("used | {r}", "{r} | used", "used ^ {r}", "used.union({r})", "{*used, r}")
+    carried = rng.choice((*forms, "{**used, r: 1}", "[*used, r]", "[r] + used"))
+    calls = rng.choice((1, 2))
+    values = ["f(i + 1, used, a)", f"f(i + 1, {carried}, a)"][-calls:]
+    body = f"    r = a[i]\n    return {' + '.join(values)}\n"
+    src = f"def f(i, used, a):\n    if i == len(a):\n        return 1\n{body}"
+
+    def check() -> str | None:
+        from quadfix.air import extract_air
+        from quadfix.growth import is_exponential
+
+        seen = is_exponential(extract_air(src).bound)
+        return None if seen == (calls == 2) else f"exponential {seen} on\n{src}"
+
+    return check
+
+
 # ── a helper mapped over an iterable (tests/test_mapped_calls.py) ─────────────────
 
 
@@ -1147,6 +1170,7 @@ REGRESSION_MUTATORS: dict[str, Callable[[random.Random], RegressionCheck]] = {
     "ratchet_crash": ratchet_crash,
     "foreign_suffix": foreign_suffix,
     "nested_defs": nested_defs,
+    "carried_set": carried_set,
     "mapped_self": mapped_self,
     "mapped_helper": mapped_helper,
     "item_function": item_function,

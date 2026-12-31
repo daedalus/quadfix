@@ -1830,6 +1830,45 @@ def _enclosing_sum(node, tops: dict):
 LEAVING = {"return_statement", "raise_statement", "continue_statement", "break_statement"}
 ALTERNATIVES = {"if_statement", "conditional_expression", "try_statement"}
 UNDO_METHODS = {"remove", "discard", "pop"}
+CARRYING_OPS = {"|", "^"}
+SPLATS = {"list_splat", "dictionary_splat"}
+
+
+def _carried_parts(node) -> list:
+    """What an expression keeps whole while adding to it: `used | {r}`, `used.union(b)`,
+    `{*used, r}`, `[r] + used` -> [.., used]. Not `t.left | x`, a part of `t`."""
+    if node.type in ("set", "dictionary"):
+        return [c.named_children[0] for c in node.named_children if c.type in SPLATS]
+    if node.type == "call":
+        func = node.child_by_field_name("function")
+        is_union = func.type == "attribute" and _called_name(func) == "union"
+        return [func.child_by_field_name("object")] if is_union else []
+    if not _is_carrying(node):
+        return _built_from(node) or []
+
+    parts, work = [], [node]
+    while work:
+        n = _strip_parens(work.pop())
+        if _is_carrying(n):
+            work += [n.child_by_field_name("right"), n.child_by_field_name("left")]
+        else:
+            parts.append(n)
+    return parts
+
+
+def _is_carrying(node) -> bool:
+    """`a | b`, `a ^ b`."""
+    return (
+        node.type == "binary_operator"
+        and ts_text(node.child_by_field_name("operator")) in CARRYING_OPS
+    )
+
+
+def _carries(arg, param: str) -> bool:
+    """`f(i + 1, used | {r})`: the parameter handed on whole, so `i` still sets the depth."""
+    return any(n.type == "identifier" and ts_text(n) == param for n in _carried_parts(arg))
+
+
 CONSUMERS = {"pop", "popleft", "read", "readline"}  # each call returns the next piece
 REFILLS = {"append", "add"}
 SEARCHES = {"find", "index", "rfind", "rindex"}
@@ -3326,7 +3365,7 @@ class AIRExtractor:
                 steps[param] = sign
             elif names.get(name, (OTHER,))[0] == STEP:  # k = n - 1
                 steps[param] = "-"
-            elif name == param or is_constant(arg):
+            elif name == param or is_constant(arg) or _carries(arg, param):
                 continue
             elif self._ranged_from(name, param):  # for j in range(i, n): f(j + 1)
                 if sign:
