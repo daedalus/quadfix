@@ -144,6 +144,14 @@ def test_decoys_fail_on_their_counterexample(decoy, value, pattern):
     assert lib(decoy)(value, pattern) is not acl.SPECS[SPEC].oracle(value, pattern)
 
 
+@pytest.mark.timeout(15)
+@pytest.mark.parametrize("name", impls(False) + impls(True))
+def test_regression_like_match_many_stars_finish(name):
+    # the demo measures decoys too: ".*a.*a.*a" backtracked for 2^n steps
+    for args in acl.SPECS[SPEC].worst(128, None):
+        assert lib(name)(*args) in (True, False)
+
+
 # -- adversarial: many wildcards, long runs, random strings -------------------
 def test_adversarial_random_strings_match_the_reference():
     import random
